@@ -324,7 +324,8 @@
             <div class="prose">
 
               <p>上一章把 model 當成黑盒子：輸入一串 token ID，輸出下一個 token 的機率。這一章打開它：現在的語言模型幾乎都是同一種架構，叫 Transformer。下面看它裡面有哪些零件、參數放在哪裡。後面的帳都從這裡算起，例子一律用 Llama 3 70B。</p>
-              <p id="i2-1"><b>Embedding：token ID 查表變成 vector。</b>Model 不能直接拿整數 ID 做運算，所以第一步是查表。Embedding table 是一張 128,256 列、8,192 欄的表，每個 token ID 對應一列；查到的那一列有 8,192 個數字，叫這個 token 的 vector，可以想成一個長度 8,192 的 <code>list[float]</code>。這些數字是訓練出來的，意思相近的 token，vector 也相近。</p>
+              <p id="i2-1"><b>Embedding：token ID 查表變成 vector。</b>Token ID 只是編號，374 和 375 之間沒有大小或遠近的意思，所以 model 不拿 ID 直接運算，第一步是查表。這張表叫 embedding table，每個 token ID 對應一列。查到的那一列是一串數字，叫這個 token 的 vector，可以想成一個 <code>list[float]</code>。表裡的數字是訓練出來的，意思相近的 token，vector 也相近。</p>
+              <p>表的形狀寫成 V × d。V 是 vocab size，也就是 tokenizer 有幾個 token，表就有幾列。d 是 hidden size，也就是每個 vector 有幾個數字，表就有幾欄。V 和 d 在訓練前就定好，之後不變。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="左邊是一個 token ID，374，代表「 is」。箭頭指到中間的 embedding table，一個 128,256 列、8,192 欄的表，第 374 列是紅色。箭頭再指到右邊：查到的那一列就是這個 token 的 vector，一串 8,192 個數字，畫成一排小格，標示為示意的數值。">
@@ -363,7 +364,20 @@
               </div>
               <figcaption>一個 token ID 怎麼變成 model 能算的東西？查表：ID 是列號，查到的那一列就是這個 token 的 vector。表的形狀依 Llama 3 70B：128,256 個 token，每個 8,192 個數字。</figcaption>
             </figure>
-              <p>整段 prompt 有 n 個 token，就疊成一個 n 列、8,192 欄的矩陣，寫成 X（n × d）。d = 8,192 是 model 的寬度，之後每一層都在這個形狀的矩陣上運算。</p>
+              <p>下表是幾個公開權重的 model 的 V 和 d。本章的例子是 Llama 3 70B，它的 embedding table 是 V × d，約 10 億個參數；每個數字存 2 byte，約 2 GB。它看起來大，但只佔整個 model 的一小部分：model 的大小主要不在這張表，下面算參數分布時會看到。表上標 MoE 的是另一種架構，表後面說明。</p>
+              <div class="table-wrap"><table data-no-figure>
+                <thead><tr><th>Model</th><th>總參數</th><th>V</th><th>d</th></tr></thead>
+                <tbody>
+                  <tr><td>Llama 3 8B</td><td>8B</td><td>128,256</td><td>4,096</td></tr>
+                  <tr><td>Llama 3 70B（本章的例子）</td><td>70B</td><td>128,256</td><td>8,192</td></tr>
+                  <tr><td>Llama 3 405B</td><td>405B</td><td>128,256</td><td>16,384</td></tr>
+                  <tr><td>gpt-oss-120b（MoE）</td><td>約 120B</td><td>201,088</td><td>2,880</td></tr>
+                  <tr><td>DeepSeek-V3（MoE）</td><td>671B</td><td>129,280</td><td>7,168</td></tr>
+                  <tr><td>Kimi K2（MoE）</td><td>約 1,000B</td><td>約 160,000</td><td>7,168</td></tr>
+                </tbody>
+              </table></div>
+              <p>V 都在約 13 萬到 20 萬之間，比 Llama 2 的 3.2 萬大了好幾倍，詞彙表為什麼變大在<a href="#i8-2">第 8 章</a>。d 在一般的 model 會跟著總參數變大，表上 Llama 3 的三列就是這樣；標 MoE 的 DeepSeek-V3、Kimi K2 總參數比 Llama 3 405B 還大，d 卻不到它的一半。MoE（mixture of experts）把 model 裡的一部分拆成很多組，每一組有自己訓練出來的參數，叫 expert，每個 token 只用其中幾組（<a href="#i5">第 5 章</a>）。總參數靠增加 expert 的組數變大，d 不必跟著變大。</p>
+              <p>回到查表本身：整段 prompt 有 n 個 token，就疊成一個 n 列、d 欄的矩陣，寫成 X（n × d）。後面的運算都在這個形狀的矩陣上進行。</p>
               <p id="i2-2"><b>矩陣乘法的 FLOPs：一個 token 乘過一個矩陣，運算次數是參數數的 2 倍。</b>一個 n × d 的矩陣乘上一個 d × k 的矩陣，得到 n × k 的矩陣。結果的每一格，是一列和一欄的對應位置相乘再加總，要做 d 次乘法和 d 次加法。<strong>所以整個乘法要 2 × n × d × k 次浮點運算</strong>，單位叫 FLOP（floating-point operation）：</p>
               <figure class="diagram">
               <div class="scroll">
