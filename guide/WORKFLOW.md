@@ -365,3 +365,7 @@ James 問：每次改一章，能不能像 CI 的 regression test 一樣，確�
 9. **第五例：L3 → L3〈Multi-agent Workflows〉＋ L3b〈Plugin Case Studies〉**（2026-12-10，`notes/l03split/build.py`、`site.py`、`rebuild.sh`）。和前幾例不同的兩點：
    - **搬走的不是最後幾章**：原第 8、9 章搬到 L3b，原第 10 章留在 L3、重編成第 8 章（`i10`→`i8`）。原頁新的 `#i8`、`#i8-N` 和搬走的舊 id 撞號，`#moved` 表轉不走；`site.py` 要把別頁、首頁 chip、`dag.json` 的 `src` 裡舊的 `l03.html#i8…` 改成 `l03b.html#i1…`、舊的 `#i10…` 改成 `#i8…`。站外的舊連結沒辦法救。`review_log.tsv` 裡搬走或重編的章（`l03 i9`、`l03 i10`）舊的那幾行要刪掉，不然 `status` 會一直列「改過」。
    - **別的 agent 同時在改別堂時，全站接線不能直接跑**：`add_lecture.py` 會重寫每一頁的側欄。做法是拆堂的 agent 只改兩頁，把全站那一步寫成冪等的 `site.py`、先在 `/tmp` 的整份副本上測到 `verify.sh all` 全過，主線等沒有人在改 `docs/` 的空檔再執行。新頁的小標 id 照頁面的閱讀順序重編（舊頁後來才切的小標 id 是往後編的），對照記在 `#moved` 表。
+10. **第六例：L2 → L2〈How Claude Code Works〉＋ L2b〈Extending Claude Code〉**（2026-12-10，`notes/l02split/build.py`、`site.py`、`rebuild.sh`）。有題庫，而且新頁的最後一章是從兩個章拼起來的（原 2.3、2.4 加原 10.5）。多出來的三點：
+   - `points` 的 `at` 不能只換章號：拼起來的章和少了小節的章，段落與圖表的編號都變了。build.py 用 `quiz.unit_map` 取舊頁與新頁每一節的單位清單，用 difflib 對齊後逐條換，最後 assert 每一條都解析得到、而且落在自己那一節。
+   - 題庫每個 scope 的章都要有一節從章首開始，所以拼出來的新章，第一節的 `from` 寫章 id（k8 的 `from: i6`），`#moved` 表仍把舊小標對到新小標。原頁不重編 id 時沒有撞號，`#moved` 表可以列全部搬走的 id；站內連結仍直接改成指向新頁，不靠轉址。
+   - build script 每次從拆之前的備份重建兩頁；拆完之後的審查修改是直接改頁面的，所以拆完就不能再重跑 build script（L2 題庫的舊 script `notes/quiz/l02/scripts/` 也一樣）。

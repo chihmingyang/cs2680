@@ -71,7 +71,7 @@
     - 第一例是 L10（50 分）拆成 L10〈GPU Basics & Roofline〉25 分與 L10b〈Kernel Optimization〉30 分。拆完之後，原本「還可以再砍」的三項（晶片內部、其他晶片的表、電力與用水）都留著。
     - 第二例是 L7（50 分）拆成 L7〈Reading Agent Benchmarks〉40 分與 L7b〈Building Agent Evals〉15 分（2026-11-27）：讀別人的分數和建自己的評估是兩個問題，後者用到前者的 grader、leakage、雜訊。L7 剩 40 分，仍在門檻上，不再拆：第 2 章的五個問題由第 3–7 章逐一展開，第 7 章最後又拿一個分數把五個問題跑一次，拆開就斷了這條線。
     - 第三例是 L3（45 分）拆成 L3〈Multi-agent Workflows〉35 分與 L3b〈Plugin Case Studies〉15 分（2026-12-10）。切法照觀念，不照章號的前後：原第 8、9 章（plugin 案例）承接 L2，搬到 L3b；原第 10 章（dsh-superagent）只用到第 1、3、4、5 章，是「放大」這條線的收尾，留在 L3 變成第 8 章。留在原頁的章重編了 id（`i10`→`i8`），和搬走的舊 `i8` 撞號，這種連結進不了 `#moved` 表，要在來源頁改（WORKFLOW K）。
-    - L2（40 分，2026-12-10）在門檻上，檢查過、還沒拆：可以切在第 5、6 章之間（DAG 的邊全部由前往後），但要把 2.3、2.4 搬到後半；留給 James 決定。
+    - 第四例是 L2（40 分）拆成 L2〈How Claude Code Works〉20 分與 L2b〈Extending Claude Code〉25 分（2026-12-10，James：「可以」）。切在第 5、6 章之間，DAG 的邊由前往後。另一個訊號是往後指的總結：原 2.4 要讀者「讀完第 10 章再回來對一次」，表示它排在它依賴的章前面；拆的時候把 2.3、2.4 和原 10.5 合成 L2b 的最後一章。
     - 其他超過門檻、還沒檢查的堂（2026-11-27 的顯示值）：L4、L6b、L8 各 45 分。一個 session 一堂。
 - **新講次（L9 起，2026-11-06）**：沒有舊頁面，骨架用 `tools/new_lecture.py`。延伸閱讀摘要的「跟這堂課的關係」連到本頁的章。一堂有兩份 deck 時（L10）合成一篇，meta 一份一行。
 
@@ -145,7 +145,7 @@
     | 本文的判斷：硬上限給沒人看的任務… | 硬上限給沒人看的任務… | 7 |
   - 檢查有兩層。機械的：`python3 -I tools/outline.py lint lXX`（指代、只有數量、重名、前綴、只有主題；只 warn，`verify.sh` 會跑）。機械看不出來的（詞是不是業界的、單看懂不懂）：WORKFLOW I3〈只看標題的測試〉，一個沒讀過內文的 agent 只看大綱，把題庫的題目指到節、列出看不懂的標題。
   - 改了標題要跟著改的：側欄（`add_lecture.py --sync-own`）、題庫每一節的 `title`（小測區塊的標題，`outline.py quiz-titles lXX --write`）、本頁與別頁用〈舊標題〉指過來的地方（`grep -n '舊標題' docs/*.html`）、`dag.html`（`dag.py`）。
-  - 現況（2026-11-20）：L8 照這一節改完，是範例；L8b 同一天改完（第 2、3 章各多切出小標）；L9 2026-11-25 改完；L10 2026-11-26 改完（2026-11-27 拆成 L10、L10b，標題照搬）；L1、L2、L3、L3b 2026-12-10 改完（lint 7、23、18 個清到 0）。其他堂還沒改，`outline.py lint all` 列出 132 個；動到那一堂時一起改，或 James 說要推到全站時做。
+  - 現況（2026-11-20）：L8 照這一節改完，是範例；L8b 同一天改完（第 2、3 章各多切出小標）；L9 2026-11-25 改完；L10 2026-11-26 改完（2026-11-27 拆成 L10、L10b，標題照搬）；L1、L2、L3、L3b 2026-12-10 改完（lint 7、23、18 個清到 0）；L2b 同日隨拆堂建立，標題照搬。其他堂還沒改，`outline.py lint all` 列出 132 個；動到那一堂時一起改，或 James 說要推到全站時做。
 - **分組與地圖（v5.0）**：章依內容分成 2–3 組，組名寫在 `div.ideas` 裡的 `p.idea-group#g-a`（「A · Loop：agent 的最小單位」），放在該組第一章前面。側欄目錄（`ol.sn-subs`）不放分組，只列章（v5.7）。`header.part-head` 加一句 `p.lede` 說三組各講什麼；header 後面放 `nav.map`：每組一個 `p.map-g`，每章一列 `a.map-row[href="#iN"]`（`span.map-no` 章號、`span.map-t` 主題 + `<small>` 結論、`span.map-m` 頁碼與分鐘）。分鐘用 `check_article.py` 的公式（400 單位／分鐘）算該章收合時的字數，寫法見 WORKFLOW B4。
 - **章內小標加 id（v5.0）**：結構性的粗體小標（找法 1–4、改法 1–4、四種策略、五種失敗…）寫成 `<p id="i2-3"><b>找法 1：…。</b>…`，sidenav 的第三層 `ol.sn-sub2s > li > a.sn-sub2` 連到它們，只在該章在畫面上時顯示。每章 4–9 個。版面上小標自成一行（2026-11-26 James：「每一個 title 應該是上下要有留空，而不是文章內容連在後面」）：`styles.css` 把 `.prose > p[id]` 開頭的 `<b>` 設成 `display: block`，上面多留空、下面接內文。HTML 照舊寫成同一個 `<p>`，不要為了換行拆成兩段或改成 `h4`（側欄、`outline.py`、題庫都靠這個結構）。判斷「這個粗體是不是標題」的準則是直覺（2026-11-26 James：「主要是看設計上符不符合直覺」）：
   - **小標**（`p[id]`，側欄列得出來）：自成一行、字比內文大一級、上方多留空。小測方塊後面不再多留（方塊自己有下邊距）。
@@ -366,7 +366,7 @@ James：「其實沒人會去看延伸閱讀，光看完原文就花時間了。
 | 檔案 | PDF | 頁數 | 日期 | 英文標題 | 中文標題 |
 |---|---|---|---|---|---|
 | l01.html | 1_intro.pdf | 50 | 2026-09-02 | Course overview and logistics | 課程總覽與 AI 系統 |
-| l02.html | 2_agent_use_1.pdf | 53 | 2026-09-09 | Agents use I: How Claude Code Works | Claude Code 怎麼運作 |
+| l02.html、l02b.html | 2_agent_use_1.pdf | 53 | 2026-09-09 | Agents use I: How Claude Code Works | How Claude Code Works（L2）；Extending Claude Code（L2b，2026-12-10 拆出） |
 | l03.html、l03b.html | 3_agent_use_2.pdf | 72 | 2026-09-14 | Agents use II: 100x Engineer with Multi-agents | Multi-agent Workflows（L3）；Plugin Case Studies（L3b，2026-12-10 拆出） |
 | l04.html | 4_agent_design_1.pdf | 56 | 2026-09-16 | Agents design I: context management and tool design | Context 管理與 tool 設計 |
 | l05.html | 5_agent_design_2.pdf | 46 | 2026-09-23 | Agents design II: multi-agent architecture, coordination, and communication | Multi-agent 架構與溝通 |
