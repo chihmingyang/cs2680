@@ -245,6 +245,7 @@
 - 2026-10-21（v1.2：「推薦」也附摘要；新增 `tools/insert_digest.py`）。對照的是 L1–L8 的 42 段摘要。
 
 ## REVIEW_READABILITY.md
+- 2026-12-18（**L7 第 1 章可讀性審查**（補完 `#i1-2` 的三段之後整章審一次，13 BLOCK；James：「ok」，其餘的也清）：兩輪。第一輪 13 BLOCK 全修：Lewis 實驗的兩組對照搬進表、VM 那一段改成兩層誤差各自點名、式子改用本章的名字、圖 1 圖 3 的圖說補上圖裡沒解釋的詞。第二輪 10 BLOCK：8 個修了沒再審，1 個判 strict（¶1 剛好四個新名詞），1 個留給 James（圖 1 的青色方塊把 harness 和 prompt、tools、memory 並列，和正文「agent 是 model 加 harness」並存，要改圖）。Scale 那一段回原文多查到一點：mini-swe-agent 只給一個 bash tool，Pi 和 OpenCode 另給讀檔、搜尋、編輯的 tool。題庫跟著改 k3k 的題幹（式子換名字）與 k1.4、k3.1、k3.3、k3.16 四條觀念。沒有記進 `review_log.tsv`。報告與 TRIAGE 在 `guide/review_reports/l07-20261218/`。）
 - 2026-11-16（加 **R19 帶得走嗎**，Checklist 版本 18 → 19：只描述課程自己教室的數字（全班 log、作業、同學），結論靠它撐又沒寫機制，BLOCK。審查者人設加「沒上過 CS2680 的正課」。`check_article.py` 對「全班」「兩份作業」「Assignment N」「同學」印 warn（L11 除外）；idea-first-lecture 第 3 步加「slides 裡課程自己量的數據不要照搬」。測試題 `review_cases/l08-i2-class-logs.md`。）
 - 2026-11-25（審查報告加「可以刪的句子」（刪除測試）；同一句被標過兩次以上不能判 strict；「規則規定的寫法」不是 strict 的理由。寫作與改稿的 skill 加交稿前的刪除測試。James：「你還沒告訴我下次怎麼避免」。）
 - 2026-11-16（〈每次「看不懂」都回到這裡〉補「也要問修法有沒有錯」；readability-review skill 的〈修 BLOCK〉加修法順序「刪、搬、合併，最後才補字」和修完比負荷；`check_article.py` 加 R18 的機械版：一段超過 5 個數字就 warn。）
