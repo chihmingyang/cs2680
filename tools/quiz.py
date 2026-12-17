@@ -15,6 +15,7 @@ app.js 讀它，在每一節後面放小測、在範圍最後一章後面放整�
   python3 -I tools/quiz.py coverage docs/l06.html          # 每一節的觀念（points）各被哪幾題測到；沒測到的標出來
   python3 -I tools/quiz.py closed docs/l06.html > closed.md   # 閉卷：只有選擇題、不給文章；閉卷也答對的題沒在測文章
   python3 -I tools/quiz.py closedcheck docs/l06.html closed.json   # 列出閉卷答對而且有把握的題
+  python3 -I tools/quiz.py readpack docs/l06.html [k3a …] > readpack.md   # 題目的可讀性審查包：只有題幹和選項，審查者重述每題在問什麼
   python3 -I tools/quiz.py grade docs/l06.html answers.json [k1b k14b …] > judge.md
         # 對定位（程式判斷），並產出評分包給評分的 agent；後面列題號就只評那幾題（改了 key 之後重評）
   python3 -I tools/quiz.py report docs/l06.html answers.json verdicts.json [更多 answers verdicts 對]
@@ -417,6 +418,24 @@ def closed(path, only=()):
     return 0
 
 
+def readpack(path, only=()):
+    """可讀性審查包（2026-12-18）：題幹和選項，沒有文章、沒有答案。審查者逐題重述「這題在問什麼」，
+    標出看不懂在問什麼的題。開卷只測答不答得出、閉卷只抓線索，兩關都測不到「讀者看不看得懂題目」。"""
+    src, q = load(path)
+    sel = picker(q, only)
+    title = {s_["id"]: s_["title"] for s_ in q["sections"]}
+    items = [u for u in q["unit"] if sel(u)] + [x for x in q.get("integration", []) if sel(x)]
+    print(f"# 題目可讀性審查包：{Path(path).name}　{len(items)} 題，沒有文章、沒有答案")
+    print("\n審查規則在主線給你的 prompt 裡。每題前面的〔〕是它所在那一節的標題，讀者做這題時剛讀完那一節。\n")
+    for u in items:
+        ks = u["ks"] if isinstance(u["ks"], str) else None
+        head = f"〔{title.get(ks, '')}〕" if ks else "〔整合題〕"
+        print(f"- {u['id']} {head}：{u['q']}")
+        for i, c in enumerate(shown(u) if u.get("choices") else []):
+            print(f"    {LETTERS[i]}. {c['t']}")
+    return 0
+
+
 def closedcheck(path, ans_path):
     src, q = load(path)
     ans = json.loads(Path(ans_path).read_text(encoding="utf-8"))
@@ -697,6 +716,8 @@ def main(argv):
         return spec(path, set(argv[3:]))
     if cmd == "exam":
         return exam(path, set(argv[3:]))
+    if cmd == "readpack":
+        return readpack(path, argv[3:])
     if cmd == "closed":
         return closed(path, set(argv[3:]))
     if cmd == "coverage":
