@@ -47,6 +47,7 @@ wc -l notes/quiz/lXX/spec.md
   1. `.claude/skills/build-quiz/points-prompt.md` 全文。
   2. 一行：「清單包在 `/home/claude/cs2680/notes/quiz/lXX/spec.md`，用 Read 讀它。結果寫到 `/home/claude/cs2680/notes/quiz/lXX/points-1.json`。」
   3. 一行：「不要讀 repo 裡的其他檔案，不要上網查。」
+  4. 一行條數的參考（2026-12-17，L4b）：「這一包 N 節（M 個重點節），合計大約 X–Y 條（含 evidence）。」估法：重點節 8–12 條、其他節 3–8 條，再加約兩成 evidence。`points-prompt.md`〈列得太細的五種來源〉會用到這一行；L4b 帶著它，第一版 200 條只收掉 22 條。
 - 併進頁面：`python3 -I tools/quiz.py merge docs/lXX.html notes/quiz/lXX/points-*.json`
 - 抽查：`python3 -I tools/quiz.py coverage docs/lXX.html | less`。看兩件事：
   - 五種 type 的比例。L6 是主張 104、機制 78、前提 31、限制 68、誤解 39。限制、前提、誤解加起來不到三分之一，多半是只列了 happy case：把那幾節退回去重列。
