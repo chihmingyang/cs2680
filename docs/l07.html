@@ -236,7 +236,9 @@
                 <li><b>CORE-Bench。</b>考重現論文的計算結果。<a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic 發現</a>它判分太死（期待 96.124991 時把 96.12 判錯）、題目描述模糊、有些題本身隨機而無法重現。修掉這些錯，再換成限制較少的 scaffold（Anthropic 這篇文章沒寫放寬了哪些限制），Opus 4.5 從 42% 變成 95%。</li>
               </ul>
               <p>連 VM 的大小也算在內。<a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Anthropic 2026 年 2 月的實驗</a>只改資源設定，Terminal-Bench 2.0 上資源最多和最少的兩種設定就差 6 分。6 分是兩個極端；資源居中的幾種設定之間，分數散布不到 2 分，這麼小的差單獨看還在雜訊內（第 4 章）。但它會疊在另一層誤差上：用最簡單的二項公式算（把每個結果都當成互不相干的一次試驗），重跑同一組題目的信賴區間（只因為運氣，分數就可能落在的範圍）就已經有 1 到 2 分（原文沒說這是正負幾分還是整段的寬度，也沒說是幾題算的）。換一組題目的雜訊更大，第 4 章會算。依資源設定和重跑這兩層誤差，他們的判斷是：<strong>榜上差距小於 3 分的，在設定公開並對齊之前都值得懷疑</strong>（3 分是他們給的門檻，Anthropic 的原文沒有寫推導；第 4 章）。</p>
-              <p>Harness 的影響也不是定值。<a href="https://labs.scale.com/blog/swe-bench-pro-v2" target="_blank" rel="noopener">Scale 與 Reflection</a>（出 SWE-Bench Pro V2 的團隊，2026-09 的文章；SWE-Bench Pro 是 SWE-bench 之後更難的一版題組，第 7 章）在這個 benchmark 上用三種 harness（mini-swe-agent、Pi、OpenCode）跑幾個開放權重的 model（權重公開、可以自己部署的 model）：最強的兩個（GLM-5.3、Kimi K3）換 harness 後解題的成績差不多，差得多的是花費（各差多少只畫在原文的圖上，文字沒有給數字）。這兩個 model 的分數既然拉不開，能比的只剩帳單，所以他們建議「<strong>依帳單選 harness，不要依分數選</strong>」。不要記成「harness 一定差很多」，要記成<strong>每個分數都要連同它的設定一起讀</strong>：哪個 model、哪個 harness、多少資源與預算。</p>
+              <p>回到 harness：它的影響不是定值。<a href="https://labs.scale.com/blog/swe-bench-pro-v2" target="_blank" rel="noopener">Scale 與 Reflection</a>（下面簡稱 Scale；出 SWE-Bench Pro V2 的團隊，2026-09 的文章；SWE-Bench Pro 是 SWE-bench 之後更難的一版題組，第 7 章）在這個 benchmark 上用三種 harness（mini-swe-agent、Pi、OpenCode）跑幾個開放權重的 model（權重公開、可以自己部署的 model）：分數最高的兩個（GLM-5.3、Kimi K3）換 harness 後分數差不多，差得多的是花費，也就是解一題用掉多少 token（各差多少只畫在原文的圖上，文字沒有給數字）。這兩個 model 的分數既然拉不開，能比的只剩花費，所以 Scale 建議「<strong>依帳單選 harness，不要依分數選</strong>」。</p>
+              <p>分數不變、花費卻變，Scale 給了一半的解釋。Model 從 harness 拿到的是一份 system prompt（harness 放在 context 最前面的指示）和一組 tool，它會順著這兩樣改做法：走的路徑、reasoning 的長度、tool 的用法都會變。例子：mini-swe-agent 會切斷跑超過 30 秒的指令。GLM-5.3 和 Kimi K3 遇到這個限制，就把跑得久的指令丟到背景，再回頭查結果。同一份比較裡的第三個 model Inkling 讓指令跑到被切斷，接著做下一步。換一個 harness 就是換一組這樣的限制，model 的做法跟著換，用掉的 token 也就不同。最後這一句是本文的推論：Scale 沒有說哪一種做法比較花 token。</p>
+              <p>「依帳單選」因此有它的範圍。Scale 說分數差不多的只有分數最高的那兩個，還自己列了一個例外：Inkling 在 Pi 上的分數比較低。這個建議是 2026-09 這三個 model 配這三種 harness 的結果，model 換一代就要重量。不會過期的是讀法：不要記成「harness 一定差很多」，也不要記成「harness 只影響花費」，要記成<strong>每個分數都要連同它的設定一起讀</strong>：哪個 model、哪個 harness、多少資源與預算。</p>
               <p id="i1-3"><b>所以比較時要固定其他項。</b>比 model 就固定 harness，比 harness 就固定 model 和題目（L4〈<a href="l04.html#x4">Model 評估</a>〉）；自己改 agent 時，<a href="l08.html#x1">一次只改一件事</a>。<a href="l05.html#i2">L5 問的「少了這個 agent，品質掉多少」</a>也是這樣答。L5 講的是 multi-agent 系統：一個主 agent 把工作分給幾個 subagent（主 agent 派出去做一部分工作的 agent）。拿掉其中一個、其他都不動，用同一套程序各跑一次，再比兩個分數。</p>
             </div>
           </div>
@@ -1922,9 +1924,36 @@ PASS</code></pre></figure>
     {
      "id": "k3.12",
      "type": "misconception",
-     "t": "Harness 的影響不是定值，不要記成「harness 一定差很多」：Scale 與 Reflection 用三種 harness（mini-swe-agent、Pi、OpenCode）跑開放權重 model，最強的兩個（GLM-5.3、Kimi K3）換 harness 後成績差不多、差得多的是花費，所以他們建議依帳單選 harness；要記成每個分數都要連同設定（model、harness、資源與預算）一起讀。",
+     "t": "Harness 的影響不是定值，隨 model 和設定而變：不要記成「harness 一定差很多」，也不要記成「harness 只影響花費」；要記成每個分數都要連同設定（model、harness、資源與預算）一起讀。",
+     "at": [
+      "#i1 ¶13",
+      "#i1 ¶15"
+     ]
+    },
+    {
+     "id": "k3.14",
+     "type": "mechanism",
+     "t": "Model 從 harness 拿到一份 system prompt 和一組 tool，會順著它改做法（走的路徑、reasoning 的長度、tool 的用法）；做法變了，用掉的 token 跟著變，所以同一個 model 換 harness，分數不變時花費仍然會變，兩者要分開比。",
      "at": [
       "#i1 ¶14"
+     ]
+    },
+    {
+     "id": "k3.15",
+     "type": "limit",
+     "t": "「換 harness 分數差不多，所以依帳單選」是某一批 model 配某幾種 harness 量到的結果，不是通則：換一個 model 或 model 換一代，就要在自己的組合上重量。",
+     "at": [
+      "#i1 ¶15"
+     ]
+    },
+    {
+     "id": "k3.16",
+     "type": "evidence",
+     "t": "Scale 與 Reflection 2026-09 在 SWE-Bench Pro V2 上用三種 harness（mini-swe-agent、Pi、OpenCode）跑三個開放權重的 model：分數最高的兩個（GLM-5.3、Kimi K3）換 harness 後分數差不多、差得多的是花費，所以建議依帳單選 harness；mini-swe-agent 會切斷跑超過 30 秒的指令，GLM-5.3 和 Kimi K3 把長指令丟到背景再回頭查，Inkling 讓指令跑到被切斷；Scale 列的例外是 Inkling 在 Pi 上的分數比較低；「做法變了所以 token 變」是本文的推論，Scale 沒有說哪一種做法比較花 token；花費指解一題用掉的 token。",
+     "at": [
+      "#i1 ¶13",
+      "#i1 ¶14",
+      "#i1 ¶15"
      ]
     },
     {
@@ -1948,7 +1977,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "比較 model 時，要把 harness 固定住。",
      "at": [
-      "#i1 ¶15"
+      "#i1 ¶17"
      ]
     },
     {
@@ -1956,7 +1985,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "比較 harness 時，要把 model 和題目固定住。",
      "at": [
-      "#i1 ¶15"
+      "#i1 ¶17"
      ]
     },
     {
@@ -1964,7 +1993,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "自己改 agent 時，一次只改一件事，其他都不動。",
      "at": [
-      "#i1 ¶15"
+      "#i1 ¶17"
      ]
     },
     {
@@ -1972,7 +2001,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "在 multi-agent 系統裡回答「少了這個 subagent，品質掉多少」，做法是只拿掉那一個、其他都不動，用同一套程序各跑一次，再比兩個分數。",
      "at": [
-      "#i1 ¶15"
+      "#i1 ¶17"
      ]
     }
    ]
@@ -4403,27 +4432,28 @@ PASS</code></pre></figure>
    "id": "k3b",
    "ks": "k3",
    "kind": "choice",
-   "q": "ARC-AGI-3 上，GPT-6 Astra 只換 harness，分數就大幅上升。兩種 harness 差在哪裡？",
+   "q": "你的 agent 做要走上百步的任務。走到後面，它常常不記得前面已經推出的結論，又從頭推一次。Model 不換的話，最該先檢查 harness 的哪裡？",
    "choices": [
     {
-     "t": "一邊把上一輪的 reasoning 全帶，另一邊只帶 reasoning 的摘要",
-     "why": "Standard harness 根本不帶 reasoning，只留 model 自己決定寫下的筆記；Provider Adapter harness 才把上一輪的 reasoning 狀態帶到下一輪，對話太長時再做 compaction。"
+     "t": "Tool 的說明寫得夠不夠清楚：model 是不是看不懂該怎麼呼叫",
+     "why": "看不懂 tool 會讓呼叫出錯。這裡的症狀是結論曾經推出來、後來不見了：要查 harness 在步與步之間留下什麼。"
     },
     {
-     "t": "一邊只留 model 寫的筆記，另一邊連上一輪的 reasoning 也帶",
+     "t": "步與步之間留下什麼：前幾輪的 reasoning 有沒有帶到下一輪",
      "ok": true
     },
     {
-     "t": "一邊只留最近幾步的畫面，另一邊留下整局走過的所有畫面",
-     "why": "兩邊差的不是留多少畫面：Standard harness 只留 model 自己決定寫下的筆記，Provider Adapter harness 把上一輪的 reasoning 狀態帶到下一輪。"
+     "t": "每一題的步數上限設多少：是不是太早就把這一次 run 停掉",
+     "why": "上限太低會讓 run 提早結束，不會讓 agent 不記得前面推出的結論。不記得，是因為前幾輪的 reasoning 沒有帶到下一輪。"
     }
    ],
    "key": [
-    "兩邊都開最高 effort。Standard harness 只留 model 自己決定寫下的筆記；Provider Adapter harness 把上一輪的 reasoning 狀態帶到下一輪，對話太長時再做 compaction。分數從 62.7% 到 98.6%，差 36 分。"
+    "Harness 決定步與步之間留下什麼，光這一項就能讓分數差幾十分。例子（ARC Prize 2026-09）：ARC-AGI-3 上同一個 model、同樣的 effort，Standard harness 只留 model 自己決定寫下的筆記，Provider Adapter harness 把上一輪的 reasoning 狀態帶到下一輪、對話太長時再做 compaction，分數從 62.7% 到 98.6%。"
    ],
    "covers": [
     "k3.3"
-   ]
+   ],
+   "closed_ok": "推理：症狀是前面推出的結論不見了，對得上的只有步與步之間留下什麼。"
   },
   {
    "id": "k3c",
@@ -4553,27 +4583,56 @@ PASS</code></pre></figure>
    "id": "k3j",
    "ks": "k3",
    "kind": "choice",
-   "q": "Scale 與 Reflection 用三種 harness（mini-swe-agent、Pi、OpenCode）跑開放權重的 model。最強的兩個 model 換 harness 之後怎樣？",
+   "q": "一份報告拿當時最強的兩個開放權重 model 比三種 harness：分數差不多，花費差很多，所以建議挑最省錢的 harness。你要部署的是一個小得多的本機 model。這個建議能直接套用嗎？",
    "choices": [
     {
-     "t": "成績差很多，花費差不多：所以建議依分數選 harness",
-     "why": "正好相反：最強的兩個（GLM-5.3、Kimi K3）換 harness 後成績差不多，差得多的是花費。Harness 的影響不是定值。"
+     "t": "可以直接套：harness 只會影響花費，分數是由 model 自己決定的",
+     "why": "這是把一次量到的結果當成通則。那份報告說分數差不多的只有分數最高的那兩個，還自己列了一個例外：第三個 model 在其中一種 harness 上分數比較低。"
     },
     {
-     "t": "成績和花費都差不多：所以選哪一種 harness 都可以",
-     "why": "花費差很多。分數拉不開，能比的只剩帳單，所以他們建議依帳單選 harness。"
+     "t": "不能直接套：harness 的影響隨 model 而變，要在自己的組合上量",
+     "ok": true
     },
     {
-     "t": "成績差不多，花費差很多：所以建議依帳單選 harness",
+     "t": "不能套：小的 model 換 harness，分數一定差很多，要依分數來選",
+     "why": "這是反方向的同一個錯：把「一定差很多」當成定值。差多少、差在分數還是花費，要在自己的 model 上量了才知道。"
+    }
+   ],
+   "key": [
+    "Harness 的影響不是定值。這份報告是 Scale 與 Reflection 2026-09 的比較：最強的兩個（GLM-5.3、Kimi K3）換 harness 後分數差不多、差得多的是花費，所以建議「依帳單選 harness」。這是那一批 model 的結果，model 換一代就要重量；不會過期的是讀法：每個分數都要連同它的設定一起讀。"
+   ],
+   "covers": [
+    "k3.12",
+    "k3.15"
+   ],
+   "closed_ok": "推理：另外兩個選項把結果說成定值（只影響花費／一定差很多），懂「量測結果有範圍」就選得出來。"
+  },
+  {
+   "id": "k3l",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "同一個 model 換了一個 harness。解題的分數幾乎沒變，花掉的 token 卻多了很多。最說得通的解釋是？",
+   "choices": [
+    {
+     "t": "Harness 只替 model 執行指令，不改它的做法：多的 token 是每次跑的雜訊",
+     "why": "Model 從 harness 拿到一份 system prompt 和一組 tool，會順著它改走的路徑、reasoning 的長度、tool 的用法。做法變了，token 就跟著變。"
+    },
+    {
+     "t": "新的 harness 讓 model 想得更仔細：多花的 token 之後會換成更高的分數",
+     "why": "題幹說分數幾乎沒變。多花 token 不代表做得更好，分數和花費要分開比。"
+    },
+    {
+     "t": "Model 順著新 harness 的 prompt 和 tool 改了做法：題目照樣解出，路不一樣",
      "ok": true
     }
    ],
    "key": [
-    "最強的兩個（GLM-5.3、Kimi K3）換 harness 後成績差不多，差得多的是花費，所以他們建議「依帳單選 harness，不要依分數選」。Harness 的影響不是定值：每個分數都要連同它的設定一起讀。"
+    "Model 從 harness 拿到一份 system prompt 和一組 tool，會順著它改做法。例子：mini-swe-agent 會切斷跑超過 30 秒的指令，GLM-5.3 和 Kimi K3 就把長指令丟到背景、再回頭查結果。做法變了，用掉的 token 跟著變，所以分數和花費是兩個軸，要分開比。"
    ],
    "covers": [
-    "k3.12"
-   ]
+    "k3.14"
+   ],
+   "closed_ok": "推理：token 多很多不是雜訊，題幹也說分數沒變。"
   },
   {
    "id": "k3k",
