@@ -91,7 +91,9 @@ L1–L8 改成 v7 時，每一堂怎麼排份量、補了什麼、刪了什麼�
   - Build script：`notes/l03split/build.py`（兩頁）、`site.py`（全站的接線）、`rebuild.sh`（整串）。
 - **2026-12-10 可讀性審查與紅字（同一個要求，拆堂之後做）。** 兩頁各兩輪、全新的審查者。L3：56 個 BLOCK → 8 → 0；L3b：69 個（導讀 17 條）→ 6 → 0；全部判 fix。L3b 現在是讀者的起點，R3／R15 統一靠第 1 章開頭的〈前情〉註 `#n-l03`（15 列），正文第一次出現處只留連結；導讀重寫兩次，每段新名詞壓到三個以內。審查者與作者順帶改掉的事實：`/goal` 是每一輪（turn）結束才判，不是每一圈；`#x2` 的 17.54% 和 20.34% 讀起來矛盾，來源檔答不出是哪五個系統，只留方向；Superpowers 的 hook 也是每個 harness 一份（查閱原本寫「綁 harness 的只有 manifest」，錯）；Caveman v5.1.0 沒有 full 模式，在 Claude Code 上只有 `/caveman-init` 一個 command，其餘都是 skill。紅字：L3 97 → 137 處，L3b 44 → 87 處。仍要重開原文才能定的四處（8.3 五層圖的例子、5.1 的 `.worktreeinclude`、8.4 面板對圖上的字、Faros 2026-09 的 76.3% 和什麼比）記在 `guide/review_reports/l03-20261210/TRIAGE.md`。
 
-## L4 Context 管理與 tool 設計（10 章，50 分）
+## L4 Context Management（5 章，25 分）＋ L4b Tool Design & Prompting（5 章，25 分）
+
+2026-12-17 以前是一堂（10 章，review 後 45 分）。下面各條的章號，除了最後〈2026-12-17 拆堂〉那一條，都是拆之前的：舊第 6–10 章現在是 L4b 的第 1–5 章。
 
 - **排法。** 一定要會（1–3 context 的帳）：最上游，每個決定都從這裡來，L2、L3 也要用。要用時會做（4–5 管 context）：會改變做法；有損不可逆的放最後。要用時會做（6–7 設計 tool）：原則可從第 1 章推出，所以不排前；shell 錯了不可逆，排在找、改之前。底層（8–9 search、edit）：現成 harness 通常替你選好，自己寫才要選；semantic search、glob、LSP 的解釋都留。最會過期的（10 prompt）：改錯最便宜、過時最快，過期的判斷直接給。
 - **補。** Cache 穩定的排法（Manus 2025-07、OpenAI 2026-01、Anthropic 2026-04，都不是對照實驗）：課程只提一句保留開頭，它卻限制第 4、5 章的做法。倍數的條件（Lewis 2026-08）：課程只列約 2 倍；原論文的對照組放不下就停，262,144 token 時 102 比 101，模型是本地 4-bit。只給 shell 行不行、code execution（Vercel／Braintrust 2026-01、Schmid 2026-09、Anthropic 2025-11）：課程留給作業，只有 GPT-4 的數字。Edit 的第二派：OpenAI apply_patch 沒有行號，所以「search/replace 成了預設」要改寫。
@@ -104,12 +106,32 @@ L1–L8 改成 v7 時，每一堂怎麼排份量、補了什麼、刪了什麼�
   - **事實：補一個會改變讀法的條件，改一個會讓讀者算錯帳的說法。** Lewis 的論文這次讀到題目怎麼挑：Pro 的 316 題是事先量過、要先讀很多才動手的題。2.1〈倍數要連著條件讀〉多一句「題目也挑過」。5.4 原本說 compaction「不便宜，要花 180,000 token」；Claude Code 的文件寫明做摘要的那次 request 在 cache 還沒過期時讀的是 cache，只有隔很久才回來做才照原價。改成「貴不貴看 cache」，自己挑時機的建議不變。
   - **標題：概念名在前，拿掉「找法 N」「改法 N」。** 章名改 5 個（第 1–5 章），第 6–10 章原本就是「概念名：結論」，照留；小標 45 個全部改寫，lint 12 個清到 0。取捨：(a)「最重要的判斷」「根本的限制」「管理的順序」「已經進來的」不是概念名，換成 Context 重送（和 L8 同一個詞）、Agent = Model × Harness、Context engineering、Transformation 與 compaction。(b) 第 8、9 章的「找法 1–5」「改法 1–4」編號拿掉：編號佔掉概念名的位置，正文也沒有一處用編號指回去；現在是 Grep 與 glob、Semantic search、Repo map、Extrinsic signal、LSP，整檔重寫、Unified diff、Search/replace、AST 編輯。(c) 只有數量的標題列出是哪幾個（三種成本、五種失敗、五條原則、五項保護、四條原則）。(d) 兩個「本文的判斷：」前綴（2.2、5.3）搬進內文下判斷的那一句；5.3 改叫 Session record 與 view。(e) 6.2 用論文自己的詞 Agent-computer interface，6.7 用 API 的名字 Programmatic tool calling；原本當標題的那個問句（輸出進了 context，下一步會更好嗎）留在 6.2 第一句。(f) 小標的紅字答案不重複標題：9.1、9.3、9.4、9.6 的標題寫「講哪一面」，結論留給內文的紅字。id 全部沒動；別頁四處〈舊標題〉跟著改（`notes/l04/siteA.py`）。
   - **精簡：淨字數沒有變（閱讀單位 17,861 → 17,866），因為標題變長吃掉了砍掉的量（標題 536 → 813 單位）。** 砍的是：(1) 假設數字的圖與重複的表：第 4 章〈三種策略能省多少〉整張圖（三組數字都是假設的，admission 那一組和下面的 code 範例重複）、9.5 的 diff 對 search/replace 對照表（重複同一節的段落、圖與實測；章首已有四種改法的總表）。(2) 佐證多出來的數字：1.1 的七個數字只留「圈數變 3 倍，總量約 9 倍」、2.1 的 37.8M／80.7M、`#n-prefix` 的各家單價只留 0.1 與 1.25、8.8 Cursor 的六個數字留兩個、5.1 Lewis 的六級上限寫成一句。(3) 支線：5.4 context reset 的 model 版本與 context anxiety 這個詞。(4) 保留語兩處（3.3、6.6：結論能從機制推，或表裡已經逐列寫了怎麼量的）。(5) 只安排閱讀的句子三處（第 3、7、10 章章首）。兩個 R18 warn 都清掉。**沒砍的**：每一個 code 範例、LSP 與 semantic search 的解釋（James 要留）、5.4 Compaction 之後那張圖和它底下解釋 plan、paths rule 的一段（L2〈Compaction〉是主場，但這張圖上的字要靠那一段才看得懂）。
-  - **拆堂的檢查（這次不拆，留給 James 決定）。** 這一堂 45 分，超過 40 分的門檻；支線已經砍過，淨字數沒有少，所以要短只能拆。依賴是單向的：`dag.json` 裡第 6–10 章的節點（`tool`、`tool-design`、`execution-tools`、`search-tools`、`edit-tools`、`prompting`）都接在第 1–5 章的 `context` 上，第 1–5 章的五個節點沒有一個依賴它們；正文裡前半指到後半的只有三處預告（第 1 章的 loop 圖標章號、2.3 的診斷圖指到第 6、8 章、5.6 的表提到第 6 章的正交），沒有一處要先讀後半才懂。後半用到前半的是：每圈重送與三種成本、prefix cache 與開頭不動、admission／offloading／handle、compaction、十格圖。兩種切法：
+  - **拆堂的檢查（12-10 當時沒拆；2026-12-17 照甲拆了，見最後一條）。** 這一堂 45 分，超過 40 分的門檻；支線已經砍過，淨字數沒有少，所以要短只能拆。依賴是單向的：`dag.json` 裡第 6–10 章的節點（`tool`、`tool-design`、`execution-tools`、`search-tools`、`edit-tools`、`prompting`）都接在第 1–5 章的 `context` 上，第 1–5 章的五個節點沒有一個依賴它們；正文裡前半指到後半的只有三處預告（第 1 章的 loop 圖標章號、2.3 的診斷圖指到第 6、8 章、5.6 的表提到第 6 章的正交），沒有一處要先讀後半才懂。後半用到前半的是：每圈重送與三種成本、prefix cache 與開頭不動、admission／offloading／handle、compaction、十格圖。兩種切法：
     - **甲（本文建議）：第 1–5 章｜第 6–10 章**，約 19 分與 22 分（各再加導讀）。L4〈Context Management〉回答「什麼值得進 context、進來之後怎麼處理」，L4b〈Tool Design〉回答「tool 怎麼設計，執行、搜尋、編輯各怎麼選」，Prompt 仍是最後一章。錨點不會撞號：L4 留 `#i1`–`#i5`，舊的 `#i6`–`#i10` 全部照 `#moved` 表轉到 L4b。L4b 第 1 章開頭要一個〈前情〉註，約六到八列。
     - **乙：第 1–5、10 章｜第 6–9 章**，約 22 分與 20 分。Prompt 是十格圖的第 1、9 格，`prompting` 這個節點只依賴 `context`，觀念上屬於前半。代價是 Prompt 留在 L4 要重編成第 6 章，和搬走的舊 `#i6`（Tool 設計，首頁 chip 與 L6 都連著）撞號，站外的舊連結救不回來（L3 拆堂時同樣的問題）。
     導讀的三條判斷現在是第 2 章、第 3–5 章、第 6 章各一條，拆了之後 L4 剩前兩條、L4b 要另寫（tool 的輸出就是 context、shell 的保護在 harness、edit 的失敗要看得見）。
   - **還可以再砍、留給 James 決定的**：2.3 讀 trajectory 的 terminal 片段（8 行，輸出是示意）、3.3 表裡 Manus 遮 token 的第二個做法、5.4 圖下解釋 plan 與 paths rule 的一段（可以改成一句連到 L2〈Compaction〉，但圖上的字要一起刪）、6.3 清單的第 4、5 項（6.4、6.5 會各講一次）、`#n-rag` 註裡 HNSW 那一段、8.6 LSP 的 N × M 來歷。
   - **沒做、留給後面階段的**：可讀性審查（導讀加十章全部改過）、紅字（新寫的句子沒加；砍表時少了 3 處）、題庫、README／CLAUDE.md／CHANGELOG 的現況。`l03b` 第 1 章與 `l09` 第 1 章因為〈舊標題〉的連結文字改了兩個詞，`review_status.py` 從 ok 變成「改過」。
+- **2026-12-17 拆堂（James 2026-11-27：「如果覺得一個 lesson 太長，我建議是拆分 lesson」；12-11 開始做，中間停了六天）。**
+  - 為什麼拆：45 分，超過 40 分的門檻。12-10 的 review 已經照〈精簡〉砍過支線，淨字數沒有少（標題變長吃掉了），再砍要動主線，所以改拆。
+  - 為什麼選甲（第 1–5 章｜第 6–10 章），不選乙（Prompt 留在前半）。(1) 依賴是單向的：`dag.json` 裡後半的六個節點（`tool`、`tool-design`、`execution-tools`、`search-tools`、`edit-tools`、`prompting`）都接在前半的 `context` 上，前半的五個節點沒有一個依賴它們；拆之前兩半之間一條頁內連結都沒有，前半指到後半的只有三處預告。(2) 錨點不撞號：L4 留 `#i1`–`#i5`，舊的 `#i6`–`#i10` 加 22 個非章節的 id（`#t1`、`#x1`、`#n-sandbox`…）共 52 個，全部照 `#moved` 表轉到 L4b。乙要把 Prompt 重編成第 6 章，和搬走的舊 `#i6`（首頁 chip、L6 都連著）撞號，站外的舊連結救不回來。(3) 讀者的問題分得開：L4 回答「什麼值得進 context、進來之後怎麼處理」，L4b 回答「tool 怎麼設計，執行、搜尋、編輯各怎麼選」。Prompt 觀念上靠 context，但它和 tool 定義一樣是「寫給 model 的字怎麼寫」，放在 L4b 的最後一章讀起來不突兀。
+  - 兩堂的名字：L4〈Context Management〉、L4b〈Tool Design & Prompting〉。12-10 草稿寫的是〈Tool Design〉；Prompt 不是 tool 設計，所以標題寫出來。
+  - **閱讀順序：L2 → L2b → L4 → L4b → L3 → L3b → L5。** DAG 不決定 L4b 在 L3 前面還是後面：L3、L3b、L5 的節點，祖先只有前半的 context 幾個節點，沒有一個經過後半；L3、L3b 連到 L4 的連結也只有 `#i1`、`#i4`、`#i4-1`。兩種排法都合法時選接著讀：L4b 帶過來的詞最多，剛讀完 L4 最省回頭查；站上的上一堂／下一堂也是 L4 → L4b；拆之前整份 L4 本來就排在 L3 前面。首頁「怎麼讀」與 L4 頁尾寫明 L3、L3b 沒有用到 L4b，趕時間可以先讀它們。要改成排在 L3b 之後，改 `notes/l04split/site.py` 的 `ORDER` 與三處文案。
+  - L4 的導讀：留前兩條判斷（先查 harness；三招與開頭不動），第三條（tool）改寫成 L4b 的第一條。開頭的例子（修 bug、二十步之後開始漏看）兩條都還對得上，沒換。最後一行改成第 1 章是什麼、L4b 講什麼。
+  - L4b 要能單獨讀：導讀重寫，例子是「自己寫的 agent 收下 2,600 行測試輸出，改檔又改到內容一樣的 dev 那一段、工具卻回報成功」，三條判斷各回到這個例子（輸出每一圈都要再讀、shell 的保護寫在 harness、改檔的失敗要看得見）；數字與情節都是正文已有的（2.1 的 pytest 範例、4.5 的實測）。第 1 章開頭加〈前情〉註 `#n-l04`，九列。**只列正文真的用到的詞**：prefix cache（後半一次都沒用到）、十格圖（只在第 5 章第一句用到，解釋搬到那一句）、drift（只為 4.1 一個括號存在，括號兩輪都被列為可以刪）都不在註裡。
+  - 原文出處：教授的 15 篇照官方清單的分組分，前 11 篇（agent 與 harness、context）留在 L4，後 4 篇（tool）到 L4b；fineprint 的 19 個來源依哪一半引用分，SWE-agent 與 Advanced tool use 兩頁都有。`guide/sources/l04.md` 兩頁共用。
+  - 別頁：連到搬走錨點的六處（l01 三處、l02、l06、l06b、l07）改連 `l04b.html`，跟著的「L4」改成「L4b」；首頁兩列、chip、怎麼讀；`dag.json` 的 `src` 與 `lectures`。這些只改指到別堂的字，各章的審查紀錄沿用原本的日期與版本。
+  - **可讀性審查兩輪（29 → 8 → 0）。** 五包：兩頁的導讀各一包、L4 改過字的 9 個定位一包、L4b 整頁兩包（整包掃 R3／R15，新寫與改過的定位審全部條目）。第一輪 29 個 BLOCK、第二輪 8 個，全部判 fix，沒有 strict；第二輪修完沒有再審。取捨：
+    - 拆堂造成的大約一半，是同一件東西在新寫的導讀與搬過來的正文各有叫法：步／圈、說明／定義、跑指令與找程式碼／執行與搜尋、輸出／結果／tool result。修法是合併成一個名字，接點放在導讀第二段與〈前情〉註，不在正文逐處補。
+    - 另一半是搬過來沒改字的舊文，這次的審查者從 L4b 開始讀才標出來：1.6 的三個叫法（專用 tool／專用介面／為 model 設計的介面）、「索引」兩個意思、第 3 章總覽圖先用了後面才解釋的詞、5 章章首只給格號。主線要求一起修。
+    - 圖說裝太多的搬到正文（L4 的 loop 圖：圖說只留讀法，tools 與 messages 是什麼另起一段）。
+    - 導讀的 R17：審查者指出「harness 放在最前面的固定文字」「provider 把開頭存起來」沒有寫業界的名字，補上 system prompt 與 prompt caching（本文叫 prefix cache）。
+  - **修 BLOCK 時查到的事實錯（拆之前就有），重開 Schmid 的文章改掉三處。** 2.1 原本寫他「主張只給 bash……這五項工作全部搬進了 harness」：他留的是 bash 和看圖的 tool，文章列的是四項（控制輸出、回報 exit code 與執行時間、隔離、背景執行），沒有預算。1.6 原本寫 2026 年的兩筆「都改成只給 shell，model 用 shell 的能力進步了」：Claude Code 只是把搜尋交給 Bash tool，「能力進步」沒有主詞；改成 Schmid 的說法（model 從公開的程式碼學會這些指令），「shell 加上第 2 章的保護已經夠用」標成本文的推論。1.6 表的 Claude Code 那一列寫明拿掉的是 Grep、Glob 兩個 tool（讀者原本把它和「預設先用 grep」讀成矛盾）。紀錄在 `sources/l04.md` 最後一節。
+  - 紅字：審查記完之後兩頁整章逐句看一次。L4 72 → 86 處，L4b 75 → 98 處（導讀 5、〈前情〉表 4）。第一次逐句標完有七章超過上限，先刪只是代價的與靠上下文才懂的。
+  - 閱讀時間：L4 25 分（註 2 分，全部展開 25 分）；L4b 25 分（註 7 分，全部展開 35 分）。兩頁都不再超過門檻。12-10 列的「還可以再砍」六項都沒砍。
+  - 題庫：L4 還沒有題庫，沒有題要分。之後建題庫時兩頁各建一份，L4b 不需要 `moved_from`。
+  - **做到一半，底被換掉。** 第二輪審查之前，另一個 session push 了 L2 拆堂（全站側欄、首頁、`dag.json`、`review_log.tsv`，L4 裡 12 處 L2 → L2b）。因為整串是可重跑的（審查後的修改寫成接在 `build.py` 後面的 `editC.py`、`editD.py` 與紅字清單，不直接改頁面），接法是把 `BASE` 換成新的 commit 重跑：替換表只有兩筆對不上，`site.py` 改四處字串；重跑後和換底之前的兩頁比，差別只有 L2 → L2b。做法記在 WORKFLOW K 第 11 點。
+  - Build script：`notes/l04split/build.py`（兩頁）、`editC.py`、`editD.py`、`red-l04.json`、`red-l04b.json`、`site.py`（全站的接線，冪等）、`rebuild.sh`（整串）、`packs.py`、`packs2.py`（兩輪的審查包與 prompt）。報告與 TRIAGE 在 `review_reports/l04-20261211/`，檔名是 `l04split-` 開頭的十一份。
 
 ## L5 Multi-agent 架構與溝通（9 章，30 分）
 
