@@ -274,6 +274,11 @@ def check(path):
         print(f"warn 舊題庫（unit_legacy）：題幹指了文章 {len(legacy_cite)} 題，還沒照〈小測的題幹不指文章〉掃過；掃完拿掉 unit_legacy")
     elif q.get("unit_legacy") and not numonly:
         errs.append('unit_legacy 可以拿掉了：這份題庫已經沒有指文章或只差數字的題')
+    # 2026-12-18 James：每一節後面的小測只顯示選擇題，應用題收到整堂最下面混合出題（app.js）。
+    # 一節只有應用題，那一節後面就沒有小測：提醒補一題選擇題。
+    noq = [s_["id"] for s_ in q["sections"] if s_["id"] in used and not any(u["ks"] == s_["id"] and u.get("kind") == "choice" for u in q["unit"])]
+    if noq:
+        print(f"warn 這幾節只有應用題，節後面沒有小測 {len(noq)} 節：{' '.join(noq)}（應用題在整堂最下面；要讀完一節就能自測，補一題選擇題）")
     if legacy:
         print(f"warn 整合題的題幹指了章或文章 {len(legacy)} 題：{' '.join(legacy)}（舊題庫，改寫成情境加判斷之後拿掉 int_cites_legacy；QUIZ.md〈整合題考觀念〉）")
     for e in errs:

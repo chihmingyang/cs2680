@@ -65,7 +65,13 @@
     var secs = q.sections || [];
     var title = {}, startOf = {}, byKs = {};
     secs.forEach(function (s) { title[s.id] = s.title; startOf[s.id] = s.from; });
-    (q.unit || []).forEach(function (u) { (byKs[u.ks] = byKs[u.ks] || []).push(u); });
+    /* 2026-12-18 James: 每一節後面的小測只放選擇題；問答的應用題收到整堂最下面，混在一起出。
+       byKs 只裝選擇題（小測和目錄打勾都用它），applyQs 是搬到最下面的那些。 */
+    var applyQs = [];
+    (q.unit || []).forEach(function (u) {
+      if (u.choices) (byKs[u.ks] = byKs[u.ks] || []).push(u);
+      else applyQs.push(u);
+    });
     var counters = [];
 
     function mk(tag, cls, text) {
@@ -153,12 +159,12 @@
       return li;
     }
 
-    function item(u, uses) {
+    function item(u, uses, kind) {
       if (u.choices) return choice(u);
       var li = mk('li', 'ksq-item');
       li.id = 'q-' + u.id;
       var qp = mk('p', 'ksq-q');
-      qp.appendChild(mk('span', 'ksq-kind', uses ? '整合' : (KIND[u.kind] || '')));
+      qp.appendChild(mk('span', 'ksq-kind', kind || (uses ? '整合' : (KIND[u.kind] || ''))));
       qp.appendChild(document.createTextNode(u.q));
       li.appendChild(qp);
       var ta = mk('textarea', 'ksq-ans');
@@ -293,6 +299,32 @@
         groups[at].map(function (x) { return item(x, x.ks); }),
         '每一題是一個情境，要把幾節的觀念合起來判斷。先照自己的理解寫，再看答案要點；有漏的地方，要點下面的「用到」會連回該讀的那幾節。'));
     });
+    /* 應用題：整堂的放在一起，放在整堂主線的最下面。
+       順序打散，不照章節排：看到題目要自己判斷該用哪一節的觀念。同一堂每次的順序相同
+       （用頁名當種子），做到一半回來位置不會變。哪一節收在答案要點的「用到」裡。 */
+    if (applyQs.length) {
+      /* 放在「最後一組整合題」和「最後一題應用題所屬的章」兩者較後面的那一章：讀到那裡，每一題要用的節都讀過了 */
+      var endAt = places.length ? places[places.length - 1] : scope[0];
+      applyQs.forEach(function (u) {
+        var c = (startOf[u.ks] || '').split('-')[0];
+        if (scope.indexOf(c) > scope.indexOf(endAt)) endAt = c;
+      });
+      var endCh = document.getElementById(endAt);
+      var endProse = endCh && endCh.querySelector('.prose');
+      if (endProse) {
+        var seed = 0;
+        for (var ci = 0; ci < page.length; ci++) seed = (seed * 31 + page.charCodeAt(ci)) >>> 0;
+        var rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+        var mixed = applyQs.slice();
+        for (var mi = mixed.length - 1; mi > 0; mi--) {
+          var mj = Math.floor(rnd() * (mi + 1));
+          var mt = mixed[mi]; mixed[mi] = mixed[mj]; mixed[mj] = mt;
+        }
+        endProse.appendChild(block('quiz-apply', 'ksq-int ksq-apply', '應用題', '整堂混合出題',
+          mixed.map(function (u) { return item(u, [u.ks], '應用'); }),
+          '每一題換了數字或情境，文章裡沒有現成的答案。題目不照章節排，先判斷要用哪一節的觀念，寫下答案，再看要點；有漏的地方，要點下面的「用到」會連回那一節。'));
+      }
+    }
 
     /* 目錄打勾 (2026-11-10): in the left contents, a sub-section whose quiz is all
        answered gets ✓, a started one shows answered／total; a chapter row sums its
