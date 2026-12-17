@@ -41,6 +41,15 @@ KINDS = {"recall": "回想", "apply": "應用", "choice": "選擇"}
 NOT_IN_TEXT = "文章沒寫，答不出來"
 NUM_ONLY = re.compile(r"^\s*(?:約|大約|不到|超過|將近)?\s*[\d.,]+\s*(?:%|％|倍|步|次|個|題|成|分|秒|分鐘|小時|美元|token)?\s*(?:左右|以上|以下)?\s*$")
 LETTERS = "ABCDEFGH"
+# 小測的題幹不指文章、章、圖表（QUIZ.md〈小測的題幹不指文章〉）。「規格表上」「地圖上」是題目自己的情境，不算。
+UNIT_CITE = re.compile(r"本文|本章|本節|這一章|這一節|照文章|這篇文章|文章(?:說|寫|裡|中|提到|舉)|取捨表|現況表|〈查閱〉"
+                       r"|第\s*\d+(?:\s*[、和與到–\-]\s*\d+)*\s*章|(?<!地)圖上|(?<!規格)表上")
+_NUMTOK = re.compile(r"[\d.,]*\d\s*(?:%|％)?")
+
+
+def num_skeleton(t):
+    """選項去掉數字之後剩下的字。三個選項的骨架一樣、只有數字不同，就是在考記不記得那個數字。"""
+    return re.sub(r"\s+", "", _NUMTOK.sub("#", t))
 
 
 def shown(u):
@@ -131,6 +140,7 @@ def check(path):
             errs.append(f"#{cid} 的開頭不屬於任何一節：sections 要有一節從 #{cid} 開始")
     qids = []
     used = set()
+    legacy_cite = []
     # unit_kinds: ["choice"]（2026-11-17 James：每小節的題目只給選擇題）：unit 只能是選擇題，
     # 重點節改成至少 4 題選擇；應用與接點留給整合題。沒有這個欄位的題庫照舊（選擇＋應用）。
     choice_only = q.get("unit_kinds") == ["choice"]
@@ -145,11 +155,15 @@ def check(path):
             errs.append(f'{u["id"]}：kind 要是 {"／".join(KINDS)}')
         if not u.get("q") or not u.get("key"):
             errs.append(f'{u["id"]}：缺題目或答案要點')
-        # 2026-11-25：小測的題幹也不指文章（「本文說」「照本文的取捨表」）。指了文章，題目問的是「文章哪裡寫過」，
-        # 不是判斷；有經驗的讀者不讀文章也要看得懂題目在問什麼。新題庫加 "unit_no_cite": true 才擋（QUIZ.md）。
-        if q.get("unit_no_cite"):
-            ucite = re.search(r"本文|照文章|這篇文章|取捨表", u.get("q", ""))
-            if ucite:
+        # 2026-11-25：小測的題幹不指文章（「本文說」「照本文的取捨表」「圖上」「第 N 章」）。指了文章，題目問的是
+        # 「文章哪裡寫過」，不是判斷；有經驗的讀者不讀文章也要看得懂題目在問什麼。
+        # 2026-12-17：預設就擋。原本要題庫自己加 "unit_no_cite": true 才擋，沒加的題庫（L5–L8）就一直沒被檢查，
+        # 債也看不到。現在反過來：還沒掃過的舊題庫標 "unit_legacy": "理由"，降成 warn，每次 verify 都印題數。
+        ucite = UNIT_CITE.search(u.get("q", ""))
+        if ucite:
+            if q.get("unit_legacy"):
+                legacy_cite.append(u["id"])
+            else:
                 errs.append(f'{u["id"]}：題幹指了文章（「{ucite.group(0)}」），改成直接問判斷（QUIZ.md〈小測的題幹不指文章〉）')
         if u.get("kind") == "choice":
             cs = u.get("choices") or []
@@ -239,12 +253,27 @@ def check(path):
         cv = u.get("covers", [])
         if cv and all(c in evid for c in cv):
             errs.append(f'{u["id"]}：covers 只有 evidence 類的觀念；這類不出題，題目要測它支持的那個觀念')
-    # 選項只有數字的選擇題：答案就是一個數字，多半在考記憶。只警告：每個錯的數字各對應一種算錯的方式時可以留，
-    # 在題目加 "num_choices_ok": "理由"。
-    numonly = [u["id"] for u in q["unit"] if u.get("kind") == "choice" and u.get("choices") and not u.get("num_choices_ok")
-               and all(NUM_ONLY.match(c.get("t", "")) for c in u["choices"])]
+    # 選項只有數字，或三個選項去掉數字後一字不差（「差 1 分／差 6 分／差 12 分」「連續 2 次…低於 50%／連續 8 次…低於 25%」）：
+    # 答對只證明記得那個數字（QUIZ.md〈讀者自測優先〉）。改成問這個數字代表什麼、所以該怎麼做，數字放 key。
+    # 每個錯的數字各對應一種算錯的方式才留，在題目加 "num_choices_ok": "理由"。
+    # 2026-12-17：從 warn 改成擋，並加上「只差數字」這一種（原本的 regex 只認整個選項就是一個數字，L7 的 k3g、k12b、k19c 都沒被抓到）。
+    numonly = []
+    for u in q["unit"]:
+        if u.get("kind") != "choice" or not u.get("choices") or u.get("num_choices_ok"):
+            continue
+        sk = {num_skeleton(c.get("t", "")) for c in u["choices"]}
+        if all(NUM_ONLY.match(c.get("t", "")) for c in u["choices"]) or (len(sk) == 1 and "#" in next(iter(sk))):
+            numonly.append(u["id"])
     if numonly:
-        print(f"warn 選項只有數字 {len(numonly)} 題：{' '.join(numonly)}（改成問這個數字代表什麼；錯的數字各對應一種算錯的方式才留，加 num_choices_ok）")
+        msg = f"選項只有數字或只差數字 {len(numonly)} 題：{' '.join(numonly)}（改成問這個數字代表什麼，數字放 key；錯的數字各對應一種算錯的方式才留，加 num_choices_ok）"
+        if q.get("unit_legacy"):
+            print("warn " + msg)
+        else:
+            errs.append(msg)
+    if legacy_cite:
+        print(f"warn 舊題庫（unit_legacy）：題幹指了文章 {len(legacy_cite)} 題，還沒照〈小測的題幹不指文章〉掃過；掃完拿掉 unit_legacy")
+    elif q.get("unit_legacy") and not numonly:
+        errs.append('unit_legacy 可以拿掉了：這份題庫已經沒有指文章或只差數字的題')
     if legacy:
         print(f"warn 整合題的題幹指了章或文章 {len(legacy)} 題：{' '.join(legacy)}（舊題庫，改寫成情境加判斷之後拿掉 int_cites_legacy；QUIZ.md〈整合題考觀念〉）")
     for e in errs:
@@ -574,7 +603,8 @@ def init(path):
         out.append(s_)
     out = [{"id": f"k{i}", "from": s_["from"], "title": s_["title"], "core": False, "points": []}
            for i, s_ in enumerate(out, 1)]
-    q = {"version": 1, "note": f"題庫：{Path(path).stem.upper()}（規則見 guide/QUIZ.md）。", "scope": scope,
+    # unit_kinds：新題庫的 unit 只出選擇題（2026-11-17）。init 直接寫進去，不靠人記得加（2026-12-17）。
+    q = {"version": 1, "note": f"題庫：{Path(path).stem.upper()}（規則見 guide/QUIZ.md）。", "unit_kinds": ["choice"], "scope": scope,
          "sections": out, "unit": [], "integration": []}
     body = json.dumps(q, ensure_ascii=False, indent=1)
     m = re.search(r'<script src="app\.js(\?v=[^"]*)?"></script>', src)

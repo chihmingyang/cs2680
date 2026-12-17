@@ -19,7 +19,7 @@ description: 替一堂建題庫（每一節的小測與整合題）時用：Jame
 - `mkdir -p notes/quiz/lXX`。
 - 讀 `guide/QUIZ.md` 的〈讀者自測優先〉〈出題規則〉〈觀念涵蓋〉三節。讀者自測優先（2026-11-11）：題目問含義，不問精確值和出處；那一類在觀念清單標 `evidence`、不出題，數字由 `tools/check_numbers.py` 對照 `guide/sources/lXX.md`（`verify.sh` 會跑）。
 
-- **新題庫的 unit 只出選擇題**（2026-11-17 James，`guide/QUIZ.md`〈每小節只出選擇題〉）：`init` 之後在頁面的 JSON 加 `"unit_kinds": ["choice"]`；給出題 agent 的 prompt 多一行「這一堂的 unit 只出選擇題，照 brief 的〈只出選擇題的題庫〉」。問答題只有整合題，所以開卷的評分包只有整合題。下面寫到 apply 的地方，照 QUIZ.md 那一節讀。
+- **新題庫的 unit 只出選擇題**（2026-11-17 James，`guide/QUIZ.md`〈每小節只出選擇題〉）：`init` 會直接寫 `"unit_kinds": ["choice"]`（2026-12-17 起，不必手動加）；給出題 agent 的 prompt 多一行「這一堂的 unit 只出選擇題，照 brief 的〈只出選擇題的題庫〉」。問答題只有整合題，所以開卷的評分包只有整合題。下面寫到 apply 的地方，照 QUIZ.md 那一節讀。
 
 ## 1. 切節：`init`
 
@@ -165,6 +165,15 @@ python3 -I tools/shot_article.py docs/lXX.html   # 看一章：每節後面有�
 - 作答者指出的**文章本身**的問題，一條一行，他決定要不要改正文。
 - 切節和 `core` 的判斷：哪幾節是重點、為什麼；哪幾章併成一節。
 - 哪裡要他確認。
+
+## 掃一份舊題庫（`unit_legacy`）
+
+`quiz.py check` 印「舊題庫（unit_legacy）」的那幾堂，還沒照〈讀者自測優先〉〈小測的題幹不指文章〉掃過。L7 是 2026-12-17 掃的，做法：
+
+1. 整份題目和觀念清單讀一次，每題分四類：只改題幹；整題改寫成問含義或新情境；刪（出處、圖表位置、編排、精確值、名字對照）；不動。
+2. 刪題對應的觀念改標 `evidence`；量測類的觀念改寫成「發現 → 所以」，數字另列一條 `evidence`。
+3. 拿掉 `unit_legacy`，`check` 清到零。
+4. 整題改寫的跑閉卷，改過的全部跑開卷（照上面第 4、5 步，只列改過的題號）。
 
 ## 只改了某一節（維護）
 
