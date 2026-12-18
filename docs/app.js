@@ -639,6 +639,84 @@
     var t = sub && sub.link.querySelector('.sn-t');
     return t ? t.textContent : (spy[active].link.getAttribute('data-short') || '');
   }
+  /* 讀到哪一章哪一節（2026-12-18）: 章號、章名 › 節號、節名、本章第幾節。寬螢幕在頂列中間，
+     窄螢幕在頂列下面一行；不在任何一章裡就清空（CSS 的 :empty 會收起來）。 */
+  var crumbs = [];
+  (function () {
+    var inner = topbar && topbar.querySelector('.topbar-inner');
+    var brand = inner && inner.querySelector('.brand');
+    if (!inner || !brand || !document.querySelector('.ideas > .idea')) return;
+    var a = document.createElement('div');
+    a.className = 'tb-where';
+    brand.parentNode.insertBefore(a, brand.nextSibling);
+    var b = document.createElement('div');
+    b.className = 'tb-where';
+    topbar.insertBefore(b, inner.nextSibling);
+    crumbs = [a, b];
+    b.addEventListener('click', function () { var o = document.querySelector('.sn-open'); if (o) o.click(); });
+  })();
+  function span(cls, text) { var e = document.createElement('span'); e.className = cls; e.textContent = text; return e; }
+  function showCrumb(sub, sub2) {
+    if (!crumbs.length) return;
+    var isCh = sub && sub.link.classList.contains('sn-sub') && sub.link.closest('.sn-ideas');
+    var no = isCh && sub.link.querySelector('.sn-n');
+    var t = isCh && sub.link.querySelector('.sn-t');
+    for (var i = 0; i < crumbs.length; i++) {
+      var c = crumbs[i];
+      c.textContent = '';
+      if (!t) continue;
+      var ch = span('ch', '');
+      if (no) ch.appendChild(span('n', no.textContent));
+      var ct = document.createElement('b'); ct.className = 't'; ct.textContent = t.textContent; ch.appendChild(ct);
+      c.appendChild(ch);
+      if (sub2 && no) {
+        var k = sub.subs.indexOf(sub2) + 1;
+        c.appendChild(span('sep', '›'));
+        var se = span('se', '');
+        se.appendChild(span('n', no.textContent + '.' + k));
+        var qt = sub2.link.querySelector('.sn-qt');
+        se.appendChild(span('t', (qt || sub2.link).textContent));
+        c.appendChild(se);
+        c.appendChild(span('of', k + ' / ' + sub.subs.length));
+      }
+    }
+    setTopbarH();
+  }
+  /* 章首的「本章 N 節」（2026-12-18）: 從這一章的節標題產生，放在章的開場段落之後、第一節之前。
+     只有一節的章不放。HTML 不寫，所以改標題不必同步。 */
+  (function () {
+    var chs = document.querySelectorAll('.ideas > .idea');
+    for (var i = 0; i < chs.length; i++) {
+      var no = chs[i].querySelector(':scope > h3 > .idea-no');
+      var prose = chs[i].querySelector(':scope > .prose');
+      if (!no || !prose) continue;
+      var heads = prose.querySelectorAll(':scope > p[id^="i"][id*="-"]');
+      var list = [];
+      for (var j = 0; j < heads.length; j++) {
+        var hb = heads[j].querySelector(':scope > b');
+        if (hb) list.push({ p: heads[j], t: hb.textContent.replace(/[。：:\s]+$/, '') });
+      }
+      if (list.length < 2) continue;
+      var box = document.createElement('nav');
+      box.className = 'ch-map';
+      box.setAttribute('aria-label', '本章的節');
+      var h = document.createElement('p');
+      h.className = 'ch-map-h';
+      h.textContent = '本章 ' + list.length + ' 節';
+      box.appendChild(h);
+      var ol = document.createElement('ol');
+      for (var m = 0; m < list.length; m++) {
+        var li = document.createElement('li');
+        var a = document.createElement('a');
+        a.href = '#' + list[m].p.id;
+        a.appendChild(span('', no.textContent + '.' + (m + 1)));
+        a.appendChild(document.createTextNode(list[m].t));
+        li.appendChild(a); ol.appendChild(li);
+      }
+      box.appendChild(ol);
+      prose.insertBefore(box, list[0].p);
+    }
+  })();
   function readingLine() {
     return (topbar ? topbar.getBoundingClientRect().bottom : 0) + Math.min(160, window.innerHeight * 0.25);
   }
@@ -707,6 +785,7 @@
     lastSub = sub;
     lastSub2 = sub2;
     if (whereEl) whereEl.textContent = active >= 0 ? (whereText(active, sub) || '目錄') : '目錄';
+    showCrumb(sub, sub2);
     keepInView(sub2 ? sub2.link : (sub ? sub.link : (active >= 0 ? spy[active].link : null)));
   }
   function requestSpy() {

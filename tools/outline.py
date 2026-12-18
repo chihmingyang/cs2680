@@ -58,8 +58,10 @@ def outline(src):
         top = re.sub(r"<details\b.*?</details>", "", part, flags=re.S)
         subs = []
         if no:
-            for sid, st in re.findall(r'<p id="(i\d+-\d+)"[^>]*>(?:<span class="anchor" id="[^"]+"></span>)*<b>(.*?)</b>', top, re.S):
-                subs.append((sid, f'{no}.{sid.split("-")[1]}', strip_end(text(st))))
+            # 節號照頁面上的順序（和正文、側欄用 CSS counter 顯示的編號一致），不照 id 的尾數：
+            # L2 第 2 章、L3 第 4–6 章的 id 沒有重編（2026-12-18）
+            for k, (sid, st) in enumerate(re.findall(r'<p id="(i\d+-\d+)"[^>]*>(?:<span class="anchor" id="[^"]+"></span>)*<b>(.*?)</b>', top, re.S), 1):
+                subs.append((sid, f'{no}.{k}', strip_end(text(st))))
         out.append((iid, no, title, subs))
     return out
 

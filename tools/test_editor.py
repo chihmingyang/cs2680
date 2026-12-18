@@ -297,7 +297,7 @@ def main():
         page.wait_for_timeout(400)
 
         # a list item gets emptied: it must disappear from the source
-        li = page.locator(f"{CH} .prose li").first
+        li = page.locator(f"{CH} .prose li:not(.ch-map li)").first
         li.scroll_into_view_if_needed()
         li_text = li.inner_text()
         li.click()
@@ -307,7 +307,7 @@ def main():
 
         # a link inside a block does not navigate while editing
         url_before = page.url
-        link = page.locator(f"{CH} .prose a.ref, {CH} .prose a").first
+        link = page.locator(f"{CH} .prose a.ref, {CH} .prose a:not(.ch-map a)").first
         if link.count():
             link.scroll_into_view_if_needed()
             link.click()
