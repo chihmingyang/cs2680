@@ -82,7 +82,7 @@
 - **文章是主體，slides 是輔助**（2026-10-25 定，取代之前「配著 slides 讀」的定位）。讀者要能不看 slides 從頭讀到尾，讀完就跟上這堂的內容；頁碼只是出處，想對照時再打開。原因：只看 slides 吸收效果不好，教授給的名詞（semantic search、glob、LSP、hook、proxy）在 slide 上沒講清楚，成員要靠一問一答才懂，所以文章要把這些問答先寫進去。
 - **由淺入深、流暢連貫。** 每一章從讀者已經知道的東西出發（一個 model 單獨能做什麼 → 加 tool → 加 loop），再往下走。章與章、段與段要接得上：每章開頭一句說這章從哪裡來，段落開頭一句說這段要講什麼。
 - **業界的詞優先，先接上讀者已經會的東西。**（2026-11-13，James：「你應該優先使用業界的 term」）一節要講的東西，業界已經有名字（RAG、semantic search、rerank、metadata filter、ranking signal），就在這一節的第一句用那個名字，再講這裡和它差在哪裡。不要另取一個名字把它包起來：讀者要先學新詞，再自己認出「這就是 RAG」。業界的詞有三個好處：讀者可能已經會、查得到、和同事講得通。只有業界沒有名字時才自己取，取了要標「本文的整理」。寫的順序是「已知 → 只靠已知哪裡不夠 → 新增的部分」。起因：L6b 第 4 章把 RAG 的 retrieve 寫成「五個訊號，放在不同的位置」，整章沒有出現 RAG 這個詞，James 讀完問「這不就是 RAG 流程嗎？」。
-- **一個觀念一個名字，用英文的業界或 API 用語。**（2026-11-16，James：「provider、prefix cache、cache read、fresh input、cache write、output、decode 這些都用英文會不會比較好，我在腦袋就不用中英文切換？」）同一件事只用一個名字，整頁一致；不要為了句子「像中文」再配一個中文別名（cache read 又叫「讀快取」、cache write 又叫「寫入」「重算」）。別名讓讀者每次都要確認是不是同一件事，審查也會標 R15，修的時候又要補橋接句。名字選讀者在工具裡會看到的那一個：API 的 `usage` 欄位、帳單、`/usage` 的輸出。中文只用在動詞和解釋（「過期了要重算一次」），那是在講發生了什麼，不是在取名字。全站已有名字的，跟著全站（L8 用 prefix cache，不用 prompt cache；API 文件的叫法在第一次出現時提一次）。L8 是第一堂，其他堂還沒改。
+- **一個觀念一個名字，用英文的業界或 API 用語。**（2026-11-16，James：「provider、prefix cache、cache read、fresh input、cache write、output、decode 這些都用英文會不會比較好，我在腦袋就不用中英文切換？」）同一件事只用一個名字，整頁一致；不要為了句子「像中文」再配一個中文別名（cache read 又叫「讀快取」、cache write 又叫「寫入」「重算」）。別名讓讀者每次都要確認是不是同一件事，審查也會標 R15，修的時候又要補橋接句。名字選讀者在工具裡會看到的那一個：API 的 `usage` 欄位、帳單、`/usage` 的輸出。中文只用在動詞和解釋（「過期了要重算一次」），那是在講發生了什麼，不是在取名字。全站已有名字的，跟著全站（L8 用 prefix cache，不用 prompt cache；API 文件的叫法在第一次出現時提一次）。L8 是第一堂，其他堂還沒改。2026-12-18 L7 的 saturation 照這條改（James：「saturation 應該是專業字，不太需要用中文，第一次出現翻譯一下就好」）：名詞用 saturation，狀態用 saturated，中文「飽和」只在第一次出現時放括號。
   - L8 的對照：讀快取 → cache read；fresh input、寫入 → cache write；命中、命中率、沒命中 → cache hit、hit rate、cache miss；過期重算 → cache miss；Prompt cache（第 3 章標題）→ Prefix cache；淨節省、毛節省、反向成本（第 4 章）→ net savings、gross savings、added cost。
   - **讀者已知的詞（草稿，James 可以增刪）**：這些詞是什麼，讀者知道；直接拿來當起點，最多附半句提醒。它們的實作細節讀者不一定會，用到細節時照下一條講清楚。清單：LLM、token、prompt、context window、embedding、vector DB、RAG、semantic search、top-k、API、JSON、SQL（`WHERE`、`ORDER BY`）、cache、git、CI、container。
 - **不預設讀者懂。** 少見或複雜的觀念在第一次出現的地方就講清楚：是什麼、怎麼運作、一個具體例子、代價是什麼，通常是一整段，不是半句。不要用「見觀念補充」「見深入」把解釋推走；觀念補充只放查閱用的短版（第 4 節第 3 段）。讀者是軟體工程師，但不要假設他用過 Claude Code 或讀過前幾堂。
@@ -251,7 +251,7 @@ James：「其實沒人會去看延伸閱讀，光看完原文就花時間了。
 **兩檔都適用**：
 
 1. 主動語態，不寫「被」。
-2. 標準術語保留英文：context window、harness、subagent、prefix cache、KV cache、prefill、decode、batching、compaction、benchmark、throughput、latency、secret、credential 等。第一次出現可加一句中文說明。中文裡有現成的詞也一樣：「秘密」不寫，寫 secret（2026-11-27 James 改 L8b）；`check_article.py` 對 James 改過的中譯會 warn。
+2. 標準術語保留英文：context window、harness、subagent、prefix cache、KV cache、prefill、decode、batching、compaction、benchmark、saturation、throughput、latency、secret、credential 等。第一次出現可加一句中文說明。中文裡有現成的詞也一樣：「秘密」不寫，寫 secret（2026-11-27 James 改 L8b）；`check_article.py` 對 James 改過的中譯會 warn。
 3. 不用填充詞（其實、基本上、非常、相當、可以說、事實上、簡單來說）、成語、破折號插入語、「不是 X，而是 Y」句型。
 4. 數字用阿拉伯數字，保留單位。每個數字前面寫它量的是什麼，有對照就把倍數或差距算好，並讓讀者看得出它撐起哪個結論；兩組以上並排就做成表或圖，不要把一張表塞進一句話。Tldr 和摘要只留撐起論點的一兩個數字（2026-11-07，起因 L1 tldr「聊天是 1 次、750 token、105 token」；審查時是 `REVIEW_READABILITY.md` 的 R12）。
 5. 全形標點；中英文之間半形空格。新寫的檔案或片段先跑 `tools/punct.py FILE --diff` 看它會改什麼，再不帶 `--diff` 執行。**不要對既有頁面整頁跑**：頁面裡的數學式與英文片語（`× (1 + 2)`、`Fail?`）要維持 ASCII，2026-10-19 的規則版本已經避開大多數，但仍先看 diff。
