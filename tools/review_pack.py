@@ -58,6 +58,8 @@ class Node:
                 out.append(c)
             elif c.tag in ("svg", "script", "style"):
                 continue
+            elif c.tag == "math":
+                out.append(" " + math_text(c) + " ")
             elif c.tag == "br":
                 out.append(" / ")
             elif c.tag == "sup":
@@ -74,6 +76,35 @@ class Node:
                 if pred(c):
                     yield c
                 yield from c.find_all(pred)
+
+
+def math_text(n):
+    """MathML as a reader would say it in one line (2026-12-20: the pack used to glue
+    a stacked fraction into '(ck)(nk)', so the reviewer saw something no reader sees).
+    Binomial (mfrac linethickness=0) -> 'n choose k'; fraction -> 'a ÷ b'; sub/sup -> _ and ^."""
+    def lin(x):
+        if isinstance(x, str):
+            return x.strip()
+        kids = [c for c in x.children if isinstance(c, Node) or c.strip()]
+        if x.tag == "mfrac" and len(kids) == 2:
+            a, b = lin(kids[0]), lin(kids[1])
+            if x.attrs.get("linethickness") == "0":
+                return f"{a} choose {b}"
+            wrap = lambda t: f"({t})" if (" " in t and not (t.startswith("(") and t.endswith(")"))) else t
+            return f"{wrap(a)} ÷ {wrap(b)}"
+        if x.tag in ("msubsup", "msub", "msup") and kids:
+            base = lin(kids[0])
+            if x.tag == "msubsup" and len(kids) == 3:
+                return f"{base}_{lin(kids[1])}^{lin(kids[2])}"
+            return f"{base}{'_' if x.tag == 'msub' else '^'}{lin(kids[1]) if len(kids) > 1 else ''}"
+        if x.tag == "mo":
+            t = lin_join(kids)
+            return t if t in ("(", ")") else f" {t} "
+        return lin_join(kids)
+    def lin_join(kids):
+        return "".join(lin(k) for k in kids)
+    t = re.sub(r"\s+", " ", lin(n)).strip()
+    return t.replace("( ", "(").replace(" )", ")")
 
 
 class Tree(HTMLParser):
