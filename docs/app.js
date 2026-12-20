@@ -19,6 +19,85 @@
     else if (mq.addListener) mq.addListener(fn);
   }
 
+  /* 標題分兩層（2026-12-20，James：「有辦法兼顧一目瞭然的排版嗎」）: 章名和小標寫成「概念名：講它的哪一面」
+     （STYLE_ARTICLE 第 2 節〈標題是節點〉），整句排成同一種字會折行，找不到節點。側欄的節、章首的
+     「本章 N 節」、正文的小標都在第一個全形冒號切開：概念名一行、深色；說明小一號、淡色。HTML 不寫這些
+     span，所以改標題不必同步；沒有冒號的標題整個當概念名。冒號和句尾的句號留在 DOM 裡、由 CSS 藏起來，
+     textContent 和原始碼一樣（edit.js 的比對、留言的定位照舊）。正文的小標在編輯模式要還原成原始碼的
+     樣子：edit.js 開始編輯時呼叫 cs2680Heads.reset()，結束時呼叫 apply()。 */
+  function hdSpan(cls, text) {
+    var e = document.createElement('span');
+    e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+  function splitHead(el, opts) {
+    if (!el || el.querySelector('.hd-k')) return false;
+    var nodes = Array.prototype.slice.call(el.childNodes);
+    var at = -1, pos = -1, i;
+    for (i = 0; i < nodes.length && at < 0; i++) {
+      if (nodes[i].nodeType !== 3) continue;
+      pos = nodes[i].nodeValue.indexOf('：');
+      if (pos >= 0) at = i;
+    }
+    /* 冒號後面沒有字（「…：」結尾）就不算有說明 */
+    if (at >= 0 && at === nodes.length - 1 && !nodes[at].nodeValue.slice(pos + 1).replace(/[。\s]/g, '')) at = -1;
+    if (at < 0 && !(opts && opts.always)) return false;
+    var box = hdSpan('hd'), k = hdSpan('hd-k'), last = k;
+    box.appendChild(k);
+    if (at < 0) {
+      for (i = 0; i < nodes.length; i++) k.appendChild(nodes[i]);
+    } else {
+      var d = hdSpan('hd-d'), v = nodes[at].nodeValue;
+      for (i = 0; i < at; i++) k.appendChild(nodes[i]);
+      k.appendChild(document.createTextNode(v.slice(0, pos)));
+      d.appendChild(document.createTextNode(v.slice(pos + 1)));
+      for (i = at + 1; i < nodes.length; i++) d.appendChild(nodes[i]);
+      el.removeChild(nodes[at]);
+      box.appendChild(hdSpan('hd-sep', '：'));
+      box.appendChild(d);
+      last = d;
+    }
+    /* 小標句尾的句號：分成兩行之後不顯示 */
+    var tail = last.lastChild;
+    if (opts && opts.stop && tail && tail.nodeType === 3 && /。\s*$/.test(tail.nodeValue)) {
+      var cut = tail.nodeValue.lastIndexOf('。');
+      var end = hdSpan('hd-end', tail.nodeValue.slice(cut));
+      tail.nodeValue = tail.nodeValue.slice(0, cut);
+      box.appendChild(end);
+    }
+    el.appendChild(box);
+    return true;
+  }
+  var headKept = [];
+  function bodyHeads() {
+    return document.querySelectorAll('.ideas > .idea > .prose > p[id^="i"][id*="-"] > b:first-of-type');
+  }
+  function splitBodyHeads() {
+    if (root.classList.contains('ed-on')) return;
+    var bs = bodyHeads();
+    for (var i = 0; i < bs.length; i++) {
+      var b = bs[i];
+      if (!b.closest('.idea').querySelector(':scope > h3 > .idea-no') || b.previousElementSibling && !b.previousElementSibling.classList.contains('anchor')) continue;
+      var html = b.innerHTML;
+      if (splitHead(b, { stop: true })) headKept.push({ el: b, html: html });
+    }
+  }
+  function resetBodyHeads() {
+    for (var i = 0; i < headKept.length; i++) {
+      var r = headKept[i];
+      if (r.el.querySelector(':scope > .hd')) r.el.innerHTML = r.html;
+    }
+    headKept = [];
+  }
+  function splitNavHeads() {
+    var as = document.querySelectorAll('#sidenav .sn-ideas .sn-sub2');
+    for (var i = 0; i < as.length; i++) splitHead(as[i].querySelector('.sn-qt') || as[i], { always: true });
+  }
+  splitNavHeads();
+  splitBodyHeads();
+  window.cs2680Heads = { reset: resetBodyHeads, apply: splitBodyHeads, nav: splitNavHeads };
+
   /* 搬走的錨點 (2026-11-10): when a lesson is split by idea (L6 → L6 + L6b), the old page keeps
      <script type="application/json" id="moved">{"to": "l06b.html", "ids": {"old": "new"}}</script>.
      A link to an id that is no longer on this page goes to where that content lives now. */
@@ -674,7 +753,8 @@
         c.appendChild(span('sep', '›'));
         var se = span('se', '');
         se.appendChild(span('n', no.textContent + '.' + k));
-        var qt = sub2.link.querySelector('.sn-qt');
+        /* 頂列只放概念名：整句太長，會被截掉 */
+        var qt = sub2.link.querySelector('.hd-k') || sub2.link.querySelector('.sn-qt');
         se.appendChild(span('t', (qt || sub2.link).textContent));
         c.appendChild(se);
         c.appendChild(span('of', k + ' / ' + sub.subs.length));
@@ -710,7 +790,9 @@
         var a = document.createElement('a');
         a.href = '#' + list[m].p.id;
         a.appendChild(span('', no.textContent + '.' + (m + 1)));
-        a.appendChild(document.createTextNode(list[m].t));
+        var cm = span('cm-t', list[m].t);
+        splitHead(cm, { always: true });
+        a.appendChild(cm);
         li.appendChild(a); ol.appendChild(li);
       }
       box.appendChild(ol);
@@ -1062,7 +1144,7 @@
     document.head.appendChild(edCss);
     function addJs() {
       var edJs = document.createElement('script');
-      edJs.src = 'edit.js?v=20261119a';
+      edJs.src = 'edit.js?v=20261220a';
       document.body.appendChild(edJs);
     }
     /* wait for code.js: it runs right after this file and rewrites code blocks */

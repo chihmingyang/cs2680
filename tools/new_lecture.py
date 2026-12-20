@@ -142,7 +142,7 @@ def main():
   </div>
 </main>
 </div>
-<script src="app.js?v=20261119a"></script>
+<script src="app.js?v=20261220a"></script>
 <script src="code.js"></script>
 </body>
 </html>

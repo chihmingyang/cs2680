@@ -14,12 +14,14 @@
 lXX 也可以寫成檔案路徑。大綱的取法和側欄一樣（assemble_v7.v7_secs）：h3 是章，章裡不在 <details> 內的
 <p id="iN-M"><b>小標</b> 是節。
 
-lint 抓的是機械看得出來的四種（都只 warn）：
+lint 抓的是機械看得出來的幾種（都只 warn）：
   指代      標題裡有「它」「這兩」「上面」這類要靠上下文才懂的詞
   只有數量  「四個上限」「三種時機」「兩件事要記」：寫了幾個，沒列出是哪幾個（「兩個 model」這種泛指不算）
   重名      同一頁兩個標題一樣（mind map 上分不出來）
   前綴      「本文的判斷：」開頭：佔掉概念名的位置，標示改寫在內文
   只有主題  小標不到五個單位又沒有冒號（「成功率」「Hit rate」「怎麼查」），沒說講它的哪一面
+  太長      概念名（第一個全形冒號之前）寬過 13 個全形字，或說明寬過 15：側欄會折行（2026-12-20）。
+            只在 lint --width 時報（python3 -I tools/outline.py lint l07 --width），verify.sh 不跑
 概念名有沒有用業界的詞、單看懂不懂，機械判斷不了，靠 pack／score 的測試。
 """
 import html
@@ -27,6 +29,7 @@ import json
 import random
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -90,6 +93,14 @@ def units(t):
     return len(re.findall(r"[A-Za-z0-9_/÷×.+-]+|[^\sA-Za-z0-9_/÷×.+\-，。：:、（）()]", t))
 
 
+MAX_HEAD, MAX_TAIL = 13, 15   # 側欄 248px：概念名 12.5px、說明 11.5px，量出來一行約 14 與 15.5 個全形字
+
+
+def width(t):
+    """排版寬度，單位是一個全形字：中日韓字與全形標點算 1，其他（英數、半形標點、空白）算 0.55。"""
+    return sum(1 if unicodedata.east_asian_width(c) in "WF" else 0.55 for c in t.strip())
+
+
 def lint_page(src):
     """[(節號, 類別, 標題)]"""
     out, seen = [], {}
@@ -108,6 +119,12 @@ def lint_page(src):
                 out.append((n, "前綴（本文的判斷／推論：標示寫在內文）", t))
             if not is_ch and "：" not in t and ":" not in t and units(t) <= 4 and not re.search(r"[，,]", t):
                 out.append((n, "只有主題，沒說講它的哪一面", t))
+            # 側欄把標題在第一個全形冒號切成概念名與說明，各排一行（STYLE_ARTICLE 第 2 節〈標題分兩層〉）
+            head, _, tail = t.partition("：")
+            if width(head) > MAX_HEAD:
+                out.append((n, f"概念名太長（寬 {width(head):.0f}，側欄一行約放 {MAX_HEAD}）", t))
+            if not is_ch and width(tail) > MAX_TAIL:
+                out.append((n, f"說明太長（寬 {width(tail):.0f}，側欄一行約放 {MAX_TAIL}）", t))
             key = re.sub(r"[\s。：:，,、（）()]", "", t).lower()
             if key in seen:
                 out.append((n, f"重名（和 {seen[key]} 一樣）", t))
@@ -117,6 +134,9 @@ def lint_page(src):
 
 
 def lint(args):
+    # 長度只在 --width 時報：規則 2026-12-20 才有，已改過的堂有兩百多個標題超過，平常的 lint 不讓它蓋掉別的
+    wide = "--width" in args
+    args = [a for a in args if a != "--width"]
     pages = ([p for p in sorted((ROOT / "docs").glob("l[0-9][0-9]*.html")) if re.fullmatch(r"l\d\d[a-z]?", p.stem)]
              if args == ["all"] else [path_of(a) for a in args])
     total = 0
@@ -125,6 +145,8 @@ def lint(args):
         if 'id="s-ideas"' not in src:
             continue
         for n, kind, t in lint_page(src):
+            if ("太長" in kind) != wide:
+                continue
             total += 1
             print(f"warn {p.stem} {n} {kind}：{t}")
     print("OK" if not total else f"{total} 個標題要看（STYLE_ARTICLE 第 2 節〈標題是節點〉；只提示）")

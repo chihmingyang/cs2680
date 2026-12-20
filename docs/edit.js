@@ -190,6 +190,8 @@
   function indexBlocks() {
     /* calc.js redraws interactive figures; put them back to the source state first */
     if (window.cs2680Calc) window.cs2680Calc.resetAll();
+    /* app.js splits a 小標 into 概念名 and 說明 for display; the source has neither span */
+    if (window.cs2680Heads) window.cs2680Heads.reset();
     recs = new WeakMap();
     var seen = {};
     var all = main.querySelectorAll('p,li,h1,h2,h3,h4,h5,td,th,figcaption,blockquote,dt,dd,div');
@@ -786,6 +788,7 @@
       label.innerHTML = m[2];
       if (t && t.textContent !== label.textContent) t.textContent = label.textContent;
     }
+    if (window.cs2680Heads) window.cs2680Heads.nav();
   }
 
   /* a short summary of this save; the starting text of the commit message */
@@ -1164,6 +1167,7 @@
       deactivate();
       moveHandle(null);
       if (bar) bar.hidden = true;
+      if (window.cs2680Heads) window.cs2680Heads.apply();
     }
     editBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     pinBar();
