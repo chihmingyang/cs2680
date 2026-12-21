@@ -654,34 +654,96 @@
               <div class="table-wrap"><table>
                 <thead><tr><th>來源</th><th>是什麼</th><th>多大</th><th>怎麼壓</th></tr></thead>
                 <tbody>
-                  <tr><td><b>題目抽樣</b></td><td>這 N 題剛好對它有利</td><td>50 題、成功率 0.8 時，95% margin of error 約 ±11 分（換很多組題，約 95% 的分數會落在正確值 ± 11 分裡；下面算）</td><td><strong>加題目</strong></td></tr>
+                  <tr><td><b>題目抽樣</b></td><td>這 N 題剛好對它有利</td><td>50 題、成功率 0.8 時，95% margin of error 約 ±11 分（換很多組題，約 95% 的分數會落在真正的成功率 ± 11 分裡；下面算）</td><td><strong>加題目</strong></td></tr>
                   <tr><td><b>每次執行不同</b></td><td>Model 抽下一個字時帶隨機性（temperature 越高越隨機），tool 每次回傳不同，一步走偏後面跟著偏；<a href="l01.html#i9-1">L1 講過</a> temperature 設成 0 也不保證重現</td><td>Terminal-Bench 4.0 榜上，同一組 66 題重跑 5 次，95% margin of error 約 ±3 分（下面的圖）</td><td><strong>每題跑 k 次</strong></td></tr>
                   <tr><td><b>基礎設施</b></td><td>跑題目的 VM 給多少資源、model 的 API 出錯或變慢、網路斷線</td><td><a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Terminal-Bench 2.0</a> 最多差 6 分（只改 VM 資源，資源最少和最多的兩種設定之間；第 1 章）</td><td><strong>固定並公開設定</strong>；換不同時段、不同天重跑（Anthropic 觀察到通過率會隨時段起伏，推測和 API 的流量有關，沒有正式量過）</td></tr>
                 </tbody>
               </table></div>
-              <p>同一個 agent 做同一題，每次結果可能不同，所以<strong>只跑一次的分數大多是 noise</strong>。意思是：<strong>兩個只跑一次的分數差幾分，多半分不出是能力還是運氣</strong>；差多少才算數，下面量。下面依上表的順序把三種 noise 各量一次：先算最容易算的題目抽樣，再看重跑和基礎設施。沒學過統計也讀得下去：會用到的三組詞，各有一個用圖解釋的「背景」欄，點開就能看，<a class="tm" href="#n-stat-se">standard error 與 margin of error</a>、<a class="tm" href="#n-ci">confidence interval</a>、<a class="tm" href="#n-pvalue">p-value</a>。</p>
-              <p id="i4-1"><span class="anchor" id="t5"></span><b>Standard error：題數決定分數的誤差。</b>Benchmark 的題目只是這類任務的一組樣本，換一組題目，平均分數就會不同。會差多少可以估。算之前先定義四項：</p>
+              <p>同一個 agent 做同一題，每次結果可能不同，所以<strong>只跑一次的分數大多是 noise</strong>。意思是：<strong>兩個只跑一次的分數差幾分，多半分不出是能力還是運氣</strong>；差多少才算數，下面量。下面依上表的順序把三種 noise 各量一次：先算最容易算的題目抽樣，再看重跑和基礎設施。沒學過統計也讀得下去：會用到的四組詞，各有一個用圖解釋的「背景」欄，點開就能看，<a class="tm" href="#n-stat-var">variance 與 standard deviation</a>、<a class="tm" href="#n-stat-se">standard error 與 margin of error</a>、<a class="tm" href="#n-ci">confidence interval</a>、<a class="tm" href="#n-pvalue">p-value</a>。</p>
+              <p id="i4-1"><span class="anchor" id="t5"></span><b>Standard error：題數決定分數的誤差。</b>Benchmark 的題目只是這類任務的一組樣本，換一組題目，平均分數就會不同。算會差多少之前，先定義六項：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>名稱</th><th>意思</th></tr></thead>
                 <tbody>
                   <tr><td>N</td><td>題數</td></tr>
                   <tr><td>p</td><td>成功率，80% 寫成 0.8</td></tr>
-                  <tr><td>SE（<a class="tm" href="#n-stat-se">standard error</a>，標準誤）</td><td>換一組題目，平均值大約會動多少</td></tr>
-                  <tr><td>Margin of error（± 後面的數字）</td><td>換很多組題目，約 95% 的平均分數離正確值不超過這個距離</td></tr>
+                  <tr><td><a class="tm" href="#n-stat-var">Variance</a>（變異數）</td><td>每個結果離平均的距離，平方之後再取平均</td></tr>
+                  <tr><td>SD（<a class="tm" href="#n-stat-var">standard deviation</a>，標準差）</td><td>Variance 開根號，從「距離的平方」變回距離：結果通常離平均多遠</td></tr>
+                  <tr><td>SE（<a class="tm" href="#n-stat-se">standard error</a>，標準誤）</td><td>平均分數的 SD：換一組題目，平均分數通常會動多少</td></tr>
+                  <tr><td>Margin of error（± 後面的數字）</td><td>換很多組題目，約 95% 的平均分數，離這個 agent 真正的成功率不超過這個距離</td></tr>
                 </tbody>
               </table></div>
-              <p>一個分數的誤差分兩步算：先算 SE，再乘 1.96 得到 margin of error。1.96 是 normal distribution（常態分布）對應 95% 的倍數，換成別的百分比就乘別的數。下表右欄用 50 題、成功率 0.8 示範：</p>
+              <p>SE 從一題推起。一題只有過和不過兩種結果，過記成 1，不過記成 0，很多題平均起來就是成功率 p。先算一題的 variance，開根號得到一題的 SD，這是只考一題時分數會動多少。<strong>考 N 題再平均，好運和壞運會互相抵掉一部分</strong>，SD 縮小成 <math><mrow><msqrt><mrow><mi>N</mi></mrow></msqrt></mrow></math> 分之一，這就是 SE。</p>
+              <p>SE 再乘 1.96 就得到 margin of error。1.96 是 normal distribution（常態分布，中間高、兩邊低的鐘形）對應 95% 的倍數，換成別的百分比就乘別的數。下表右欄用 50 題、成功率 0.8 示範。SE 的式子怎麼推出來、1.96 怎麼來，分別寫在表後面的第一個和第二個背景欄：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>50 題、p = 0.8</th></tr></thead>
                 <tbody>
-                  <tr><td>SE</td><td class="eq"><math><mstyle displaystyle="true"><msqrt><mrow><mfrac><mrow><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow><mrow><mi>N</mi></mrow></mfrac></mrow></msqrt></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><msqrt><mrow><mfrac><mrow><mn>0.8</mn><mo>×</mo><mn>0.2</mn></mrow><mrow><mn>50</mn></mrow></mfrac></mrow></msqrt><mo>≈</mo><mn>0.057</mn></mstyle></math>，也就是 5.7 分</td></tr>
-                  <tr><td>一個分數的 margin of error（95%）</td><td class="eq"><math><mstyle displaystyle="true"><mo form="prefix">±</mo><mn>1.96</mn><mo>×</mo><mi>SE</mi></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mo form="prefix">±</mo><mn>1.96</mn><mo>×</mo><mn>5.7</mn><mo>≈</mo><mo form="prefix">±</mo><mn>11.1</mn></mstyle></math> 分</td></tr>
+                  <tr><td>一題的 variance</td><td class="eq"><math><mstyle displaystyle="true"><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mn>0.8</mn><mo>×</mo><mn>0.2</mn><mo>=</mo><mn>0.16</mn></mstyle></math></td></tr>
+                  <tr><td>一題的 SD</td><td class="eq"><math><mstyle displaystyle="true"><msqrt><mrow><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow></msqrt></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><msqrt><mrow><mn>0.16</mn></mrow></msqrt><mo>=</mo><mn>0.4</mn></mstyle></math></td></tr>
+                  <tr><td>SE（N 題平均的 SD）</td><td class="eq"><math><mstyle displaystyle="true"><mfrac><mrow><mi>SD</mi></mrow><mrow><msqrt><mrow><mi>N</mi></mrow></msqrt></mrow></mfrac><mo>=</mo><msqrt><mrow><mfrac><mrow><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow><mrow><mi>N</mi></mrow></mfrac></mrow></msqrt></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mfrac><mrow><mn>0.4</mn></mrow><mrow><msqrt><mrow><mn>50</mn></mrow></msqrt></mrow></mfrac><mo>≈</mo><mn>0.0566</mn></mstyle></math>，也就是 5.66 分（後面寫成 5.7 分）</td></tr>
+                  <tr><td>一個分數的 margin of error（95%）</td><td class="eq"><math><mstyle displaystyle="true"><mo form="prefix">±</mo><mn>1.96</mn><mo>×</mo><mi>SE</mi></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mo form="prefix">±</mo><mn>1.96</mn><mo>×</mo><mn>5.66</mn><mo>≈</mo><mo form="prefix">±</mo><mn>11.1</mn></mstyle></math> 分</td></tr>
                 </tbody>
               </table></div>
+              <details class="gloss" id="n-stat-var">
+                <summary><span class="gloss-k">背景</span><span class="gloss-t">Variance 與 standard deviation：SE 的公式怎麼推出來</span></summary>
+                <div class="gloss-body prose">
+                  <p>Variance 和 SD 都在回答同一件事：結果散得多開。先看一題。假設成功率是 0.8，平均每 10 題有 8 題過、2 題不過：</p>
+                  <figure class="diagram">
+                    <div class="scroll">
+                      <svg viewBox="0 0 720 236" role="img" aria-label="一條從 0 到 1 的數線，0 是不過，1 是過。10 題裡 8 題過，所以 1 的上方疊了 8 個圓點，0 的上方疊了 2 個圓點，平均在 0.8。數線下方有兩段距離：從平均 0.8 到 1 是 0.2，從平均 0.8 到 0 是 0.8。過的題多，但離平均近；不過的題少，但離平均遠。">
+                      <circle cx="111" cy="124" r="7" class="dg-fill-link"/>
+                      <circle cx="129" cy="124" r="7" class="dg-fill-link"/>
+                      <circle cx="591" cy="124" r="7" class="dg-fill-link"/>
+                      <circle cx="609" cy="124" r="7" class="dg-fill-link"/>
+                      <circle cx="591" cy="106" r="7" class="dg-fill-link"/>
+                      <circle cx="609" cy="106" r="7" class="dg-fill-link"/>
+                      <circle cx="591" cy="88" r="7" class="dg-fill-link"/>
+                      <circle cx="609" cy="88" r="7" class="dg-fill-link"/>
+                      <circle cx="591" cy="70" r="7" class="dg-fill-link"/>
+                      <circle cx="609" cy="70" r="7" class="dg-fill-link"/>
+                      <path d="M90,138 L630,138" class="dg-link"/>
+                      <path d="M120,133 L120,143" class="dg-link"/>
+                      <path d="M600,133 L600,143" class="dg-link"/>
+                      <path d="M504,52 L504,212" class="dg-link-key"/>
+                      <text x="504" y="42" text-anchor="middle" class="dg-k">平均 p = 0.8</text>
+                      <text x="150" y="112" class="dg-cb">2 題不過</text>
+                      <text x="630" y="98" class="dg-cb">8 題過</text>
+                      <text x="120" y="160" text-anchor="middle" class="dg-c">0（不過）</text>
+                      <text x="600" y="160" text-anchor="middle" class="dg-c">1（過）</text>
+                      <path d="M120,182 L504,182" class="dg-link"/>
+                      <path d="M120,176 L120,188" class="dg-link"/>
+                      <path d="M504,182 L600,182" class="dg-link"/>
+                      <path d="M600,176 L600,188" class="dg-link"/>
+                      <text x="312" y="204" text-anchor="middle" class="dg-cb">離平均 0.8</text>
+                      <text x="552" y="204" text-anchor="middle" class="dg-cb">離平均 0.2</text>
+                      </svg>
+                    </div>
+                    <figcaption>一題的結果離平均多遠？過的題離平均近，但是多；不過的題離平均遠，但是少。Variance 把兩種距離照出現的機率合成一個數字。</figcaption>
+                  </figure>
+                  <p>合成的時候不能把高低差直接平均：8 題各比平均高 0.2，2 題各比平均低 0.8，加起來剛好是 0。所以先平方，讓兩邊都變成正數，再照機率平均，得到的就是 variance。平方之後的單位不是分數，<strong>要開根號才變回距離，這個距離就是 SD</strong>。</p>
+                  <p>把圖裡的數字換成 p：過的機率是 p，離平均的距離是 1 − p；不過的機率是 1 − p，離平均的距離是 p。從這裡推到 N 題的 SE，一共六步：</p>
+                  <div class="table-wrap"><table data-no-figure>
+                    <thead><tr><th>要算什麼</th><th>式子</th><th>50 題、p = 0.8</th></tr></thead>
+                    <tbody>
+                      <tr><td>① 過的題：機率 × 距離的平方</td><td class="eq"><math><mstyle displaystyle="true"><mi>p</mi><mo>×</mo><msup><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow><mn>2</mn></msup></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mn>0.8</mn><mo>×</mo><msup><mn>0.2</mn><mn>2</mn></msup><mo>=</mo><mn>0.032</mn></mstyle></math></td></tr>
+                      <tr><td>② 不過的題：機率 × 距離的平方</td><td class="eq"><math><mstyle displaystyle="true"><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow><mo>×</mo><msup><mi>p</mi><mn>2</mn></msup></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mn>0.2</mn><mo>×</mo><msup><mn>0.8</mn><mn>2</mn></msup><mo>=</mo><mn>0.128</mn></mstyle></math></td></tr>
+                      <tr><td>③ 一題的 variance：① + ②</td><td class="eq"><math><mstyle displaystyle="true"><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mn>0.032</mn><mo>+</mo><mn>0.128</mn><mo>=</mo><mn>0.16</mn></mstyle></math></td></tr>
+                      <tr><td>④ N 題總分的 variance</td><td class="eq"><math><mstyle displaystyle="true"><mi>N</mi><mo>×</mo><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mn>50</mn><mo>×</mo><mn>0.16</mn><mo>=</mo><mn>8</mn></mstyle></math></td></tr>
+                      <tr><td>⑤ 平均分數的 variance</td><td class="eq"><math><mstyle displaystyle="true"><mfrac><mrow><mi>N</mi><mo>×</mo><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow><mrow><msup><mi>N</mi><mn>2</mn></msup></mrow></mfrac><mo>=</mo><mfrac><mrow><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow><mrow><mi>N</mi></mrow></mfrac></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><mfrac><mrow><mn>8</mn></mrow><mrow><msup><mn>50</mn><mn>2</mn></msup></mrow></mfrac><mo>=</mo><mn>0.0032</mn></mstyle></math></td></tr>
+                      <tr><td>⑥ SE：把 ⑤ 開根號</td><td class="eq"><math><mstyle displaystyle="true"><msqrt><mrow><mfrac><mrow><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow><mrow><mi>N</mi></mrow></mfrac></mrow></msqrt></mstyle></math></td><td class="eq"><math><mstyle displaystyle="true"><msqrt><mrow><mn>0.0032</mn></mrow></msqrt><mo>≈</mo><mn>0.0566</mn></mstyle></math></td></tr>
+                    </tbody>
+                  </table></div>
+                  <ul>
+                    <li><b>③ 為什麼這麼短。</b>① 和 ② 都含有 p × (1 − p)。把它提出來，① 剩下 1 − p，② 剩下 p，兩個加起來剛好是 1，所以只留下 p × (1 − p)。</li>
+                    <li><b>④ 為什麼可以直接乘 N。</b>先看兩題。第一題比 p 高 a，第二題比 p 高 b（比 p 低就是負的），兩題的總分就比總分的平均 2p 高 a + b。把它平方：<br><math><mstyle displaystyle="true"><msup><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mi>a</mi><mo>+</mo><mi>b</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>=</mo><msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>b</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn><mo>×</mo><mi>a</mi><mo>×</mo><mi>b</mi></mstyle></math><br>題目互相獨立，意思是第一題過不過，不影響第二題。所以不管 a 是多少，b 的平均都還是 0（上面算過，高低差直接平均會抵成 0），a × b 的平均也就是 0，最後一項不見了。剩下的兩項取平均，正好是兩題各自的 variance，所以<strong>總分的 variance 是兩個 variance 相加</strong>。N 題也一樣，加 N 次就是乘 N。</li>
+                    <li><b>⑤ 為什麼除以 N 的平方。</b>總分除以 N 變成平均分數，每一段距離也跟著除以 N；variance 是距離的平方，所以要除以 N 的平方。分子的 N 消掉一個，分母留下一個 N。</li>
+                  </ul>
+                  <p>拿極端的例子檢查 ③ 的式子：p = 1 時每題都過，沒有運氣可言，一題的 variance 是 0；p = 0.5 時像擲硬幣，最難猜，一題的 variance 最大，是 0.25。</p>
+                </div>
+              </details>
               <details class="gloss" id="n-stat-se">
                 <summary><span class="gloss-k">背景</span><span class="gloss-t">Standard error 與 margin of error：能力沒變，分數為什麼會動十幾分</span></summary>
                 <div class="gloss-body prose">
-                  <p>假設有一個 agent，做這一類任務的成功率其實是 80%。這個數字叫 true value（真值），要考完所有可能的題目才會知道，所以現實中沒有人看得到。Benchmark 做的事和民調一樣：民調問一千人來猜全體選民，benchmark 抽 50 題來猜 true value。</p>
+                  <p>假設有一個 agent，做這一類任務的成功率其實是 80%。這個數字叫 true value（真值），就是前面表裡說的「真正的成功率」，要考完所有可能的題目才會知道，所以現實中沒有人看得到。Benchmark 做的事和民調一樣：民調問一千人來猜全體選民，benchmark 抽 50 題來猜 true value。</p>
                   <p>抽到的 50 題有時剛好多幾題它會的，有時剛好多幾題它不會的，所以<strong>猜出來的分數會在 true value 附近跳動</strong>。下圖讓這個 agent 考 100 次，每次換一組新的 50 題：</p>
                   <figure class="diagram" data-calc="sampling">
               <div class="scroll">
@@ -836,20 +898,11 @@
             </figure>
                   <p>正文用到的三個詞，都是在描述這堆圓點：</p>
                   <ul>
-                    <li><b>Standard error。</b>圓點散得多開，也就是這堆圓點的 standard deviation（標準差）：考一次的分數通常離 true value 多遠。這裡是 5.7 分，六成多的圓點離 true value 不超過這個距離。</li>
+                    <li><b>Standard error。</b>圓點散得多開，也就是這堆圓點的 SD。每個圓點是考一次的分數（那 50 題的平均），整堆圓點的中心就在 true value，所以 SE 說的是考一次的分數通常離 true value 多遠。這裡是 5.7 分，六成多的圓點離 true value 不超過這個距離。</li>
                     <li><b>Margin of error。</b>以 true value 為中心往兩邊伸，伸到蓋住約 95% 的圓點為止，伸出去的距離就是它。這裡是 11.1 分。</li>
                     <li><b>1.96。</b>兩者的換算倍數。題數夠多時，圓點會堆成中間高、兩邊低的鐘形，這個形狀就是 normal distribution；只要是這個形狀，往兩邊各伸 1.96 個 standard error，就會蓋住約 95%。所以<strong>不必真的考 100 次，考 1 次就能估</strong>：把考出來的成功率當成 p 代進公式（true value 看不到，只能用它代替），算出 standard error，再乘 1.96。</li>
                   </ul>
-                  <p>公式 <math><mstyle displaystyle="true"><msqrt><mrow><mfrac><mrow><mi>p</mi><mo>×</mo><mrow><mo lspace="0em" rspace="0em" stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo lspace="0em" rspace="0em" stretchy="false">)</mo></mrow></mrow><mrow><mi>N</mi></mrow></mfrac></mrow></msqrt></mstyle></math> 的每一塊，也各管一件事：</p>
-                  <div class="table-wrap"><table data-no-figure>
-                    <thead><tr><th>式子的一塊</th><th>它在算什麼</th><th>拿極端的例子檢查</th></tr></thead>
-                    <tbody>
-                      <tr><td>p × (1 − p)</td><td>一題的結果有多難猜</td><td>p = 1 時每題都過，沒有運氣可言，這一塊是 0；p = 0.5 時像擲硬幣，最難猜，這一塊最大</td></tr>
-                      <tr><td>除以 N</td><td>題數把運氣抵掉多少</td><td>只考 1 題，運氣好壞全押在那一題；考 1,000 題，好運和壞運大多互相抵掉</td></tr>
-                      <tr><td>開根號</td><td>把「距離的平方」變回距離</td><td>只考 1 題、p = 0.5：不是 0 就是 1，離平均 0.5 的距離都是 0.5。根號裡算的是這個距離的平方（0.5 × 0.5 = 0.25），叫 variance（變異數）；開根號才變回 0.5，也就是 50 分</td></tr>
-                    </tbody>
-                  </table></div>
-                  <p><strong>題數少、分數又接近滿分時，這條公式不能用</strong>（接近 0 分也一樣）。50 題全過，把考出來的 100% 當成 p 代進去會得到 ±0，好像完全沒有誤差，但全過只代表這 50 題裡沒有它不會的，不代表 true value 是 100%。這時改用 Wilson interval，統計套件都有；50 題全過，它給的範圍是 93 到 100 分。</p>
+                  <p><strong>題數少、分數又接近滿分時，SE 的公式不能用</strong>（接近 0 分也一樣）。50 題全過，把考出來的 100% 當成 p 代進去會得到 ±0，好像完全沒有誤差，但全過只代表這 50 題裡沒有它不會的，不代表 true value 是 100%。這時改用 Wilson interval，統計套件都有；50 題全過，它給的範圍是 93 到 100 分。</p>
                 </div>
               </details>
               <p>比較兩版（同一個 agent 改動前後的兩個版本，或榜上的兩個 agent）時，兩邊各有 noise，所以差值的 noise 比單一分數大。大多少，要看兩版跑的是不是同一組題目。</p>
