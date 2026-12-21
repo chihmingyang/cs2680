@@ -477,6 +477,7 @@
         if (w < 0.05) return;
         o.push('<rect x="' + n(x) + '" y="' + n(y) + '" width="' + n(w) + '" height="' + n(h) + '"' + (rx ? ' rx="' + rx + '"' : '') + ' class="' + cls + '"/>');
       },
+      dot: function (x, y, r, cls) { o.push('<circle cx="' + n(x) + '" cy="' + n(y) + '" r="' + r + '" class="' + cls + '"/>'); },
       path: function (p, cls) { o.push('<path d="' + p + '" class="' + cls + '"/>'); },
       vline: function (x, y1, y2, cls) { o.push('<path d="M' + n(x) + ',' + n(y1) + ' L' + n(x) + ',' + n(y2) + '" class="' + cls + '"/>'); },
       /* dodge: the playhead steps over this label instead of crossing it */
@@ -911,6 +912,68 @@
     inS.addEventListener('input', update);
     btn.addEventListener('click', reset);
     return { reset: reset };
+  };
+
+  /* L7 4.1 的背景欄：同一個 agent（真正成功率 80%）換 100 組 50 題各考一次，分數怎麼散開。
+     t = 考了幾次 (0–100)。SMP.S 是模擬出來的 100 個分數（python random.Random(28)，重現方法在 guide/sources/l07.md）。 */
+  var SMP = {
+    S: [84, 84, 78, 84, 78, 76, 70, 88, 70, 66, 78, 84, 76, 84, 84, 74, 80, 76, 80, 82, 78, 90, 80, 90, 78,
+      86, 76, 72, 76, 74, 74, 80, 82, 82, 72, 82, 78, 74, 70, 68, 84, 84, 78, 78, 82, 88, 82, 82, 72, 78,
+      82, 84, 82, 64, 74, 80, 76, 80, 86, 82, 80, 84, 86, 84, 78, 70, 78, 80, 84, 86, 78, 76, 76, 92, 82,
+      76, 86, 70, 78, 74, 80, 84, 80, 82, 76, 80, 84, 72, 90, 76, 80, 86, 86, 86, 84, 66, 72, 86, 90, 82],
+    BASE: 262, SE: 5.657, EV: [1, 2, 3, 10, 20, 50, 100]
+  };
+  function smpX(s) { return 60 + (s - 60) * 17; }
+  function smpIn(s) { return Math.abs(s - 80) <= 1.96 * SMP.SE; }
+  function smpCount(k) { return SMP.S.slice(0, k).filter(smpIn).length; }
+  FRAMES.sampling = function (t) {
+    var d = Draw('sm'), k = Math.floor(t + 1e-9), col = {}, X = smpX, B = SMP.BASE;
+    var l = X(80 - 1.96 * SMP.SE), r = X(80 + 1.96 * SMP.SE);
+    d.rect(l, 34, r - l, B - 34, 'dg-panel');
+    d.vline(X(80), 34, B, 'dg-soft-link dg-dash');
+    d.text(X(80), 22, 'dg-cb', '真值 80 分', 'middle');
+    for (var i = 0; i < k; i++) {
+      var s = SMP.S[i], n = col[s] = (col[s] || 0) + 1;
+      d.dot(X(s), B - 8 - (n - 1) * 14, 6, i === k - 1 && k < SMP.S.length ? 'dg-now-dot' : smpIn(s) ? 'dg-n-a' : 'dg-n-focus');
+    }
+    d.path('M50,' + B + ' L690,' + B, 'dg-soft-link');
+    for (var v = 60; v <= 95; v += 5) d.text(X(v), B + 18, 'dg-mn', v, 'middle');
+    d.text(690, B + 18, 'dg-c', '分', 'end');
+    function span(y, h, cls, name, tc) {
+      d.path('M' + X(80 - h).toFixed(1) + ',' + y + ' L' + X(80 + h).toFixed(1) + ',' + y, cls);
+      d.vline(X(80 - h), y - 5, y + 5, cls);
+      d.vline(X(80 + h), y - 5, y + 5, cls);
+      d.text(X(80 + h) + 10, y + 5, tc, name);
+    }
+    span(B + 40, SMP.SE, 'dg-link', '± 1 個標準誤 = ±5.7 分', 'dg-c');
+    span(B + 66, 1.96 * SMP.SE, 'dg-link-key', '± 1.96 個 = ±11.1 分', 'dg-k');
+    return d.html();
+  };
+  CALCS.sampling = function (fig, box) {
+    function at(t) { var e = 0; SMP.EV.forEach(function (v) { if (v <= t + 1e-9) e = v; }); return e; }
+    return makePlayer(fig, box, {
+      speed: 9, hold: 1100,
+      frame: function (t) { return FRAMES.sampling(t); },
+      events: function () { return SMP.EV; },
+      say: function (t) {
+        var e = at(t), s = SMP.S[e - 1];
+        if (e === 0) return '還沒開始考。這個 agent 的真值是 80 分，考試的人不知道。';
+        if (e === 1) return '第 1 次：抽 50 題，答對 ' + s / 2 + ' 題，得 ' + s + ' 分。只考這一次的話，你會以為它是 ' + s + ' 分的 agent。';
+        if (e === 2) return '第 2 次：換一組 50 題，這次剛好也是 ' + s + ' 分。';
+        if (e === 3) return '第 3 次：再換一組，得 ' + s + ' 分。Agent 沒有變，變的只有抽到的題目。';
+        if (e === 10) return '第 10 次：得 ' + s + ' 分，落在底色範圍外，比真值低了 14 分。純粹是這一組題目對它不利。';
+        if (e === 20) return '20 次：分數開始往真值 80 分附近堆，離得越遠的越少。';
+        if (e === 50) return '50 次：形狀出來了，中間高、兩邊低。';
+        return '100 次：95 次落在底色範圍（約 80 ± 11 分）裡，5 次在外面。';
+      },
+      aria: function (t) { return '同一個 agent 換題組重考 ' + Math.floor(t + 1e-9) + ' 次的分數。'; },
+      show: function (t, s, api) {
+        var k = Math.floor(t + 1e-9), m = smpCount(k);
+        api.set('t', k + ' 次');
+        api.bar('in', [m, k - m], 100);
+        api.set('in', m + '／' + k);
+      }
+    });
   };
 
   var figs = document.querySelectorAll('figure[data-calc]');
