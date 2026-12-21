@@ -68,6 +68,9 @@ page() {   # 一堂的頁面檢查：check_article、check_diagrams、punct（�
     echo "note figure-spots（看一次：結論是趨勢、轉折或最佳點才改成圖，圖要取代表或段落；決定留著的加 data-no-figure）"
     printf '%s\n' "$fs" | tail -n +2 | head -20
   fi
+  # 圖說一行、最多兩行（STYLE_ARTICLE 第 6 節）：只提示，舊圖還沒掃
+  cl=$(python3 -I tools/caption_len.py "$P" 2>&1)
+  [ -n "$cl" ] && echo "note caption-len　$cl"
   # 標題是節點（STYLE_ARTICLE 第 2 節）：機械抓得到的標題問題，只提示；題庫的節名（小測區塊的標題）要和頁面的標題一樣
   ol=$(python3 -I tools/outline.py lint "$L" 2>&1)
   if [ "$(printf '%s\n' "$ol" | tail -1)" != "OK" ]; then
