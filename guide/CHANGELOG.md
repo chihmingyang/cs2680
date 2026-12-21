@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-21（**L8 加 1.5〈Fallback cost〉，L7 3.4 補「只用一個設定」的前提**（James 貼 L7 的 Pareto frontier 那一段問：「如果全部失敗呢？就是一次都沒有成功的 task 要怎麼計算，這邊有思考到嗎」）：L8 新小節 `#i1-6`（排在 `#i1-5` 前面）講 c ÷ p 在 p 是 0 時怎麼辦、marginal cost 和 fallback cost 怎麼比、coverage 和成功率的差別，附一張圖；L7 3.3 一句指過去，3.4 補兩段：分工時不能照圖刪 Rank 2、所有設定都解不出的題另外查。題庫 L8 加 5 題、L7 加 2 題。理由在 `V7_DECISIONS.md`，審查在 `review_reports/fallback-20261221/`。）
 - 2026-12-18（**L7 第 7 章：saturation 的定義補條件，「飽和」改用英文**（James 貼第 7 章第一段：「人類基準線是什麼意思？頂尖的幾個 model 分數擠在一起分不開，但是都很低分，難道也算 saturation？saturation 應該是專業字，不太需要用中文，第一次出現翻譯一下就好」）：(1) 第二種意思原本寫「分數擠在一起分不開」，低分擠在一起也符合；改成「擠在接近滿分的地方，分不開」，並補一句「擠在一起但離滿分還遠，不算 saturation，分不開是第 4 章的雜訊問題」。連帶改掉靠舊定義的地方：現況表 Terminal-Bench 4.0 原本寫「第二種已經出現」，改成「還沒 saturated；前幾名分不開是雜訊問題」；FrontierCode 同理；題庫 k32a、k35c、k35f 與要點 k32.1、k32.3、k35.4、k35.6 跟著改；第 2 章五個問題表、L7b 的對照表同步。(2) 人類基準線第一次出現時補定義（讓人做同一份題目拿到的分數；找誰來做每個 benchmark 不一樣）。(3) 全站的「飽和」（benchmark 的意思）改成 saturation／saturated，章名改成〈Saturation：benchmark 是耗材〉；L9 的 softmax 飽和、L7b 的理論飽和是別的意思，不改。規則寫進 STYLE_ARTICLE 第 1 節〈一個觀念一個名字〉。）
 - 2026-12-18（**L9、L10、L10b double review**（James：「做 l9, l10 的 double review」，選了正文與題庫各兩輪、含 L10b）：正文整堂重審兩輪，第一輪 BLOCK 是 L9 35、L10 23、L10b 28，全修；第二輪剩 5、9、5，也修了，沒有再審。題庫照讀者自測優先掃一次，再跑開卷（三頁全部題目）、閉卷（改寫的題）、題目的可讀性兩輪。紀錄在 `review_reports/l09-20261218`、`l10-20261218`、`l10b-20261218`。
 
