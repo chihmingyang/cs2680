@@ -827,7 +827,7 @@
   };
 
   /* L8 7.2：成功任務的花費分布（log-normal），上限訂在 p95 的 2 倍會切掉多少成功任務。
-     橫軸是對數刻度，一格 = 花費翻倍，以 p95 為 0：上限永遠在 p95 右邊一格。
+     橫軸是 log scale，一格 = 花費翻倍，以 p95 為 0：上限永遠在 p95 右邊一格。
      sig = log-normal 的 σ（離散程度）；p95 ÷ 中位數 = e^(1.645σ)。 */
   var TAIL = { L0: -6, L1: 3, X0: 50, PX: 70, BASE: 240, H: 160, Z95: 1.6449 };
   function phi(z) {
@@ -846,7 +846,7 @@
   }
   function tailAria(sig) {
     var m = tailModel(sig);
-    return '成功任務花費的分布，離散程度 σ = ' + sig.toFixed(1) + '，p95 是中位數的 ' + m.ratio + ' 倍。橫軸是對數刻度，每一格花費翻倍。' +
+    return '成功任務花費的分布，離散程度 σ = ' + sig.toFixed(1) + '，p95 是中位數的 ' + m.ratio + ' 倍。橫軸是 log scale，每一格花費翻倍。' +
       '大部分任務擠在左邊，右邊拖一條長尾。p95 是虛線，上限 2 × p95 是紅線，就在 p95 右邊一格。上限內有 ' + m.inside +
       ' 的成功任務；超過上限的紅色尾巴是 ' + m.out + '，這些會被誤殺。';
   }
@@ -882,7 +882,7 @@
       d.vline(X(k), T.BASE, T.BASE + 5, 'dg-soft-link');
       d.text(X(k), T.BASE + 20, 'dg-mn', ticks[k], 'middle');
     }
-    d.text(X(T.L1), T.BASE + 44, 'dg-c', '每個任務的花費（對數刻度：每一格翻倍）', 'end');
+    d.text(X(T.L1), T.BASE + 44, 'dg-c', '每個任務的花費（log scale：每一格翻倍）', 'end');
     d.text(T.X0, T.BASE + 44, 'dg-c', '← 便宜');
     return d.html();
   };
@@ -931,7 +931,7 @@
     var l = X(80 - 1.96 * SMP.SE), r = X(80 + 1.96 * SMP.SE);
     d.rect(l, 34, r - l, B - 34, 'dg-panel');
     d.vline(X(80), 34, B, 'dg-soft-link dg-dash');
-    d.text(X(80), 22, 'dg-cb', '真值 80 分', 'middle');
+    d.text(X(80), 22, 'dg-cb', 'true value 80 分', 'middle');
     for (var i = 0; i < k; i++) {
       var s = SMP.S[i], n = col[s] = (col[s] || 0) + 1;
       d.dot(X(s), B - 8 - (n - 1) * 14, 6, i === k - 1 && k < SMP.S.length ? 'dg-now-dot' : smpIn(s) ? 'dg-n-a' : 'dg-n-focus');
@@ -945,8 +945,8 @@
       d.vline(X(80 + h), y - 5, y + 5, cls);
       d.text(X(80 + h) + 10, y + 5, tc, name);
     }
-    span(B + 40, SMP.SE, 'dg-link', '± 1 個標準誤 = ±5.7 分', 'dg-c');
-    span(B + 66, 1.96 * SMP.SE, 'dg-link-key', '± 1.96 個 = ±11.1 分', 'dg-k');
+    span(B + 40, SMP.SE, 'dg-link', '±1 SE = ±5.7 分', 'dg-c');
+    span(B + 66, 1.96 * SMP.SE, 'dg-link-key', '±1.96 SE = ±11.1 分', 'dg-k');
     return d.html();
   };
   CALCS.sampling = function (fig, box) {
@@ -957,12 +957,12 @@
       events: function () { return SMP.EV; },
       say: function (t) {
         var e = at(t), s = SMP.S[e - 1];
-        if (e === 0) return '還沒開始考。這個 agent 的真值是 80 分，考試的人不知道。';
+        if (e === 0) return '還沒開始考。這個 agent 的 true value 是 80 分，考試的人不知道。';
         if (e === 1) return '第 1 次：抽 50 題，答對 ' + s / 2 + ' 題，得 ' + s + ' 分。只考這一次的話，你會以為它是 ' + s + ' 分的 agent。';
         if (e === 2) return '第 2 次：換一組 50 題，這次剛好也是 ' + s + ' 分。';
         if (e === 3) return '第 3 次：再換一組，得 ' + s + ' 分。Agent 沒有變，變的只有抽到的題目。';
-        if (e === 10) return '第 10 次：得 ' + s + ' 分，落在底色範圍外，比真值低了 14 分。純粹是這一組題目對它不利。';
-        if (e === 20) return '20 次：分數開始往真值 80 分附近堆，離得越遠的越少。';
+        if (e === 10) return '第 10 次：得 ' + s + ' 分，落在底色範圍外，比 true value 低了 14 分。純粹是這一組題目對它不利。';
+        if (e === 20) return '20 次：分數開始往 true value 80 分附近堆，離得越遠的越少。';
         if (e === 50) return '50 次：形狀出來了，中間高、兩邊低。';
         return '100 次：95 次落在底色範圍（約 80 ± 11 分）裡，5 次在外面。';
       },

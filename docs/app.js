@@ -156,8 +156,37 @@
     function mk(tag, cls, text) {
       var n = document.createElement(tag);
       if (cls) n.className = cls;
-      if (text) n.textContent = text;
+      if (text) put(n, text);
       return n;
+    }
+    /* 題庫是純文字，根號寫 √（…）或 √2。√ 這個字的橫線蓋不住後面的式子（2026-12-21 James），
+       所以在這裡換成 MathML 的 msqrt；根號管到成對的括號為止，外層括號不印。 */
+    function put(n, text) {
+      var i, from = 0, NS = 'http://www.w3.org/1998/Math/MathML';
+      while ((i = text.indexOf('√', from)) >= 0) {
+        var open = text.charAt(i + 1), end, inner;
+        if (open === '（' || open === '(') {
+          var depth = 0;
+          for (end = i + 1; end < text.length; end++) {
+            if ('（('.indexOf(text.charAt(end)) >= 0) depth++;
+            else if ('）)'.indexOf(text.charAt(end)) >= 0 && --depth === 0) break;
+          }
+          inner = text.slice(i + 2, end);
+          end++;
+        } else {
+          inner = (/^[A-Za-z0-9.]+/.exec(text.slice(i + 1)) || [''])[0];
+          end = i + 1 + inner.length;
+        }
+        if (!inner || end > text.length) break;
+        n.appendChild(document.createTextNode(text.slice(from, i)));
+        var m = document.createElementNS(NS, 'math'), r = document.createElementNS(NS, 'msqrt'), t = document.createElementNS(NS, 'mtext');
+        t.textContent = inner;
+        r.appendChild(t);
+        m.appendChild(r);
+        n.appendChild(m);
+        from = end;
+      }
+      n.appendChild(document.createTextNode(text.slice(from)));
     }
     function k(id, part) { return 'cs2680.quiz.' + page + '.' + id + '.' + part; }
     function chapterOf(n) { return n && n.closest ? n.closest('.idea') : null; }
@@ -171,7 +200,7 @@
       li.id = 'q-' + u.id;
       var qp = mk('p', 'ksq-q');
       qp.appendChild(mk('span', 'ksq-kind', '選擇'));
-      qp.appendChild(document.createTextNode(u.q));
+      put(qp, u.q);
       li.appendChild(qp);
       var opts = u.choices.slice();
       for (var i = opts.length - 1; i > 0; i--) {
@@ -221,7 +250,8 @@
           } else {
             b.classList.add('is-wrong');
             b.disabled = true;
-            why.textContent = '✗ 不對：' + c.why;
+            why.textContent = '';
+            put(why, '✗ 不對：' + c.why);
             why.hidden = false;
             mark.textContent = '再選一次';
             mark.className = 'ksq-mark is-miss';
@@ -244,7 +274,7 @@
       li.id = 'q-' + u.id;
       var qp = mk('p', 'ksq-q');
       qp.appendChild(mk('span', 'ksq-kind', kind || (uses ? '整合' : (KIND[u.kind] || ''))));
-      qp.appendChild(document.createTextNode(u.q));
+      put(qp, u.q);
       li.appendChild(qp);
       var ta = mk('textarea', 'ksq-ans');
       ta.rows = 3;
