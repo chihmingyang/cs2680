@@ -159,35 +159,59 @@
       if (text) put(n, text);
       return n;
     }
-    /* 題庫是純文字，根號寫 √（…）或 √2。√ 這個字的橫線蓋不住後面的式子（2026-12-21 James），
-       所以在這裡換成 MathML 的 msqrt；根號管到成對的括號為止，外層括號不印。 */
-    function put(n, text) {
-      var i, from = 0, NS = 'http://www.w3.org/1998/Math/MathML';
-      while ((i = text.indexOf('√', from)) >= 0) {
-        var open = text.charAt(i + 1), end, inner;
-        if (open === '（' || open === '(') {
-          var depth = 0;
-          for (end = i + 1; end < text.length; end++) {
-            if ('（('.indexOf(text.charAt(end)) >= 0) depth++;
-            else if ('）)'.indexOf(text.charAt(end)) >= 0 && --depth === 0) break;
-          }
-          inner = text.slice(i + 2, end);
-          end++;
-        } else {
-          inner = (/^[A-Za-z0-9.]+/.exec(text.slice(i + 1)) || [''])[0];
-          end = i + 1 + inner.length;
-        }
-        if (!inner || end > text.length) break;
-        n.appendChild(document.createTextNode(text.slice(from, i)));
-        var m = document.createElementNS(NS, 'math'), r = document.createElementNS(NS, 'msqrt'), t = document.createElementNS(NS, 'mtext');
-        t.textContent = inner;
-        r.appendChild(t);
-        m.appendChild(r);
-        n.appendChild(m);
-        from = end;
-      }
-      n.appendChild(document.createTextNode(text.slice(from)));
+    /* 題庫是純文字，數學記號照打：√（…）或 √2、p^k、0.95^k、d_k、10⁶。這裡換成真的根號與上下標
+       （2026-12-21 James：「根號排版為什麼這麼奇怪」「有沒有其他類似錯誤」）：√ 這個字的橫線蓋不住式子，
+       ⁵ 這類上標字 Plex 沒有，會和旁邊的字粗細不一。pass^k 是指標的名字，不換；
+       order_id 這類程式名稱不是「一個字母 _ 一兩個字母」，也不會換。 */
+    var MARK = /√|([0-9)）]|(?:^|[^A-Za-z])[A-Za-z])\^([A-Za-z0-9]+)|(^|[^A-Za-z0-9_])([A-Za-z])_([A-Za-z]{1,2}|[0-9])(?![A-Za-z0-9_])|[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207b\u207f\u1d40]+/g;
+    var UP = '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207b\u207f\u1d40', FLAT = '0123456789\u2212nT';
+    function tx(n, t) { if (t) n.appendChild(document.createTextNode(t)); }
+    function ml(tag, kids, t) {
+      var m = document.createElementNS('http://www.w3.org/1998/Math/MathML', tag);
+      if (t) m.textContent = t;
+      (kids || []).forEach(function (c) { m.appendChild(c); });
+      return m;
     }
+    function put(n, text) {
+      var from = 0, m;
+      MARK.lastIndex = 0;
+      while ((m = MARK.exec(text))) {
+        if (m[0] === '√') {
+          var i = m.index, open = text.charAt(i + 1), end, inner;
+          if (open === '（' || open === '(') {
+            var depth = 0;
+            for (end = i + 1; end < text.length; end++) {
+              if ('（('.indexOf(text.charAt(end)) >= 0) depth++;
+              else if ('）)'.indexOf(text.charAt(end)) >= 0 && --depth === 0) break;
+            }
+            inner = text.slice(i + 2, end).replace(/（/g, '(').replace(/）/g, ')').replace(/ *\/ */g, ' / ');
+            end++;
+          } else {
+            inner = (/^[A-Za-z0-9._]+/.exec(text.slice(i + 1)) || [''])[0];
+            end = i + 1 + inner.length;
+          }
+          if (!inner || end > text.length) continue;
+          var s = /^([A-Za-z])_([A-Za-z]{1,2}|[0-9])$/.exec(inner);
+          tx(n, text.slice(from, i));
+          n.appendChild(ml('math', [ml('msqrt', [s ? ml('msub', [ml('mi', null, s[1]), ml('mi', null, s[2])]) : ml('mtext', null, inner)])]));
+          from = MARK.lastIndex = end;
+        } else if (m[2]) {
+          tx(n, text.slice(from, m.index) + m[1]);
+          n.appendChild(el('sup', m[2]));
+          from = MARK.lastIndex;
+        } else if (m[5]) {
+          tx(n, text.slice(from, m.index) + m[3] + m[4]);
+          n.appendChild(el('sub', m[5]));
+          from = MARK.lastIndex;
+        } else if (/[^\u00b9\u00b2\u00b3]/.test(m[0])) {
+          tx(n, text.slice(from, m.index));
+          n.appendChild(el('sup', m[0].replace(/./g, function (c) { return FLAT.charAt(UP.indexOf(c)); })));
+          from = MARK.lastIndex;
+        }
+      }
+      tx(n, text.slice(from));
+    }
+    function el(tag, t) { var e = document.createElement(tag); e.textContent = t; return e; }
     function k(id, part) { return 'cs2680.quiz.' + page + '.' + id + '.' + part; }
     function chapterOf(n) { return n && n.closest ? n.closest('.idea') : null; }
     function refresh() { counters.forEach(function (f) { f(); }); }

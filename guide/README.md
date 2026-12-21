@@ -52,6 +52,8 @@
 | `audit.py` | 全站連結、SVG 無障礙屬性、marker id 重複、390px 與 1280px 版面、JS 錯誤。 |
 | `dg.py` | 畫圖的 helper（v6／v7 的配色與元件、重用舊圖），給 `notes/` 裡的 build script 用。 |
 | `check_diagrams.py` | 圖的幾何檢查：文字超出方塊或 viewBox、文字互相重疊、連接線穿過文字。 |
+| `check_glyphs.py` | 讀者看得到的字，站台的字型都畫得好：字型沒有的字、用字元拼的 √ 與上下標、`p^k`、掉了下標的 `dk`、式子裡的全形 ＋ ＝、不在數學字型子集裡的字。正文、圖、題庫都查，`verify.sh` 會跑（2026-12-21）。 |
+| `fonts.py` | 產生自帶的數學字型子集 `docs/fonts/stix-two-math-subset.woff2`（STIX Two Math，OFL）和 `font_coverage.json`（各字型有哪些字）。只有換字型、或式子要用子集沒有的字時才跑（2026-12-21）。 |
 | `assemble_v7.py` | 把 `notes/lXX/` 的章片段組回 v7 頁面：換掉 tldr 與 `#s-ideas`、拿掉 `#s-arch`、改段號、eyebrow、meta、CSS 版本，重建本頁側欄。新講次還可以給 `try.html`、`wrap.html`，整段換掉（2026-11-06）。 |
 | `new_lecture.py` | 新講次的 v7 骨架（2026-11-06）：head、topbar、本頁側欄、meta、原文出處的外框、pager。一堂兩份 deck 時給兩次 `--pdf`、`--pages`。 |
 | `page_text.py` | 把頁面印成純文字，圖印成 aria-label，連結印出目標；也能印全部 id。讀大頁面用。 |

@@ -329,10 +329,6 @@ def main():
     for i in REQUIRED_IDS:
         if i not in p.ids:
             problems.append(f"missing #{i}")
-    # 2026-12-21 James「根號排版為什麼這麼奇怪」：√ 這個字的橫線蓋不住後面的式子；題庫是純文字，不查
-    for n, line in enumerate(re.sub(r"<script\b.*?</script>", lambda m: "\n" * m[0].count("\n"), html, flags=re.S).split("\n"), 1):
-        if "√" in line:
-            problems.append(f"line {n}: √ 是字元，橫線蓋不住式子；正文用 <math> 的 <msqrt>，圖裡用 path.dg-root（STYLE_ARTICLE 第 0 節〈圖優先〉）")
     if "s-try" in p.ids:  # 2026-11-17 James: 動手試試 拔掉，好的題目搬到整合題（guide/QUIZ.md）
         problems.append("#s-try: 動手試試 2026-11-17 拿掉了；練習題寫成整合題（guide/QUIZ.md），正文要用的指令寫在正文")
     for c in REQUIRED_CLASSES:

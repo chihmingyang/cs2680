@@ -34,6 +34,8 @@ def to_text(h):
     h = re.sub(r"</?(?:b|strong)>", "**", h)
     h = re.sub(r"<(?:p|div|li|tr|h[1-6]|ul|ol|table|details|summary|figure|pre|section|header|nav|dt|dd)\b[^>]*>", "\n", h)
     h = re.sub(r"</(?:td|th)>", " | ", h)
+    h = re.sub(r"<sup\b[^>]*>", "^", h)
+    h = re.sub(r"<sub\b[^>]*>", "_", h)
     h = re.sub(r"<[^>]+>", "", h)
     h = html.unescape(h)
     h = re.sub(r"[ \t]+\n", "\n", h)

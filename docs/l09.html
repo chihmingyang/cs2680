@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261221b">
+<link rel="stylesheet" href="styles.css?v=20261221c">
 </head>
 <body>
 <header class="topbar">
@@ -537,7 +537,7 @@
               <p>每個 block 有兩個子層，分工不同：</p>
               <ul>
                 <li><b>Attention。</b>讓 token 之間交換資訊，例如處理「它」這個字時，去前文找「它」指的是誰。這是 token 唯一看得到其他 token 的地方，下一章專門講。</li>
-                <li><b>FFN（feed-forward network）。</b>對每個 token 各自運算，不看其他 token。Llama 3 的 FFN 有三個矩陣（這種設計叫 SwiGLU）：兩個 d × dff 的矩陣各自把 vector 從 8,192 維撐到 dff = 28,672 維，兩個結果逐項相乘，再用一個 dff × d 的矩陣壓回來。</li>
+                <li><b>FFN（feed-forward network）。</b>對每個 token 各自運算，不看其他 token。Llama 3 的 FFN 有三個矩陣（這種設計叫 SwiGLU）：兩個 d × d<sub>ff</sub> 的矩陣各自把 vector 從 8,192 維撐到 d<sub>ff</sub> = 28,672 維，兩個結果逐項相乘，再用一個 d<sub>ff</sub> × d 的矩陣壓回來。</li>
               </ul>
               <p>每個子層的輸出不取代輸入，而是加回去：h = x + Attention(RMSNorm(x))。所以有一條 vector 從第一個 block 流到最後一個，叫 residual stream（一個 block 也叫一層，後面兩個詞通用），每個子層只在上面加一筆修正。最後一層的 vector 乘上 LM head（一個 d × V 的矩陣，V = 128,256 是詞彙表的大小），得到 128,256 個分數，每個候選 token 一個，叫 logits；softmax 再把分數變成加總為 1 的機率。</p>
               <details class="gloss" id="n-norm">
@@ -549,12 +549,12 @@
     <p>這三樣<strong>對 serving 的帳幾乎沒有影響</strong>：norm 每層只有 2 × 8,192 個參數，80 層合計不到總數的萬分之一。</p>
   </div>
 </details>
-              <p id="i2-4"><b>參數的分布：FFN 佔八成，Attention 不到兩成。</b>把每個矩陣的形狀乘起來，就是參數的數量。下表的數字用 python 驗算過；norm 的參數太少，表上略去。公式裡的 d、dff、V 上面都出現過；attention 那一列的 H、Hkv、dk 和 head 有關，下一章才講，這裡先看結果。全部符號的定義見〈查閱〉：</p>
+              <p id="i2-4"><b>參數的分布：FFN 佔八成，Attention 不到兩成。</b>把每個矩陣的形狀乘起來，就是參數的數量。下表的數字用 python 驗算過；norm 的參數太少，表上略去。公式裡的 d、d<sub>ff</sub>、V 上面都出現過；attention 那一列的 H、H<sub>kv</sub>、d<sub>k</sub> 和 head 有關，下一章才講，這裡先看結果。全部符號的定義見〈查閱〉：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>零件</th><th>公式</th><th>參數</th></tr></thead>
                 <tbody>
-                  <tr><td>Attention，每層</td><td>2·d·H·dk + 2·d·Hkv·dk</td><td>151M</td></tr>
-                  <tr><td>FFN，每層</td><td>3·d·dff</td><td><strong>705M</strong></td></tr>
+                  <tr><td>Attention，每層</td><td>2·d·H·d<sub>k</sub> + 2·d·H<sub>kv</sub>·d<sub>k</sub></td><td>151M</td></tr>
+                  <tr><td>FFN，每層</td><td>3·d·d<sub>ff</sub></td><td><strong>705M</strong></td></tr>
                   <tr><td>80 層合計</td><td>80 × 856M</td><td>68.5B</td></tr>
                   <tr><td>Embedding + LM head</td><td>2·V·d</td><td>2.1B</td></tr>
                   <tr><td><b>總數</b></td><td></td><td><strong>70.6B</strong></td></tr>
@@ -589,19 +589,19 @@
             <div class="prose">
 
               <p>FFN 對每個 token 各自運算，看不到別的 token。要知道「它」指的是誰，「它」必須能讀前文，這就是 attention 的工作。</p>
-              <p id="i3-1"><b>Query、Key、Value：每個 token 在每一層產生的三個 vector。</b>每一層的 attention 先把每個 token 的 vector 乘上三個 weight 矩陣，得到三個 vector：query（q）、key（k）、value（v）。Llama 3 70B 把這件事拆成 64 份平行做，每一份叫一個 head，每個 head 的 q、k、v 各長 dk = 128；64 × 128 = 8,192，剛好是 d（head 的細節在本章後面）。可以把它想成一次搜尋：正在讀的 token 拿 q 當搜尋的字串，前面每個 token 是一份文件，有自己的關鍵字 k 和內文 v；先拿 q 和每個 k 比對出分數，再依分數把各份內文 v 混在一起。整段 prompt 一起算時，就是三次矩陣乘法：</p>
+              <p id="i3-1"><b>Query、Key、Value：每個 token 在每一層產生的三個 vector。</b>每一層的 attention 先把每個 token 的 vector 乘上三個 weight 矩陣，得到三個 vector：query（q）、key（k）、value（v）。Llama 3 70B 把這件事拆成 64 份平行做，每一份叫一個 head，每個 head 的 q、k、v 各長 d<sub>k</sub> = 128；64 × 128 = 8,192，剛好是 d（head 的細節在本章後面）。可以把它想成一次搜尋：正在讀的 token 拿 q 當搜尋的字串，前面每個 token 是一份文件，有自己的關鍵字 k 和內文 v；先拿 q 和每個 k 比對出分數，再依分數把各份內文 v 混在一起。整段 prompt 一起算時，就是三次矩陣乘法：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 244" role="img" aria-label="三列，各是一次矩陣乘法。第一列：X，n 乘 d，乘上 W_Q，d 乘 dk，得到 Q，n 乘 dk，代表每個 token 在找什麼。第二列：X 乘 W_K 得到 K，每個 token 有什麼。第三列：X 乘 W_V 得到 V，每個 token 交出去的內容。X 是同一個矩陣。">
                   <defs><marker id="l9v-qkv-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-qkv-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="80" y="20" text-anchor="middle" class="dg-cb">X（n × d）</text>
-                  <text x="214" y="20" text-anchor="middle" class="dg-cb">W（d × dk）</text>
-                  <text x="320" y="20" text-anchor="middle" class="dg-cb">結果（n × dk）</text>
+                  <text x="214" y="20" text-anchor="middle" class="dg-cb">W（d × d<tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3">）</tspan></text>
+                  <text x="320" y="20" text-anchor="middle" class="dg-cb">結果（n × d<tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3">）</tspan></text>
                   <rect x="20" y="34" width="120" height="50" rx="3" class="dg-n-c"/>
                   <text x="80" y="64" text-anchor="middle" class="dg-l">X</text>
                   <text x="160" y="64" text-anchor="middle" class="dg-h">×</text>
                   <rect x="184" y="34" width="60" height="50" rx="3" class="dg-n-n"/>
-                  <text x="214" y="64" text-anchor="middle" class="dg-ls">W_Q</text>
+                  <text x="214" y="64" text-anchor="middle" class="dg-ls">W<tspan class="dg-ss" dy="3">Q</tspan></text>
                   <text x="264" y="64" text-anchor="middle" class="dg-h">=</text>
                   <rect x="290" y="34" width="60" height="50" rx="3" class="dg-n-focus"/>
                   <text x="320" y="64" text-anchor="middle" class="dg-l-on">Q</text>
@@ -610,7 +610,7 @@
                   <text x="80" y="128" text-anchor="middle" class="dg-l">X</text>
                   <text x="160" y="128" text-anchor="middle" class="dg-h">×</text>
                   <rect x="184" y="98" width="60" height="50" rx="3" class="dg-n-n"/>
-                  <text x="214" y="128" text-anchor="middle" class="dg-ls">W_K</text>
+                  <text x="214" y="128" text-anchor="middle" class="dg-ls">W<tspan class="dg-ss" dy="3">K</tspan></text>
                   <text x="264" y="128" text-anchor="middle" class="dg-h">=</text>
                   <rect x="290" y="98" width="60" height="50" rx="3" class="dg-n-a"/>
                   <text x="320" y="128" text-anchor="middle" class="dg-l">K</text>
@@ -619,17 +619,17 @@
                   <text x="80" y="192" text-anchor="middle" class="dg-l">X</text>
                   <text x="160" y="192" text-anchor="middle" class="dg-h">×</text>
                   <rect x="184" y="162" width="60" height="50" rx="3" class="dg-n-n"/>
-                  <text x="214" y="192" text-anchor="middle" class="dg-ls">W_V</text>
+                  <text x="214" y="192" text-anchor="middle" class="dg-ls">W<tspan class="dg-ss" dy="3">V</tspan></text>
                   <text x="264" y="192" text-anchor="middle" class="dg-h">=</text>
                   <rect x="290" y="162" width="60" height="50" rx="3" class="dg-n-b"/>
                   <text x="320" y="192" text-anchor="middle" class="dg-l">V</text>
                   <text x="372" y="192" class="dg-cb">別人讀我時，我交出的內容</text>
-                  <text x="20" y="236" class="dg-c">Llama 3 70B：d = 8,192，每個 head 的 dk = 128；X 的每一列是一個 token</text>
+                  <text x="20" y="236" class="dg-c">Llama 3 70B：d = 8,192，每個 head 的 d<tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3"> = 128；X 的每一列是一個 token</tspan></text>
                 </svg>
               </div>
               <figcaption>Q、K、V 從哪裡來？同一個 X 乘上三個不同的 weight 矩陣。三個矩陣都是訓練出來的參數。</figcaption>
             </figure>
-              <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部，就是 S = QKᵀ ÷ <math><mrow><msqrt><mrow><mi>dk</mi></mrow></msqrt></mrow></math>（Kᵀ 是把 K 的列和欄對調，n × dk 才能乘 dk × n），S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接著有兩步：</p>
+              <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部，就是 S = QK<sup>T</sup> ÷ <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>（K<sup>T</sup> 是把 K 的列和欄對調，n × d<sub>k</sub> 才能乘 d<sub>k</sub> × n），S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接著有兩步：</p>
               <ol>
                 <li><b>Causal mask。</b>Model 訓練時就是只看前文猜下一個 token，所以不論 prompt 還是 output，token i 都只能讀 j ≤ i 的 token，對角線右上方的分數設成 −∞（下一步的 softmax 會把 −∞ 變成 0，等於讀不到）。</li>
                 <li><b>Softmax。</b>把每一列的分數變成加總為 1 的比例，得到 A。</li>
@@ -691,15 +691,15 @@
               <figcaption>每個 token 讀前面的誰、讀多少？每一列是一個 token 的讀法，softmax 讓每列加總為 1；右上的灰色是 causal mask。只標出第 4 列的數字。5 個 token 有 25 格，n 個 token 有 n² 格。</figcaption>
             </figure>
               <details class="gloss" id="n-sqrt">
-  <summary><span class="gloss-k">名詞</span><span class="gloss-t">為什麼要除以 <math><mrow><msqrt><mrow><mi>dk</mi></mrow></msqrt></mrow></math></span></summary>
+  <summary><span class="gloss-k">名詞</span><span class="gloss-t">為什麼要除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math></span></summary>
   <div class="gloss-body prose">
 
     <p>q 和 k 的內積是 128 個乘積的和，維度越大，數值通常越大。</p>
     <p>太大的分數進 softmax，權重會幾乎全部集中在一個 token，訓練會學不動。</p>
-    <p>除以 <math><mrow><msqrt><mrow><mi>dk</mi></mrow></msqrt></mrow></math>（<math><mrow><msqrt><mrow><mn>128</mn></mrow></msqrt></mrow></math> ≈ 11.3）<strong>把分數拉回穩定的範圍</strong>。這是 2017 年 Attention Is All You Need 的設計，見<a href="#wrap">原文出處</a>。</p>
+    <p>除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>（<math><mrow><msqrt><mrow><mn>128</mn></mrow></msqrt></mrow></math> ≈ 11.3）<strong>把分數拉回穩定的範圍</strong>。這是 2017 年 Attention Is All You Need 的設計，見<a href="#wrap">原文出處</a>。</p>
   </div>
 </details>
-              <p id="i3-3"><b>Attention 的成本：n 個 token 要算 n² 個分數。</b>每一層、每個 head 都要替每一對 token 算一個分數，n 個 token 就是 n × n 個，所以 <strong>context 加倍，分數變 4 倍</strong>。每一層約 4n²d 次運算：照第 2 章矩陣乘法的算法，64 個 head 合起來，算分數的 QKᵀ 是 2n²d 次，依比例加總 v 的 AV 也是 2n²d 次。Causal mask 讓實際要算的約少一半。S 本身有 n² 格，context 一長就存不下，所以實作上用 FlashAttention 一塊一塊算 softmax，<strong>從不存下完整的 S</strong>（L10b〈<a href="l10b.html#i2-3">FlashAttention</a>〉）。</p>
+              <p id="i3-3"><b>Attention 的成本：n 個 token 要算 n² 個分數。</b>每一層、每個 head 都要替每一對 token 算一個分數，n 個 token 就是 n × n 個，所以 <strong>context 加倍，分數變 4 倍</strong>。每一層約 4n²d 次運算：照第 2 章矩陣乘法的算法，64 個 head 合起來，算分數的 QK<sup>T</sup> 是 2n²d 次，依比例加總 v 的 AV 也是 2n²d 次。Causal mask 讓實際要算的約少一半。S 本身有 n² 格，context 一長就存不下，所以實作上用 FlashAttention 一塊一塊算 softmax，<strong>從不存下完整的 S</strong>（L10b〈<a href="l10b.html#i2-3">FlashAttention</a>〉）。</p>
               <p id="i3-4"><b>KV cache 的原理：前面 token 的 K、V 不會變，存起來不重算。</b>回到第 1 章的 decode。新的 token 要讀前面全部的 token，需要它自己的 q，加上前面每個 token 的 k 和 v。<strong>前面 token 的 k、v 不會變</strong>，因為 causal mask 讓 token j 只受 j 之前的 token 影響，後來的 token 改變不了它。所以算過一次就存起來：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -753,7 +753,7 @@
               <figcaption>Decode 每一步，在每一層的 attention 裡做什麼？只替新的 token 算 q、k、v，把 k、v 接到 cache 最後（深紅），再讀整份 cache。前面的 n 格不重算，代價是一直佔著記憶體。</figcaption>
             </figure>
               <p>有了 cache，每一步 decode 只替 1 個新的 token 算 q、k、v，再讀整份 cache。<strong>沒有 cache，每一步都要把前面所有 token 重算一遍</strong>，生成 n 個 token 的總工作量隨 n² 成長。<strong>KV cache 是用記憶體換掉重算</strong>：每個 token 在每一層都留下一組 k 和 v，直到 request 結束。</p>
-              <p id="i3-5"><b>Multi-head attention（MHA）：切成 64 個 head，運算量不變。</b>回到本章開頭的 head：Llama 3 70B 把 d = 8,192 切成 H = 64 個 head。Multi-head attention 原本的做法是每個 head 有自己的 128 維 q、k、v，各自做一次上面的 attention（Llama 3 的 k、v 是幾個 head 共用一份，下一節講）；64 個輸出接起來，再乘上一個訓練出來的矩陣 WO，讓各個 head 的結果互相混合。64 × 128 = 8,192，<strong>所以切成 head 不增加運算量</strong>，只改變 model 學到什麼。例如有的 head 專看前一個 token，有的看第一個 token，有的看整段 context。</p>
+              <p id="i3-5"><b>Multi-head attention（MHA）：切成 64 個 head，運算量不變。</b>回到本章開頭的 head：Llama 3 70B 把 d = 8,192 切成 H = 64 個 head。Multi-head attention 原本的做法是每個 head 有自己的 128 維 q、k、v，各自做一次上面的 attention（Llama 3 的 k、v 是幾個 head 共用一份，下一節講）；64 個輸出接起來，再乘上一個訓練出來的矩陣 W<sub>O</sub>，讓各個 head 的結果互相混合。64 × 128 = 8,192，<strong>所以切成 head 不增加運算量</strong>，只改變 model 學到什麼。例如有的 head 專看前一個 token，有的看第一個 token，有的看整段 context。</p>
               <p id="i3-6"><b>GQA：query head 共用 K、V，每個 token 的 KV cache 縮成 320 KiB。</b>上一節每個 head 各有自己的 q、k、v。把算 q 的那一份叫 query head，存 k、v 的那一份叫 KV head：KV cache 的大小和 KV head 的數量成正比。GQA（grouped-query attention）讓一組 query head 共用一份 k 和 v：query head 的數量不變，存的 k、v 變少。MQA（multi-query attention）更極端，所有 query head 共用一份：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -814,7 +814,7 @@
                   <rect x="264" y="128" width="92" height="22" rx="2" class="dg-n-b"/>
                   <rect x="360" y="128" width="92" height="22" rx="2" class="dg-n-b"/>
                   <text x="264" y="172" class="dg-c">KV head</text>
-                  <text x="264" y="192" class="dg-cb">2 個 KV head · cache ¼×</text>
+                  <text x="264" y="192" class="dg-cb">2 個 KV head · cache 1/4×</text>
                   <rect x="486" y="10" width="220" height="196" rx="6" class="dg-panel"/>
                   <text x="500" y="34" class="dg-h">MQA</text>
                   <text x="500" y="54" class="dg-c">query head</text>
@@ -838,7 +838,7 @@
                   <rect x="668" y="62" width="20" height="22" rx="2" class="dg-n-a"/>
                   <rect x="500" y="128" width="188" height="22" rx="2" class="dg-n-focus"/>
                   <text x="500" y="172" class="dg-c">KV head</text>
-                  <text x="500" y="192" class="dg-cb">1 個 KV head · cache ⅛×</text>
+                  <text x="500" y="192" class="dg-cb">1 個 KV head · cache 1/8×</text>
                 </svg>
               </div>
               <figcaption>幾個 query head 共用一組 K、V？用 8 個 query head 畫。共用的越多，cache 越小；query head 的數量不變，所以 attention 的運算量不變。Llama 3 70B 是 64 個 query head 共用 8 個 KV head，屬於 GQA。</figcaption>
@@ -849,15 +849,15 @@
                 <tbody>
                   <tr><td>2</td><td>K 和 V 兩份</td><td>2</td></tr>
                   <tr><td>L</td><td>層數，每一層各存一份</td><td>80</td></tr>
-                  <tr><td>Hkv</td><td>KV head 的數量</td><td>8</td></tr>
-                  <tr><td>dk</td><td>每個 head 的維度</td><td>128</td></tr>
+                  <tr><td>H<sub>kv</sub></td><td>KV head 的數量</td><td>8</td></tr>
+                  <tr><td>d<sub>k</sub></td><td>每個 head 的維度</td><td>128</td></tr>
                   <tr><td>b</td><td>每個數字幾 byte（BF16 是 2）</td><td>2</td></tr>
                 </tbody>
               </table></div>
-              <figure class="file"><figcaption>每個 token 的 KV cache（Llama 3 70B，BF16）</figcaption><pre><code>每個 token = 2 × L × Hkv × dk × b
+              <figure class="file"><figcaption>每個 token 的 KV cache（Llama 3 70B，BF16）</figcaption><pre><code>每個 token = 2 × L × H_kv × d_k × b
 GQA：      = 2 × 80 × 8  × 128 × 2 =   327,680 byte = 320 KiB
-MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code></pre></figure>
-              <p><strong>每個 token 320 KiB</strong>，看起來不多；下一章把它乘上 context 的長度和同時服務的人數。<strong>GQA 省的是記憶體，不是運算</strong>。第 2 章參數表 attention 那一列的公式也對得上了：算 q 的矩陣和 WO 各是 d × H·dk，算 k、v 的兩個矩陣各是 d × Hkv·dk（H 是 query head 數，Hkv 是 KV head 數）。</p>
+MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code></pre></figure>
+              <p><strong>每個 token 320 KiB</strong>，看起來不多；下一章把它乘上 context 的長度和同時服務的人數。<strong>GQA 省的是記憶體，不是運算</strong>。第 2 章參數表 attention 那一列的公式也對得上了：算 q 的矩陣和 W<sub>O</sub> 各是 d × H·d<sub>k</sub>，算 k、v 的兩個矩陣各是 d × H<sub>kv</sub>·d<sub>k</sub>（H 是 query head 數，H<sub>kv</sub> 是 KV head 數）。</p>
             </div>
           </div>
 <div class="idea" id="i4">
@@ -887,7 +887,7 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
                   <text x="543" y="143.0" text-anchor="middle" class="dg-c">→ 第一個字多快</text>
                   <path d="M326,195 L380,195" class="dg-link-key" marker-end="url(#l9v-three-ak)"/>
                   <rect x="14" y="168" width="312" height="54" rx="4" class="dg-n-focus"/>
-                  <text x="170" y="192.0" text-anchor="middle" class="dg-l-on">KV = 2·L·Hkv·dk·b／token</text>
+                  <text x="170" y="192.0" text-anchor="middle" class="dg-l-on">KV = 2·L·H<tspan class="dg-ss" dy="3">kv</tspan><tspan dy="-3">·d</tspan><tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3">·b／token</tspan></text>
                   <text x="170" y="209.0" text-anchor="middle" class="dg-c-on">Llama 3 70B：320 KiB</text>
                   <rect x="380" y="168" width="326" height="54" rx="4" class="dg-n-d"/>
                   <text x="543" y="192.0" text-anchor="middle" class="dg-l">每個 request 佔多少記憶體</text>
@@ -901,12 +901,12 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
   <summary><span class="gloss-k">名詞</span><span class="gloss-t">FLOP/s、TB/s、GB：本章用到的三個 GPU 規格</span></summary>
   <div class="gloss-body prose">
 
-    <p>算力是每秒做幾次浮點運算。2 張 H200 合計 1,978 TFLOP/s（BF16），也就是每秒 1.978 × 10¹⁵ 次。</p>
+    <p>算力是每秒做幾次浮點運算。2 張 H200 合計 1,978 TFLOP/s（BF16），也就是每秒 1.978 × 10<sup>15</sup> 次。</p>
     <p>頻寬是每秒能從 GPU 記憶體（HBM）讀幾 byte，合計 9.6 TB/s。容量是 GPU 記憶體多大，合計 282 GB。</p>
     <p><strong>三個規格各對應一種除法</strong>：運算次數除以算力、要讀的 byte 除以頻寬、要放的 byte 和容量比大小。規格出自 NVIDIA H200 datasheet；算力用的是每張 989 TFLOP/s；datasheet 上每張印 1,979，那是矩陣大部分是 0 時才有的值（with sparsity），一般的運算是它的一半。GPU 本身怎麼運作，見 L10〈<a href="l10.html#i2-2">GPU 的三個規格</a>〉。</p>
   </div>
 </details>
-              <p id="i4-1"><b>FLOPs 決定 Prefill 的時間。</b>Prefill 要替 prompt 的每個 token 做一次完整的運算，再加上 attention 的分數。前一項是每個 token 約 2N 次運算乘上 n 個 token；後一項是第 3 章的 4n²d，causal mask 去掉一半，再乘上 80 層；兩項加起來除以算力（下表的 PFLOP 是 10¹⁵ 次運算）：</p>
+              <p id="i4-1"><b>FLOPs 決定 Prefill 的時間。</b>Prefill 要替 prompt 的每個 token 做一次完整的運算，再加上 attention 的分數。前一項是每個 token 約 2N 次運算乘上 n 個 token；後一項是第 3 章的 4n²d，causal mask 去掉一半，再乘上 80 層；兩項加起來除以算力（下表的 PFLOP 是 10<sup>15</sup> 次運算）：</p>
               <figure class="file"><figcaption>prefill 的時間（算力用到 100% 的下限）</figcaption><pre><code>prefill 的時間 ≥ (2N × n + 2 × n² × d × L) ÷ 算力
 # 2N × n          每個 token 走過所有參數，約 2N 次運算，共 n 個 token
 # 2 × n² × d × L  attention 的分數與加權：每層 4n²d，causal mask 去掉一半，共 L 層
@@ -1270,7 +1270,7 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
               <figcaption>MLA 每個 token 每層存什麼？只存一個壓縮過的 latent（深紅）和一小段記位置用的數（下一段講）；K 和 V 不放進 cache（灰色）。左邊只畫了 4 個 head，Llama 3 70B 有 8 個 KV head。</figcaption>
             </figure>
               <p>實作上，decode 時不必真的把每個 token 的 K、V 還原出來：還原只是再乘一個矩陣，而連乘的矩陣可以先乘哪兩個都一樣，所以把還原用的矩陣事先乘進 query 那一邊，直接拿 latent 算分數。代價是 latent 比一個 head 的 k 長，每個 head 都要對它算一次，<strong>比讀現成的 K、V 多算一些</strong>。圖上另外存的那 64 個數記的是 token 的位置，照原樣存。</p>
-              <p id="i6-3"><b>Linear attention：用固定大小的 state 取代 KV cache。</b>一般的 attention 每多一個 token，cache 就多一筆，一直到 request 結束。Linear attention 改成維護一個固定大小的 state，寫成矩陣 S（和第 3 章 n × n 的分數矩陣 S 是兩回事），大小是 dk × dv：key 的長度乘 value 的長度，例如 128 × 128。每個新 token 把它的 k 和 v 做外積（k 的每一格乘 v 的每一格，得到一個 dk × dv 的矩陣），加進 S；要輸出時，用 q 乘 S，得到一個長度 dv 的 vector。<strong>所以不論讀過多少 token，S 都一樣大</strong>：</p>
+              <p id="i6-3"><b>Linear attention：用固定大小的 state 取代 KV cache。</b>一般的 attention 每多一個 token，cache 就多一筆，一直到 request 結束。Linear attention 改成維護一個固定大小的 state，寫成矩陣 S（和第 3 章 n × n 的分數矩陣 S 是兩回事），大小是 d<sub>k</sub> × d<sub>v</sub>：key 的長度乘 value 的長度，例如 128 × 128。每個新 token 把它的 k 和 v 做外積（k 的每一格乘 v 的每一格，得到一個 d<sub>k</sub> × d<sub>v</sub> 的矩陣），加進 S；要輸出時，用 q 乘 S，得到一個長度 d<sub>v</sub> 的 vector。<strong>所以不論讀過多少 token，S 都一樣大</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="左邊是 一般的 attention 的 KV cache，每多一個 token 多一格，一排越來越長的青色格子。右邊是 linear attention 的 state S，一個 dk 乘 dv 的方陣，紅色，大小固定。新的 token 進來時做三件事：一，用 decay gate alpha 讓舊的 S 淡掉；二，用 write gate beta 把新的 key 和 value 寫進 S；三，query 讀 S，得到輸出。">
@@ -1300,7 +1300,7 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
                   <text x="28" y="240" class="dg-c">一直長到 request 結束</text>
                   <rect x="334" y="10" width="372" height="242" rx="6" class="dg-panel"/>
                   <text x="348" y="34" class="dg-h">Linear attention</text>
-                  <text x="348" y="54" class="dg-c">一個 dk × dv 的 state S，大小固定</text>
+                  <text x="348" y="54" class="dg-c">一個 d<tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3"> × d</tspan><tspan class="dg-ss" dy="3">v</tspan><tspan dy="-3"> 的 state S，大小固定</tspan></text>
                   <rect x="348" y="72" width="22" height="22" rx="2" class="dg-n-focus"/>
                   <rect x="374" y="72" width="22" height="22" rx="2" class="dg-n-focus"/>
                   <rect x="400" y="72" width="22" height="22" rx="2" class="dg-n-focus"/>
@@ -1345,7 +1345,7 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
             </figure>
               <p>Gated DeltaNet 是其中一種，它把「加進 S」改成兩步，就是圖中的 ① 和 ②。第一步，用 decay gate α<sub>t</sub>（0 到 1 之間的一個數）把整個 S 乘小一點，讓舊的內容淡掉。第二步，先用新 token 的 k 從 S 讀出它原本記的 value，再依 write gate β<sub>t</sub> 決定換掉多少，換成新的 v；所以同一個 key 再寫一次，會更新它記的值，不會再疊一份上去。</p>
               <p><strong>固定大小的代價是記不住全部細節，所以實際的 model 混著用</strong>：Qwen3-Next 的 48 層裡，36 層是 Gated DeltaNet、12 層是一般的 attention（3:1），只有那 12 層存 KV cache。Kimi Linear、Qwen3.5 也是同一種配方。</p>
-              <p id="i6-4"><b>State-space model（Mamba）：也是固定大小的 state，vector 的每一維各留一個。</b>SSM（例如 Mamba）也維護固定大小的 state，差別在形狀：linear attention 的 state 是一個 dk × dv 的矩陣；Mamba 替 token 的 vector 的每一維各留一個很短的 vector h。每來一個 token，舊的 h 留多少、新的輸入寫多少，由這個 token 的內容算出來（所以叫 selective SSM），<strong>所以這一層能自己決定記住什麼</strong>。</p>
+              <p id="i6-4"><b>State-space model（Mamba）：也是固定大小的 state，vector 的每一維各留一個。</b>SSM（例如 Mamba）也維護固定大小的 state，差別在形狀：linear attention 的 state 是一個 d<sub>k</sub> × d<sub>v</sub> 的矩陣；Mamba 替 token 的 vector 的每一維各留一個很短的 vector h。每來一個 token，舊的 h 留多少、新的輸入寫多少，由這個 token 的內容算出來（所以叫 selective SSM），<strong>所以這一層能自己決定記住什麼</strong>。</p>
               <p id="i6-5"><b>Sparse attention：KV 全部照存，每一步只讀 top-k 個 token。</b>DeepSeek-V3.2 的 sparse attention（DSA）先用一個便宜的 indexer 替前面每個 token 打分數，挑出分數最高的 2,048 個，attention 只讀這些：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1538,8 +1538,8 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
               <figure class="file"><figcaption>Qwen3-32B 的 config.json（節錄，2026-11-06 查詢）</figcaption><pre><code class="lang-json">{
   "num_hidden_layers": 64,       // L：層數
   "num_attention_heads": 64,     // query head，KV cache 用不到
-  "num_key_value_heads": 8,      // Hkv
-  "head_dim": 128,               // dk
+  "num_key_value_heads": 8,      // H_kv
+  "head_dim": 128,               // d_k
   "torch_dtype": "bfloat16"      // b = 2 byte
 }
 // 每個 token：2 × 64 × 8 × 128 × 2 = 262,144 byte = 256 KiB</code></pre></figure>
@@ -1550,7 +1550,7 @@ MHA（Hkv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code><
                   <tr><td>Llama 3.1 8B<br><small>GQA</small></td><td>2 × 32 × 8 × 128 × 2</td><td>128 KiB</td><td>17.2 GB</td></tr>
                   <tr><td>Llama 3 70B<br><small>GQA</small></td><td>2 × 80 × 8 × 128 × 2</td><td><strong>320 KiB</strong></td><td>42.9 GB</td></tr>
                   <tr><td>Qwen3-32B<br><small>GQA</small></td><td>2 × 64 × 8 × 128 × 2</td><td>256 KiB</td><td>34.4 GB</td></tr>
-                  <tr><td>DeepSeek-V3.2<br><small>MLA ＋ sparse</small></td><td>(512 + 64) × 61 × 2</td><td>68.6 KiB</td><td>9.2 GB</td></tr>
+                  <tr><td>DeepSeek-V3.2<br><small>MLA + sparse</small></td><td>(512 + 64) × 61 × 2</td><td>68.6 KiB</td><td>9.2 GB</td></tr>
                   <tr><td>gpt-oss-120b<br><small>一半 sliding（w = 128）</small></td><td>2 × 18 × 8 × 64 × 2</td><td>36 KiB</td><td>4.8 GB</td></tr>
                   <tr><td>Qwen3-Next-80B-A3B<br><small>3:1 linear</small></td><td>2 × 12 × 2 × 256 × 2</td><td><strong>24 KiB</strong></td><td>3.2 GB</td></tr>
                   <tr><td>（對照）Llama 3 70B<br><small>假設用 MHA</small></td><td>2 × 80 × 64 × 128 × 2</td><td><strong>2.5 MiB</strong></td><td>344 GB</td></tr>
@@ -1965,9 +1965,9 @@ UnicodeDecodeError: 'utf-8' codec can't decode bytes in position 0-1: unexpected
                   <tr><td>d</td><td>model 的寬度：每個 token 的 vector 有幾個數</td><td>8,192</td></tr>
                   <tr><td>L</td><td>層數（block 數）</td><td>80</td></tr>
                   <tr><td>H</td><td>query head 數</td><td>64</td></tr>
-                  <tr><td>Hkv</td><td>KV head 數</td><td>8</td></tr>
-                  <tr><td>dk</td><td>每個 head 的維度，d ÷ H</td><td>128</td></tr>
-                  <tr><td>dff</td><td>FFN 中間層的寬度</td><td>28,672</td></tr>
+                  <tr><td>H<sub>kv</sub></td><td>KV head 數</td><td>8</td></tr>
+                  <tr><td>d<sub>k</sub></td><td>每個 head 的維度，d ÷ H</td><td>128</td></tr>
+                  <tr><td>d<sub>ff</sub></td><td>FFN 中間層的寬度</td><td>28,672</td></tr>
                   <tr><td>V</td><td>詞彙表大小</td><td>128,256</td></tr>
                   <tr><td>n</td><td>一個 request 的 context 有幾個 token</td><td>例：20,000</td></tr>
                   <tr><td>B</td><td>同時服務的 request 數</td><td>例：16</td></tr>
@@ -1976,13 +1976,13 @@ UnicodeDecodeError: 'utf-8' codec can't decode bytes in position 0-1: unexpected
                   <tr><td>KV</td><td>每個 token 的 KV cache（BF16）</td><td>320 KiB</td></tr>
                 </tbody>
               </table></div>
-              <figure class="file"><figcaption>本堂的公式（b 是每個數字的 byte 數，BF16 是 2）</figcaption><pre><code>參數，每層       attention 2·d·H·dk + 2·d·Hkv·dk；FFN（SwiGLU）3·d·dff
+              <figure class="file"><figcaption>本堂的公式（b 是每個數字的 byte 數，BF16 是 2）</figcaption><pre><code>參數，每層       attention 2·d·H·d_k + 2·d·H_kv·d_k；FFN（SwiGLU）3·d·d_ff
 參數，全部       N ≈ L × 每層 + 2·V·d
 權重             W = N × b
 每個 token 運算  ≈ 2N FLOP，另加 attention：每層 4·n·d（n 是前面的 token 數）
 prefill 時間     ≥ (2N·n + 2·n²·d·L) ÷ 算力
 decode 一步      ≥ (W + B·n·KV) ÷ 頻寬
-KV，GQA／MHA     2 × L × Hkv × dk × b      每個 token
+KV，GQA／MHA     2 × L × H_kv × d_k × b      每個 token
 KV，MLA          (kv_lora_rank + qk_rope_head_dim) × L × b
 記憶體           W + B × n × KV ≤ 容量
 token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的長度</code></pre></figure>
@@ -2748,7 +2748,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k10.5",
      "type": "mechanism",
-     "t": "Llama 3 的 FFN 有三個矩陣（這種設計叫 SwiGLU）：兩個 d × dff 的矩陣把 vector 從 d 維撐到 dff 維，再用一個 dff × d 的矩陣壓回來。",
+     "t": "Llama 3 的 FFN 有三個矩陣（這種設計叫 SwiGLU）：兩個 d × d_ff 的矩陣把 vector 從 d 維撐到 d_ff 維，再用一個 d_ff × d 的矩陣壓回來。",
      "at": [
       "#i2 ¶9"
      ]
@@ -2805,7 +2805,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k10.11",
      "type": "evidence",
-     "t": "Llama 3 70B：block 重複 80 次；FFN 把 vector 從 8,192 維撐到 dff = 28,672 維；V = 128,256，LM head 是 8,192 乘 128,256 的矩陣；norm 每層只有 2 × 8,192 個參數，80 層合計不到總數的萬分之一。",
+     "t": "Llama 3 70B：block 重複 80 次；FFN 把 vector 從 8,192 維撐到 d_ff = 28,672 維；V = 128,256，LM head 是 8,192 乘 128,256 的矩陣；norm 每層只有 2 × 8,192 個參數，80 層合計不到總數的萬分之一。",
      "at": [
       "#i2 ¶6",
       "#i2 ¶9",
@@ -2836,7 +2836,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k11.2",
      "type": "mechanism",
-     "t": "把每個矩陣的形狀乘起來，就是參數的數量：attention 每層是 2·d·H·dk + 2·d·Hkv·dk，FFN 每層是 3·d·dff，embedding 加 LM head 是 2·V·d。",
+     "t": "把每個矩陣的形狀乘起來，就是參數的數量：attention 每層是 2·d·H·d_k + 2·d·H_kv·d_k，FFN 每層是 3·d·d_ff，embedding 加 LM head 是 2·V·d。",
      "at": [
       "#i2 ¶11",
       "#i2 表1 列1 ‹零件›",
@@ -2995,7 +2995,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k13.5",
      "type": "evidence",
-     "t": "Attention 拆成很多份平行做，每一份叫一個 head，每個 head 有自己的 q、k、v，各長 dk；head 的數量乘上 dk 剛好等於 d。",
+     "t": "Attention 拆成很多份平行做，每一份叫一個 head，每個 head 有自己的 q、k、v，各長 d_k；head 的數量乘上 d_k 剛好等於 d。",
      "at": [
       "#i3 ¶2"
      ]
@@ -3003,7 +3003,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k13.6",
      "type": "evidence",
-     "t": "Llama 3 70B 把 attention 拆成 64 個 head，每個 head 的 q、k、v 各長 dk = 128；64 × 128 = 8,192，剛好是 d。",
+     "t": "Llama 3 70B 把 attention 拆成 64 個 head，每個 head 的 q、k、v 各長 d_k = 128；64 × 128 = 8,192，剛好是 d。",
      "at": [
       "#i3 ¶2"
      ]
@@ -3027,7 +3027,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k15.2",
      "type": "evidence",
-     "t": "一次算全部 token 的分數，就是 S = QKᵀ ÷ √dk；S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。",
+     "t": "一次算全部 token 的分數，就是 S = QKᵀ ÷ √d_k；S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。",
      "at": [
       "#i3 ¶3"
      ]
@@ -3078,7 +3078,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k15.8",
      "type": "mechanism",
-     "t": "分數要除以 √dk，是因為 q 和 k 的內積是 dk 個乘積的和，維度越大數值通常越大；太大的分數進 softmax，權重會幾乎全部集中在一個 token，訓練會學不動。",
+     "t": "分數要除以 √d_k，是因為 q 和 k 的內積是 d_k 個乘積的和，維度越大數值通常越大；太大的分數進 softmax，權重會幾乎全部集中在一個 token，訓練會學不動。",
      "at": [
       "#i3 註 n-sqrt 標題",
       "#i3 註 n-sqrt ¶1",
@@ -3089,7 +3089,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k15.9",
      "type": "evidence",
-     "t": "除以 √dk 是 2017 年 Attention Is All You Need 的設計；dk = 128 時 √128 ≈ 11.3。",
+     "t": "除以 √d_k 是 2017 年 Attention Is All You Need 的設計；d_k = 128 時 √128 ≈ 11.3。",
      "at": [
       "#i3 註 n-sqrt ¶1",
       "#i3 註 n-sqrt ¶3"
@@ -3303,7 +3303,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k19.4",
      "type": "mechanism",
-     "t": "每個 token 的 KV cache = 2 × L × Hkv × dk × b：K 和 V 兩份、每一層各存一份（L 層）、乘上 KV head 的數量、每個 head 的維度、每個數字的 byte 數。",
+     "t": "每個 token 的 KV cache = 2 × L × H_kv × d_k × b：K 和 V 兩份、每一層各存一份（L 層）、乘上 KV head 的數量、每個 head 的維度、每個數字的 byte 數。",
      "at": [
       "#i3 ¶12",
       "#i3 code1 說明",
@@ -3340,7 +3340,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k19.7",
      "type": "evidence",
-     "t": "Llama 3 70B 是 64 個 query head 共用 8 個 KV head，屬於 GQA，KV cache 是每個 query head 各存一份（MHA）的 1/8；公式各項的值是 2、L = 80、Hkv = 8、dk = 128、b = 2（BF16）。",
+     "t": "Llama 3 70B 是 64 個 query head 共用 8 個 KV head，屬於 GQA，KV cache 是每個 query head 各存一份（MHA）的 1/8；公式各項的值是 2、L = 80、H_kv = 8、d_k = 128、b = 2（BF16）。",
      "at": [
       "#i3 ¶12",
       "#i3 圖4 說明",
@@ -3354,7 +3354,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k19.8",
      "type": "evidence",
-     "t": "每個 token 的 KV cache（Llama 3 70B，BF16）：GQA 是 2 × 80 × 8 × 128 × 2 = 327,680 byte = 320 KiB；MHA（Hkv = 64）是 2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB。圖用 8 個 query head 畫：MHA 8 個 KV head，cache 是 1 倍；GQA 2 個 KV head，是四分之一；MQA 1 個 KV head，是八分之一。",
+     "t": "每個 token 的 KV cache（Llama 3 70B，BF16）：GQA 是 2 × 80 × 8 × 128 × 2 = 327,680 byte = 320 KiB；MHA（H_kv = 64）是 2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB。圖用 8 個 query head 畫：MHA 8 個 KV head，cache 是 1 倍；GQA 2 個 KV head，是四分之一；MQA 1 個 KV head，是八分之一。",
      "at": [
       "#i3 code1 說明",
       "#i3 code1 內容",
@@ -4279,7 +4279,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k32.1",
      "type": "claim",
-     "t": "Linear attention 用一個固定大小的 state（矩陣 S，大小是 dk × dv）取代 KV cache：一般的 attention 每多一個 token，cache 就多一筆；linear attention 不論讀過多少 token，S 都一樣大。",
+     "t": "Linear attention 用一個固定大小的 state（矩陣 S，大小是 d_k × d_v）取代 KV cache：一般的 attention 每多一個 token，cache 就多一筆；linear attention 不論讀過多少 token，S 都一樣大。",
      "at": [
       "#i6 ¶6",
       "#i6 圖4 說明",
@@ -4289,7 +4289,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k32.2",
      "type": "mechanism",
-     "t": "Linear attention 的寫入與讀出：每個新 token 把它的 k 和 v 做外積（得到一個 dk × dv 的矩陣）加進 S；要輸出時用 q 乘 S，得到一個長度 dv 的 vector。",
+     "t": "Linear attention 的寫入與讀出：每個新 token 把它的 k 和 v 做外積（得到一個 d_k × d_v 的矩陣）加進 S；要輸出時用 q 乘 S，得到一個長度 d_v 的 vector。",
      "at": [
       "#i6 ¶6"
      ]
@@ -4373,7 +4373,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k33.2",
      "type": "mechanism",
-     "t": "形狀的差別：linear attention 的 state 是一個 dk × dv 的矩陣；Mamba 替 token 的 vector 的每一維（一個 channel）各留一個很短的 vector h，所以 d 維的 vector 有 d 個 channel，每個 channel 一個小 state。",
+     "t": "形狀的差別：linear attention 的 state 是一個 d_k × d_v 的矩陣；Mamba 替 token 的 vector 的每一維（一個 channel）各留一個很短的 vector h，所以 d 維的 vector 有 d 個 channel，每個 channel 一個小 state。",
      "at": [
       "#i6 ¶9"
      ]
@@ -4652,7 +4652,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k36.12",
      "type": "evidence",
-     "t": "每個 token 的 KV cache 與一個 128K request 的量（BF16）：Llama 3.1 8B（GQA）2 × 32 × 8 × 128 × 2，128 KiB，17.2 GB；Llama 3 70B（GQA）2 × 80 × 8 × 128 × 2，320 KiB，42.9 GB；Qwen3-32B（GQA）2 × 64 × 8 × 128 × 2，256 KiB，34.4 GB；DeepSeek-V3.2（MLA ＋ sparse）(512 + 64) × 61 × 2，68.6 KiB，9.2 GB；gpt-oss-120b（一半 sliding，w = 128）2 × 18 × 8 × 64 × 2，36 KiB，4.8 GB；Qwen3-Next-80B-A3B（3:1 linear）2 × 12 × 2 × 256 × 2，24 KiB，3.2 GB；對照的 Llama 3 70B 假設用 MHA 是 2 × 80 × 64 × 128 × 2，2.5 MiB，344 GB。每 100 GB 的空閒記憶體放得下的 token：Llama 3 70B 31 萬、Qwen3-32B 38 萬、Llama 3.1 8B 76 萬、DeepSeek-V3.2 142 萬、gpt-oss-120b 271 萬、Qwen3-Next-80B-A3B 407 萬；最上和最下差 13 倍。",
+     "t": "每個 token 的 KV cache 與一個 128K request 的量（BF16）：Llama 3.1 8B（GQA）2 × 32 × 8 × 128 × 2，128 KiB，17.2 GB；Llama 3 70B（GQA）2 × 80 × 8 × 128 × 2，320 KiB，42.9 GB；Qwen3-32B（GQA）2 × 64 × 8 × 128 × 2，256 KiB，34.4 GB；DeepSeek-V3.2（MLA + sparse）(512 + 64) × 61 × 2，68.6 KiB，9.2 GB；gpt-oss-120b（一半 sliding，w = 128）2 × 18 × 8 × 64 × 2，36 KiB，4.8 GB；Qwen3-Next-80B-A3B（3:1 linear）2 × 12 × 2 × 256 × 2，24 KiB，3.2 GB；對照的 Llama 3 70B 假設用 MHA 是 2 × 80 × 64 × 128 × 2，2.5 MiB，344 GB。每 100 GB 的空閒記憶體放得下的 token：Llama 3 70B 31 萬、Qwen3-32B 38 萬、Llama 3.1 8B 76 萬、DeepSeek-V3.2 142 萬、gpt-oss-120b 271 萬、Qwen3-Next-80B-A3B 407 萬；最上和最下差 13 倍。",
      "at": [
       "#i7 表1 列1 ‹代入公式›",
       "#i7 表1 列1 ‹每個 token›",
@@ -6197,7 +6197,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     },
     {
      "t": "FFN 裡壓回來的那個矩陣：每層只有一個，只負責把撐寬的 vector 壓回來",
-     "why": "壓回來的矩陣是 dff × d，和另外兩個 d × dff 的矩陣一樣大（Llama 3 70B 是 28,672 × 8,192），而且每一層都有。略過它，每層 FFN 就少算三分之一。"
+     "why": "壓回來的矩陣是 d_ff × d，和另外兩個 d × d_ff 的矩陣一樣大（Llama 3 70B 是 28,672 × 8,192），而且每一層都有。略過它，每層 FFN 就少算三分之一。"
     },
     {
      "t": "RMSNorm：每層只有兩個，只負責把 vector 數值的大小拉齊",
@@ -6206,7 +6206,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
    ],
    "key": [
     "RMSNorm、pre-norm、residual 對 serving 的帳幾乎沒有影響：norm 每層只有 2 × 8,192 個參數，80 層合計不到總數的萬分之一。",
-    "FFN 的三個矩陣（兩個 d × dff、一個 dff × d）和 LM head（d × V）都是大矩陣，不能略。"
+    "FFN 的三個矩陣（兩個 d × d_ff、一個 d_ff × d）和 LM head（d × V）都是大矩陣，不能略。"
    ],
    "covers": [
     "k10.5",
@@ -6246,7 +6246,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
    "id": "k11b",
    "ks": "k11",
    "kind": "choice",
-   "q": "兩個 model 的層數相同。乙的寬度 d 和 FFN 的中間維度 dff，都是甲的 2 倍。乙每一層 FFN 的參數，大約是甲的幾倍？",
+   "q": "兩個 model 的層數相同。乙的寬度 d 和 FFN 的中間維度 d_ff，都是甲的 2 倍。乙每一層 FFN 的參數，大約是甲的幾倍？",
    "choices": [
     {
      "t": "約 4 倍：矩陣的參數數是兩邊的形狀相乘，兩邊都變成 2 倍",
@@ -6254,15 +6254,15 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     },
     {
      "t": "約 2 倍：參數數跟著寬度等比例增加，寬度變成了 2 倍",
-     "why": "參數數是矩陣兩邊的形狀相乘。FFN 每層是 3·d·dff，d 和 dff 各變成 2 倍，乘起來是 4 倍。"
+     "why": "參數數是矩陣兩邊的形狀相乘。FFN 每層是 3·d·d_ff，d 和 d_ff 各變成 2 倍，乘起來是 4 倍。"
     },
     {
      "t": "一樣多：FFN 還是三個矩陣，層數也相同，參數數不會變",
-     "why": "矩陣的個數沒變，但每個矩陣變大了。參數數是形狀相乘：FFN 每層 3·d·dff，d 和 dff 都變成 2 倍，參數就是 4 倍。"
+     "why": "矩陣的個數沒變，但每個矩陣變大了。參數數是形狀相乘：FFN 每層 3·d·d_ff，d 和 d_ff 都變成 2 倍，參數就是 4 倍。"
     }
    ],
    "key": [
-    "把每個矩陣的形狀乘起來，就是參數的數量。FFN 每層是 3·d·dff（Llama 3 70B：3 × 8,192 × 28,672 ≈ 705M）；d 和 dff 都加倍，每層 FFN 的參數變成 4 倍。"
+    "把每個矩陣的形狀乘起來，就是參數的數量。FFN 每層是 3·d·d_ff（Llama 3 70B：3 × 8,192 × 28,672 ≈ 705M）；d 和 d_ff 都加倍，每層 FFN 的參數變成 4 倍。"
    ],
    "covers": [
     "k11.2"
@@ -6453,7 +6453,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     },
     {
      "t": "只算 W_Q：W_K、W_V 的內容會隨著 context 變長而增加",
-     "why": "三個矩陣的大小都固定（d × dk），不隨 context 變。隨 context 變長的是乘出來的 K 和 V。"
+     "why": "三個矩陣的大小都固定（d × d_k），不隨 context 變。隨 context 變長的是乘出來的 K 和 V。"
     }
    ],
    "key": [
@@ -6531,11 +6531,11 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
    "id": "k15c",
    "ks": "k15",
    "kind": "choice",
-   "q": "你自己實作 attention，漏了把分數除以 √dk。Head 的維度越大，訓練時越可能遇到什麼？",
+   "q": "你自己實作 attention，漏了把分數除以 √d_k。Head 的維度越大，訓練時越可能遇到什麼？",
    "choices": [
     {
      "t": "權重幾乎平均攤給每個 token，訓練學不動",
-     "why": "方向反了。內積是 dk 個乘積的和，維度越大數值通常越大。太大的分數進 softmax，權重會集中在一個 token，不是攤平。"
+     "why": "方向反了。內積是 d_k 個乘積的和，維度越大數值通常越大。太大的分數進 softmax，權重會集中在一個 token，不是攤平。"
     },
     {
      "t": "每一列權重的加總超過 1，輸出越算越大",
@@ -6547,12 +6547,12 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     }
    ],
    "key": [
-    "q 和 k 的內積是 dk 個乘積的和，維度越大數值通常越大。太大的分數進 softmax，權重幾乎全部集中在一個 token，訓練會學不動；除以 √dk 把分數拉回穩定的範圍。"
+    "q 和 k 的內積是 d_k 個乘積的和，維度越大數值通常越大。太大的分數進 softmax，權重幾乎全部集中在一個 token，訓練會學不動；除以 √d_k 把分數拉回穩定的範圍。"
    ],
    "covers": [
     "k15.8"
    ],
-   "closed_ok": "常識：不除 √dk 時內積隨維度變大，softmax 飽和、gradient 變小，是原論文的理由。"
+   "closed_ok": "常識：不除 √d_k 時內積隨維度變大，softmax 飽和、gradient 變小，是原論文的理由。"
   },
   {
    "id": "k16a",
@@ -6790,15 +6790,15 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     },
     {
      "t": "甲大，約 2 倍：cache 和 query head 的數量成正比，KV head 不影響",
-     "why": "Cache 存的是 k 和 v，所以看 KV head 的數量。公式 2 × L × Hkv × dk × b 裡沒有 query head 這一項。"
+     "why": "Cache 存的是 k 和 v，所以看 KV head 的數量。公式 2 × L × H_kv × d_k × b 裡沒有 query head 這一項。"
     },
     {
      "t": "一樣大：cache 看的是 query head × KV head，兩個 model 都是 512",
-     "why": "公式是 2 × L × Hkv × dk × b，只有 KV head 的數量，沒有乘 query head。乙的 KV head 是甲的 2 倍，cache 就是 2 倍。"
+     "why": "公式是 2 × L × H_kv × d_k × b，只有 KV head 的數量，沒有乘 query head。乙的 KV head 是甲的 2 倍，cache 就是 2 倍。"
     }
    ],
    "key": [
-    "每個 token 的 KV cache = 2 × L × Hkv × dk × b，和 KV head 的數量成正比。共用一份 K、V 的 query head 越多，KV head 越少，cache 越小。"
+    "每個 token 的 KV cache = 2 × L × H_kv × d_k × b，和 KV head 的數量成正比。共用一份 K、V 的 query head 越多，KV head 越少，cache 越小。"
    ],
    "covers": [
     "k19.1",
@@ -6815,7 +6815,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
    "choices": [
     {
      "t": "漏了乘上層數和 KV head 的數量，乘完每個 token 就不小了",
-     "why": "每個 token 的那個數字已經乘過層數和 KV head 數了（2 × L × Hkv × dk × b）。還沒乘的是 context 的長度和同時服務的人數。"
+     "why": "每個 token 的那個數字已經乘過層數和 KV head 數了（2 × L × H_kv × d_k × b）。還沒乘的是 context 的長度和同時服務的人數。"
     },
     {
      "t": "沒漏什麼：KV cache 只在 prefill 時佔記憶體，之後就還回去",
@@ -7710,7 +7710,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     }
    ],
    "key": [
-    "每個新 token 把它的 k 和 v 做外積，加進 state S（大小 dk × dv，例如 128 × 128）；要輸出時用 q 乘 S。不論讀過多少 token，S 都一樣大。"
+    "每個新 token 把它的 k 和 v 做外積，加進 state S（大小 d_k × d_v，例如 128 × 128）；要輸出時用 q 乘 S。不論讀過多少 token，S 都一樣大。"
    ],
    "covers": [
     "k32.1",
@@ -7795,7 +7795,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     }
    ],
    "key": [
-    "SSM（例如 Mamba）也維護固定大小的 state，和 linear attention 差在形狀：linear attention 是一個 dk × dv 的矩陣，Mamba 是每個 channel 一個很短的 vector。決定留多少、寫多少的係數由 token 的內容算出來，所以這一層能自己決定記住什麼。"
+    "SSM（例如 Mamba）也維護固定大小的 state，和 linear attention 差在形狀：linear attention 是一個 d_k × d_v 的矩陣，Mamba 是每個 channel 一個很短的 vector。決定留多少、寫多少的係數由 token 的內容算出來，所以這一層能自己決定記住什麼。"
    ],
    "covers": [
     "k33.1",
@@ -9224,7 +9224,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
  ]
 }
 </script>
-<script src="app.js?v=20261221b"></script>
+<script src="app.js?v=20261221c"></script>
 <script src="code.js"></script>
 </body>
 </html>

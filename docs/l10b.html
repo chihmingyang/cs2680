@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261221b">
+<link rel="stylesheet" href="styles.css?v=20261221c">
 </head>
 <body>
 <header class="topbar">
@@ -399,7 +399,7 @@ q, k, v = x @ W_q, x @ W_k, x @ W_v
 # 合成一個：先把三份 weights 接起來，x 只讀一次、launch 一次
 W_qkv = torch.cat([W_q, W_k, W_v], dim=1)          # model 載入時做一次
 q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
-              <p id="i2-2"><b>標準 attention 的 HBM 流量：n × n 的中間值占大宗。</b>Attention 對每個 head 算三步：分數 S = QKᵀ，機率 P = softmax(S)（每個分數取指數，再除以整列的總和），輸出 O = PV。這裡看的是 prefill：n 個 token 的 query 一起算，Q 和 K 都是一個 token 一列、各有 n 列，所以 S 和 P 都是 n × n 的矩陣（decode 只有一個 query，S 是 1 × n，第 3 章再談）。標準的寫法每一步一個 kernel，S 和 P 都要寫回 HBM 再讀出來：</p>
+              <p id="i2-2"><b>標準 attention 的 HBM 流量：n × n 的中間值占大宗。</b>Attention 對每個 head 算三步：分數 S = QK<sup>T</sup>，機率 P = softmax(S)（每個分數取指數，再除以整列的總和），輸出 O = PV。這裡看的是 prefill：n 個 token 的 query 一起算，Q 和 K 都是一個 token 一列、各有 n 列，所以 S 和 P 都是 n × n 的矩陣（decode 只有一個 query，S 是 1 × n，第 3 章再談）。標準的寫法每一步一個 kernel，S 和 P 都要寫回 HBM 再讀出來：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 252" role="img" aria-label="標準 attention 的資料流。上方是晶片上的三個 kernel：S 等於 Q 乘 K 轉置，P 等於 softmax(S)，O 等於 P 乘 V。下方是 HBM，放著 Q、K、V、S、P、O。S 和 P 都是 n 乘 n 的大方塊，深紅色，第一個 kernel 把 S 寫進 HBM，第二個讀出 S、寫回 P，第三個讀出 P 和 V，寫出 O。註記：8K 個 token 時，每個 head、每一層有 6,700 萬個分數。">
@@ -407,7 +407,7 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
                   <text x="12" y="24" class="dg-cb">晶片上</text>
                   <text x="12" y="150" class="dg-cb">HBM</text>
                   <rect x="90" y="36" width="140" height="40" rx="4" class="dg-n-a"/>
-                  <text x="160" y="61.0" text-anchor="middle" class="dg-ls">S = Q·Kᵀ</text>
+                  <text x="160" y="61.0" text-anchor="middle" class="dg-ls">S = Q·K<tspan class="dg-ss" dy="-4.5">T</tspan></text>
                   <rect x="330" y="36" width="140" height="40" rx="4" class="dg-n-a"/>
                   <text x="400" y="61.0" text-anchor="middle" class="dg-ls">P = softmax(S)</text>
                   <rect x="560" y="36" width="140" height="40" rx="4" class="dg-n-a"/>
@@ -438,7 +438,7 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
               <figcaption>標準 attention 的 bytes 花在哪裡？S 和 P 是 n × n 的中間值（深紅），不屬於 model 也不屬於結果，卻要各寫進 HBM 一次、再讀出來一次。Context 加倍，它們變成四倍。</figcaption>
             </figure>
               <p>Q、K、V、O 各是 n × d，d 是每個 head 的向量長度，這裡是 128；n 是 8K 時，S 是 8K × 8K，是 Q 的 64 倍。<strong>所以這些不屬於 model、也不屬於結果的中間值，占了 attention 大部分的 HBM 流量</strong>，而且隨長度的平方成長。Fusion 想把 S 留在晶片上，但 8K 時一個 head 的 S 就有 134 MB（每個分數 2 bytes），一個 SM 的 shared memory 只有幾百 KB，只能一塊一塊算。這裡碰到一個障礙：softmax 要先看完整列才知道最大值（減掉最大值是為了避免溢位，下面會講）和總和，看起來沒辦法一塊一塊算。</p>
-              <p id="i2-3"><b>FlashAttention：一塊一塊算，n × n 的中間值不離開晶片。</b>Dao 等人 2022 年的 FlashAttention 把 Q 切成幾塊，每塊 Q_i 留在晶片上，再一塊一塊讀進 K、V，邊算邊累加：</p>
+              <p id="i2-3"><b>FlashAttention：一塊一塊算，n × n 的中間值不離開晶片。</b>Dao 等人 2022 年的 FlashAttention 把 Q 切成幾塊，每塊 Q<sub>i</sub> 留在晶片上，再一塊一塊讀進 K、V，邊算邊累加：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 276" role="img" aria-label="FlashAttention 的做法。左下是 HBM，有 Q、K、V、O。右邊是晶片上的 shared memory 和 registers 面板：Q 的一塊 Q_i 讀進來一次並留著；迴圈 j 等於 1、2、3，每次讀進 K_j 和 V_j 一塊；算出 S_ij 這一小塊，深紅色，只在晶片上；更新 running max m、running sum ℓ 和輸出 O_i。迴圈結束後 O_i 寫回 HBM 一次。">
@@ -456,28 +456,28 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
                   <rect x="210" y="8" width="502" height="262" rx="6" class="dg-panel"/>
                   <text x="461" y="30" text-anchor="middle" class="dg-h">晶片上：shared memory 與 registers</text>
                   <rect x="230" y="44" width="120" height="40" rx="4" class="dg-n-c"/>
-                  <text x="290" y="69.0" text-anchor="middle" class="dg-ls">Q_i（留著）</text>
+                  <text x="290" y="69.0" text-anchor="middle" class="dg-ls">Q<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3">（留著）</tspan></text>
                   <rect x="230" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
-                  <text x="265" y="130.0" text-anchor="middle" class="dg-ls">K_1, V_1</text>
+                  <text x="265" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">1</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">1</tspan></text>
                   <rect x="312" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
-                  <text x="347" y="130.0" text-anchor="middle" class="dg-ls">K_2, V_2</text>
+                  <text x="347" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">2</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">2</tspan></text>
                   <rect x="394" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
-                  <text x="429" y="130.0" text-anchor="middle" class="dg-ls">K_3, V_3</text>
+                  <text x="429" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">3</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">3</tspan></text>
                   <text x="476" y="130" class="dg-c">…一次一塊</text>
                   <rect x="230" y="168" width="150" height="40" rx="4" class="dg-n-focus"/>
-                  <text x="305" y="193.0" text-anchor="middle" class="dg-l-on">S_ij（小塊）</text>
+                  <text x="305" y="193.0" text-anchor="middle" class="dg-l-on">S<tspan class="dg-ss" dy="3">ij</tspan><tspan dy="-3">（小塊）</tspan></text>
                   <rect x="420" y="168" width="270" height="40" rx="4" class="dg-n-a"/>
-                  <text x="555" y="193.0" text-anchor="middle" class="dg-ls">m、ℓ、O_i 更新</text>
+                  <text x="555" y="193.0" text-anchor="middle" class="dg-ls">m、ℓ、O<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3"> 更新</tspan></text>
                   <path d="M380,188 L418,188" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
                   <text x="230" y="254" class="dg-cb">S、P 從頭到尾不離開晶片；K、V 讀一次，O 寫一次</text>
                   <path d="M138,64 L228,64" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
                   <path d="M138,116 L184,116 L184,125 L228,125" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
                   <path d="M138,168 L184,168 L184,125" class="dg-link"/>
                   <path d="M555,208 L555,226 L196,226 L196,220 L140,220" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
-                  <text x="600" y="222" class="dg-c">O_i 寫回</text>
+                  <text x="600" y="222" class="dg-c">O<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3"> 寫回</tspan></text>
                 </svg>
               </div>
-              <figcaption>FlashAttention 怎麼不把 S 寫出去？一次只算 S 的一小塊（深紅），用 online softmax（下一節講：不看完整列，也能邊讀邊累加的 softmax）把結果累加進 O_i，算完就丟。HBM 只剩讀 Q、K、V 和寫 O，n × n 的那兩份不見了。依 Dao 等（2022）的演算法重畫。</figcaption>
+              <figcaption>FlashAttention 怎麼不把 S 寫出去？一次只算 S 的一小塊（深紅），用 online softmax（下一節講：不看完整列，也能邊讀邊累加的 softmax）把結果累加進 O<sub>i</sub>，算完就丟。HBM 只剩讀 Q、K、V 和寫 O，n × n 的那兩份不見了。依 Dao 等（2022）的演算法重畫。</figcaption>
             </figure>
               <p>論文在 A100 上量到 HBM 的存取最多少 9 倍，記憶體隨長度線性成長。重點是它 <strong>算出完全相同的結果，不是近似</strong>，所以不必重新驗證 model 的品質。</p>
               <p id="i2-4"><b>Online softmax：不看完整列也能算對。</b>Softmax 先減掉整列的最大值 m 再取指數，避免 e 的大次方溢位，所以看起來需要整列。<strong>Online softmax 改成維護三個累計值</strong>：目前看過的最大值 m、指數的總和 ℓ、未正規化的輸出 o。新的一塊進來，如果它的最大值比 m 大，舊的 ℓ 和 o 是用舊的 m 算的，就整體乘上 e 的（舊 m − 新 m）次方換算過去，再加上新的一塊；最後 O = o ÷ ℓ。下面用 numpy 驗證它和一次算完整列的結果相同：</p>
@@ -505,7 +505,7 @@ print("max abs difference:", np.abs(o_full - o_online).max())
 
 $ python3 online_softmax.py
 max abs difference: 8.881784197001252e-16</code></pre></figure>
-              <p>兩者差 10⁻¹⁶，只是浮點捨入。同一個合併的算法第 3 章還會再用一次：把一個請求的 KV cache 切給好幾個 SM，各自算出 (m, ℓ, o)，最後合起來。</p>
+              <p>兩者差 10<sup>−16</sup>，只是浮點捨入。同一個合併的算法第 3 章還會再用一次：把一個請求的 KV cache 切給好幾個 SM，各自算出 (m, ℓ, o)，最後合起來。</p>
               <p id="i2-5"><b>FlashAttention 1 到 4：每一代換一個瓶頸（HBM 流量、平行度、等資料載入、算 exp）。</b>演算法沒變。FA2 還在同一張 A100 上，補的是平行度和非矩陣乘法的運算；FA3、FA4 則是換了 GPU，最慢的單元跟著換了一個：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>版本</th><th>年份、GPU</th><th>瓶頸</th><th>修法</th><th>結果</th></tr></thead>
@@ -5186,7 +5186,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
  "moved_from": "l10"
 }
 </script>
-<script src="app.js?v=20261221b"></script>
+<script src="app.js?v=20261221c"></script>
 <script src="code.js"></script>
 </body>
 </html>
