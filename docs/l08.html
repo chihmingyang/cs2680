@@ -102,8 +102,8 @@
           <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>成本：算每個成功任務花多少錢</h3>
             <div class="prose">
-<p>這堂問一件事：agent 的錢花在哪裡，怎麼花才值得。規模感可以看 <a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">Claude Code 的官方文件</a>：企業部署平均每位開發者每個活躍日約 $13，每月 $150–250（2026-11 查）。先定單位和公式，再談怎麼省。這裡只算 LLM 的費用，不算其他計算資源。</p>
-<p id="i1-1"><b>定義（session,turn,steps)</b>：你每送一則訊息，就開始一個新的 turn。Agent 回覆你，那個 turn 就結束。Session 還開著，你可以再送下一則。<br><br>Session（開啟 Claude Code → 關閉） <br>├─ Turn 1：你「幫我修這個 failing test」→ agent 回覆（4 steps） <br>├─ Turn 2：你「順便補一個 edge case 的 test」→ agent 回覆（3 steps） <br>└─ Turn 3：你「commit 吧」→ agent 回覆（2 steps）</p>
+<p>這堂問一件事：agent 的錢花在哪裡，怎麼花才值得。規模感可以看 Claude Code（Anthropic 的 coding agent）的<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">官方文件</a>：企業部署平均每位開發者每個活躍日約 $13，每月 $150–250（2026-11 查）。這一章的帳只算呼叫 model 的費用，不算其他計算資源。</p>
+<p id="i1-1"><b>定義（session,turn,steps)</b>：你每送一則訊息，就開始一個新的 turn。Agent 回覆你，那個 turn 就結束。Turn 裡面，agent 每呼叫一次 model 就是一個 step；model 要求的 tool call（讀檔、跑指令這類動作）也算在那個 step 裡。<br><br>Session（開啟 Claude Code → 關閉） <br>├─ Turn 1：你「幫我修這個 failing test」→ agent 回覆（4 steps） <br>├─ Turn 2：你「順便補一個 edge case 的 test」→ agent 回覆（2 steps） <br>└─ Turn 3：你「commit 吧」→ agent 回覆（2 steps）</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 214" role="img" aria-label="三層結構。最外層是 session，裡面依序排著 turn 1、turn 2、turn 3。Turn 2 展開在下方：user message、model call、tool call、model call、回覆使用者，依序用箭頭相連。第一個 model call 和它的 tool call 是 step 1，第二個 model call 和回覆是 step 2。">
@@ -140,7 +140,7 @@
                   <text x="574" y="192" text-anchor="middle" class="dg-k">step 2</text>
                 </svg>
               </div>
-              <figcaption>一個 turn 有幾個 step？這張圖裡 model 跑了兩次，所以是兩個 step。後面的帳都算在 step 上，因為每個 step 都是一次完整的 model call。</figcaption>
+              <figcaption>一個 turn 有幾個 step？圖裡的 turn 2 呼叫了 model 兩次，所以是兩個 step。後面的帳都算在 step 上，因為每個 step 都是一次完整的 model call。</figcaption>
             </figure>
 <p id="i1-2"><b>成本公式：Users × Sessions × Turns × Steps × Tokens × Price。</b>有了單位，一個產品的 agent 總花費可以寫成一條六項的乘法（下圖上排）。<strong>中間三項（Turns、Steps、Tokens）取決於 agent 做一個任務時實際走過的路</strong>，也就是依序走過的 turn 與 step，叫 trajectory：少繞路、少回頭，這三項就小。</p>
 <figure class="diagram">
@@ -210,9 +210,9 @@
   c：每次 run 的平均花費，成功和失敗的 run 都算進去
   p：成功率，成功的 run 佔全部的比例</code></pre></figure>
 <p>同一個 c，成功率越低，要付的倍數越大：p 是 50% 付 2 倍，25% 付 4 倍。成功與否由測試判定，或由另一個 model 打分（這個打分的角色叫 grader），怎麼量是 L7 的主題。</p>
-<p>Arize 和 Fireworks <a href="https://arize.com/blog/cost-per-successful-task-ai-model-benchmark.md" target="_blank" rel="noopener">2026 年 7 月實際量過</a>：Terminal-Bench 的 40 題、10 個 model，每個組合跑 6 次，共 2,400 次 run。下面取四列：</p>
+<p>每次花費低的 model，每個成功任務也便宜嗎？Arize（做 agent 監測與評估工具）和 Fireworks（提供 model API）<a href="https://arize.com/blog/cost-per-successful-task-ai-model-benchmark.md" target="_blank" rel="noopener">2026 年 7 月實際量過</a>。題目取自 Terminal-Bench，一套在終端機裡做事、用測試判對錯的題組：40 題、10 個 model，每個 model 每題跑 6 次。下面取四個 model，最後一欄留到下一節用：</p>
 <div class="table-wrap"><table>
-                <thead><tr><th>Model</th><th>task 成功率 (p)</th><th>Cost(c) </th><th>Cost / 成功率<br>c ÷ p</th><th>穩定解出<br>（6 次過 4 次）</th></tr></thead>
+                <thead><tr><th>Model</th><th>成功率 (p)</th><th>Cost(c) </th><th>Cost / 成功率<br>c ÷ p</th><th>穩定解出<br>（6 次至少過 4 次）</th></tr></thead>
                 <tbody>
                   <tr><td>gpt-oss-120b</td><td>33%</td><td>$0.018</td><td><strong>$0.054</strong></td><td>8 / 40</td></tr>
                   <tr><td>GPT-5.5</td><td>67%</td><td>$0.424</td><td>$0.636</td><td><strong>25 / 40</strong></td></tr>
@@ -221,9 +221,9 @@
                 </tbody>
               </table></div>
 <p>gemini-3.5-flash 每次 run 比 GPT-5.5 便宜約三成，<strong>每個成功任務卻是 GPT-5.5 的約 1.9 倍</strong>，<strong>只看每次花費會選錯</strong>。</p>
-<p id="i1-4"><b>Marginal cost：比兩個 model 要比差額，不直接比 c ÷ p。</b>上表 c ÷ p 那一欄最低的是 gpt-oss-120b，約是 GPT-5.5 的 1/12。但 c ÷ p 背後有一個假設：每一題的成功率都是 p，失敗了就重跑，平均跑 1 ÷ p 次就成功一次。實際上 p 是 40 題混在一起的平均：同一個 model，有些題幾乎每次都對，有些題幾乎每次都錯。幾乎每次都錯的題，重跑多少次也難得成功一次，c ÷ p 卻看不出這件事。</p>
-<p>上表最後一欄「穩定解出」就是在分這兩種題：6 次過 4 次的題，下面叫做得穩的題。Arize 的作者也提醒，gpt-oss-120b 便宜，部分原因是它只拿下自己做得穩的題。40 題裡，gpt-oss-120b 穩定解出 8 題，GPT-5.5 穩定解出 25 題，所以至少有 17 題是 GPT-5.5 做得穩、gpt-oss-120b 做不穩的。gpt-oss-120b 每次 run 很便宜，在這些題上失敗再多次，也只多付一點錢，所以它的 c ÷ p 很低。GPT-5.5 的成功裡，則有一部分來自這至少 17 題，而這些難題通常要跑更多步、花更多 token（作者沒有公布每題的花費，這是本文的推論）。所以<strong>兩個 c ÷ p 買到的是不同的成功</strong>，不能直接比大小：換成 gpt-oss-120b，<strong>帳單變小，產品做得到的事也一起變少</strong>。</p>
-<p>那要怎麼比？兩個平均不能直接比，本文的判斷是改比差額：<strong>換成強的 model，多出來的那幾次成功，每一次多花多少錢</strong>。經濟學把這叫 marginal cost（邊際成本）：多買一單位，要多付多少。用 100 個任務、每個跑一次來算：</p>
+<p id="i1-4"><b>Marginal cost：比兩個 model 要比差額，不直接比 c ÷ p。</b>Marginal cost（邊際成本）是多買一單位要多付的錢，在這裡就是多成功一次要多付多少。要比這個差額，是因為直接比 c ÷ p 會選錯。上表 c ÷ p 那一欄最低的是 gpt-oss-120b，約是 GPT-5.5 的 1/12。但 c ÷ p 背後有一個假設：每一題的成功率都是 p，失敗了就重跑，平均跑 1 ÷ p 次就成功一次。實際上 p 是 40 題混在一起的平均：同一個 model，有些題幾乎每次都對，有些題幾乎每次都錯。幾乎每次都錯的題，重跑多少次也難得成功一次，c ÷ p 卻看不出這件事。</p>
+<p>上表最後一欄「穩定解出」數的是每個 model 做得穩的題，也就是 6 次裡至少成功 4 次的題。兩個 model 相差 17 題，所以至少有 17 題是 GPT-5.5 做得穩、gpt-oss-120b 做不穩的。gpt-oss-120b 每次 run 很便宜，在這些題上失敗再多次，也只多付一點錢；它的成功又偏向簡單的題（Arize 依難度分開算：簡單題成功 65%，難題只有 14%），所以它的 c ÷ p 很低。GPT-5.5 的成功裡，則有一部分來自這至少 17 題，而這些難題通常要跑更多步、花更多 token（作者沒有公布每題的花費，這是本文的推論）。所以<strong>兩個 c ÷ p 買到的是不同的成功</strong>，不能直接比大小：換成 gpt-oss-120b，<strong>帳單變小，產品做得到的事也一起變少</strong>。</p>
+<p>本文的判斷是改比差額，也就是 marginal cost。兩個 model 跑同一組題，總花費和成功次數都可以直接相減，不必假設每一題的成功率都一樣。兩個差額相除，得到的就是<strong>換成強的 model，多出來的那幾次成功，每一次多花多少錢</strong>。用 100 個任務、每個跑一次來算：</p>
 <figure class="file"><figcaption>多成功一次的成本</figcaption><pre><code class="lang-text">100 個任務，每個跑一次：
                 總花費                  成功幾次
   gpt-oss-120b  100 × $0.018 = $1.8       33
@@ -272,10 +272,10 @@
             </figure>
 <p>Fallback cost 要多高，才值得換成 B？換成 B，model 的花費變多，要轉手的任務變少。圖下方那行紅字算的是每少轉手一個任務要多付多少，這就是上一節的 marginal cost。少轉手一個，就省下一筆 fallback cost。這裡省下的 $50 遠大於多付的 $2.25，所以換成 B 划算。如果 fallback cost 比 marginal cost 還低，就留在 A，沒做成的再轉手。上一節說 marginal cost 要拿來比「成功一次值多少」；任務一定要有人做完時，fallback cost 就是那個值。</p>
 <p>所以比較兩個設定時，<strong>只報每個成功任務的成本不夠</strong>：圖的上半看不出 A 留下了 6 個任務。要再報 coverage，也就是全部任務裡做得成幾個。Coverage 數的是任務，成功率 p 數的是 run。每個任務只跑一次時，兩個數字一樣；跑很多次時就會不同：p 是 50%，可能是每個任務都時好時壞，也可能是一半的任務每次都對、另一半一次都沒對過。所以要先定成功幾次才算做得成，前面表裡的「穩定解出」就是一種定法。</p>
-<p>每個成功任務的成本照樣用 model 的全部花費 ÷ 全部成功次數，沒做成的任務花掉的 model 費用也在裡面。<strong>不要每個任務各算一次 c ÷ p 再平均</strong>，只要有一個任務的 p 是 0，平均就算不出來。</p>
+<p>每個成功任務的成本照樣用 model 的全部花費 ÷ 全部成功次數，沒做成的任務花掉的也算。<strong>不要每個任務各算一次 c ÷ p 再平均</strong>，只要有一個任務的 p 是 0，平均就算不出來。</p>
 <p>跑幾次都失敗，也不代表這個任務永遠做不成。真正的成功率是 40% 時，連續 6 次都失敗的機率還有約 5%（0.6 連乘 6 次）。所以<strong>重跑上限是為了控制花費，不是證明這個 model 做不到</strong>。</p>
 <p id="i1-5"><b>c ÷ p 與 marginal cost 怎麼用：懂概念就夠，不必代數字。</b>c ÷ p 和 marginal cost 各留下一個判斷：<b><span style="color: var(--key)">只看每次花費會選錯；比兩個設定要比差額，再拿差額比成功一次值多少(就是評估比較貴的 model 能多做什麼事情）</span></b>。實際上很少有機會把數字代進去：代公式要先有兩個設定各自的成功率，而成功率要在同一組任務上跑很多次才量得準（L7〈<a href="l07.html#i4">雜訊</a>〉）。手上沒有這些數字，判斷照樣用得上：換設定之前先問，多花的錢換到多少成功，省下的錢又賠掉多少成功。真的要量的時候，做法在第 4 章〈<a href="#i4-3">Net savings 怎麼量</a>〉。</p>
-<p>自架（model 跑在自己的 GPU 機器上）時，c 不是每次多付出去的錢，而是把機器的錢攤到每次 run 上算出來的成本。機器已經買了，少用 token 幾乎不會讓支出變小。少用 token，<span style="color: var(--key)"><b>每個 request 佔用 GPU 的時間就短，換到的是同一台機器能多服務幾個人、每個人等得比較短。這堂的省法照樣適用，只是省下的東西從錢換成 GPU 的時間</b></span>（本文的判斷）。</p>
+<p>自架（model 跑在自己的 GPU 機器上）時，c 不是每次多付出去的錢，而是把機器的錢攤到每次 run 上算出來的成本。機器已經買了，少用 token 幾乎不會讓支出變小。每一次 model call，都是送一個 request 給這台機器。少用 token，<span style="color: var(--key)"><b>每個 request 佔用 GPU 的時間就短，換到的是同一台機器能多服務幾個人、每個人等得比較短。這堂的省法照樣適用，只是省下的東西從錢換成 GPU 的時間</b></span>（本文的判斷）。</p>
             </div>
           </div>
 
@@ -1980,14 +1980,14 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "at": [
       "#i1 表1 列1",
       "#i1 表1 列2",
-      "#i1 表1 列3 ‹task 成功率 (p)›",
+      "#i1 表1 列3 ‹成功率 (p)›",
       "#i1 表1 列3 ‹Cost(c)›",
       "#i1 表1 列3 ‹Cost / 成功率 / c ÷ p›",
-      "#i1 表1 列3 ‹穩定解出 / （6 次過 4 次）›",
-      "#i1 表1 列4 ‹task 成功率 (p)›",
+      "#i1 表1 列3 ‹穩定解出 / （6 次至少過 4 次）›",
+      "#i1 表1 列4 ‹成功率 (p)›",
       "#i1 表1 列4 ‹Cost(c)›",
       "#i1 表1 列4 ‹Cost / 成功率 / c ÷ p›",
-      "#i1 表1 列4 ‹穩定解出 / （6 次過 4 次）›"
+      "#i1 表1 列4 ‹穩定解出 / （6 次至少過 4 次）›"
      ]
     }
    ]
@@ -2025,7 +2025,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
     {
      "id": "k5.4",
      "type": "mechanism",
-     "t": "「穩定解出」（6 次過 4 次）用來分出 model 做得穩的題；便宜 model 的 c ÷ p 很低，部分原因是它只拿下自己做得穩的題，而且每次 run 很便宜，在做不穩的題上失敗再多次也只多付一點錢。",
+     "t": "「穩定解出」（6 次裡至少成功 4 次）用來分出 model 做得穩的題；便宜 model 的 c ÷ p 很低，原因是每次 run 很便宜，在做不穩的題上失敗再多次也只多付一點錢，它的成功又偏向簡單的題。",
      "at": [
       "#i1 ¶10"
      ]
@@ -5314,19 +5314,19 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
    "choices": [
     {
      "t": "能：兩邊跑的是同一組題，c ÷ p 低的就是每次成功花得比較少",
-     "why": "題目是同一組，成功的卻不是同一批：便宜的 model 只拿下自己做得穩的題，在做不穩的題上失敗再多次也只多付一點錢，所以 c ÷ p 很低。強的 model 的成功，有一部分來自便宜的做不穩的題。"
+     "why": "題目是同一組，成功的卻不是同一批：便宜的 model 成功偏向簡單的題，在做不穩的題上失敗再多次也只多付一點錢，所以 c ÷ p 很低。強的 model 的成功，有一部分來自便宜的做不穩的題。"
     },
     {
-     "t": "不能：便宜的只拿下自己做得穩的題，兩邊買到的是不同的成功",
+     "t": "不能：便宜的成功偏向簡單的題，兩邊買到的是不同的成功",
      "ok": true
     },
     {
      "t": "不能：每個組合只跑 6 次，樣本太少，兩邊的差距多半只是雜訊",
-     "why": "文章的理由不是樣本數。差距是真的，但兩邊買到的是不同的成功：便宜的 model 只拿下自己做得穩的題，至少有 17 題是強的做得穩、便宜的做不穩的。"
+     "why": "文章的理由不是樣本數。差距是真的，但兩邊買到的是不同的成功：便宜的 model 成功偏向簡單的題，至少有 17 題是強的做得穩、便宜的做不穩的。"
     }
    ],
    "key": [
-    "便宜 model 的 c ÷ p 低，部分原因是它只拿下自己做得穩的題，失敗又幾乎不花錢。兩個 c ÷ p 買到的是不同的成功，不能直接比大小。"
+    "便宜 model 的 c ÷ p 低，原因是它的成功偏向簡單的題，失敗又幾乎不花錢。兩個 c ÷ p 買到的是不同的成功，不能直接比大小。"
    ],
    "covers": [
     "k5.4",
