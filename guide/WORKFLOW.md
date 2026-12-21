@@ -112,7 +112,7 @@ python3 -I tools/shot_article.py docs/l09.html
 python3 -I tools/add_lecture.py docs/l09.html --sum "一句話摘要，用分號分隔三個重點。"
 ```
 
-`add_lecture.py` 會改：每一頁的目錄、`LX / N`、上一堂的下一堂連結、首頁「已公開的講次」、首頁「還沒有 slides 的講次」（刪掉同日期的那一列）。v7 頁面的展開目錄直接建成 v7 格式（2026-11-06），不必再跑 `assemble_v7.py`。好幾堂一起接時依講次順序跑，每堂一次。
+`add_lecture.py` 會改：每一頁的目錄、`LX / N`、上一堂的下一堂連結、首頁「已公開的講次」、首頁「沒有公開 slides 的講次」（刪掉同日期的那一列）。v7 頁面的展開目錄直接建成 v7 格式（2026-11-06），不必再跑 `assemble_v7.py`。好幾堂一起接時依講次順序跑，每堂一次。
 
 手動補兩件事：
 

@@ -135,8 +135,9 @@ def main():
     # #s-arch out, #s-ideas replaced; everything up to the next section's comment goes
     start = s.index('<div class="content">') + len('<div class="content">')
     # the section after 核心觀念: 問題討論 (before 2026-11-09), 動手試試 (before 2026-11-17), now 原文出處
+    # (the digit is optional: new_lecture.py writes the comment without one since kickers lost their numbers, 2026-12-20)
     m = next((m for name in ("問題討論", "動手試試", "原文出處")
-              if (m := re.search(rf'[ \t]*<!-- =+ \d {name} =+ -->', s))), None)
+              if (m := re.search(rf'[ \t]*<!-- =+ (?:\d )?{name} =+ -->', s))), None)
     if not m:
         sys.exit("no 原文出處 comment after #s-ideas")
     s = s[:start] + "\n" + new_ideas.lstrip("\n") + s[m.start():]

@@ -22,7 +22,7 @@ What it changes (idempotent; running it twice changes nothing the second time):
      from all lecture pages, grouped by part. Each page keeps its own expanded block;
      the new page gets an expanded block built from its sections. The "slides 公開後加入"
      line stays after the last part; once a Part II page exists it reads
-     "Part II 其他講次在 slides 公開後加入".
+     "其餘幾次上課沒有公開 slides" (2026-12-21: the course ended).
   2. Every lecture page: "LX / N" in nav.lecnav uses the new N.
   3. The previous lecture: nav.lecnav gets "LX →"; its pager's right link points to the new page.
   4. index.html: a row in 已公開的講次; the row with the same date leaves ul.later.
@@ -183,7 +183,7 @@ def rebuild_sidenav(page_name, s, lecs, new_key):
     tail_start = next(i for i, ln in enumerate(lines) if ln.startswith('<p class="sn-label">讀書會'))
     soon = [ln for ln in lines[head_end:tail_start] if ln.startswith('<p class="sn-soon">')]
     if any(m["part"] == "Part II" for m in lecs):
-        soon = [re.sub(r'(<a href="index.html#later-h">)[^<]*(</a>)', r"\1Part II 其他講次在 slides 公開後加入\2", ln) for ln in soon]
+        soon = [re.sub(r'(<a href="index.html#later-h">)[^<]*(</a>)', r"\1其餘幾次上課沒有公開 slides\2", ln) for ln in soon]
     body = []
     for part in sorted({m["part"] for m in lecs}, key=lambda p: len(p)):
         body.append(f'<p class="sn-label">{part} · 講次</p>')

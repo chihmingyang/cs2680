@@ -7,6 +7,7 @@
 - 這個環境不能用 GitHub GraphQL，也不能改 repo 設定；用 `gh api` 的 REST endpoint。
 - 舊的 claude.ai artifact 已停用，不要再發布到它。
 - L1–L11（L2、L3、L4、L6、L7、L8、L10 各另拆出 L2b、L3b、L4b、L6b、L7b、L8b、L10b）都是 v7 依想法重組的版面，兩段：核心觀念、原文出處（2026-11-13 James：延伸閱讀沒人看，縮成只有標題與連結；摘要、導讀、等級都刪了）。動手試試 2026-11-17 拿掉（2026-11-17 James：「把動手試試拔掉，如果覺得動手試試題目不錯可以到整合題」）：好的練習題寫成題庫的整合題（`guide/QUIZ.md`〈從動手試試搬來的題〉），正文要用的指令寫在正文；`check_article.py` 看到 `#s-try` 會報錯，各堂的取捨在 `guide/V7_DECISIONS.md`。新講次或重做一堂 → 照 `.claude/skills/idea-first-lecture/SKILL.md`，一個 session 一堂，或一堂一個 subagent。
+- L12、L12b、L13、L14、L15（2026-12-21 補齊，課程已結束）也是 v7：兩輪可讀性審查與紅字做完，題庫、DAG 節點還沒做（`dag.json` 先列在 `excluded`）。有公開 slides 的講次都寫了；其餘上課沒有公開 slides。重建用 `notes/lXX/` 的 script 已不在 repo，之後直接改頁面。
 - 一堂不綁一份 slides（2026-11-10 James）：依觀念切堂，一份 slides 可以拆成幾堂（L6 可靠性／L6b memory；L8 成本與速度／L8b harness 架構；L7 讀分數／L7b 建評估；L10 GPU 與 roofline／L10b kernel 最佳化；L3 多個 agent 的放大／L3b plugin 案例；L2 harness 怎麼運作／L2b 擴充機制；L4〈Context Management〉／L4b〈Tool Design & Prompting〉），幾份也可以併成一堂。一堂太長（閱讀約 40 分以上）先考慮拆堂，再考慮砍內容（2026-11-27 James：「如果覺得一個 lesson 太長，我建議是拆分 lesson」）；依賴只有單向也可以拆。規則在 STYLE_ARTICLE 第 0 節，做法在 WORKFLOW K。
 - 替一堂建題庫（每一節的小測與整合題），或改了某一節要補題 → 照 `.claude/skills/build-quiz/SKILL.md`，一個 session 一堂，先做完那一堂的可讀性審查。
 - 紅字（`<strong>`）獨立成一步，可讀性審查過了才標（2026-11-11 James）→ 照 `.claude/skills/mark-red/SKILL.md`；寫作時不放紅字。

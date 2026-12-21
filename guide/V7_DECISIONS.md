@@ -270,3 +270,26 @@ L9–L11 沒有舊頁面，直接寫成 v7。三堂由三個 subagent 同時寫�
 - **語氣。** 第 5 章寫成「slides 的結論是 Anthropic 刻意做的實驗」，公開紀錄另段寫，不推測原因。
 - **延伸閱讀。** 課程沒有列 readings；五篇取自 9/9、9/30、10/14 的官方清單，rg-intro 寫明。OWASP 的 PDF 抓不到，只列選讀。
 - **可讀性審查（push 前，WORKFLOW I）。** 第一輪 21 BLOCK，最大的一個是結構問題：第 4、5 章都叫 harness，一個是學生交出去的程式，一個是 Claude Code。作者查了作業說明：排行榜跑的是學生自己的 agent，Claude Code 的 flag 不會直接改 v8、v9 的分數，原文暗示會，是錯的；第 5 章改成「Claude Code：它也會在你腳下變」，只對經過 Claude Code 量出的數字成立。第二輪剩 5 BLOCK、3 NIT，主線修，沒有審第三輪。
+
+## L12–L15（2026-12-20～21，課程結束後補齊）
+
+起因：James 問和 Harvard 的課表還差幾堂。課程網站 2026-12-19 的時程是 24 次上課；有公開 slides 而本站沒寫的是 4 份：`11_llm_serving_basics_3.pdf`（11/04，77 頁）、`12_llm_serving_spec_decoding.pdf`（11/11，83 頁）、`13_llm_serving_quantization.pdf`（11/30，75 頁）、`14_agent_serving.pdf`（12/02，60 頁）。10/26、10/28、11/18 的 PDF 檔名帶 `_protected`，WebFetch 讀不到內容，沒有再試。10/14、11/16 是學生主講，只有 readings 頁。
+
+做法：主線建骨架，一堂一個 subagent（簡報是 `new-lecture-brief.md` 加一份當天的補充，重點是 2026-12-20 James 讀 L9 的回饋：讀者是軟體工程師，不是 ML 研究員；需要數學才能講的只留直覺、一個小數字例子、一張圖）。每堂兩輪可讀性審查（各三個審查者：導讀、前半、後半），作者修完第二輪後標紅字。重建方式：`notes/lXX/run.sh`（或 `build.py`）加 `marks.json`，`notes/` 不 commit。
+
+| 堂 | 章 | 閱讀 | 骨架 | 補的 | 降成〈查閱〉或刪的 |
+|---|---|---|---|---|---|
+| L12 Batching, Scheduling & KV Memory | 6＋查閱 | 35 分 | 照依賴：request 的三個性質 → 指標 → batching → scheduling → KV 記憶體 → prefix cache。scheduling 寫成「TTFT 和 TBT 搶同一步」，再推出 chunked prefill 與 PD disaggregation 各自的代價 | preemption（不預留等於超收）；chunked prefill 現在是 vLLM 的預設；25 Gb/s 那一列（什麼時候不該拆）；`/metrics` 的名字與一段 PromQL | SJF 的 learning to rank、FastServe；各論文的倍數；beam search |
+| L12b Multi-GPU Parallelism | 6＋查閱 | 25 分 | 一個問題：有 G 張 GPU 怎麼切。切法 → 每個 token 搬多少 bytes → 線路頻寬 → 選擇 | TP 實測沒有讓 decode 變快（Wang 等 2025-12，一份量測，寫成「不要預設會變快」）；PP 的 bubble 搬到 decode（本文的推論） | 六種 collective 只教 all-reduce、all-to-all；column／row-parallel 的矩陣形狀收進註 |
+| L13 Speculative Decoding | 8＋查閱 | 30 分 | 一條式子 S = E ÷ (c × k + 1) 與三個槓桿；全堂同一組條件（α 0.8、k 4、c 0.15） | exact 的範圍；論文與 production 的落差；長 context 的尺度用 MagicDec 附錄的表（4K 還在賠），不用 slides 的 2.51× | rejection sampling 的一般式；EAGLE 1→4 的演進；lossy 五種放寬；Sequoia 的 DP |
+| L14 Quantization | 7＋查閱 | 30 分 | 從讀者的決定出發：量誰（W／A／KV 各解哪個瓶頸）→ grid 與 outlier → weight-only → W+A → 驗收 → KV cache → 怎麼選 | 實測的 KL divergence；flips（總分一樣、答案換了）；vLLM 與 llama.cpp 的實際開關 | Hessian、Hadamard、HiF8 的位元、HQQ／HIGGS、training state、KIVI／KVQuant 的矩陣圖。Amdahl 用公式算出的 1.4×／1.8×，不用 slides 的 1.6× |
+| L15 Serving Systems for Agents | 7＋查閱 | 35 分 | 四個決定各一個取捨（routing、scheduling、KV 的保留、sandbox），每個先給算得出來的例子；26 個系統收進〈查閱〉四張表；第 7 章是整門課的回顧 | 每個決定的帳（3.92 s、keep／swap／discard）；Gateway API Inference Extension 的設定；BASIN 的 surge 實測 | two choices、PPD、speculative tool execution、eviction 的位置降進〈查閱〉；原文出處 76 篇縮成 26 篇 |
+
+拆堂：只有 11/04 那一份。parallelism（54 頁起）不依賴前半的 batching 與 scheduling，只用到 L9、L10，照〈一堂不綁一份 slides〉拆成 L12b；共用 `slides/l12-notes.md` 與 `guide/sources/l12.md`。L15 修之前 40 分，把四節降進〈查閱〉、縮原文出處之後 35 分，沒有拆；要拆的切點是第 5、6 章之間（sandbox 與回顧）。
+
+留著的事：
+- L15 的 turn 跟 serving 論文（一次 LLM call 加後面的 tool call），L8 把這個叫 step；〈前情〉表有寫差別。
+- needs-source：L15 三條（DualMap hash 取 context 的哪一段、LRU 與其他 policy 比的指標、eviction 顆粒的方向）、L12 一條（帶一塊 prefill 的一步比只有 decode 的一步長多少）。
+- 沒有實際跑過的指令都在圖說標了（這個環境沒有 GPU）。
+- 新頁之間多數只連到頁面，沒有補到小節的錨點；L9、L10、L10b、L1 寫「後面的講次會講」的地方還沒改成連到新堂。
+- 題庫、DAG 節點、每堂開頭的元件關聯圖（2026-12-20 起在 L1–L10 試做，樣式未定）都還沒做。
