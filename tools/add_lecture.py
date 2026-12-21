@@ -71,8 +71,11 @@ def meta(path):
         "en": text(re.search(r'<p class="en-title">(.*?)</p>', head, re.S).group(1)),
         "date": date,
         "part": part,
-        "pdf": re.search(r'data-pdf="([^"]+)"', tag).group(1),
+        "pdf": re.search(r'data-pdf="([^"]*)"', tag).group(1),
         "pages": int(re.search(r'data-pages-total="(\d+)"', tag).group(1)),
+        # 2026-12-21: a lecture with no public slides is written from its readings page;
+        # data-pdf is empty, data-pages-total 0, data-readings the number of readings
+        "readings": int((re.search(r'data-readings="(\d+)"', tag) or [0, 0])[1]),
         "read": re.search(r'<span class="read-time">約 (\d+) 分鐘</span>', s).group(1),
         "path": path,
     }
@@ -240,10 +243,11 @@ def link_prev(nxt, new, s):
 
 def update_index(s, new, summary, prev_key=None):
     s = strip_wrapper(s)
+    size = f'{new["pages"]} 頁' if new["pages"] else f'{new["readings"]} 篇'
     if f'href="{new["key"]}.html"><span class="no">' not in s:
         r = (f'      <li><a class="row" href="{new["key"]}.html"><span class="no">{new["key"][1:]}</span>'
              f'<span class="t">{H.escape(new["title"], quote=False)}<span class="en">{H.escape(new["en"], quote=False)} · {new["date"]}</span></span>'
-             f'<span class="sum">{H.escape(summary, quote=False)}</span><span class="side"><span>{new["pages"]} 頁</span>'
+             f'<span class="sum">{H.escape(summary, quote=False)}</span><span class="side"><span>{size}</span>'
              f'<span>約 {new["read"]} 分</span><span class="pill" data-read-key="{new["key"]}" hidden>已讀</span></span></a></li>\n')
         i = s.index('<ol class="leclist">')
         j = s.index("    </ol>", i)

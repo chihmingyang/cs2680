@@ -52,7 +52,8 @@
 
 1. 用 WebFetch 打開 `https://cs2680.com`，找到這一講的 slides PDF 檔名和 readings 頁（格式像 `https://cs2680.com/readings/oct-19.html`）。shell 連不到 cs2680.com，只能用 WebFetch。
 2. Slides 還沒公開，就停下來告訴 James。
-3. 講次編號依站台順序往下排。只有公開 slides 的講次才編號（10/05 客座、10/14 學生主講沒有 slides，就不佔編號）。編號有疑問就問 James。
+3. 講次編號依站台順序往下排。只有公開 slides 的講次才編號（10/05 客座沒有 slides，就不佔編號）。編號有疑問就問 James。
+4. **沒有 slides 但有 readings 頁的講次**（2026-12-22，10/14 與 11/16 的學生主講）：直接從論文寫。骨架用 `new_lecture.py lXXc --readings <slug> --count N --note "學生主講，依 readings 寫"`；鍵用字母接在日期前一堂後面（10/14 → `l08c`、`l08d`；11/16 → `l13b`），不重編後面的堂。一次上課的 readings 是兩個互不依賴的主題就拆成兩堂。B2 改成把 readings 清單存成 `slides/lXX-notes.md`（只有標題與網址）；B3 的簡報多一份 `.claude/skills/idea-first-lecture/readings-lecture-brief.md`（論文是證據不是章、每個數字回原文核對、來源檔記讀到哪一層）。B4 的 `check_article.py` 不給 `--pages`、`--pdf`。可讀性審查的修改交回寫那一堂的 subagent（用 SendMessage 續用同一個 agent：它手上有來源），主線只開審查者、接線、發布。
 
 ### B2. 整理 slide 筆記
 

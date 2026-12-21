@@ -298,3 +298,41 @@ L9–L11 沒有舊頁面，直接寫成 v7。三堂由三個 subagent 同時寫�
 - 沒有實際跑過的指令都在圖說標了（這個環境沒有 GPU）。
 - 新頁之間多數只連到頁面，沒有補到小節的錨點；L9、L10、L10b、L1 寫「後面的講次會講」的地方還沒改成連到新堂。
 - 題庫、DAG 節點、每堂開頭的元件關聯圖（2026-12-20 起在 L1–L10 試做，樣式未定）都還沒做。
+
+## L8c、L8d、L13b（2026-12-21～22，沒有 slides，從 readings 寫）
+
+起因：L12–L15 補完之後，剩下的上課裡只有 10/14 與 11/16 還有東西可以讀（學生主講，課程網站有 readings 頁、沒有 slides）。James：「ok」（同意直接從論文寫）。
+
+三個主線的決定：
+
+- **10/14 拆成兩堂。** Readings 四組是兩個互不依賴的主題（agent safety 10 篇、self-evolving harness 8 篇），照〈一堂不綁一份 slides〉拆成 L8c、L8d；併成一堂會超過 40 分。
+- **編號用字母接在日期前一堂後面**（`l08c`、`l08d`、`l13b`），不重編 L9–L15：重編要改全站的錨點、題庫、DAG。L13b 不放在 L9 後面，因為它用到 L10 的 roofline（每步讀的 bytes）與 L12 的 KV 記憶體；缺點是「L13b」看起來像 L13 的後半，eyebrow 標了「學生主講，依 readings 寫」。
+- **L13b 當作讀者沒讀懂 L9 第 6 章。** 2026-12-20 James 讀 L9：第 6 章「非常吃力」「無法吸收」。L13b 是「改 KV cache 的架構」的新主場，從「每個 token 每層存一份 K、V，decode 每步全部讀一遍」重新講，不寫 SSM 方程、low-rank 推導。
+
+做法：主線建骨架（`new_lecture.py --readings`），一堂一個 subagent（`new-lecture-brief.md` 加 `readings-lecture-brief.md`）；每堂兩輪可讀性審查，各三個審查者（導讀、前半、後半），修改交回同一個寫作的 subagent，第二輪修完後由它標紅字。`notes/` 不 commit。
+
+| 堂 | 章 | 閱讀 | 骨架 | 補的 | 降成〈查閱〉或刪的 |
+|---|---|---|---|---|---|
+| L8c Agent Safety | 7＋查閱 | 30 分 | 照依賴：threat model（source、sink、lethal trifecta）→ attack surface → model 層的防線都是機率 → system 層的結構防線 → AI Control → 怎麼量 → 配置。全堂同一個例子（整理 issue 的 agent） | Claude Code 官方文件 2026-12：Bash sandbox 不是 security boundary；Kutasov 等 2025-11（知道 protocol 的紅隊）；Kurakin 等 2026 秋；導讀用 Invariant Labs 2025-05 的 GitHub MCP 概念驗證；本文的「外洩要三樣、破壞只要兩樣」與重試機率 | Greshake 的六類威脅、AgentPoison 的 trigger 最佳化、instruction hierarchy 的訓練資料、12 個防禦逐一說明、CaMeL 的 side channel；OWASP 十項與六種 design pattern 收進〈查閱〉 |
+| L8d Self-evolving Harnesses | 6＋查閱 | 30 分 | 照 target 由淺到深：loop 與三個零件（target、signal、search）→ 任務內 retry → playbook → harness code → 分數不等於目標 → 護欄與起步 | DarwinX（2026-07，演化用的題與 held-out 的落差）、Evo-Bench（2026-08）、Managed Agents 的 dreams 與 Claude Code 的 `/doctor prompt-audit`（2026-12 的文件） | 各論文的演算法細節、各 benchmark 的分數、ADAS 的成本（沒讀到） |
+| L13b KV-cache Architectures | 6＋查閱 | 30 分 | 三個量（存、讀、算）當唯一的地圖：公式的因子各對一類做法 → 少存（GQA、MLA、CLA、YOCO）→ sliding window → 固定大小的 state → sparse attention → 選 model 與 engine | DeepSeek-V4.1-Flash（只讀摘要）、vLLM 對新架構與 prefix cache 的支援（v0.35.0 文件）、Mistral-7B v0.2 拿掉 sliding window、Kimi Linear「6 倍」的條件 | SSM 方程、Gated DeltaNet、NSA 的三個 branch、DSA 的訓練；MoBA 只留在〈查閱〉；各論文的 benchmark 分數 |
+
+審查中改掉的結構（細節在 `guide/review_reports/lXX-20261222/TRIAGE.md`）：
+
+- L8d 原本是四個零件（多一個 persistence），審查者分不出它和 target 的前三層，併成三個。
+- L8c 的 detector 全部改成 classifier；CaMeL 不另取 P-LLM、Q-LLM；「邊界」只在 4.5 定義一次。
+- L13b 刪掉本文對 hybrid 讀與算「接近 1/4」的推論（和論文量到的 2 到 3 倍對不起來）、MLA 的「少 96%」（附錄的 model 和圖上的不是同一個）。
+
+留著的事：
+
+- **L2〈Sandbox〉寫「開 sandbox 守住邊界」**，和 2026-12 的官方文件有出入（Sandboxing 頁：Bash sandbox 不是 security boundary）。L8c 照新文件寫，L2 沒有動，等 James 決定。
+- **L9 第 6 章可以縮**：6.1–6.5 各縮成一段加連結到 L13b（`#i3`、`#i2-2`、`#i4`、`#i5`），留章首五小圖與 6.6 的圖。兩處事實要對齊：L9 6.5「讀的量封頂在 2,048」（indexer 每步仍掃全部 token）；L9 7.1 的 DeepSeek-V3.2 68.6 KiB 不含 indexer key（L13b 算 83.9 KiB）。等 James 看過 L13b 再做。
+- 別頁還沒連過來：L2〈Prompt injection 的防禦〉→ L8c `#i3-3`、L5〈安全〉→ `#i2-3`、L6b〈安全〉→ `#i2-2`、L6b〈Session 之間的整理〉→ L8d `#i3-3`、L7〈Dev set overfitting〉→ L8d `#i5-1`、L10 與 L14 指到「後面的講次」或 L9 `#i6` 的地方 → L13b。
+- OWASP Top 10 for Agentic Applications 的 PDF 讀不到（下載連結回錯誤），L8c〈查閱〉的十項名稱取自 OWASP 的發布文。
+- 只讀到摘要的論文（L13b 的 MQA、GQA、V4.1；L8c 的 CaMeLs Can Use Computers Too）正文只寫摘要有的。DeepSeek-V4、V4.1、Kimi Linear 的數字都是作者自己或 vLLM 的，沒有第三方量測。
+- L8c 的 `triage.sh`、L8d 第 6 章的 prompt 與 `settings.json`、L13b 6.3 的 docker 指令沒有實際跑過，圖說有標。
+- 整合題候選：L8c 5 題、L8d 5 題、L13b 6 題，列在各堂作者的回報裡，建題庫時從 `guide/review_reports/` 與來源檔重建：
+  - L8c：列 source 與 sink 判斷外洩與破壞各缺哪一樣；99.9% 的防線每天 200 次嘗試、30 天內至少過一次的機率；三個任務哪個做得成 plan-then-execute；只能 review 5% 的 PR 怎麼抽；兩道防線的 utility 與 ASR 選一個。
+  - L8d：「每晚改 skill、30 題變高就留」缺哪幾道護欄；效果約 3 點要幾題才看得出來；每週整份重寫的 memory 檔從 200 行縮到 40 行的診斷；三個情境有沒有外部 signal；哪些路徑不能在 proposer 的寫入範圍。
+  - L13b：三句 model 宣傳各縮哪個量；給 config.json 算每 token KV 與放得下幾個 100K request；CLA2 套到某 model 的存、讀、decode 時間；2 個數的 state 寫三筆後讀出什麼；替 sparse attention 的 model 設計驗收題組；hybrid model 上 prefix cache 能接在哪。
+

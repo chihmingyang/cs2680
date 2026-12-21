@@ -312,8 +312,10 @@ def cell_warnings(html):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("path")
-    ap.add_argument("--pages", type=int, required=True)
-    ap.add_argument("--pdf", required=True)
+    # 2026-12-21: both optional. A lecture with no public slides (written from its readings page)
+    # has no deck; then every slide ref is a problem.
+    ap.add_argument("--pages", type=int, default=0)
+    ap.add_argument("--pdf", default="")
     ap.add_argument("--fix-time", action="store_true")
     ap.add_argument("--long", type=int, default=70)  # 2026-10-22: 推理段落放寬到 70 字（STYLE_ARTICLE 第 5 節）
     args = ap.parse_args()
@@ -341,7 +343,7 @@ def main():
         if href.startswith("#i") and href[1:] in p.ids:
             continue  # v7: a basic question points at a chapter of this page
         m = re.search(r"#page=(\d+)$", href)
-        if args.pdf not in href or not m:
+        if not args.pdf or args.pdf not in href or not m:
             problems.append(f"bad slide ref {href}")
         elif not 1 <= int(m.group(1)) <= args.pages:
             problems.append(f"slide ref outside 1..{args.pages}: {href}")

@@ -9,6 +9,12 @@ Usage:
   # data-pages-total the sum, the meta row lists both
   python3 -I tools/new_lecture.py l10 ... --pdf 10_llm_serving_basics_2a.pdf --pages 41 --deck-date 10/21 \
       --pdf 10_llm_serving_basics_2b.pdf --pages 55 --deck-date 11/02
+  # a lecture with no public slides, written from its readings page (2026-12-21: 10/14 and 11/16 were
+  # student-led, readings only). The key may carry a letter (l08c): the page goes after the lesson
+  # that sorts just before it. data-pdf is empty, data-pages-total 0, data-readings the number of readings.
+  python3 -I tools/new_lecture.py l08c --date 2026-10-14 --part "Part I" --title "Agent Safety" \
+      --en "Advanced agent design II: agent safety, self-evolving harness — agent safety" \
+      --readings oct-14 --count 18 --note "學生主講，依 readings 寫"
 
 What you get (docs/lXX.html; refuses to overwrite unless --force):
   head, topbar (← previous lecture, "LX / N"), this page's sidenav (built like add_lecture.py would),
@@ -41,32 +47,47 @@ def main():
     ap.add_argument("--part", required=True)
     ap.add_argument("--title", required=True)
     ap.add_argument("--en", required=True)
-    ap.add_argument("--pdf", action="append", required=True)
-    ap.add_argument("--pages", action="append", type=int, required=True)
+    ap.add_argument("--pdf", action="append")
+    ap.add_argument("--pages", action="append", type=int)
+    ap.add_argument("--readings", help="readings page slug (oct-14) for a lecture with no public slides")
+    ap.add_argument("--count", type=int, help="number of readings on that page")
+    ap.add_argument("--note", help="extra eyebrow text, e.g. 學生主講，依 readings 寫")
     ap.add_argument("--deck-date", action="append", help="label per deck when there are two, e.g. 10/21")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
-    key, no = a.key, int(a.key[1:])
-    if len(a.pdf) != len(a.pages):
-        ap.error("one --pages per --pdf")
+    key = a.key
+    if not re.fullmatch(r"l\d\d[a-z]?", key):
+        ap.error("key looks like l09 or l08c")
+    no, lab = int(key[1:3]), al.label(key)
+    if a.readings:
+        if a.pdf or a.pages or not a.count:
+            ap.error("--readings goes with --count, without --pdf / --pages")
+        a.pdf, a.pages = [""], [0]
+    elif not a.pdf or not a.pages or len(a.pdf) != len(a.pages):
+        ap.error("one --pages per --pdf (or --readings SLUG --count N)")
     out = SITE / f"{key}.html"
     if out.exists() and not a.force:
         sys.exit(f"{out} exists (use --force)")
     tpl = (SITE / "l05.html").read_text(encoding="utf-8")
-    prev = al.meta(SITE / f"l{no - 1:02d}.html")
+    before = [q for q in al.lecture_pages() if q.stem < key]
+    prev = al.meta(before[-1])
     title, en = H.escape(a.title, quote=False), H.escape(a.en, quote=False)
     total = sum(a.pages)
 
     head = tpl[:tpl.index("</head>") + len("</head>")]
-    head = re.sub(r"<title>.*?</title>", f"<title>L{no} {title} · CS2680</title>", head)
+    head = re.sub(r"<title>.*?</title>", f"<title>L{lab} {title} · CS2680</title>", head)
     topbar = tpl[tpl.index('<header class="topbar">'):tpl.index("</header>") + len("</header>")]
     topbar = re.sub(r'(<nav class="lecnav" aria-label="講次">).*?(</nav>)',
                     rf'\1\n      <a href="{prev["key"]}.html" rel="prev">← L{prev["no"]}</a>\n'
-                    rf'      <span class="here">L{no} / {no}</span>\n    \2', topbar, flags=re.S)
+                    rf'      <span class="here">L{lab} / {len(al.lecture_pages()) + 1}</span>\n    \2', topbar, flags=re.S)
     aside = tpl[tpl.index('<aside class="sidenav"'):tpl.index("</aside>") + len("</aside>")]
     readmark = re.search(r'[ \t]*<label class="readmark">.*?</label>\n', tpl).group(0)
 
-    if len(a.pdf) == 1:
+    if a.readings:
+        slides = (f'<li><span class="k">Readings</span><a href="https://cs2680.com/readings/{a.readings}.html" {E}>'
+                  f'cs2680.com/readings/{a.readings} ↗</a></li>')
+        pages = ""
+    elif len(a.pdf) == 1:
         slides = f'<li><span class="k">Slides</span><a href="https://cs2680.com/slides/{a.pdf[0]}" {E}>{a.pdf[0]} ↗</a></li>'
         pages = str(a.pages[0])
     else:
@@ -77,6 +98,11 @@ def main():
                                  for d, p in zip(labels, a.pdf))
         pages = f"{total}（" + "、".join(f"{p.rsplit('_', 1)[-1].split('.')[0]} {n}" for p, n in zip(a.pdf, a.pages)) + "）"
     url = f"https://chihmingyang.github.io/cs2680/{key}.html"
+    rd = f' data-readings="{a.count}"' if a.readings else ""
+    pages_li = (f'<li><span class="k">篇數</span>{a.count}（沒有公開 slides）</li>' if a.readings
+                else f'<li><span class="k">頁數</span>{pages}</li>')
+    note = f" · {H.escape(a.note, quote=False)}" if a.note else ""
+    src = "的 readings" if a.readings else "的 slides"
     s = f"""{head}
 <body>
 {topbar}
@@ -85,14 +111,14 @@ def main():
 
 {aside}
 <div class="sn-scrim" hidden></div>
-<main class="page gutter article" data-lecture="{key}" data-format="article" data-pdf="{a.pdf[0]}" data-pages-total="{total}">
+<main class="page gutter article" data-lecture="{key}" data-format="article" data-pdf="{a.pdf[0]}" data-pages-total="{total}"{rd}>
   <header class="lecture-head">
-    <p class="eyebrow">Lecture {no:02d} · {a.date} · {a.part} · 依想法重組</p>
+    <p class="eyebrow">Lecture {key[1:]} · {a.date} · {a.part} · 依想法重組{note}</p>
     <h1>{title}</h1>
     <p class="en-title">{en}</p>
     <ul class="meta">
       {slides}
-      <li><span class="k">頁數</span>{pages}</li>
+      {pages_li}
       <li><span class="k">閱讀</span><span class="read-time">約 1 分鐘</span></li>
       <li><span class="k">註</span><span class="deep-time">約 1 分鐘</span>，收合</li>
       <li><span class="k">全部展開</span><span class="full-time">約 1 分鐘</span></li>
@@ -137,7 +163,7 @@ def main():
         <a class="prev" href="{prev["key"]}.html"><span>← 上一堂 L{prev["no"]}</span>{H.escape(prev["title"], quote=False)}</a>
         <a class="next" href="index.html"><span>回總覽 →</span>CS2680 觀念導讀</a>
       </nav>
-      <p class="fineprint">本文取材自 CS2680 L{no} 的 slides 與下列來源，但不照 slides 的順序；標明「本文」的段落是本文的判斷，不代表講者。原始 slides 與課程內容的版權屬於 Juncheng Yang 與 Harvard CS2680。（待寫：來源）</p>
+      <p class="fineprint">本文取材自 CS2680 L{lab} {src}與下列來源，但不照 slides 的順序；標明「本文」的段落是本文的判斷，不代表講者。原始 slides 與課程內容的版權屬於 Juncheng Yang 與 Harvard CS2680。（待寫：來源）</p>
     </div>
   </div>
 </main>
