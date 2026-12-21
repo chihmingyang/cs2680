@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-21（**L7「信賴區間」統一**，James 同意）：第 1 章和第 4 章開頭的表原本把「重跑時分數會落在的範圍」叫信賴區間，定義不對（信賴區間以手上的分數為中心，用來圈真值）。前三章的正文、表、圖說和小測改稱「誤差範圍」，第 4 章的表改稱「95% 範圍」，「信賴區間」到 4.2 才第一次出現；`#n-ci` 裡解釋不一致的那一句刪掉。第 1 章不寫 95%，因為 Anthropic 原文沒有給 confidence level。
 - 2026-12-21（**L8 第 1 章補齊定義，更正一處**（James：「可」，接上一則審查留下的 8 個 BLOCK）：step、marginal cost、Terminal-Bench 第一次出現時就定義；Turn 2 的 step 數和圖對齊；gpt-oss-120b「只拿下自己做得穩的題」和表矛盾，改成「成功偏向簡單的題」，題庫 k5.4、k5b 跟著改。紀錄在 `review_reports/fallback-20261221/`。）
 - 2026-12-21（**L7 第 4 章補三個「背景」欄，寫給沒學過統計的人**（James：「針對 confidence level 或是一些統計學的概念，請在額外欄位補充一下，幫助沒有統計 background 的人理解（請盡量用圖文形式表達）」）：4.1 後面 `#n-stat-se`（真值、標準誤、95% 範圍、1.96、公式每一塊在算什麼；動畫圖 `sampling`，同一個 agent 換 100 組題重考）、4.2 後面 `#n-ci`（confidence interval、confidence level 與它的代價、± 的兩個誤會）、4.4 後面 `#n-pvalue`（null hypothesis、用擲硬幣算 p 值、p 值不能說什麼）。三欄用同一個例子接起來：第二欄的 20 段區間就是第一欄動畫的前 20 次考試。正文只加連結和一句指路，沒有改內容；題庫不動（收合的註不列觀念）。`calc.js` 的 `Draw` 加 `dot`，l07.html 開始載入 `calc.js`。
 - 2026-12-21（**L8 加 1.5〈Fallback cost〉，L7 3.4 補「只用一個設定」的前提**（James 貼 L7 的 Pareto frontier 那一段問：「如果全部失敗呢？就是一次都沒有成功的 task 要怎麼計算，這邊有思考到嗎」）：L8 新小節 `#i1-6`（排在 `#i1-5` 前面）講 c ÷ p 在 p 是 0 時怎麼辦、marginal cost 和 fallback cost 怎麼比、coverage 和成功率的差別，附一張圖；L7 3.3 一句指過去，3.4 補兩段：分工時不能照圖刪 Rank 2、所有設定都解不出的題另外查。題庫 L8 加 5 題、L7 加 2 題。理由在 `V7_DECISIONS.md`，審查在 `review_reports/fallback-20261221/`。）
