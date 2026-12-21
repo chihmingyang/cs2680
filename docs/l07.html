@@ -109,7 +109,7 @@
 <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>分數 = f(stack)：分數是整個系統的輸出</h3>
             <div class="prose">
-              <p>L6 說 agent 常常沒驗證就宣布完成，<strong>所以 agent 能不能用，不能問 agent 自己</strong>，要由 agent 外面的一套程序來量，這套程序叫評估（evaluation，常簡稱 eval）。受測的 agent 也不只是 model。Model 只決定下一步做什麼；外面那層程式叫 harness。Harness 組好要給 model 讀的內容（context），替 model 執行它選的動作（tool call，例如跑一個指令、查一次資料），決定什麼時候停（<a href="l02.html#i1">L2〈Agent loop〉</a>）。看到「X 在 <a class="tm" href="#n-swebench">SWE-bench</a> 拿到 80%」時（SWE-bench 考修真實的 GitHub issue），多數人會把 80% 當成 X 這個 model 的能力。這是讀分數最常見的錯誤，先看分數是怎麼產生的：</p>
+              <p>L6 說 agent 常常沒驗證就宣布完成，<strong>所以 agent 能不能用，不能問 agent 自己</strong>，要由 agent 外面的一套程序來量，這套程序叫評估（evaluation，常簡稱 eval）。受測的 agent 也不只是 model。Model 只決定下一步做什麼；外面那層程式叫 harness。Harness 組好要給 model 讀的內容（context），替 model 執行它選的動作（tool call，例如跑一個指令、查一次資料），決定什麼時候停（<a href="l02.html#i1">L2〈Agent loop〉</a>）。看到「X 在 <a class="tm" href="#n-swebench">SWE-bench</a> 拿到 80%」時（SWE-bench 考修真實的 GitHub issue），多數人會把 80% 當成 X 這個 model 的能力。這是讀分數最常見的錯誤。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 300" role="img" aria-label="一次評估的解剖圖。左上是整組題目（task set），往右先把環境重置，再進入一個在預算內反覆的框：受測的 agent 系統（青色方塊，裡面是 model、prompt、harness、tools、memory）和環境之間來回 action 與 observation。框結束後產生三種輸出：最終答案、最終環境狀態、trajectory（這一次每一步的觀察和動作）。三種輸出往下進入 grader，它是唯一下判斷的地方。Grader 輸出一次 trial（跑一題一次）的分數，全部題目乘 k 次 trial 彙整成 metrics：pass^k、cost、latency。">
@@ -170,7 +170,7 @@
               </div>
               <figcaption>這張圖回答「一個分數是怎麼產生的」。跑一題一次叫一次 trial。環境是 agent 動手的地方：網站、資料庫、檔案系統、終端機。中間的迴圈在預算內反覆，預算是步數、金額、時間三個上限。Trial 結束時，grader（判分的程式）只看得到三種輸出：最終答案、最終的環境狀態，以及 trajectory（這次 trial 每一步的觀察和動作，也叫 trace 或 transcript）。每個 benchmark 選的不同，這決定它量到什麼。左上的 Task set 是整組題目；最下面的 Metrics 是把每一題、每一次 trial 的分數彙整成的 metric（pass^k 在第 3 章講）。受測的是整個青色方塊，不只是裡面的 model；方塊裡的 memory 是 agent 留給以後用的筆記：這次寫下，下次工作時再讀回 context。</figcaption>
             </figure>
-              <p><strong>同一題要跑很多次 trial</strong>（圖裡的 k 次），因為 agent 每次的結果可能不同。下面是一次評估的骨架。裡面的 while 迴圈就是 agent loop：agent 選一個動作、在環境裡執行、看到結果再選下一個，反覆到做完。評估只是在它外面多包了重置、預算和 grader：</p>
+              <p><strong>同一題要跑很多次 trial</strong>（圖裡的 k 次），因為 agent 每次的結果可能不同。下面偽碼裡的 while 迴圈就是 agent loop：agent 選一個動作、在環境裡執行、看到結果再選下一個，反覆到做完。評估只是在它外面多包了重置、預算和 grader：</p>
               <figure class="file"><figcaption>一次評估的骨架（偽碼，註解是本文加的）</figcaption><pre><code>for task in tasks:                             # 這裡只畫每題跑一次；跑 k 次是在這一層裡再包一圈
     env.reset(task.initial_state)              # 每題開始前恢復快照，前一題的副作用不能留下來
     history = []
@@ -186,10 +186,10 @@
               <p id="i1-1"><b>Eval 的三個設定：重置、預算、grader 看什麼。</b>這三個都是出題的人選的，<strong>換一個選法，分數的意思就變了</strong>：</p>
               <ul>
                 <li><b>重置。</b>不重置，第二題就在第一題改過的環境裡跑，它的分數就混進了前一題留下的東西。這也是 agent 評估貴的地方：要自架網站或資料庫，每次恢復原狀。</li>
-                <li><b>預算。</b>上限決定 agent 有多少機會把事做完，<strong>所以上限不同的兩個分數不能直接比</strong>。</li>
-                <li><b>Grader 看什麼。</b><strong>看答案量不到動作，看最終狀態量不到過程中的破壞</strong>。比對 trajectory 是拿 agent 走的每一步去對出題者事先寫好的一條標準路徑，<strong>agent 走另一條也正確的路，一樣判錯</strong>（第 6 章）。</li>
+                <li><b>預算。</b>上限決定 agent 有多少機會把事做完。有些榜讓交分數的團隊自己定上限（第 6 章），<strong>所以上限不同的兩個分數不能直接比</strong>。</li>
+                <li><b>Grader 看什麼。</b><strong>看答案量不到動作，看最終狀態量不到過程中的破壞</strong>（grader 只檢查它指定的那幾處，agent 中途刪了別的資料，它不會看）。比對 trajectory 是拿 agent 走的每一步去對出題者事先寫好的一條標準路徑，<strong>agent 走另一條也正確的路，一樣判錯</strong>（第 6 章）。</li>
               </ul>
-              <p id="i1-2"><b>Stack 的十項：agent 七項、評估三項。</b>分數 = f（model、prompt、harness、tools、retriever、memory、environment；題目、grader、資源與預算）。分號前面七項是受測的這一邊。Retriever 是替 agent 查資料的那一層。Harness 有些文章叫 scaffold，下面還會出現。分號後面三項在 agent 外面，由評估這一邊決定，是本文加的（grader 和預算就是上面三個設定裡的兩個，資源是跑評估的機器給多少）。這十項合起來，下面叫 stack。<strong>換掉其中任何一項，分數都會變</strong>，而且變化常常比兩個 model 之間的差距大：</p>
+              <p id="i1-2"><b>Stack 的十項：agent 七項、評估三項。</b>分數 = f（model、prompt、harness、tools、retriever、memory、environment；題目、grader、資源與預算）。分號前面七項是 agent 和它動手的地方：model、prompt、harness、tools、memory 是上圖的青色方塊，retriever 是 RAG 裡找出相關文件的那一層，environment 是上圖的環境。Harness 有些文章叫 scaffold。分號後面三項在 agent 外面，由評估這一邊決定；其中的資源是跑評估的機器給多少。這十項合起來叫 stack。<strong>換掉其中任何一項，分數都會變</strong>，而且變化常常比兩個 model 之間的差距大：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="四組前後對照，每組的 model 都沒換，只改 model 以外的東西。灰點是改之前，紅點是改之後。換 harness：GPT-6 Astra 在 ARC-AGI-3 從 62.7% 到 98.6%。換 harness：本機跑的 Qwen3.6 在 SWE-bench Verified 的 169 題裡從 25.4% 到 42.6%。修題目：同一個 agent（Claude Code 加 Opus 4.6）在 Terminal-Bench 從 58.0% 到 70.1%。第四組同時改了兩樣，修 grader 並換成限制較少的 scaffold：Opus 4.5 在 CORE-Bench 從 42% 到 95%。">
@@ -235,27 +235,19 @@
                   <text x="649.5" y="203" class="dg-cb">95%</text>
                 </svg>
               </div>
-              <figcaption>這張圖回答「model 不換，只改它外面的東西，分數會差多少」。灰點是改之前，紅點是改之後。四組各差 12 到 53 分。對照：第 4 章會看的 Terminal-Bench 4.0 榜上，第 1 名到第 5 名是五個不同的 model，只差 7 分。四個 benchmark 各考什麼，寫在圖下面的四條。</figcaption>
+              <figcaption>這張圖回答「model 不換，只改它外面的東西，分數會差多少」。灰點是改之前，紅點是改之後。四組各差 12 到 53 分。對照：第 4 章會看的 Terminal-Bench 4.0 榜上，第 1 名到第 5 名是五個不同的 model，只差 7 分。每一組改了什麼，寫在圖下面的四條。</figcaption>
             </figure>
                             <ul>
-                <li><b>ARC-AGI-3。</b>一組要邊玩邊摸索規則的抽象小遊戲，數字來自 <a href="https://arcprize.org/blog/astra" target="_blank" rel="noopener">ARC Prize 2026 年 9 月的報告</a>。兩種 harness 差在步與步之間留下什麼。Standard harness 只留 model 自己決定寫下的筆記，得 62.7%。Provider Adapter harness 把 model 上一步回答前的思考（reasoning）帶到下一步，對話太長時把舊的對話壓成摘要，得 98.6%。兩邊的 effort（reasoning 的強度設定）都開到最高，差 36 分。</li>
-                <li><b>SWE-bench Verified。</b>OpenAI 請人篩過、確定可解的一組 SWE-bench 子集（第 7 章）。這一組是 <a href="l04.html#i2">L4 講過的 Lewis 實驗</a>：本機跑 4-bit 量化的 Qwen3.6（量化把 model 壓小，才能在本機跑，代價是能力通常差一點），只做其中 169 題。對照組的 harness 把整段對話照送。改良的 harness 會縮短舊的 tool 輸出，也會偵測 agent 重複同一個動作（原地打轉）。解出幾題要看 context window 多大（model 一次能讀進的文字上限，用 token 這個切字的單位算）：
-                  <div class="table-wrap"><table>
-                    <thead><tr><th>Context window</th><th>整段照送（對照組）</th><th>改良的 harness</th></tr></thead>
-                    <tbody>
-                      <tr><td>20,480 token</td><td>解 43 題（圖上的 25.4%）</td><td>解 72 題（圖上的 42.6%）</td></tr>
-                      <tr><td>262,144 token</td><td>解 102 題</td><td>解 101 題</td></tr>
-                    </tbody>
-                  </table></div>
-                  小 window 的差距有它的原因：對照組整段照送，對話紀錄塞滿 window 時，那一題的 trial 就直接結束，所以<strong>多解出來的題，有一部分只是沒有中途停掉</strong>。Window 放大之後，兩邊幾乎打平。</li>
-                <li><b>Terminal-Bench。</b>考在 container 裡用 shell 做完一件事（細節在〈查閱〉的 <a class="tm" href="#n-tb">Terminal-Bench 註</a>）。<a href="https://www.tbench.ai/news/terminal-bench-2-1" target="_blank" rel="noopener">2.1 版</a>只修了 89 題裡 28 題的問題，題組沒換，同一個 agent（harness 是 Claude Code，model 是 Opus 4.6）就多了 12.1 分。公告把問題分成三類：9 題的環境依賴網路上的資源，benchmark 做好之後那些資源變了；8 題給的資源（硬體、container、網路或安全設定）太少，至少有一種正確的做法跑不完；還有一類（公告沒給題數）是題目的說明和測試對不上，例如說明要 PostgreSQL 的輸出，測試卻期待 Spark SQL 的。<strong>這三類都是 agent 做對也過不了的題</strong>，公告說進步最多的就是它們；原本沒有任何 agent 解得出來的幾題，修完之後也都有 agent 解出來了。</li>
-                <li><b>CORE-Bench。</b>考重現論文的計算結果。<a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic 發現</a>它判分太死（期待 96.124991 時把 96.12 判錯）、題目描述模糊、有些題本身隨機而無法重現。修掉這些錯，再換成限制較少的 scaffold（Anthropic 這篇文章沒寫放寬了哪些限制），Opus 4.5 從 42% 變成 95%。</li>
+                <li><b>ARC-AGI-3。</b>一組要邊玩邊摸索規則的抽象小遊戲，數字來自 <a href="https://arcprize.org/blog/astra" target="_blank" rel="noopener">ARC Prize 2026 年 9 月的報告</a>。兩種 harness 差在步與步之間留下什麼：Standard harness（62.7%）只留 model 自己決定寫下的筆記；Provider Adapter harness（98.6%）把 model 上一步回答前的思考（reasoning）帶到下一步，context 太長時把舊的部分壓成摘要。</li>
+                <li><b>SWE-bench Verified。</b>OpenAI 請人篩過、確定可解的一組 SWE-bench 子集（第 7 章）。這一組是 <a href="l04.html#i2">L4 講過的 Lewis 實驗</a>：model 在本機跑，context window（model 一次能讀進的上限，單位是 token）只開 20,480 token。對照組的 harness 把整段對話照送，對話紀錄塞滿 window 時，那一題的 trial 就直接結束；改良的 harness 會縮短舊的 tool 輸出。所以<strong>多解出來的題，有一部分只是沒有中途停掉</strong>。Window 放大到 262,144 token 之後，兩邊幾乎打平，都解出約六成（169 題裡 102 題對 101 題）。</li>
+                <li><b>Terminal-Bench。</b>考在 container 裡用 shell 做完一件事（細節在〈查閱〉的 <a class="tm" href="#n-tb">Terminal-Bench 註</a>）。<a href="https://www.tbench.ai/news/terminal-bench-2-1" target="_blank" rel="noopener">2.1 版</a>只修了 89 題裡 28 題的問題，題組沒換，同一個 agent（harness 是 Claude Code，model 是 Opus 4.6）就多了 12.1 分。<strong>修的都是 agent 做對也過不了的題</strong>，例如題目的說明和測試對不上。</li>
+                <li><b>CORE-Bench。</b>考重現論文的計算結果。<a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic 發現</a>它判分太死（期待 96.124991 時把 96.12 判錯）、題目描述模糊、有些題本身隨機而無法重現。修掉這些錯，再換成限制較少的 scaffold，Opus 4.5 從 42% 變成 95%。這一組同時改了兩樣，分不出各佔多少。</li>
               </ul>
-              <p>連 VM（跑評估的虛擬機）的大小也算在內。<a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Anthropic 2026 年 2 月的實驗</a>只改資源設定，Terminal-Bench 2.0 上資源最多和最少的兩種設定就差 6 分。資源居中的幾種設定之間差不到 2 分。這是第一層誤差：資源設定。第二層是運氣：同一組題目重跑，分數只因為運氣就會上下跳動。用最簡單的 binomial 公式（二項公式）估（把每一題當成互不相干的一次試驗），margin of error（誤差範圍，± 後面的數字）已經有 1 到 2 分（原文沒說這是正負幾分還是整段的寬度，也沒說是幾題算的）。這兩層都和 agent 的能力無關，第 4 章把這種起伏叫 noise。依資源設定和重跑這兩層誤差，他們的判斷是：<strong>榜上差距小於 3 分的，在設定公開並對齊之前都值得懷疑</strong>（3 分是他們給的門檻，Anthropic 的原文沒有寫推導；第 4 章）。</p>
-              <p>回到 harness：它的影響不是定值。例子來自 <a href="https://labs.scale.com/blog/swe-bench-pro-v2" target="_blank" rel="noopener">Scale 與 Reflection</a> 2026-09 的文章（下面簡稱 Scale）。他們出了 SWE-Bench Pro V2，這是 SWE-bench 之後更難的一版題組（第 7 章）。他們在上面用三種 harness（mini-swe-agent、Pi、OpenCode）跑三個開放權重的 model（可以下載回來自己部署的 model）。分數最高的兩個（GLM-5.3、Kimi K3）換 harness 後分數差不多，差得多的是花費，也就是解一題用掉多少 token（各差多少只畫在原文的圖上，文字沒有給數字）。這兩個 model 的分數既然拉不開，能比的只剩花費，所以 Scale 建議「<strong>依帳單選 harness，不要依分數選</strong>」。</p>
-              <p>分數不變、花費卻變，Scale 給了一半的解釋。Model 從 harness 拿到的是一份 system prompt（harness 放在 context 最前面的指示）和一組 tool，它會順著這兩樣改做法：走的路徑、reasoning 的長度、tool 的用法都會變。三種 harness 給的 tool 就不一樣：mini-swe-agent 只給一個 bash tool，而且會切斷跑超過 30 秒的指令；Pi 和 OpenCode 另外給了讀檔、搜尋、編輯的專用 tool。同一個限制，model 的反應也不同：遇到 30 秒的上限，GLM-5.3 和 Kimi K3 把跑得久的指令丟到背景，再回頭查結果；第三個 model Inkling 讓指令跑到被切斷，接著做下一步。Tool 不同，做法就不同，用掉的 token 也就不同。最後這一句是本文的推論：Scale 沒有說哪一種做法比較花 token。</p>
-              <p>「依帳單選」因此有它的範圍。Scale 說換 harness 後分數差不多的，是分數最高的那兩個。第三個 model Inkling 不在裡面：Scale 寫它在 Pi 上分數比較低（原文沒寫是和誰比）。這個建議是 2026-09 這三個 model 配這三種 harness 的結果，model 換一代就要重量。不會過期的是讀法：不要記成「harness 一定差很多」，也不要記成「harness 只影響花費」，要記成<strong>每個分數都要連同它的設定一起讀</strong>：哪個 model、哪個 harness、多少資源與預算。</p>
-              <p id="i1-3"><b>Ablation：比 model 固定 harness。</b>只換一項、其他都不動，再比兩個分數，這種實驗叫 ablation（消融實驗）。比 model 就固定 harness，比 harness 就固定 model 和題目（L4〈<a href="l04.html#x4">Model 評估</a>〉）；自己改 agent 時，<a href="l08.html#x1">一次只改一件事</a>。<a href="l05.html#i2">L5 問的「少了這個 agent，品質掉多少」</a>也是這樣答。L5 講的是 multi-agent 系統：一個主 agent 把工作分給幾個 subagent（主 agent 派出去做一部分工作的 agent）。拿掉其中一個、其他都不動，用同一套程序各跑一次，再比兩個分數。</p>
+              <p>連 VM（跑評估的虛擬機）的大小也算在內。<a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Anthropic 2026 年 2 月的實驗</a>只改資源設定，Terminal-Bench 2.0 上資源最多和最少的兩種設定就差 6 分（居中的幾種之間不到 2 分）。另外，同一組題目重跑，分數只因為運氣就會上下跳動；用 binomial 公式（二項公式，第 4 章會算）估，這一層已經有 1 到 2 分。兩層都和 agent 的能力無關，第 4 章把這種起伏叫 noise。Anthropic 建議的門檻是：<strong>榜上差距小於 3 分的，在兩邊的設定公開並對齊之前都值得懷疑</strong>（3 分是他們訂的，原文沒有推導）。</p>
+              <p>回到 harness：它的影響不是定值。<a href="https://labs.scale.com/blog/swe-bench-pro-v2" target="_blank" rel="noopener">Scale 與 Reflection</a> 2026-09 的文章（下面簡稱 Scale）在 SWE-Bench Pro V2 上（SWE-bench 之後更難的一版題組，第 7 章），用三種 harness 跑幾個開放權重的 model（可以下載回來自己部署的 model）。分數最高的兩個換 harness 後分數差不多，差得多的是花費，也就是解一題用掉多少 token。所以 Scale 建議「<strong>依帳單選 harness，不要依分數選</strong>」。</p>
+              <p>分數不變、花費卻變，Scale 給了一半的解釋：model 會順著 harness 改做法。它從 harness 拿到的是一份 system prompt（harness 放在 context 最前面的指示）和一組 tool，這兩樣不同，它走的路徑、reasoning 的長度、tool 的用法就跟著變。例如其中一種 harness 會切斷跑超過 30 秒的指令，那兩個 model 就把跑得久的指令丟到背景，再回頭查結果。做法不同，用掉的 token 也就不同；這後一半是本文的推論。</p>
+              <p>「依帳單選」是那一批 model 的結果，model 換一代就要重量。不會過期的是讀法：不要記成「harness 一定差很多」，也不要記成「harness 只影響花費」，要記成<strong>每個分數都要連同它的 stack 一起讀</strong>：哪個 model、哪個 harness、多少資源與預算。</p>
+              <p id="i1-3"><b>Ablation：比 model 固定 harness。</b>只換一項、其他都不動，再比兩個分數，這種實驗叫 ablation（消融實驗）。比 model 就固定 harness，比 harness 就固定 model 和題目（L4〈<a href="l04.html#x4">Model 評估</a>〉）；自己改 agent 時，<a href="l08.html#x1">一次只改一件事</a>。Multi-agent 系統（幾個 agent 分工）裡，<a href="l05.html#i2">L5 問的「少了這個 agent，品質掉多少」</a>也是這樣答：拿掉那一個、其他都不動，各跑一次，再比兩個分數。</p>
             </div>
           </div>
 <div class="idea" id="i2">
@@ -2492,7 +2484,7 @@ PASS</code></pre></figure>
     {
      "id": "k3.1",
      "type": "claim",
-     "t": "分數是整個 stack 的函數：分數 = f（model、prompt、harness、tools、retriever、memory、environment；題目、grader、資源與預算）；前七項是受測的這一邊（retriever 是替 agent 查資料的那一層，harness 也叫 scaffold），後三項在 agent 外面、由評估這一邊決定。",
+     "t": "分數是整個 stack 的函數：分數 = f（model、prompt、harness、tools、retriever、memory、environment；題目、grader、資源與預算）；前七項是 agent 和它動手的地方（retriever 是 RAG 裡找出相關文件的那一層，harness 也叫 scaffold），後三項在 agent 外面、由評估這一邊決定。",
      "at": [
       "#i1 ¶7"
      ]
@@ -2510,18 +2502,18 @@ PASS</code></pre></figure>
     {
      "id": "k3.3",
      "type": "mechanism",
-     "t": "在 ARC-AGI-3 上，GPT-6 Astra 兩邊都開最高 effort、只換 harness，就從 62.7% 升到 98.6%（差 36 分）；兩種 harness 差在步與步之間留下什麼：Standard harness 只留 model 自己決定寫下的筆記，Provider Adapter harness 把上一步回答前的思考（reasoning）帶到下一步，對話太長時把舊對話壓成摘要。",
+     "t": "在 ARC-AGI-3 上，GPT-6 Astra 兩邊都開最高 effort、只換 harness，就從 62.7% 升到 98.6%；兩種 harness 差在步與步之間留下什麼：Standard harness 只留 model 自己決定寫下的筆記，Provider Adapter harness 把上一步回答前的思考（reasoning）帶到下一步，context 太長時把舊的部分壓成摘要。",
      "at": [
-      "#i1 ¶9",
+      "#i1 ¶8",
       "#i1 圖3 內容"
      ]
     },
     {
      "id": "k3.4",
      "type": "condition",
-     "t": "Lewis 實驗在本機跑 4-bit 量化的 Qwen3.6，在 SWE-bench Verified 的 169 題上把 harness 從整段對話照送換成縮短舊的 tool 輸出、偵測原地打轉，解出的題從 43 升到 72（25.4% 到 42.6%）；這個差距的前提是 context window 只有 20,480 token：對照組塞滿 window 時 run 就直接結束，所以多解的題有一部分只是沒有中途停掉。",
+     "t": "Lewis 實驗在本機跑 Qwen3.6，在 SWE-bench Verified 的 169 題上把 harness 從整段對話照送換成會縮短舊的 tool 輸出，解題率從 25.4% 升到 42.6%；這個差距的前提是 context window 只有 20,480 token：對照組塞滿 window 時 trial 就直接結束，所以多解的題有一部分只是沒有中途停掉。",
      "at": [
-      "#i1 ¶10",
+      "#i1 ¶9",
       "#i1 圖3 內容"
      ]
     },
@@ -2530,7 +2522,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "Context window 放大到 262,144 token 時，Lewis 實驗的兩種 harness 幾乎打平：169 題裡整段照送的對照組解 102 題，改良的 harness 解 101 題。",
      "at": [
-      "#i1 ¶10"
+      "#i1 ¶9"
      ]
     },
     {
@@ -2538,17 +2530,17 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "修題目和 grader 也會大幅改分：Terminal-Bench 2.1 版只修了 89 題裡的 28 題，同一個 agent（Opus 4.6）就從 58.0% 升到 70.1%；Anthropic 修掉 CORE-Bench 判分太死（期待 96.124991 時把 96.12 判錯）、題目描述模糊、有些題隨機而無法重現的問題，再換限制較少的 scaffold，Opus 4.5 從 42% 變成 95%。",
      "at": [
+      "#i1 ¶10",
       "#i1 ¶11",
-      "#i1 ¶12",
       "#i1 圖3 內容"
      ]
     },
     {
      "id": "k3.7",
      "type": "limit",
-     "t": "CORE-Bench 那一組同時改了兩樣（修 grader、換成限制較少的 scaffold），而且文章沒寫 scaffold 放寬了哪些限制。",
+     "t": "CORE-Bench 那一組同時改了兩樣（修 grader 與題目、換成限制較少的 scaffold），所以分不出各佔多少。",
      "at": [
-      "#i1 ¶12",
+      "#i1 ¶11",
       "#i1 圖3 內容"
      ]
     },
@@ -2557,15 +2549,15 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "連 VM 的大小也算在分數的函數裡：Anthropic 2026 年 2 月只改資源設定，Terminal-Bench 2.0 上資源最多和最少的兩種設定就差 6 分。",
      "at": [
-      "#i1 ¶13"
+      "#i1 ¶12"
      ]
     },
     {
      "id": "k3.9",
      "type": "limit",
-     "t": "6 分是資源設定的兩個極端；居中的幾種設定之間分數散布不到 2 分，單獨看還在 noise 內，但它會疊在另一層誤差上：用 binomial 公式（把每個結果當成互不相干的一次試驗）算，重跑同一組題目的 margin of error 就已經有 1 到 2 分。",
+     "t": "6 分是資源設定的兩個極端，居中的幾種設定之間不到 2 分；資源設定之外還有另一層誤差：同一組題目重跑，分數只因為運氣就會上下跳動，用 binomial 公式估，這一層已經有 1 到 2 分；兩層都和 agent 的能力無關。",
      "at": [
-      "#i1 ¶13"
+      "#i1 ¶12"
      ]
     },
     {
@@ -2573,21 +2565,21 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "依這兩層誤差，Anthropic 判斷榜上差距小於 3 分的，在設定公開並對齊之前都值得懷疑。",
      "at": [
-      "#i1 ¶13"
+      "#i1 ¶12"
      ]
     },
     {
      "id": "k3.11",
      "type": "evidence",
-     "t": "「差距小於 3 分要存疑」的 3 分是 Anthropic 給的門檻，Anthropic 的原文沒有寫它的推導。",
+     "t": "「差距小於 3 分要存疑」的 3 分是 Anthropic 訂的門檻，原文沒有推導。",
      "at": [
-      "#i1 ¶13"
+      "#i1 ¶12"
      ]
     },
     {
      "id": "k3.12",
      "type": "misconception",
-     "t": "Harness 的影響不是定值，隨 model 和設定而變：不要記成「harness 一定差很多」，也不要記成「harness 只影響花費」；要記成每個分數都要連同設定（model、harness、資源與預算）一起讀。",
+     "t": "Harness 的影響不是定值，隨 model 和設定而變：不要記成「harness 一定差很多」，也不要記成「harness 只影響花費」；要記成每個分數都要連同它的 stack（model、harness、資源與預算）一起讀。",
      "at": [
       "#i1 ¶13",
       "#i1 ¶15"
@@ -2612,11 +2604,10 @@ PASS</code></pre></figure>
     {
      "id": "k3.16",
      "type": "evidence",
-     "t": "Scale 與 Reflection 2026-09 在 SWE-Bench Pro V2 上用三種 harness（mini-swe-agent、Pi、OpenCode）跑三個開放權重的 model：分數最高的兩個（GLM-5.3、Kimi K3）換 harness 後分數差不多、差得多的是花費，所以建議依帳單選 harness；mini-swe-agent 只給一個 bash tool、會切斷跑超過 30 秒的指令，Pi 和 OpenCode 另外給讀檔、搜尋、編輯的 tool，GLM-5.3 和 Kimi K3 把長指令丟到背景再回頭查，Inkling 讓指令跑到被切斷；Scale 寫 Inkling 在 Pi 上分數比較低，沒寫和誰比；「做法變了所以 token 變」是本文的推論，Scale 沒有說哪一種做法比較花 token；花費指解一題用掉的 token。",
+     "t": "Scale 與 Reflection 2026-09 在 SWE-Bench Pro V2 上用三種 harness 跑幾個開放權重的 model：分數最高的兩個換 harness 後分數差不多、差得多的是花費，所以建議依帳單選 harness；其中一種 harness 會切斷跑超過 30 秒的指令，那兩個 model 就把長指令丟到背景再回頭查；「做法變了所以 token 變」是本文的推論；花費指解一題用掉的 token。",
      "at": [
       "#i1 ¶13",
-      "#i1 ¶14",
-      "#i1 ¶15"
+      "#i1 ¶14"
      ]
     },
     {
@@ -2640,7 +2631,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "比較 model 時，要把 harness 固定住。",
      "at": [
-      "#i1 ¶17"
+      "#i1 ¶16"
      ]
     },
     {
@@ -2648,7 +2639,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "比較 harness 時，要把 model 和題目固定住。",
      "at": [
-      "#i1 ¶17"
+      "#i1 ¶16"
      ]
     },
     {
@@ -2656,15 +2647,15 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "自己改 agent 時，一次只改一件事，其他都不動。",
      "at": [
-      "#i1 ¶17"
+      "#i1 ¶16"
      ]
     },
     {
      "id": "k4.4",
      "type": "mechanism",
-     "t": "在 multi-agent 系統裡回答「少了這個 subagent，品質掉多少」，做法是只拿掉那一個、其他都不動，用同一套程序各跑一次，再比兩個分數。",
+     "t": "在 multi-agent 系統裡回答「少了這個 agent，品質掉多少」，做法是只拿掉那一個、其他都不動，各跑一次，再比兩個分數。",
      "at": [
-      "#i1 ¶17"
+      "#i1 ¶16"
      ]
     }
    ]
@@ -5231,7 +5222,7 @@ PASS</code></pre></figure>
     }
    ],
    "key": [
-    "Harness 決定步與步之間留下什麼，光這一項就能讓分數差幾十分。例子（ARC Prize 2026-09）：ARC-AGI-3 上同一個 model、同樣的 effort，Standard harness 只留 model 自己決定寫下的筆記，Provider Adapter harness 把上一步回答前的思考（reasoning）帶到下一步、對話太長時把舊的對話壓成摘要，分數從 62.7% 到 98.6%。"
+    "Harness 決定步與步之間留下什麼，光這一項就能讓分數差幾十分。例子（ARC Prize 2026-09）：ARC-AGI-3 上同一個 model、同樣的 effort，Standard harness 只留 model 自己決定寫下的筆記，Provider Adapter harness 把上一步回答前的思考（reasoning）帶到下一步、context 太長時把舊的部分壓成摘要，分數從 62.7% 到 98.6%。"
    ],
    "covers": [
     "k3.3"
@@ -5258,7 +5249,7 @@ PASS</code></pre></figure>
     }
    ],
    "key": [
-    "幾乎打平：169 題裡，整段照送的對照組解 102 題，改良的 harness 解 101 題。小 window（20,480 token）時的 43 對 72 題，到大 window 就不見了。所以看到 harness 帶來的差距，要先問它是在什麼限制下量的。"
+    "幾乎打平：169 題裡，整段照送的對照組解 102 題，改良的 harness 解 101 題。小 window（20,480 token）時的 25.4% 對 42.6%，到大 window 就不見了。所以看到 harness 帶來的差距，要先問它是在什麼限制下量的。"
    ],
    "covers": [
     "k3.5"
@@ -5351,13 +5342,14 @@ PASS</code></pre></figure>
    "id": "k3h",
    "ks": "k3",
    "kind": "apply",
-   "q": "榜上 A 比 B 高 2 分。兩邊的 VM 都是中等大小，但規格不完全一樣，其他設定也沒公開。(1) 光是 VM 規格不同，分數可能差多少？(2) 這 2 分能當成 A 比較強的證據嗎？為什麼？",
+   "q": "榜上 A 比 B 高 2 分。兩邊的 VM 規格不一樣，其他設定也沒公開。這 2 分能當成 A 比較強的證據嗎？為什麼？",
    "key": [
-    "(1) 資源居中的幾種設定之間，分數散布不到 2 分，單獨看還在 noise 內",
-    "(2) 但這個差會疊在另一層誤差上：只因為運氣，重跑同一組題目的 margin of error 就已經有 1 到 2 分",
-    "(2) 不能：照 Anthropic 的判斷，榜上差距小於 3 分的，在設定公開並對齊之前都值得懷疑"
+    "不能。資源設定會改變分數：只改 VM 的資源設定，最多和最少的兩種就差 6 分",
+    "同一組題目重跑，分數只因為運氣就有 1 到 2 分的起伏；這兩層都和 agent 的能力無關",
+    "照 Anthropic 的判斷，榜上差距小於 3 分的，在設定公開並對齊之前都值得懷疑"
    ],
    "covers": [
+    "k3.8",
     "k3.9",
     "k3.10"
    ]
@@ -5370,7 +5362,7 @@ PASS</code></pre></figure>
    "choices": [
     {
      "t": "可以直接套：harness 只會影響花費，分數是由 model 自己決定的",
-     "why": "這是把一次量到的結果當成通則。那份報告說分數差不多的是分數最高的那兩個；第三個 model 不在裡面，報告寫它在其中一種 harness 上分數比較低。"
+     "why": "這是把一次量到的結果當成通則。那份報告量的是當時那一批 model；model 換一代、換一個大小，就要在自己的組合上重量。"
     },
     {
      "t": "不能直接套：harness 的影響隨 model 而變，要在自己的組合上量",
@@ -5382,7 +5374,7 @@ PASS</code></pre></figure>
     }
    ],
    "key": [
-    "Harness 的影響不是定值。這份報告是 Scale 與 Reflection 2026-09 的比較：最強的兩個（GLM-5.3、Kimi K3）換 harness 後分數差不多、差得多的是花費，所以建議「依帳單選 harness」。這是那一批 model 的結果，model 換一代就要重量；不會過期的是讀法：每個分數都要連同它的設定一起讀。"
+    "Harness 的影響不是定值。這份報告是 Scale 與 Reflection 2026-09 的比較：分數最高的兩個 model 換 harness 後分數差不多、差得多的是花費，所以建議「依帳單選 harness」。這是那一批 model 的結果，model 換一代就要重量；不會過期的是讀法：每個分數都要連同它的 stack（model、harness、資源與預算）一起讀。"
    ],
    "covers": [
     "k3.12",
@@ -5410,7 +5402,7 @@ PASS</code></pre></figure>
     }
    ],
    "key": [
-    "Model 從 harness 拿到一份 system prompt 和一組 tool，會順著它改做法。例子：mini-swe-agent 會切斷跑超過 30 秒的指令，GLM-5.3 和 Kimi K3 就把長指令丟到背景、再回頭查結果。做法變了，用掉的 token 跟著變，所以分數和花費是兩個軸，要分開比。"
+    "Model 從 harness 拿到一份 system prompt 和一組 tool，會順著它改做法。例子：有一種 harness 會切斷跑超過 30 秒的指令，model 就把長指令丟到背景、再回頭查結果。做法變了，用掉的 token 跟著變，所以分數和花費是兩個軸，要分開比。"
    ],
    "covers": [
     "k3.14"
@@ -5437,7 +5429,7 @@ PASS</code></pre></figure>
     }
    ],
    "key": [
-    "題目、grader、資源與預算在 agent 外面，由評估這一邊決定；換掉其中任何一項，分數都會變。式子裡的 retriever 是替 agent 查資料的那一層。"
+    "題目、grader、資源與預算在 agent 外面，由評估這一邊決定；換掉其中任何一項，分數都會變。式子裡的 retriever 是 RAG 裡找出相關文件的那一層。"
    ],
    "covers": [
     "k3.1"
