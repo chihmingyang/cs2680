@@ -147,11 +147,11 @@ python3 -I tools/shot_article.py docs/l09.html
 python3 -I tools/add_lecture.py docs/l09.html --sum "一句話摘要，用分號分隔三個重點。"
 ```
 
-`add_lecture.py` 會改：每一頁的目錄、`LX / N`、上一堂的下一堂連結、首頁「已公開的講次」、首頁「沒有公開 slides 的講次」（刪掉同日期的那一列）。v7 頁面的展開目錄直接建成 v7 格式（2026-11-06），不必再跑 `assemble_v7.py`。好幾堂一起接時依講次順序跑，每堂一次。
+`add_lecture.py` 會改：每一頁的目錄、`LX / N`、上一堂的下一堂連結、首頁「主線」（一律先加在主線）。v7 頁面的展開目錄直接建成 v7 格式（2026-11-06），不必再跑 `assemble_v7.py`。好幾堂一起接時依講次順序跑，每堂一次。
 
 手動補兩件事：
 
-1. 首頁「課程地圖」：把這堂的主題加成 chip，連到 `l09.html#i1` 這類錨點（`add_anchors.py` 印出的清單）。放在對應的層（Serving System、Model、Runtime / Kernels 等），並移除那一層「待公開」裡對應的日期。
+1. 首頁「從一個問題推下來」：判斷這堂解的是哪一個限制，在那一列加 chip；選讀的 chip 用 `class="chip off"`，並把講次列表那一列搬到「選讀」，兩個小標的時數跟著改（2026-12-23）。
 2. 有需要時更新首頁 hero 或「怎麼讀」的文字。
 
 然後跑全站檢查：

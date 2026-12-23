@@ -20,13 +20,12 @@ script needs is read from that page:
 What it changes (idempotent; running it twice changes nothing the second time):
   1. Every page with aside.sidenav (index, lXX): the lecture rows are rebuilt
      from all lecture pages, grouped by part. Each page keeps its own expanded block;
-     the new page gets an expanded block built from its sections. The "slides 公開後加入"
-     line stays after the last part; once a Part II page exists it reads
-     "其餘幾次上課沒有公開 slides" (2026-12-21: the course ended).
+     the new page gets an expanded block built from its sections. The line about lectures
+     with no public slides is gone (2026-12-23: the site no longer follows the course schedule).
   2. Every lecture page: "LX / N" in nav.lecnav uses the new N.
   3. The previous lecture: nav.lecnav gets "LX →"; its pager's right link points to the new page.
-  4. index.html: a row in 已公開的講次; the row with the same date leaves ul.later.
-     Course-map chips are NOT added: pick anchors by hand (add_anchors.py prints them).
+  4. index.html: a row in the first ol.leclist (主線). Move it to 選讀 and add its chip in
+     〈從一個問題推下來〉 by hand (2026-12-23).
 """
 import argparse
 import html as H
@@ -62,13 +61,14 @@ def meta(path):
     tag = m.group(0)
     head = s[s.index("<header class=\"lecture-head\">"):]
     eyebrow = text(re.search(r'<p class="eyebrow">(.*?)</p>', head, re.S).group(1))
-    date = re.search(r"\d{4}-(\d\d-\d\d)", eyebrow).group(1)
+    # 2026-12-23: pages without the course wrapper have no date and no deck title (L1)
+    date = (re.search(r"\d{4}-(\d\d-\d\d)", eyebrow) or ["", ""])[1]
     part = re.search(r"Part [IVX]+", eyebrow).group(0)
     return {
         "key": m.group(1),
         "no": label(m.group(1)),
         "title": text(re.search(r"<h1>(.*?)</h1>", head, re.S).group(1)),
-        "en": text(re.search(r'<p class="en-title">(.*?)</p>', head, re.S).group(1)),
+        "en": text((re.search(r'<p class="en-title">(.*?)</p>', head, re.S) or ["", ""])[1]),
         "date": date,
         "part": part,
         "pdf": re.search(r'data-pdf="([^"]*)"', tag).group(1),
@@ -184,9 +184,6 @@ def rebuild_sidenav(page_name, s, lecs, new_key):
             own[m.group(1)] = ln
     head_end = next(i for i, ln in enumerate(lines) if ln.startswith('<p class="sn-label">Part'))
     tail_start = next(i for i, ln in enumerate(lines) if ln.startswith('<p class="sn-label">讀書會'))
-    soon = [ln for ln in lines[head_end:tail_start] if ln.startswith('<p class="sn-soon">')]
-    if any(m["part"] == "Part II" for m in lecs):
-        soon = [re.sub(r'(<a href="index.html#later-h">)[^<]*(</a>)', r"\1其餘幾次上課沒有公開 slides\2", ln) for ln in soon]
     body = []
     for part in sorted({m["part"] for m in lecs}, key=lambda p: len(p)):
         body.append(f'<p class="sn-label">{part} · 講次</p>')
@@ -198,7 +195,6 @@ def rebuild_sidenav(page_name, s, lecs, new_key):
             else:
                 body.append(row(m))
         body.append("</ol>")
-    body += soon
     out = "\n".join(lines[:head_end] + body + lines[tail_start:])
     return s[:a] + out + s[b:]
 
@@ -243,11 +239,10 @@ def link_prev(nxt, new, s):
 
 def update_index(s, new, summary, prev_key=None):
     s = strip_wrapper(s)
-    size = f'{new["pages"]} 頁' if new["pages"] else f'{new["readings"]} 篇'
     if f'href="{new["key"]}.html"><span class="no">' not in s:
         r = (f'      <li><a class="row" href="{new["key"]}.html"><span class="no">{new["key"][1:]}</span>'
-             f'<span class="t">{H.escape(new["title"], quote=False)}<span class="en">{H.escape(new["en"], quote=False)} · {new["date"]}</span></span>'
-             f'<span class="sum">{H.escape(summary, quote=False)}</span><span class="side"><span>{size}</span>'
+             f'<span class="t">{H.escape(new["title"], quote=False)}</span>'
+             f'<span class="sum">{H.escape(summary, quote=False)}</span><span class="side">'
              f'<span>約 {new["read"]} 分</span><span class="pill" data-read-key="{new["key"]}" hidden>已讀</span></span></a></li>\n')
         i = s.index('<ol class="leclist">')
         j = s.index("    </ol>", i)
@@ -256,7 +251,6 @@ def update_index(s, new, summary, prev_key=None):
         if k >= 0:
             j = s.index("</li>\n", k) + len("</li>\n")
         s = s[:j] + r + s[j:]
-    s = re.sub(rf'\n\s*<li><span class="d">{new["date"]}</span>.*?</li>', "", s, count=1)
     return s
 
 
@@ -330,7 +324,7 @@ def main():
             p.write_text(s, encoding="utf-8")
             touched.append(p.name)
     print("changed: " + (", ".join(touched) if touched else "nothing"))
-    print("next, by hand: index.html course-map chips (課程地圖); then audit.py, commit and push.")
+    print("next, by hand: index.html 主線／選讀 and chips (從一個問題推下來); then audit.py, commit and push.")
 
 
 if __name__ == "__main__":
