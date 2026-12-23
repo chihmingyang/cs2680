@@ -1,31 +1,19 @@
 #!/usr/bin/env python3
-"""Wire a finished lecture page into the rest of the site.
+"""Wire the lesson pages into the site: sidenav, prev/next, position numbers, home page.
+
+The reading order lives in tools/course.py (2026-12-23). File names are fixed codes; the reader sees
+the position on the main path (1–16) or 選讀, never "L4b".
 
 Usage:
-  python3 -I tools/add_lecture.py docs/l09.html --sum "一句話摘要（首頁講次列表用）"
-  python3 -I tools/add_lecture.py --check      # rebuild every sidenav in memory, write nothing,
-                                               # report pages whose sidenav would change, and v7 pages
-                                               # whose own block no longer matches their chapters
+  python3 -I tools/add_lecture.py docs/l16.html --sum "一句話摘要（首頁用）"   # new page: add it to course.py first
+  python3 -I tools/add_lecture.py --sync-order # after editing course.py (or a title / read time): rewrite every
+                                               # page's sidenav, top nav, pager, eyebrow and the home page list
+  python3 -I tools/add_lecture.py --check      # do the same in memory, write nothing, report pages that would
+                                               # change, and v7 pages whose own block no longer matches their chapters
   python3 -I tools/add_lecture.py --sync-own   # rewrite those own blocks (assemble_v7.v7_secs)
 
-The new page must already pass check_article.py. Everything the
-script needs is read from that page:
-  key      main[data-lecture]            (l09)
-  title    h1 inside header.lecture-head
-  en       p.en-title
-  date     p.eyebrow "Lecture 09 · 2026-10-19 · Part II"
-  part     the same eyebrow ("Part I" / "Part II")
-  pdf      main[data-pdf]; pages main[data-pages-total]; read time span.read-time
-
-What it changes (idempotent; running it twice changes nothing the second time):
-  1. Every page with aside.sidenav (index, lXX): the lecture rows are rebuilt
-     from all lecture pages, grouped by part. Each page keeps its own expanded block;
-     the new page gets an expanded block built from its sections. The line about lectures
-     with no public slides is gone (2026-12-23: the site no longer follows the course schedule).
-  2. Every lecture page: "LX / N" in nav.lecnav uses the new N.
-  3. The previous lecture: nav.lecnav gets "LX →"; its pager's right link points to the new page.
-  4. index.html: a row in the first ol.leclist (主線). Move it to 選讀 and add its chip in
-     〈從一個問題推下來〉 by hand (2026-12-23).
+Everything else is read from the page: main[data-lecture], h1 in header.lecture-head, span.read-time.
+The one-line summaries live in index.html itself (span.sum of each row) and are kept.
 """
 import argparse
 import html as H
@@ -33,20 +21,14 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import course as C  # noqa: E402
+
 SITE = Path(__file__).resolve().parent.parent / "docs"
-WRAP_HEAD = re.compile(r"\A<!doctype html><html><head>.*?</head><body>\n", re.S)
-WRAP_TAIL = re.compile(r"\n*</body></html>\s*\Z")
 
 
 def read(p):
     return p.read_text(encoding="utf-8")
-
-
-def strip_wrapper(s):
-    if WRAP_HEAD.match(s):
-        s = WRAP_HEAD.sub("", s, count=1)
-        s = WRAP_TAIL.sub("\n", s)
-    return s
 
 
 def text(fragment):
@@ -58,33 +40,14 @@ def meta(path):
     m = re.search(r'<main[^>]*data-lecture="(l\d\d[a-z]?)"[^>]*>', s)
     if not m:
         return None
-    tag = m.group(0)
     head = s[s.index("<header class=\"lecture-head\">"):]
-    eyebrow = text(re.search(r'<p class="eyebrow">(.*?)</p>', head, re.S).group(1))
-    # 2026-12-23: pages without the course wrapper have no date and no deck title (L1)
-    date = (re.search(r"\d{4}-(\d\d-\d\d)", eyebrow) or ["", ""])[1]
-    part = re.search(r"Part [IVX]+", eyebrow).group(0)
     return {
         "key": m.group(1),
-        "no": label(m.group(1)),
+        "no": C.number(m.group(1)),
         "title": text(re.search(r"<h1>(.*?)</h1>", head, re.S).group(1)),
-        "en": text((re.search(r'<p class="en-title">(.*?)</p>', head, re.S) or ["", ""])[1]),
-        "date": date,
-        "part": part,
-        "pdf": re.search(r'data-pdf="([^"]*)"', tag).group(1),
-        "pages": int(re.search(r'data-pages-total="(\d+)"', tag).group(1)),
-        # 2026-12-21: a lecture with no public slides is written from its readings page;
-        # data-pdf is empty, data-pages-total 0, data-readings the number of readings
-        "readings": int((re.search(r'data-readings="(\d+)"', tag) or [0, 0])[1]),
         "read": re.search(r'<span class="read-time">約 (\d+) 分鐘</span>', s).group(1),
         "path": path,
     }
-
-
-def label(key):
-    """l06 → "6", l06b → "6b". 2026-11-10: one slide deck can become several lessons (L6 and L6b),
-    split by idea, so a key may carry a letter after the deck number."""
-    return str(int(key[1:3])) + key[3:]
 
 
 def lecture_pages():
@@ -93,13 +56,17 @@ def lecture_pages():
 
 def lectures():
     out = [meta(p) for p in lecture_pages()]
-    return [m for m in out if m]
+    out = [m for m in out if m]
+    missing = {m["key"] for m in out} ^ set(C.ORDER)
+    if missing:
+        sys.exit(f"tools/course.py and docs/ disagree about: {sorted(missing)}")
+    return sorted(out, key=lambda m: C.POS[m["key"]])
 
 
 def row(m, here_block=None):
     if here_block:
         return here_block
-    return (f'<li class="sn-lec"><a class="sn-row" href="{m["key"]}.html"><span class="sn-no">L{m["no"]}</span>'
+    return (f'<li class="sn-lec"><a class="sn-row" href="{m["key"]}.html"><span class="sn-no">{m["no"] or "選讀"}</span>'
             f'<span class="sn-t">{H.escape(m["title"], quote=False)}</span><span class="sn-ck" data-read-key="{m["key"]}" '
             f'title="已讀" hidden>✓</span></a></li>')
 
@@ -126,7 +93,7 @@ def here_block(m):
     """Expanded sidenav block for a lecture page, built from its own sections."""
     s = read(m["path"])
     hdr = (f'<li class="sn-lec is-here"><a class="sn-row" href="{m["key"]}.html" aria-current="page">'
-           f'<span class="sn-no">L{m["no"]}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>'
+           f'<span class="sn-no">{m["no"] or "選讀"}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>'
            f'<span class="sn-ck" data-read-key="{m["key"]}" title="已讀" hidden>✓</span></a><ol class="sn-secs">')
     if 'id="s-arch"' not in s:
         # 2026-11-06: v7 pages (no 架構 section) get the same block assemble_v7.py builds, so a new
@@ -164,7 +131,7 @@ def here_block(m):
         sec("wrap", str(k), "原文出處") + "</li>",  # 2026-11-09: 問題討論 removed; 2026-11-17: 動手試試 removed
     ]
     return (f'<li class="sn-lec is-here"><a class="sn-row" href="{m["key"]}.html" aria-current="page">'
-            f'<span class="sn-no">L{m["no"]}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>'
+            f'<span class="sn-no">{m["no"] or "選讀"}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>'
             f'<span class="sn-ck" data-read-key="{m["key"]}" title="已讀" hidden>✓</span></a>'
             f'<ol class="sn-secs">{"".join(parts)}</ol></li>')
 
@@ -182,16 +149,22 @@ def rebuild_sidenav(page_name, s, lecs, new_key):
         m = re.match(r'<li class="sn-lec is-here"><a class="sn-row(?: plain)?" href="([\w.]+)"', ln)
         if m:
             own[m.group(1)] = ln
-    head_end = next(i for i, ln in enumerate(lines) if ln.startswith('<p class="sn-label">Part'))
-    tail_start = next(i for i, ln in enumerate(lines) if ln.startswith('<p class="sn-label">讀書會'))
+    head_end = next(i for i, ln in enumerate(lines) if ln.startswith('<p class="sn-label">'))
+    tail_start = max(i for i, ln in enumerate(lines) if ln == "</nav>")
+    by = {m["key"]: m for m in lecs}
     body = []
-    for part in sorted({m["part"] for m in lecs}, key=lambda p: len(p)):
-        body.append(f'<p class="sn-label">{part} · 講次</p>')
+    for limit, _, main, opt in C.GROUPS:
+        body.append(f'<p class="sn-label">{limit}</p>')
         body.append('<ol class="sn-list">')
-        for m in [x for x in lecs if x["part"] == part]:
+        for m in [by[k] for k in main + opt]:
             fn = f'{m["key"]}.html'
             if fn == page_name:
-                body.append(here_block(m) if (m["key"] == new_key or fn not in own) else own[fn])
+                ln = here_block(m) if (m["key"] == new_key or fn not in own) else own[fn]
+                # title and number of the page's own row follow the page, its section list is kept
+                ln = re.sub(r'<span class="sn-no">.*?</span><span class="sn-t">.*?</span>',
+                            lambda _: f'<span class="sn-no">{m["no"] or "選讀"}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>',
+                            ln, count=1)
+                body.append(ln)
             else:
                 body.append(row(m))
         body.append("</ol>")
@@ -199,59 +172,66 @@ def rebuild_sidenav(page_name, s, lecs, new_key):
     return s[:a] + out + s[b:]
 
 
-def set_counts(s, m, n, lecs):
-    s = re.sub(r'<span class="here">L\d+[a-z]? / \d+</span>', f'<span class="here">L{m["no"]} / {n}</span>', s)
-    return s
+def sync_page(m, s, by):
+    """Top nav, pager and eyebrow of one lesson page, from course.py."""
+    key = m["key"]
+    prev, nxt = C.neighbours(key)
+    esc = lambda k: H.escape(by[k]["title"], quote=False)  # noqa: E731
+    limit = C.GROUPS[C.group_no(key) - 1][0]
+    nav = []
+    if prev:
+        nav.append(f'<a href="{prev}.html" rel="prev" title="上一堂：{H.escape(by[prev]["title"])}">← {by[prev]["no"]}</a>')
+    nav.append(f'<span class="here">{m["no"]} / {len(C.MAIN)}</span>' if m["no"] else '<span class="here">選讀</span>')
+    if nxt:
+        nav.append(f'<a href="{nxt}.html" rel="next" title="下一堂：{H.escape(by[nxt]["title"])}">{by[nxt]["no"]} →</a>')
+    s = re.sub(r'(<nav class="lecnav" aria-label="講次">).*?(</nav>)',
+               lambda x: x.group(1) + "".join("\n      " + a for a in nav) + "\n    " + x.group(2), s, count=1, flags=re.S)
+    back = "主線" if not m["no"] else "上一堂"
+    fwd = "主線下一堂" if not m["no"] else "下一堂"
+    p = [f'<a class="prev" href="{prev}.html"><span>← {back} {by[prev]["no"]}</span>{esc(prev)}</a>' if prev else
+         '<a class="prev" href="index.html"><span>← 回首頁</span>所有講次</a>',
+         f'<a class="next" href="{nxt}.html"><span>{fwd} {by[nxt]["no"]} →</span>{esc(nxt)}</a>' if nxt else
+         '<a class="next" href="index.html"><span>回首頁 →</span>所有講次</a>']
+    group = C.GROUPS[C.group_no(key) - 1]
+    if key == group[2][-1] and group[3]:   # the last main lesson of a group offers the group's 選讀
+        p.append('<p class="pager-note">選讀：' + "、".join(f'<a href="{k}.html">{esc(k)}</a>' for k in group[3]) + "</p>")
+    s = re.sub(r'<nav class="pager" aria-label="[^"]*">.*?</nav>',
+               lambda _: '<nav class="pager" aria-label="上一堂與下一堂">' + "".join("\n        " + a for a in p) + "\n      </nav>",
+               s, count=1, flags=re.S)
+    no = f'第 {m["no"]} 堂' if m["no"] else "選讀"
+    s = re.sub(r'<p class="eyebrow">.*?</p>', lambda _: f'<p class="eyebrow">{no} · {limit}</p>', s, count=1, flags=re.S)
+    return re.sub(r"<title>.*?</title>", lambda _: f'<title>{H.escape(m["title"], quote=False)} · Modern AI Systems</title>', s, count=1)
 
 
-def link_next(prev, new, s):
-    """Previous lecture page: lecnav gets a next link, pager's right side points to the new page."""
-    nav = re.search(r'(<nav class="lecnav" aria-label="講次">)(.*?)(</nav>)', s, re.S)
-    if nav and f'href="{new["key"]}.html"' not in nav.group(2):
-        inner = re.sub(r'\n\s*<a href="[^"]+" rel="next">.*?</a>', "", nav.group(2))
-        inner = inner.rstrip() + f'\n      <a href="{new["key"]}.html" rel="next">L{new["no"]} →</a>\n    '
-        s = s[:nav.start(2)] + inner + s[nav.end(2):]
-    pg = re.search(r'<nav class="pager" aria-label="[^"]*">(.*?)</nav>', s, re.S)
-    if pg:
-        nxt = (f'<a class="next" href="{new["key"]}.html"><span>下一堂 L{new["no"]} →</span>'
-               f'{H.escape(new["title"], quote=False)}</a>')
-        inner = re.sub(r'<a class="next".*?</a>', nxt, pg.group(1), flags=re.S)
-        label = "上一堂與下一堂" if 'class="prev" href="l' in inner else "回總覽與下一堂"
-        s = s[:pg.start()] + f'<nav class="pager" aria-label="{label}">{inner}</nav>' + s[pg.end():]
-    return s
+def hours(keys, by):
+    return f'{round(sum(int(by[k]["read"]) for k in keys) / 30) / 2:g}'
 
 
-def link_prev(nxt, new, s):
-    """Next lecture page, when the new page is inserted before it: lecnav and pager point back to the new page."""
-    nav = re.search(r'(<nav class="lecnav" aria-label="講次">)(.*?)(</nav>)', s, re.S)
-    if nav:
-        inner = re.sub(r'<a href="[^"]+" rel="prev">.*?</a>', f'<a href="{new["key"]}.html" rel="prev">← L{new["no"]}</a>',
-                       nav.group(2), count=1)
-        s = s[:nav.start(2)] + inner + s[nav.end(2):]
-    pg = re.search(r'<nav class="pager" aria-label="[^"]*">(.*?)</nav>', s, re.S)
-    if pg:
-        prv = (f'<a class="prev" href="{new["key"]}.html"><span>← 上一堂 L{new["no"]}</span>'
-               f'{H.escape(new["title"], quote=False)}</a>')
-        inner = re.sub(r'<a class="prev".*?</a>', prv, pg.group(1), count=1, flags=re.S)
-        s = s[:pg.start(1)] + inner + s[pg.end(1):]
-    return s
+def sync_index(s, by, new_sum=None):
+    """The home page list between the course-list markers; the summaries already on the page are kept."""
+    sums = dict(re.findall(r'<a class="row" href="(l\d\d[a-z]?)\.html">.*?<span class="sum">(.*?)</span>', s))
+    sums.update(new_sum or {})
+    out = []
+    for n, (limit, so, main, opt) in enumerate(C.GROUPS, 1):
+        out.append(f'    <h3 class="grp" id="g{n}">{limit}<small>{so}</small></h3>\n    <ol class="leclist">')
+        for k in main + opt:
+            m = by[k]
+            cls = "" if m["no"] else ' class="opt"'
+            out.append(f'      <li{cls}><a class="row" href="{k}.html"><span class="no">{m["no"] or "選讀"}</span>'
+                       f'<span class="t">{H.escape(m["title"], quote=False)}</span><span class="sum">{sums[k]}</span>'
+                       f'<span class="side"><span>約 {m["read"]} 分</span><span class="pill" data-read-key="{k}" hidden>已讀</span></span></a></li>')
+        out.append("    </ol>")
+    s = re.sub(r"(<!-- course-list -->\n).*?(    <!-- /course-list -->)", lambda x: x.group(1) + "\n".join(out) + "\n" + x.group(2), s, flags=re.S)
+    s = re.sub(r'<b data-main>.*?</b>', f'<b data-main>主線 {len(C.MAIN)} 堂，約 {hours(C.MAIN, by)} 小時</b>', s)
+    return re.sub(r'<b data-opt>.*?</b>', f'<b data-opt>選讀 {len(C.OPTIONAL)} 堂，約 {hours(C.OPTIONAL, by)} 小時</b>', s)
 
 
-def update_index(s, new, summary, prev_key=None):
-    s = strip_wrapper(s)
-    if f'href="{new["key"]}.html"><span class="no">' not in s:
-        r = (f'      <li><a class="row" href="{new["key"]}.html"><span class="no">{new["key"][1:]}</span>'
-             f'<span class="t">{H.escape(new["title"], quote=False)}</span>'
-             f'<span class="sum">{H.escape(summary, quote=False)}</span><span class="side">'
-             f'<span>約 {new["read"]} 分</span><span class="pill" data-read-key="{new["key"]}" hidden>已讀</span></span></a></li>\n')
-        i = s.index('<ol class="leclist">')
-        j = s.index("    </ol>", i)
-        # inserted in the middle (L6b after L6): right after the previous lecture's row
-        k = s.find(f'href="{prev_key}.html"><span class="no">', i, j) if prev_key else -1
-        if k >= 0:
-            j = s.index("</li>\n", k) + len("</li>\n")
-        s = s[:j] + r + s[j:]
-    return s
+def synced(p, s, lecs, new_key=None, new_sum=None):
+    by = {m["key"]: m for m in lecs}
+    s = rebuild_sidenav(p.name, s, lecs, new_key)
+    if p.name == "index.html":
+        return sync_index(s, by, new_sum)
+    return sync_page(by[p.stem], s, by) if p.stem in by else s
 
 
 def main():
@@ -260,27 +240,15 @@ def main():
     ap.add_argument("--sum")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--sync-own", action="store_true", help="rebuild each v7 page's own sidenav block from its chapters")
-    ap.add_argument("--prepare", action="store_true")
+    ap.add_argument("--sync-order", action="store_true", help="write the order of course.py into every page")
     a = ap.parse_args()
     lecs = lectures()
-    if a.prepare:
-        idx = SITE / "index.html"
-        s0 = read(idx)
-        s1 = strip_wrapper(s0)
-        if s1 != s0:
-            idx.write_text(s1, encoding="utf-8")
-        print("index.html: " + ("publish wrapper removed" if s1 != s0 else "no wrapper (ok)"))
-        a.check = True
-    if a.sync_own:
-        a.check = True
-    if a.check:
-        changed = []
-        stale = []
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    if a.check or a.sync_own:
         import assemble_v7
+        changed, stale = [], []
         for p in sorted(SITE.glob("*.html")):
             s = read(p)
-            if rebuild_sidenav(p.name, s, lecs, None) != s:
+            if synced(p, s, lecs) != s:
                 changed.append(p.name)
             # 2026-11-16: a v7 page's own block must match its chapters and 小標 (edits to a 小標
             # used to leave the sidenav behind). Fix: python3 -I tools/add_lecture.py --sync-own
@@ -291,40 +259,26 @@ def main():
                     if a.sync_own:
                         p.write_text(s.replace(old, new), encoding="utf-8")
         print("sidenav would change in: " + (", ".join(changed) if changed else "nothing (in sync)"))
+        if changed:
+            print("fix: python3 -I tools/add_lecture.py --sync-order")
         if stale:
             print(("own sidenav block rebuilt in: " if a.sync_own else
                    "own sidenav block out of date in (run --sync-own): ") + ", ".join(stale))
         sys.exit(1 if changed or (stale and not a.sync_own) else 0)
-    if not a.page or not a.sum:
-        ap.error("give the new page and --sum")
-    new = meta(Path(a.page).resolve())
-    if not new or Path(a.page).resolve().parent != SITE:
-        ap.error("the page must be docs/lXX.html with main[data-lecture]")
-    n = len(lecs)
-    order = [m["key"] for m in lecs]
-    at = order.index(new["key"])
-    prev_key = order[at - 1] if at > 0 else None
-    next_key = order[at + 1] if at + 1 < len(order) else None
+    new_key = new_sum = None
+    if not a.sync_order:
+        if not a.page or not a.sum or Path(a.page).resolve().parent != SITE:
+            ap.error("give docs/lXX.html and --sum, or --sync-order")
+        new_key = Path(a.page).stem
+        new_sum = {new_key: H.escape(a.sum, quote=False)}
     touched = []
     for p in sorted(SITE.glob("*.html")):
         s0 = read(p)
-        s = rebuild_sidenav(p.name, s0, lecs, new["key"])
-        m = meta(p) if p.name.startswith("l") else None
-        if m:
-            s = set_counts(s, m, n, lecs)
-            if m["key"] == prev_key:
-                s = link_next(m, new, s)
-            if m["key"] == next_key:
-                s = link_prev(m, new, s)
-            if m["key"] == new["key"] and next_key:
-                s = link_next(new, next(x for x in lecs if x["key"] == next_key), s)
-        if p.name == "index.html":
-            s = update_index(s, new, a.sum, prev_key)
+        s = synced(p, s0, lecs, new_key, new_sum)
         if s != s0:
             p.write_text(s, encoding="utf-8")
             touched.append(p.name)
     print("changed: " + (", ".join(touched) if touched else "nothing"))
-    print("next, by hand: index.html 主線／選讀 and chips (從一個問題推下來); then audit.py, commit and push.")
 
 
 if __name__ == "__main__":

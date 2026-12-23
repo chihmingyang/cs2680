@@ -25,6 +25,9 @@ import sys
 from collections import defaultdict, deque
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import course as C  # noqa: E402  閱讀順序與堂名
+
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "docs"
 DATA = SITE / "dag.json"
@@ -313,11 +316,11 @@ def svg(d, info, L):
     for n in d["nodes"]:
         x, y = pos[n["id"]]
         lec = n["src"][0].split("#")[0]
-        tag = "L" + lec_label(lec)
+        tag = C.number(lec) or "opt"
         lines = wrap(n["short"])
         label = html.escape(n["short"])
         out.append(f'<g class="dag-n tier-{TIER_CLASS[n["tier"]]} kind-{n["kind"]}" id="n-{n["id"]}" data-id="{n["id"]}" tabindex="0" role="button" '
-                   f'aria-label="{label}, {n["kind"]}, {n["tier"]}, {tag}">')
+                   f'aria-label="{label}, {n["kind"]}, {n["tier"]}, {esc(lec_label(lec))}">')
         out.append(f'<rect class="dag-box" x="{x}" y="{y}" width="{NW}" height="{NH}" rx="5"/>')
         out.append(f'<rect class="dag-tier" x="{x}" y="{y}" width="4" height="{NH}" rx="2"/>')
         out.append(f'<text class="dag-tag" x="{x + NW - 6}" y="{y + NH - 5}" text-anchor="end">{tag}</text>')
@@ -339,19 +342,23 @@ def svg(d, info, L):
 # ---------- 分析 ----------
 
 def lec_label(key):
-    """l06 → "6", l06b → "6b" (2026-11-10: one deck can become several lessons, split by idea)."""
-    return str(int(key[1:3])) + key[3:]
+    """The lesson's short name; readers never see the file code (2026-12-23)."""
+    return C.SHORT[key]
+
+
+def lec_place(key):
+    """Its place in the reading order: "13. " on the main path, "optional: " otherwise."""
+    return f"{C.number(key)}. " if C.number(key) else "optional: "
 
 
 def lec_no(src):
-    """The lecture key of a src ("l06b#i2" → "l06b"). Keys sort in reading order as strings
-    (l06 < l06b < l07 < l10), so first_lec and the forward-edge test compare them directly."""
+    """The lecture key of a src ("l06b#i2" → "l06b"). Compare keys with C.POS (reading order), not as strings."""
     return src.split("#")[0]
 
 
 def first_lec(n):
     """這個觀念第一次出現（哪怕只是帶過）的講次。"""
-    return min(lec_no(s) for s in n["src"])
+    return min((lec_no(s) for s in n["src"]), key=C.POS.get)
 
 
 def analyze(d, info):
@@ -363,10 +370,10 @@ def analyze(d, info):
     for n in d["nodes"]:
         me = lec_no(n["src"][0])
         for dep in n["deps"]:
-            if first_lec(by[dep]) > me:
+            if C.POS[first_lec(by[dep])] > C.POS[me]:
                 forward.append((n, by[dep]))
     per_lec = {}
-    for lec in sorted(d["lectures"]):
+    for lec in sorted(d["lectures"], key=C.POS.get):
         ns = [n for n in d["nodes"] if n["src"][0].startswith(lec + "#")]
         tiers = {t: sum(1 for n in ns if n["tier"] == t) for t in TIER_ORDER}
         kinds = {k: sum(1 for n in ns if n["kind"] == k) for k in KINDS}
@@ -386,10 +393,10 @@ def esc(s):
 
 
 def src_ref(s):
-    """l04#i6-1 → ('l04.html#i6-1', 'L4 ch.6')"""
+    """l04#i6-1 → ('l04.html#i6-1', 'Context Management ch.6')"""
     lec, anchor = s.split("#")
     ch = anchor.split("-")[0]
-    return f"{lec}.html#{anchor}", f"L{lec_label(lec)} ch.{ch[1:]}"
+    return f"{lec}.html#{anchor}", f"{lec_label(lec)} ch.{ch[1:]}"
 
 
 def src_title(s, pages):
@@ -427,7 +434,8 @@ def render(d, info, L, A):
             "theme": theme_name[n["theme"]], "deps": n["deps"], "why": n["why"],
             "depth": depth[n["id"]],
             "src": [{"href": src_ref(s)[0], "ref": src_ref(s)[1], "title": src_title(s, pages)} for s in n["src"]],
-            "lecs": ["L" + lec_label(k) for k in sorted({lec_no(s) for s in n["src"]})],
+            "lecs": sorted({lec_no(s) for s in n["src"]}, key=C.POS.get),
+            "lecn": [lec_label(k) for k in sorted({lec_no(s) for s in n["src"]}, key=C.POS.get)],
         })
     data_json = json.dumps({"nodes": js_nodes}, ensure_ascii=False).replace("</", "<\\/")
 
@@ -436,9 +444,9 @@ def render(d, info, L, A):
     for lec, r in A["per_lec"].items():
         t = r["tiers"]
         rows.append(
-            f'<tr><th scope="row"><a href="{lec}.html">L{lec_label(lec)}</a> {esc(d["lectures"][lec])}</th>'
+            f'<tr><th scope="row">{lec_place(lec)}<a href="{lec}.html">{esc(d["lectures"][lec])}</a></th>'
             f'<td>{r["kinds"]["concept"]} / {r["kinds"]["practice"]}</td><td>{t["Basic"]}</td><td>{t["Intermediate"]}</td><td>{t["Expert"]}</td>'
-            f'<td>{r["dmin"]}–{r["dmax"]}</td><td>{r["fw"] or "—"}</td></tr>')
+            f'<td>{"—" if r["dmin"] is None else str(r["dmin"]) + "–" + str(r["dmax"])}</td><td>{r["fw"] or "—"}</td></tr>')
     kt = A["kind_total"]
     rows.append(f'<tr class="dag-sum"><th scope="row">Total</th><td>{kt["concept"]} / {kt["practice"]}</td><td>{tt["Basic"]}</td><td>{tt["Intermediate"]}</td><td>{tt["Expert"]}</td><td>0–{L["D"]}</td><td>{len(A["forward"])}</td></tr>')
     table = ("<div class=\"table-wrap\"><table class=\"dag-table\">"
@@ -448,7 +456,7 @@ def render(d, info, L, A):
     # 散在兩堂
     merged_li = []
     for n in A["merged"]:
-        srcs = ", ".join(f'<a href="{src_ref(s)[0]}" title="{esc(src_title(s, pages))}">{src_ref(s)[1]}</a>' for s in n["src"])
+        srcs = ", ".join(f'<a href="{src_ref(s)[0]}" title="{esc(src_title(s, pages))}">{esc(src_ref(s)[1])}</a>' for s in n["src"])
         merged_li.append(f'<li>{ref_btn(n)}: {srcs}</li>')
 
     # 前置在後面的講次
@@ -456,11 +464,11 @@ def render(d, info, L, A):
     for n, dep in A["forward"]:
         fw_by_lec[lec_no(n["src"][0])].append((n, dep))
     fw_blocks = []
-    for lec in sorted(fw_by_lec):
+    for lec in sorted(fw_by_lec, key=C.POS.get):
         items = []
         for n, dep in fw_by_lec[lec]:
-            items.append(f'<li>{ref_btn(n)} needs {ref_btn(dep)}<small> (first appears in L{lec_label(first_lec(dep))})</small></li>')
-        fw_blocks.append(f'<li><b>L{lec_label(lec)} {esc(d["lectures"][lec])}</b><ul>{"".join(items)}</ul></li>')
+            items.append(f'<li>{ref_btn(n)} needs {ref_btn(dep)}<small> (first appears in {esc(lec_label(first_lec(dep)))})</small></li>')
+        fw_blocks.append(f'<li><b>{lec_place(lec)}{esc(d["lectures"][lec])}</b><ul>{"".join(items)}</ul></li>')
 
     # 依賴順序的閱讀清單
     theme_rank = {t["id"]: k for k, t in enumerate(d["themes"])}
@@ -478,15 +486,15 @@ def render(d, info, L, A):
             lis.append(
                 f'<li id="o-{i}" class="kind-{n["kind"]}">{tier_badge(n["tier"])}<span class="dag-o-main">{ref_btn(n, "strong")}'
                 f'<span class="dag-o-name">{esc(n["name"])}</span>'
-                f'<span class="dag-o-meta"><a href="{href}" title="{esc(src_title(n["src"][0], pages))}">{ref}</a>'
+                f'<span class="dag-o-meta"><a href="{href}" title="{esc(src_title(n["src"][0], pages))}">{esc(ref)}</a>'
                 + (f' · needs: {deps}' if deps else " · root") + f' · {n["kind"]}' + "</span></span></li>")
         title = "Layer 0: roots — depend on nothing else in the course" if k == 0 else f"Layer {k}: all prerequisites are in layers 0–{k - 1}"
         layer_blocks.append(f'<li class="dag-layer"><h3>{title}<small>{len(ids)} concepts</small></h3><ol class="dag-olist">{"".join(lis)}</ol></li>')
 
     roots_txt = ", ".join(ref_btn(n) for n in A["roots"])
     tiers_desc = "".join(f"<li>{tier_badge(t)}<span>{esc(d['tiers'][t])}. {tt[t]} concepts.</span></li>" for t in TIER_ORDER)
-    lec_opts = "".join(f'<option value="L{lec_label(l)}">L{lec_label(l)} {esc(t)}</option>' for l, t in sorted(d["lectures"].items()))
-    excluded_li = "".join(f'<li><a href="{src_ref(e["src"])[0]}" title="{esc(src_title(e["src"], pages))}">{src_ref(e["src"])[1]}</a>: {esc(e["why"])}</li>' for e in d.get("excluded", []))
+    lec_opts = "".join(f'<option value="{l}">{lec_place(l)}{esc(d["lectures"][l])}</option>' for l in sorted(d["lectures"], key=C.POS.get))
+    excluded_li = "".join(f'<li><a href="{src_ref(e["src"])[0]}" title="{esc(src_title(e["src"], pages))}">{esc(src_ref(e["src"])[1])}</a>: {esc(e["why"])}</li>' for e in d.get("excluded", []))
     hint = "Click a concept in the figure. This panel shows its claim, why it builds on its prerequisites, where it is taught, and what builds on it."
 
     page = f"""<!doctype html>
@@ -494,7 +502,7 @@ def render(d, info, L, A):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Concept DAG · CS2680</title>
+<title>Concept DAG · Modern AI Systems</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -604,7 +612,7 @@ def render(d, info, L, A):
 <body>
 <header class="topbar">
   <div class="topbar-inner gutter">
-    <a class="brand" href="index.html">CS2680 <span>觀念導讀</span></a>
+    <a class="brand" href="index.html">Modern AI Systems</a>
     <nav class="lecnav" aria-label="Back to the course"><a href="index.html">← Course home</a><a href="#rules-h">How this was built</a></nav>
   </div>
 </header>
@@ -638,7 +646,7 @@ def render(d, info, L, A):
       <li><i class="sel"></i> selected</li>
       <li><i></i> its prerequisites (to the left)</li>
       <li><i class="desc"></i> what builds on it (to the right)</li>
-      <li>The L-number in a box is the lecture that covers the concept most fully; concepts split across two lectures are listed below the figure.</li>
+      <li>The number in a box is the lesson that covers the concept most fully, numbered in reading order (“opt” is an optional lesson); concepts split across two lessons are listed below the figure.</li>
     </ul>
     <figcaption>Each box is one concept or practice, shown by its short name; click it for the one-sentence claim and why it builds on its prerequisites. An edge A → B means “understand A before reading B”. Only direct prerequisites are drawn: an edge that follows from other edges is omitted. A concept never depends on a practice, so the solid boxes alone form a complete map. Layout: x is the length of the longest dependency path, y is the theme; several boxes in one cell stack vertically.</figcaption>
   </figure>
@@ -654,7 +662,7 @@ def render(d, info, L, A):
     <p>The same concept is taught half in one lecture and half in another, for example once as a workload property and once as a mechanism. As concepts they are a single node.</p>
     <ul class="dag-fw">{"".join(merged_li)}</ul>
     <h3>Prerequisites taught in a later lecture<small>{len(A["forward"])} edges</small></h3>
-    <p>Reading in lecture order, you reach this concept before its prerequisite has appeared at all, not even in passing (a prerequisite mentioned briefly in an earlier lecture does not count). The site already changed the recommended order of Part I to L2 → L4 → L3 → L5, which fixed several of these; the rest are bridged by notes in the articles.</p>
+    <p>Reading the lessons in the site’s order (each optional lesson right after its group), you reach this concept before its prerequisite has appeared at all, not even in passing (a prerequisite mentioned briefly in an earlier lecture does not count). These remain because two ideas sometimes need each other; the articles bridge them with a one-line reminder at the place where the concept is used.</p>
     <ul class="dag-fw">{"".join(fw_blocks)}</ul>
     <h3>Difficulty mix and depth range per lecture</h3>
     <p>Depth is the layer in the figure. A wide depth range means a lecture teaches roots and far-downstream ideas in the same hour; a high count in the last column means reading that lecture in sequence gets stuck more often. A concept is counted under the lecture that covers it most fully.</p>
@@ -690,7 +698,7 @@ def render(d, info, L, A):
     <p>Data: <a href="https://github.com/chihmingyang/cs2680/blob/main/docs/dag.json" target="_blank" rel="noopener">docs/dag.json</a>. Rules in full (Chinese): <a href="https://github.com/chihmingyang/cs2680/blob/main/guide/DAG.md" target="_blank" rel="noopener">guide/DAG.md</a>. This page is generated from the data by <code>tools/dag.py</code>; edit the data and rerun.</p>
   </section>
 
-  <p class="fineprint">This figure is the study group's reading of the course. The claims, edges and difficulty levels are our judgment, not the instructor's. The original slides and course content are © Juncheng Yang and Harvard CS2680. Chapter links go to the group's Chinese-language lecture articles.</p>
+  <p class="fineprint">This figure is this site's reading of the course. The claims, edges and difficulty levels are our judgment, not the instructor's. The original slides and course content are © Juncheng Yang and Harvard CS2680. Chapter links go to the group's Chinese-language lecture articles.</p>
 </main>
 
 <script type="application/json" id="dag-data">{data_json}</script>
@@ -746,7 +754,7 @@ def render(d, info, L, A):
     var badge = document.createElement('span'); badge.className = 'dag-badge tier-' + ({{'Basic': 'a', 'Intermediate': 'c', 'Expert': 'd'}})[n.tier]; badge.textContent = n.tier;
     h.appendChild(badge);
     h.appendChild(document.createTextNode(n.short));
-    var sm = document.createElement('small'); sm.textContent = n.kind + ' · ' + n.theme + ' · layer ' + n.depth + ' · ' + n.lecs.join(', ');
+    var sm = document.createElement('small'); sm.textContent = n.kind + ' · ' + n.theme + ' · layer ' + n.depth + ' · ' + n.lecn.join(', ');
     h.appendChild(sm);
     detail.appendChild(h);
     var claim = document.createElement('p'); claim.className = 'claim'; claim.textContent = n.name; detail.appendChild(claim);

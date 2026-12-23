@@ -143,16 +143,14 @@ python3 -I tools/shot_article.py docs/l09.html
 
 ### B5. 接到全站
 
+閱讀順序只有一個來源：`tools/course.py`（2026-12-23）。新的一堂先在 `GROUPS` 找它解的是哪一個限制、放主線還是選讀，再到 `SHORT` 給它一個內文用的短名（`new_lecture.py` 之前就要做）。然後：
+
 ```bash
 python3 -I tools/add_lecture.py docs/l09.html --sum "一句話摘要，用分號分隔三個重點。"
+python3 -I tools/dag.py
 ```
 
-`add_lecture.py` 會改：每一頁的目錄、`LX / N`、上一堂的下一堂連結、首頁「主線」（一律先加在主線）。v7 頁面的展開目錄直接建成 v7 格式（2026-11-06），不必再跑 `assemble_v7.py`。好幾堂一起接時依講次順序跑，每堂一次。
-
-手動補兩件事：
-
-1. 首頁「從一個問題推下來」：判斷這堂解的是哪一個限制，在那一列加 chip；選讀的 chip 用 `class="chip off"`，並把講次列表那一列搬到「選讀」，兩個小標的時數跟著改（2026-12-23）。
-2. 有需要時更新首頁 hero 或「怎麼讀」的文字。
+`add_lecture.py` 會改：每一頁的目錄、第幾堂、上一堂與下一堂、選讀的連結，和首頁的九組清單與時數。之後要換順序，改 `course.py`，跑 `python3 -I tools/add_lecture.py --sync-order` 和 `python3 -I tools/dag.py`；內文寫的是堂名，不必改，只要查「前面講過」「接著讀」這類字還對不對。
 
 然後跑全站檢查：
 

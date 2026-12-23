@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-23（**照觀念重排，拿掉 Part 和堂號**，James：「照這個順序改」）：九組、主線 16 堂、選讀 10 堂，順序只寫在 `tools/course.py`；首頁的推論鏈和講次列表合成一份；內文、圖、題庫的「L9」換成堂名（約 1,100 處）；DAG 頁照新順序重算（前置在後面的邊剩 14 條，含選讀）。STYLE 跨堂引用、WORKFLOW B5、CLAUDE.md 跟著改。）
 - 2026-12-23（**站名後面不加「第一性原理」**，James：「會不會太奇怪」）：那是寫法，不是名字。站名只寫 Modern AI Systems，首頁副標改成「從 agent 到 inference」。）
 - 2026-12-23（**站名改成 Modern AI Systems**，James：「改成 Systems」）：Platform 會讓人期待講怎麼建公司的 AI 平台（多租戶、gateway、治理），內容沒有；Systems 對得上「零件怎麼組在一起」。L1 標題跟著改成 Modern AI Systems Overview，網址不變。）
 - 2026-12-23（**首頁與 L1 拿掉課程外殼**，James：「先改首頁和 L1」）：首頁改成九個限制推下來的地圖，26 堂分主線與選讀；L1 從 30 分縮到 20 分，第 7–9 章搬到 `l01-more.html`；全站側欄拿掉「沒有公開 slides」那一行，`add_lecture.py` 容許沒有日期與英文原題的頁面。取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。）

@@ -147,8 +147,7 @@ def main():
         s = re.sub(rf'(<!-- =+ )\d( {name} =+ -->)', rf'\g<1>{n}\g<2>', s)
     s = re.sub(r'(<p class="kicker">)\d · (核心觀念|原文出處)(</p>)', r'\1\2\3', s)
 
-    # eyebrow, meta, css version
-    s = re.sub(r'(<p class="eyebrow">Lecture \d+[a-z]? · [\d-]+ · Part [IVX]+)(?: · 依想法重組)?(</p>)', r'\1 · 依想法重組\2', s)
+    # meta, css version (the eyebrow is add_lecture.py's)
     s = s.replace('      <li><span class="k">頁碼</span>PDF 檢視器的頁數</li>\n', "")
     l5 = (page.parent / "l05.html").read_text(encoding="utf-8")
     css = re.search(r'href="(styles\.css[^"]*)"', l5).group(1)
