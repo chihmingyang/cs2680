@@ -49,10 +49,10 @@ James 2026-11-09：granularity 要以大腦的觀念為第一性原理，不要�
 ## 版面
 
 - x 是依賴深度：從起點算最長路徑的長度。第 k 層的前置都在前 k 層，所以由左到右就是一個合法的閱讀順序（拓樸排序）。
-- y 是主題泳道（`themes` 的順序，11 條，第一條「The model as a function」放根）。同一格有好幾個觀念時上下排，依前置的位置排序。
+- y 是主題泳道（`themes` 的順序，15 條，第一條「The model as a function」放根；2026-12-23 加 Agent safety、Self-improving harnesses、Speculative decoding、Quantization 四條）。同一格有好幾個觀念時上下排，依前置的位置排序。
 - 顏色是難度：Basic `--dg-a`、Intermediate `--dg-c`、Expert `--dg-d`，方塊左緣的灰條也跟著難度變深。
 - hover／點一個觀念：前置用藍實線往左亮，延伸用橘虛線往右亮，其他淡掉；下方面板顯示主張、`why`、出處、前置、延伸出去的觀念。清單裡的觀念名也都可以點。
-- 篩選：難度勾選、講次下拉（看一堂的章散在圖的哪裡）、Show practices（關掉只剩 concept 骨架）。「Fit to width」預設開，把約 1280px 的圖縮進內容欄；關掉就 1:1 橫向捲。
+- 篩選：難度勾選、講次下拉（看一堂的章散在圖的哪裡）、Show practices（關掉只剩 concept 骨架）。「Fit to width」預設開，把約 1400px 的圖縮進內容欄（視窗 1100px 以上才縮）；關掉就 1:1 橫向捲。
 - 這一頁沒有側欄：圖要 1178px 寬，有側欄的內容欄只有 920px。topbar 的連結不要加 `rel`，手機版的 CSS 會把 `.lecnav a[rel]` 畫成圓形箭頭鈕。
 
 ## 頁面下半（從資料算出來）
@@ -75,3 +75,15 @@ James 2026-11-09：granularity 要以大腦的觀念為第一性原理，不要�
 - 從第一版（100 個節點、以章為單位）改掉的：根從 4 個收成「next-token 函數」加 GPU 兩個；probabilistic 併進 sampling；CLAUDE.md 與 memory 併成 persistent-text；skill 併進 context-admission；subagent 與 text-only-channel 併成 separate-contexts；worktree 與 L11 執行環境併成 isolation；Caveman、Superpowers、dsh-superagent 三個案例降成例子；metrics 直接接 cost-per-success（不再經過 two-layer-testing）。
 - 難度分布：Basic 20、Intermediate 61、Expert 12。
 - 最值得先動的邊（前置在後面講次、連帶過都沒有）：MCP → tool（L4）、verification-defines-autonomy（L3）→ verification-loop（L6）、fix-harness-first（L4）→ failure-layers（L6）、memory-backend（L6）→ eval-driven-decisions（L7）、disaggregation（L1）→ three-numbers（L9）、two-layer-testing（L1）→ code-vs-text（L2）。
+
+## 2026-12-23 補上 L12–L15、L8c、L8d、L13b
+
+James：「補進觀念圖」。原本這八堂的 61 章都列在 `excluded`；現在 143 個節點（91 concept、52 practice）、244 條邊、10 層、15 條泳道。難度：Basic 21、Intermediate 84、Expert 38。
+
+- 新節點 50 個，一章一個，只有 L13 第 1、2 章併成 `draft-verify`（閒置算力是 speculative decoding 的前提，不是另一個觀念）。各堂最後的查閱章和 L15 第 7 章（整門課的回顧）留在 `excluded`。
+- 併進現有節點的：`prompt-injection` 加 `l08c#i1-1`，`memory-poisoning` 加 `l08c#i2-2`，`disaggregation` 加 `l12#i4-4`。
+- `kv-architectures` 改寫：主場搬到 L13b 第 2 章（GQA、MLA、CLA、YOCO，縮每個 token 的 bytes），前置從 `three-numbers` 改成新的 `kv-three-costs`；sliding window、fixed-size state、sparse attention 各有自己的節點。L9 第 6 章仍掛在 `kv-architectures` 的 `src`，它是這四類的短版。
+- L15 第 1 章沒有併進 L1 的 `assumptions`：兩邊列的假設不一樣（L1 是 classic systems 的五個，L15 是 chat serving 的四個），所以另立 `agent-traffic`。
+- 泳道：L12、L15 放 Serving；L12b 放 GPU and kernels；L13b 放 Inside the model；L13、L14、L8c、L8d 各一條新泳道。
+- 前置的依據：章裡連到別堂的連結，加上各章開頭寫的「上一章」「第 N 章」。沒有另外請人審過，節點的 `name` 是照各章小標寫的。
+- 以堂為單位仍然排不出拓樸順序：把節點算在 `src[0]` 那一堂、收縮成堂的圖，L1–L10 還是一個循環（主因是 L1 總覽和根在 L9）。這件事還沒處理。

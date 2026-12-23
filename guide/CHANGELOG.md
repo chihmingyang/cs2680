@@ -341,6 +341,8 @@
 - 2026-11-08（新增。James 2026-11-07 提：內容拆成有連貫性的 knowledge section，學完一節做 unit 題、最後做整合題，同一批題當 CI 第 2 層的 regression test。節＝文章自己的小節；題庫放在頁面的 `<script id="quiz">`；L6 第 1–4 章 pilot：16 節、22 題 unit、3 題整合。基準全過，mutation 刪 K4 算式後 3 題轉紅；從 k1b、k14b、k4a 學到三條出題規則。）
 
 ## DAG.md
+- 2026-12-23（**L12、L12b、L13、L13b、L14、L15、L8c、L8d 補進觀念圖**（James：「補進觀念圖」）：50 個新節點，三個現有節點加 `src`，`kv-architectures` 的主場搬到 L13b；四條新泳道；143 個節點、244 條邊、10 層。查閱章與 L15 的回顧章留在 `excluded`。判斷寫在 DAG.md 最後一節。`CLAUDE.md`、`guide/README.md` 的「DAG 節點還沒做」跟著改。）
+
 - 2026-11-12（L6b 重排後只改五個節點的 `src` 與 excluded 的 `l06b#i7`；四層（log 在下、view 在上）還沒有自己的節點。）
 
 - 2026-11-10（講次 key 可以帶字母：L6 拆成 `l06`（Agent reliability）與 `l06b`（Agent memory），`src` 與 `excluded` 跟著改；`dag.py` 的講次標籤與排序改用字串。）
