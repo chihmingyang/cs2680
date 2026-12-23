@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-24（**L7、L7b 改名**，James 找不到 eval 章節，看完原因後說「改名並 push」）：L7〈Reading Agent Benchmarks〉改成〈Agent Evals: Reading Benchmarks〉，L7b〈Building Agent Evals〉改成〈Agent Evals: Building Your Own〉，兩堂在目錄裡都找得到「Eval」。檔名、網址、錨點和內文用的短名（`course.py` 的 `SHORT`）不變。`dag.py` 寫死的 `app.js` 版本號跟著對齊，不然重建觀念地圖會退回舊版。）
 - 2026-12-24（**L8 拆成 L8〈Cost & Prefix Cache〉與 L8e〈Cost Levers & Latency〉**，James 問目錄能不能再拆細，再說「先拆 Cost & Latency」）：45 分超過門檻，切在第 4、5 章之間；L8 30 分、L8e 20 分，主線 17 堂。題庫跟著分（L8 94 題 unit、5 題整合；L8e 63 題 unit、4 題整合，x5、x6 改成只用本頁的節）。`#moved` 支援兩張表。同一次盤點的其他建議（Agent Memory 拆堂、「Model 會錯」分成兩組、Plugin Case Studies 第 1 章拆兩章、L7 幾處補小標）還沒做，等 James 決定。本機的 venv 第一次建，Python 3.9 只裝得到 playwright 1.60.0。）
 - 2026-12-23（**照觀念重排，拿掉 Part 和堂號**，James：「照這個順序改」）：九組、主線 16 堂、選讀 10 堂，順序只寫在 `tools/course.py`；首頁的推論鏈和講次列表合成一份；內文、圖、題庫的「L9」換成堂名（約 1,100 處）；DAG 頁照新順序重算（前置在後面的邊剩 14 條，含選讀）。STYLE 跨堂引用、WORKFLOW B5、CLAUDE.md 跟著改。）
 - 2026-12-23（**站名後面不加「第一性原理」**，James：「會不會太奇怪」）：那是寫法，不是名字。站名只寫 Modern AI Systems，首頁副標改成「從 agent 到 inference」。）

@@ -204,7 +204,7 @@ James：「不然一堆字 讀者看不完也沒有意義……可以把 cs2680 
   - 切在第 7、8 章之間。前七章回答「怎麼讀別人的分數」：分數是整個系統的輸出、公開分數的限制、讀分數的五個問題（指標、雜訊、leakage、grader、飽和）。後兩章回答「怎麼量自己的 agent、怎麼用分數做決定」。`dag.json` 裡 `build-eval` 用到 `grader-validity`、`leakage`、`noise`，前七章的節點不用後兩章，依賴是單向的。
   - 〈查閱〉（八個 benchmark、五層目標、早期指標）留在 L7：第 1、2、5、7 章連過去，L7b 只有一處（TheAgentCompany 的部分分數），改成跨頁連結。
   - L7 剩 40 分，在門檻上，不再拆：第 2 章的五個問題由第 3–7 章逐一展開，第 7 章最後又拿一個分數把五個問題跑一次；拆開就斷了這條線。
-  - 名字：L7〈Reading Agent Benchmarks〉、L7b〈Building Agent Evals〉。舊錨點 `#i8`、`#i9` 與其下的小標、`#t3`、`#x4` 照 `#moved` 表轉到 L7b。
+  - 名字：L7〈Reading Agent Benchmarks〉、L7b〈Building Agent Evals〉（2026-12-24 改名為〈Agent Evals: Reading Benchmarks〉、〈Agent Evals: Building Your Own〉：前一個名字沒有 Eval，James 在目錄裡找不到）。舊錨點 `#i8`、`#i9` 與其下的小標、`#t3`、`#x4` 照 `#moved` 表轉到 L7b。
   - L7 的導讀拿掉第三條（自己量），改成最後一行指到 L7b。L7b 的導讀重寫，情境接 L7 的客服 agent；第 1 章開頭加〈前情〉表 `#n-l07`（10 列）。
   - 題庫跟著分：L7 38 節、182 題、4 題整合；L7b 15 節、80 題、4 題整合，題號不變（`moved_from`）。L7b 的四題整合題原本都用到前七章的節，`ks` 改成只用 L7b 的節（x4 k46、k47；x5 k42、k52；x6 k47、k51；x7 k48、k52），題目與要點不變：要點用到的 L7 觀念，L7b 的正文和〈前情〉都有寫。
   - 閱讀材料：14 篇裡，tracing、observability、sandbox、policy 那 5 篇（Headlong、Dapper、AgentOps、Firecracker、ActPlane）放 L7b，其餘 9 篇留 L7。
