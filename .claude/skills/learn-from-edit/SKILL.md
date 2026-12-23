@@ -12,7 +12,7 @@ James 直接改字、commit，這比他在對話裡說「看不懂」更準：di
 ## 1. 找出還沒處理的改稿
 
 ```bash
-cd /home/claude/cs2680 && git pull --rebase
+git pull --rebase        # 在 repo 根目錄跑
 python3 -I tools/edit_digest.py list            # 沒有就結束
 python3 -I tools/edit_digest.py show <sha>      # 讀者看得到的 before／after，[-刪-]{+加+}
 python3 -I tools/edit_digest.py show <sha> --html   # 要看紅字、連結、標籤時

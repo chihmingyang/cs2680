@@ -5,7 +5,7 @@
 1. `guide/QUIZ.md` 的〈讀者自測優先〉〈出題規則〉〈觀念涵蓋〉三節，用 Read 讀，其他節不用讀。下面是摘要，兩者衝突時以 QUIZ.md 為準。
 2. 範例：L6 已經做完的兩節，看格式和寫法：
    ```bash
-   cd /home/claude/cs2680
+   # 在 repo 根目錄跑
    python3 -I -c 'import json,re; s=open("docs/l06.html",encoding="utf-8").read(); q=json.loads(re.search(r"id=\"quiz\">(.*?)</script>",s,re.S).group(1)); print(json.dumps([u for u in q["unit"] if u["ks"] in ("k2","k4")],ensure_ascii=False,indent=1))'
    ```
    範例裡的 `closed_ok` 是閉卷測試之後才加的，你不要寫。

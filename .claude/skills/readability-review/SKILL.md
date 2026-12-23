@@ -10,7 +10,7 @@ description: 改了 docs/lXX.html 的正文（新寫一堂、改成 v7、rewrite
 ## 1. 打包改過的章
 
 ```bash
-cd /home/claude/cs2680
+# 在 repo 根目錄跑；下面的 <repo> 換成 git rev-parse --show-toplevel 印出的路徑
 python3 -I tools/review_pack.py docs/lXX.html --since origin/main --units                       # 哪些組有改（tldr 也算）、各幾個單位
 python3 -I tools/review_pack.py docs/lXX.html --since origin/main --prefix > notes/review/lXX-pack.md   # 審改過的章，前面的章當上下文
 python3 -I tools/review_pack.py docs/lXX.html --chapter tldr > notes/review/lXX-tldr.md        # 改到 tldr 時：tldr 單獨一包、單獨一個審查者
@@ -31,7 +31,7 @@ python3 -I tools/review_pack.py docs/lXX.html --chapter tldr > notes/review/lXX-
 用 Agent tool 開一個 **general-purpose**（不是 fork：fork 會帶著寫作的 context，就不是另一個人了）。Prompt 是三段接起來：
 
 1. `.claude/skills/readability-review/reviewer-prompt.md` 全文。
-2. 一行：「審查包在 `/home/claude/cs2680/notes/review/lXX-pack.md`，用 Read 讀它。報告寫到 `/home/claude/cs2680/notes/review/lXX-YYYYMMDD.md`。」
+2. 一行：「審查包在 `<repo>/notes/review/lXX-pack.md`，用 Read 讀它。報告寫到 `<repo>/notes/review/lXX-YYYYMMDD.md`。」
 3. 一行：「不要讀 repo 裡的其他檔案，不要上網查。」
 
 審查者只能 Read 和 Write 那兩個檔案。它讀了 slides 或 `sources/`，審查就失效，因為讀者沒有那些。
@@ -40,7 +40,7 @@ Claude Code 裡的寫法（claude.ai 的 Agent tool 同理）：
 
 ```
 Agent(subagent_type="general-purpose", run_in_background=false,
-      prompt=<reviewer-prompt.md 全文> + "\n\n審查包在 /home/claude/cs2680/notes/review/l06-pack.md ……")
+      prompt=<reviewer-prompt.md 全文> + "\n\n審查包在 <repo>/notes/review/l06-pack.md ……")
 ```
 
 ## 3. 讀報告，修 BLOCK

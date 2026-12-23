@@ -6,7 +6,7 @@ James 要把 CS2680 讀書會站台（https://chihmingyang.github.io/cs2680/ ）
 
 ## 環境
 
-- 你的工作目錄是 `/home/claude/cs2680/notes/wt/lXX`（repo 的一個 git worktree，只有你在用）。`cd` 不會跨指令保留，所以每個 Bash 指令都以 `cd /home/claude/cs2680/notes/wt/lXX &&` 開頭。Skill 和 guide 裡的 `/home/claude/cs2680` 都換成這個路徑，檔案工具（Read、Write、Edit）也用這個路徑。
+- 你的工作目錄是 `<repo>/notes/wt/lXX`（`<repo>` 由主線派工時換成 `git rev-parse --show-toplevel` 印出的路徑；repo 的一個 git worktree，只有你在用）。`cd` 不會跨指令保留，所以每個 Bash 指令都以 `cd "<repo>/notes/wt/lXX" &&` 開頭。Skill 和 guide 裡說的 repo 根目錄、`<repo>` 都是這個路徑，檔案工具（Read、Write、Edit）也用這個路徑。
 - Python 一律 `python3 -I`；build script 裡 `sys.path.insert(0, 'tools')` 再 import。
 - 暫存放你 worktree 裡的 `notes/lXX/`、`shots/`（git-ignored）。頁面檔案很大（200–350 KB），不要整個 Read，用 `tools/page_text.py` 讀文字，要看 markup 時用 Grep 或 Read 的 offset／limit。
 

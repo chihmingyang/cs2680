@@ -143,6 +143,8 @@
 - 2026-10-21（討論改為每堂一串；延伸閱讀的「推薦」也附摘要）。
 
 ## WORKFLOW.md
+
+- 2026-12-23（**工作搬到本機 Claude Code**，James：「每次你都會跟我要 push permission，也會去拉檔案」「幫我搬」）：A 分成 A1 本機（主要）、A2 雲端 session（備用）、A3 開工檢查；`guide/`、skill 裡寫死的 `/home/claude/cs2680` 改成 repo 根目錄或 `<repo>`；`CLAUDE.md` 加〈寫給 James 看的文字〉，原本只在 claude.ai 的 Project 裡。
 - 2026-12-22：B1 加第 4 點〈沒有 slides 但有 readings 頁的講次〉：骨架用 `new_lecture.py --readings`、鍵用字母、readings 清單存成 `slides/lXX-notes.md`、簡報加 `readings-lecture-brief.md`、審查的修改用 SendMessage 交回同一個寫作的 subagent。第 3 點拿掉「10/14 學生主講不佔編號」。
 - 2026-12-17（K 加第 11 點，第七例 L4 → L4＋L4b：審查後的修改不直接改頁面，寫成接在 build script 後面的 `editC.py`、`editD.py` 與紅字清單，整串可重跑；拆到一半底被別的 session 換掉時的接法（備份、換 `BASE`、重跑、和換底前的兩頁 diff）；不在重跑鏈裡的 guide 檔會跟著 stash 不見；lede 要補進審查包；別頁只改「L4 → L4b」的章用原日期與原版本 mark。）
 - 2026-11-20（A 第 1 步補 push 授權（James：「每個 session 都說沒有 push 權限，每一次都要我說 push 才能動」）：原因是 auto mode 的 classifier 擋 `add_repo`（push），要 James 的訊息明講這個動作才放行；Project instructions 與 `CLAUDE.md` 不算。加上 James 的開場白、沒有授權時第一則回覆就要，以及為什麼 403 以前總在 push 時才出現。James 選了「第一則訊息帶授權」這個做法。）

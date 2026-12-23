@@ -23,13 +23,13 @@
 - 章名與小標是 mind map 的節點（STYLE_ARTICLE 第 2 節〈標題是節點〉〈標題分兩層排〉）：概念名在前、用業界的詞，全形冒號後面接講它的哪一面。寫完跑 `python3 -I tools/outline.py lXX`、`outline.py lint lXX`、`outline.py lint lXX --width`。每個粗體小標的 `<p>` 要有 id（`i1-1` 這種）。
 - 檢查的指令（沒有 PDF，所以不給 `--pages`、`--pdf`）：
   ```bash
-  cd /home/claude/cs2680 && python3 -I tools/assemble_v7.py docs/lXX.html notes/lXX --base notes/lXX/base.html
-  cd /home/claude/cs2680 && python3 -I tools/add_anchors.py docs/lXX.html
-  cd /home/claude/cs2680 && python3 -I tools/check_article.py docs/lXX.html --fix-time     # 要 OK
-  cd /home/claude/cs2680 && python3 -I tools/check_diagrams.py docs/lXX.html               # 要 OK
-  cd /home/claude/cs2680 && python3 -I tools/check_glyphs.py docs/lXX.html                 # 要 OK
-  cd /home/claude/cs2680 && python3 -I tools/find_figure_spots.py docs/lXX.html            # 逐條看一次
-  cd /home/claude/cs2680 && python3 -I tools/shot_article.py docs/lXX.html                 # 截圖，一則訊息平行 Read 6 張
+  python3 -I tools/assemble_v7.py docs/lXX.html notes/lXX --base notes/lXX/base.html
+  python3 -I tools/add_anchors.py docs/lXX.html
+  python3 -I tools/check_article.py docs/lXX.html --fix-time     # 要 OK
+  python3 -I tools/check_diagrams.py docs/lXX.html               # 要 OK
+  python3 -I tools/check_glyphs.py docs/lXX.html                 # 要 OK
+  python3 -I tools/find_figure_spots.py docs/lXX.html            # 逐條看一次
+  python3 -I tools/shot_article.py docs/lXX.html                 # 截圖，一則訊息平行 Read 6 張
   ```
   `add_anchors.py`、`--fix-time` 會改 `docs/lXX.html`，重新 assemble 之後要再跑。
 - marker 前綴：鍵帶字母的堂用 `l8cv-`、`l8dv-`、`l13bv-` 加圖名。

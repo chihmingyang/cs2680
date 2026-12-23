@@ -20,7 +20,7 @@ James 的期待（2026-11-02、11-03）：
 照 `guide/WORKFLOW.md` A 開工。然後讀三樣東西：
 
 ```bash
-cd /home/claude/cs2680
+# 在 repo 根目錄跑
 sed -n 1,80p guide/STYLE_ARTICLE.md          # 第 0 節是 v7 的規則
 cat slides/lXX-notes.md                       # 這堂 slides 的逐頁筆記（事實的來源）
 python3 -I tools/page_text.py docs/lXX.html   # 舊頁面的文字，圖印成 aria-label；頁面很大，不要整個 Read

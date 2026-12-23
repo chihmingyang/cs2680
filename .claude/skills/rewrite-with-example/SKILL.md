@@ -12,7 +12,7 @@ James 讀不懂一段文字，通常是兩個原因：**語句不順**（句子�
 ### 1. 找到原文和它的前後文
 
 ```bash
-cd /home/claude/cs2680   # 沒有就先 clone（見 guide/WORKFLOW.md）
+# 在 repo 根目錄跑；沒有 repo 就先 clone（見 guide/WORKFLOW.md A）
 grep -n '<貼來的標題前幾個字>' docs/l0*.html
 ```
 
@@ -114,7 +114,7 @@ gh api repos/obra/superpowers/contents/hooks/hooks.json --jq .content | base64 -
 頁數在 `slides/lXX-notes.md` 第 4 行，PDF 檔名在頁面的 `a.ref`：
 
 ```bash
-cd /home/claude/cs2680
+# 在 repo 根目錄跑
 python3 -I tools/punct.py docs/lXX.html --diff         # 要印 0 text nodes would change；有就只看自己改的那幾行
 grep -o 'slides/[^"#]*\.pdf' docs/lXX.html | head -1   # PDF 檔名
 sed -n 4p slides/lXX-notes.md                          # 頁數

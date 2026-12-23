@@ -2,9 +2,9 @@
 
 更新紀錄在 `guide/CHANGELOG.md`。
 
-適用於綁在 CS2680 Project 的 session（有 shell、`gh`、WebFetch 工具）。
+主要在 James 的 Mac 上用本機 Claude Code 做（2026-12-23 起）；claude.ai 的雲端 session 是備用（A2）。
 
-工作目錄是 `/home/claude/cs2680`，就是 repo 本身：
+工作目錄就是 repo 根目錄，指令都在根目錄跑。`<repo>` 代表 `git rev-parse --show-toplevel` 印出的路徑：給 subagent 的 prompt、Read／Write 的路徑要先換成實際路徑。
 
 | 路徑 | 內容 |
 |---|---|
@@ -14,17 +14,43 @@
 | `slides/` | 每堂 slides 的逐頁筆記 `lXX-notes.md` |
 | `notes/`、`shots/` | 暫存（`.gitignore` 排除，不 commit） |
 
-這個環境的限制（2026-10-19 實測）：
-
-- `gh` 的 REST API 可以用：開 issue、加 label、讀留言。
-- GitHub GraphQL 不能用，所以不用 Discussions。
-- 不能改 repo 設定（Pages、Discussions 開關）。要改時，請 James 在自己的電腦執行指令。
+- 用 `gh` 的 REST API：開 issue、加 label、讀留言。不用 Discussions（2026-10-19；雲端 session 不能用 GraphQL）。
+- 不要自己改 repo 設定（Pages、Discussions 開關）；要改先問 James。
 
 ---
 
 ## A. 開工（每個 session 都做）
 
-1. 把 repo 加進 session，再 clone：
+### A1. 本機 Claude Code（主要）
+
+James 在終端機打：
+
+```bash
+cd ~/Desktop/"Modern AI system"/cs2680
+source ~/.venvs/cs2680/bin/activate && git pull --rebase && claude
+```
+
+`CLAUDE.md` 和 `.claude/skills/` 在 repo 裡打開就自動載入。push 用 Mac 上的 git 登入，不需要 `add_repo`，也不必請 James 貼授權。
+
+第一次安裝（只做一次）：
+
+```bash
+gh auth login && gh auth setup-git
+python3 -m venv ~/.venvs/cs2680
+source ~/.venvs/cs2680/bin/activate
+pip install playwright==1.63.0 fonttools brotli
+playwright install chromium
+```
+
+- 一定要用 venv：腳本都用 `python3 -I` 跑，讀不到 `pip install --user` 的套件。出現 `No module named playwright`，就是啟動 `claude` 前沒有 activate。
+- 字型：`check_diagrams.py` 在瀏覽器裡量字寬，Mac 的字型和 CI（Inter、Noto Sans CJK）不同。這次沒改到的圖在 Mac 上報 overflow 時，不要為了它改圖，以 CI（J）的結果為準。
+
+接著做 A3。
+
+### A2. claude.ai 雲端 session（備用，例如在手機上）
+
+雲端 session 每次都從空的環境開始：
+
    - 呼叫 `add_repo`（owner `chihmingyang`、repo `cs2680`、access `push`）。
    - **要有 James 的一句授權，`add_repo` 才會過**（2026-11-20 查明）。session 開工時沒有 repo，auto mode 的 classifier 把 cs2680 當成外面的 repo；要拿 push 權限，必須是 James 的訊息直接講到這個動作。Project instructions「改完 push」、這個 repo 的 `CLAUDE.md` 都不算。沒有授權時，`add_repo` 會被擋，理由是 `[Unauthorized Access]`。這不是 GitHub 權限的問題，不要重試，也不要繞路。James 的開場白是這一句：
      ```
@@ -34,13 +60,22 @@
    - 為什麼問題以前總在最後才出現：repo 是 public，沒有 `add_repo` 也 clone 得下來。session 會照常改完、commit，到 `git push` 才收到 proxy 的 403：`not in this session's authorized repository set`。
    - `git clone --depth 1 https://github.com/chihmingyang/cs2680 /home/claude/cs2680`（timeout 給 10 分鐘）。
    - clone 完呼叫 `register_repo_root`（owner `chihmingyang`、repo `cs2680`、directory `/home/claude/cs2680`）。2026-11-06 起 claude.ai 的 session 也有這個工具（10-30 時還沒有），實測下一步就生效：`CLAUDE.md` 以 system-reminder 自動載入，`.claude/skills/` 的 skill 進到 skill 清單，用 Skill 工具載入，不必自己 Read。呼叫失敗才改成自己 Read `CLAUDE.md` 和 `.claude/skills/<name>/SKILL.md`。
-2. 確認 `gh` 可以用：
+
+### A3. 開工檢查（兩種都做）
+
+1. 確認 `gh` 可以用：
    ```bash
    gh api user --jq .login        # 應該印出 chihmingyang
    ```
-3. 建暫存目錄：
+2. 建暫存目錄：
    ```bash
-   mkdir -p /home/claude/cs2680/{notes,shots}
+   mkdir -p notes shots
+   ```
+3. 看有沒有等處理的留言與改稿：
+   ```bash
+   python3 -I tools/comments.py list
+   python3 -I tools/edit_digest.py list
+   python3 -I tools/review_status.py status
    ```
 4. 要寫內容時，讀 `guide/STYLE_ARTICLE.md` 和 `guide/STYLE_BASIC.md`。
 
@@ -50,7 +85,7 @@
 
 ### B1. 確認素材
 
-1. 用 WebFetch 打開 `https://cs2680.com`，找到這一講的 slides PDF 檔名和 readings 頁（格式像 `https://cs2680.com/readings/oct-19.html`）。shell 連不到 cs2680.com，只能用 WebFetch。
+1. 用 WebFetch 打開 `https://cs2680.com`，找到這一講的 slides PDF 檔名和 readings 頁（格式像 `https://cs2680.com/readings/oct-19.html`）。雲端 session 的 shell 連不到 cs2680.com，只能用 WebFetch。
 2. Slides 還沒公開，就停下來告訴 James。
 3. 講次編號依站台順序往下排。只有公開 slides 的講次才編號（10/05 客座沒有 slides，就不佔編號）。編號有疑問就問 James。
 4. **沒有 slides 但有 readings 頁的講次**（2026-12-22，10/14 與 11/16 的學生主講）：直接從論文寫。骨架用 `new_lecture.py lXXc --readings <slug> --count N --note "學生主講，依 readings 寫"`；鍵用字母接在日期前一堂後面（10/14 → `l08c`、`l08d`；11/16 → `l13b`），不重編後面的堂。一次上課的 readings 是兩個互不依賴的主題就拆成兩堂。B2 改成把 readings 清單存成 `slides/lXX-notes.md`（只有標題與網址）；B3 的簡報多一份 `.claude/skills/idea-first-lecture/readings-lecture-brief.md`（論文是證據不是章、每個數字回原文核對、來源檔記讀到哪一層）。B4 的 `check_article.py` 不給 `--pages`、`--pdf`。可讀性審查的修改交回寫那一堂的 subagent（用 SendMessage 續用同一個 agent：它手上有來源），主線只開審查者、接線、發布。
@@ -82,7 +117,6 @@ This is a lecture slide deck (PDF). Write page-by-page study notes so a student 
 ### B4. 驗證這一頁
 
 ```bash
-cd /home/claude/cs2680
 python3 -I tools/punct.py docs/l09.html --diff   # 看過再不帶 --diff 跑
 python3 -I tools/punct.py docs/l09.html
 python3 -I tools/add_anchors.py docs/l09.html
@@ -165,7 +199,6 @@ python3 -I tools/assemble_ideas.py docs/l05.html notes/l05   # 換掉 #s-ideas�
 ## D. 發布
 
 ```bash
-cd /home/claude/cs2680
 git fetch origin main && git rebase origin/main   # 別的 session 可能先 push 過
 git add -A
 git status --short                                 # 確認 notes/、shots/ 沒有混進來

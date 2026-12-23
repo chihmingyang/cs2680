@@ -12,7 +12,7 @@ James 讀頁面時選一段文字按「留言」（`docs/edit.js`），留言存
 ## 1. 讀留言
 
 ```bash
-cd /home/claude/cs2680 && git pull --rebase
+git pull --rebase        # 在 repo 根目錄跑
 python3 -I tools/comments.py list          # 等 Claude 的串，連同整串對話；沒有就結束
 python3 -I tools/page_text.py docs/l03.html s-ideas | grep -n -A15 '{#i2-4}'   # 錨點附近的原文
 ```

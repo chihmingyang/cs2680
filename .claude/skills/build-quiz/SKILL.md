@@ -45,7 +45,7 @@ wc -l notes/quiz/lXX/spec.md
 - 超過約 350 行就分兩包，例如 `spec docs/lXX.html i1 i2 i3 i4 i5 > spec-1.md`、`… i6 i7 i8 i9 i10 > spec-2.md`，各開一個 agent。列觀念只問「這一節教了什麼」，所以不需要前文。
 - 開一個 general-purpose 的 subagent。Prompt 是三段接起來：
   1. `.claude/skills/build-quiz/points-prompt.md` 全文。
-  2. 一行：「清單包在 `/home/claude/cs2680/notes/quiz/lXX/spec.md`，用 Read 讀它。結果寫到 `/home/claude/cs2680/notes/quiz/lXX/points-1.json`。」
+  2. 一行（`<repo>` 換成 `git rev-parse --show-toplevel` 印出的路徑，下面同）：「清單包在 `<repo>/notes/quiz/lXX/spec.md`，用 Read 讀它。結果寫到 `<repo>/notes/quiz/lXX/points-1.json`。」
   3. 一行：「不要讀 repo 裡的其他檔案，不要上網查。」
   4. 一行條數的參考（2026-12-17，L4b）：「這一包 N 節（M 個重點節），合計大約 X–Y 條（含 evidence）。」估法：重點節 8–12 條、其他節 3–8 條，再加約兩成 evidence。`points-prompt.md`〈列得太細的五種來源〉會用到這一行；L4b 帶著它，第一版 200 條只收掉 22 條。
 - 併進頁面：`python3 -I tools/quiz.py merge docs/lXX.html notes/quiz/lXX/points-*.json`
@@ -100,7 +100,7 @@ python3 -I tools/quiz.py exam docs/lXX.html > notes/quiz/lXX/exam.md
 ```
 
 - **題目多就依章分批**：超過約 120 題，就分成 `exam docs/lXX.html i1 i2 i3 i4 i5 > exam-a.md` 和 `… i6 … i10 > exam-b.md`。每包都帶整頁文字，只有題目分開。
-- 每包一個全新的 general-purpose subagent，prompt 是：「讀 `/home/claude/cs2680/notes/quiz/lXX/exam-a.md`，照它開頭的規則作答，只輸出 JSON，寫到 `/home/claude/cs2680/notes/quiz/lXX/ans-a.json`。不要讀 repo 裡的其他檔案，不要上網查。」
+- 每包一個全新的 general-purpose subagent，prompt 是：「讀 `<repo>/notes/quiz/lXX/exam-a.md`，照它開頭的規則作答，只輸出 JSON，寫到 `<repo>/notes/quiz/lXX/ans-a.json`。不要讀 repo 裡的其他檔案，不要上網查。」
 - 合併答案，再評分：
 
 ```bash

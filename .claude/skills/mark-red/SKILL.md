@@ -18,7 +18,7 @@ description: 一堂（docs/lXX.html）的可讀性審查做完、沒有 BLOCK �
 ## 1. 過關卡，印掃讀路徑
 
 ```bash
-cd /home/claude/cs2680
+# 在 repo 根目錄跑
 python3 -I tools/red_path.py lXX            # 整頁；只做幾章：red_path.py lXX i2 i3
 ```
 

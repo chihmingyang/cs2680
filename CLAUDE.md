@@ -4,7 +4,7 @@
 
 - 這個 repo（`main`）是唯一來源。站台在 `docs/`，push 後 GitHub Pages 自動更新：https://chihmingyang.github.io/cs2680/
 - 頁面沒有「問題討論」段，也不開 GitHub 討論串（2026-11-09 James 決定拿掉，舊串已關閉，`discuss.py`、`check_discuss.py` 已刪）。題目改放在每一節後面的小測，規則在 `guide/QUIZ.md`。
-- 這個環境不能用 GitHub GraphQL，也不能改 repo 設定；用 `gh api` 的 REST endpoint。
+- 主要在 James 的 Mac 上用本機 Claude Code 做（2026-12-23 起），開工照 `guide/WORKFLOW.md` A1：改完、檢查過就直接 push 到 `main`。GitHub 用 `gh api` 的 REST endpoint；不要自己改 repo 設定。
 - 舊的 claude.ai artifact 已停用，不要再發布到它。
 - L1–L11（L2、L3、L4、L6、L7、L8、L10 各另拆出 L2b、L3b、L4b、L6b、L7b、L8b、L10b）都是 v7 依想法重組的版面，兩段：核心觀念、原文出處（2026-11-13 James：延伸閱讀沒人看，縮成只有標題與連結；摘要、導讀、等級都刪了）。動手試試 2026-11-17 拿掉（2026-11-17 James：「把動手試試拔掉，如果覺得動手試試題目不錯可以到整合題」）：好的練習題寫成題庫的整合題（`guide/QUIZ.md`〈從動手試試搬來的題〉），正文要用的指令寫在正文；`check_article.py` 看到 `#s-try` 會報錯，各堂的取捨在 `guide/V7_DECISIONS.md`。新講次或重做一堂 → 照 `.claude/skills/idea-first-lecture/SKILL.md`，一個 session 一堂，或一堂一個 subagent。
 - L12、L12b、L13、L14、L15（2026-12-21 補齊，課程已結束）也是 v7：兩輪可讀性審查與紅字做完，題庫、DAG 節點還沒做（`dag.json` 先列在 `excluded`）。有公開 slides 的講次都寫了；其餘上課沒有公開 slides。重建用 `notes/lXX/` 的 script 已不在 repo，之後直接改頁面。
@@ -22,3 +22,16 @@
 - 章名與小標是 mind map 的節點（2026-11-20 James：「我想要光看標題就能腦中有 mind map 出來」）：概念名在前、用業界的詞，後面接講它的哪一面；不用「它」「這兩條」，有幾個就列出是哪幾個，不用「本文的判斷：」當前綴。規則在 STYLE_ARTICLE 第 2 節〈標題是節點〉，檢查是 `tools/outline.py lint` 與 WORKFLOW I3〈只看標題的測試〉。L1、L2、L2b、L3、L3b、L4、L4b、L7、L8、L8b、L9、L10、L10b 已改，其他堂還沒。排版時 `app.js` 在第一個全形冒號把標題切成兩層（概念名一行、說明淡字，2026-12-20），HTML 不寫；概念名寬 13 個全形字以內、說明 15 以內，`outline.py lint lXX --width` 檢查（STYLE_ARTICLE 第 2 節〈標題分兩層排〉）。
 - 改內容直接改 HTML、跑檢查、push，在頁面上給他看；不先給純文字版等 OK（他幾乎不看）。
 - 回覆 James：重組、取捨這類決定，先講決策的邏輯（為什麼這樣排、補、刪），再列改了什麼、哪裡要他確認（2026-11-03：他要的是邏輯，不只是做了什麼）。小修改只列改了什麼。他的閱讀時間有限，不重貼全文。
+
+## 寫給 James 看的文字
+
+這些是他自己說過的偏好，站台內容與回覆都適用：
+
+- 先把句子接順，名詞第一次出現時補它的來歷。他看不懂通常是語句不順或某個詞缺 context，不是句子太長；不要為了短句切斷語氣（2026-10）。
+- 一段文字塞一堆數字他吸收不了；數字不是重點時直接做成圖（2026-11-16）。
+- 圖要自己看得懂：說明畫進圖裡，圖說一行、最多兩行（2026-12-22）。
+- 技術名詞直接用英文（cache read、prefix cache、decode、heartbeat），圖裡也是；解釋性的短句用中文（2026-11-16）。
+- 業界已經有名字的事用業界的詞（RAG、semantic search），不另取名字；這類常識可以當起點，實作細節要解釋（2026-11-13）。
+- 講一個做法時，從第一性原理講為什麼這樣做、trade-off 是什麼，不要只敘述「X 怎麼做」（2026-11-11）。
+- 可讀性審查標出的問題由 Claude 判斷要修哪些，不列清單請他挑（2026-11-11）。
+- 講工具或流程時附實際指令、檔案內容，不要只講概念。

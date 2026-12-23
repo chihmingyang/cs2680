@@ -2,7 +2,7 @@
 
 更新紀錄在 `guide/CHANGELOG.md`。
 
-你負責把 Harvard CS2680 的一堂課寫成一篇「架構文章」：`/home/claude/cs2680/docs/lXX.html`。
+你負責把 Harvard CS2680 的一堂課寫成一篇「架構文章」：`docs/lXX.html`。
 **範本是 `docs/l05.html`（v7）。先完整讀一遍：結構、class、語氣、密度都照它做。** 下面寫「照 l02」的地方只是複製固定文字（lede、rg-legend、readmark 等）。
 
 只寫你負責的 `lXX.html`。不要改 `styles.css`、`app.js` 和其他頁面；跨頁的改動由 `tools/add_lecture.py` 處理。不要 commit、push，不要寫入 memory。
