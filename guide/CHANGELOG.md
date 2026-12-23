@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-23（**站名後面不加「第一性原理」**，James：「會不會太奇怪」）：那是寫法，不是名字。站名只寫 Modern AI Systems，首頁副標改成「從 agent 到 inference」。）
 - 2026-12-23（**站名改成 Modern AI Systems**，James：「改成 Systems」）：Platform 會讓人期待講怎麼建公司的 AI 平台（多租戶、gateway、治理），內容沒有；Systems 對得上「零件怎麼組在一起」。L1 標題跟著改成 Modern AI Systems Overview，網址不變。）
 - 2026-12-23（**首頁與 L1 拿掉課程外殼**，James：「先改首頁和 L1」）：首頁改成九個限制推下來的地圖，26 堂分主線與選讀；L1 從 30 分縮到 20 分，第 7–9 章搬到 `l01-more.html`；全站側欄拿掉「沒有公開 slides」那一行，`add_lecture.py` 容許沒有日期與英文原題的頁面。取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。）
 - 2026-12-22（**L7 4.2〈Confidence interval〉：一段 26 個數字改成榜的圖上一條橫條加兩段**（James 貼整段問有沒有優化認知負擔的空間，再說「改」）：題目抽樣的 ±12 畫進榜的圖，同一把尺；「不必再加」「偏寬」兩個但書和對第 1 章「1 到 2 分」的那一段刪掉，細節在 `sources/l07.md`；第 1 章不再說那個數字是 binomial 公式算的。題庫 k17 從 8 個知識點減成 5 個，k17d 搬到整合題 x9。紀錄在 `review_reports/l07-20261222-i4-2/`。）
