@@ -99,7 +99,8 @@
   window.cs2680Heads = { reset: resetBodyHeads, apply: splitBodyHeads, nav: splitNavHeads };
 
   /* 搬走的錨點 (2026-11-10): when a lesson is split by idea (L6 → L6 + L6b), the old page keeps
-     <script type="application/json" id="moved">{"to": "l06b.html", "ids": {"old": "new"}}</script>.
+     <script type="application/json" id="moved">{"to": "l06b.html", "ids": {"old": "new"}}</script>
+     (or a list of such tables).
      A link to an id that is no longer on this page goes to where that content lives now. */
   (function () {
     var m = document.getElementById('moved');
@@ -109,8 +110,12 @@
     if (document.getElementById(id)) return;
     var d;
     try { d = JSON.parse(m.textContent); } catch (e) { return; }
-    var to = d.ids && d.ids[id];
-    if (to) location.replace(d.to + '#' + to);
+    /* 2026-12-24: a page split twice keeps one table per target page (L8 → L8b, then L8e). */
+    (Array.isArray(d) ? d : [d]).some(function (t) {
+      var to = t.ids && t.ids[id];
+      if (to) location.replace(t.to + '#' + to);
+      return !!to;
+    });
   })();
 
   /* 小測與整合題: the page's question bank (<script type="application/json" id="quiz">,

@@ -73,6 +73,7 @@
     - 第三例是 L3（45 分）拆成 L3〈Multi-agent Workflows〉35 分與 L3b〈Plugin Case Studies〉15 分（2026-12-10）。切法照觀念，不照章號的前後：原第 8、9 章（plugin 案例）承接 L2，搬到 L3b；原第 10 章（dsh-superagent）只用到第 1、3、4、5 章，是「放大」這條線的收尾，留在 L3 變成第 8 章。留在原頁的章重編了 id（`i10`→`i8`），和搬走的舊 `i8` 撞號，這種連結進不了 `#moved` 表，要在來源頁改（WORKFLOW K）。
     - 第四例是 L2（40 分）拆成 L2〈How Claude Code Works〉20 分與 L2b〈Extending Claude Code〉25 分（2026-12-10，James：「可以」）。切在第 5、6 章之間，DAG 的邊由前往後。另一個訊號是往後指的總結：原 2.4 要讀者「讀完第 10 章再回來對一次」，表示它排在它依賴的章前面；拆的時候把 2.3、2.4 和原 10.5 合成 L2b 的最後一章。
     - 第五例是 L4（45 分）拆成 L4〈Context Management〉25 分與 L4b〈Tool Design & Prompting〉25 分（2026-12-17）。切在第 5、6 章之間：前五章回答什麼值得進 context、進來之後怎麼處理，後五章回答 tool 怎麼設計、執行、搜尋、編輯各怎麼選，最後是 prompt。另一種切法是把 Prompt 那一章留在前半（它只依賴 context），沒有選：留下來要重編成第 6 章，會和搬走的舊 `#i6` 撞號。這一例的〈前情〉註只列後半正文真的用到的詞：prefix cache、十格圖、drift 都是前半的主題，後半沒用到或只用一次，用一次的把解釋寫在用到的那一句，不進註。
+    - 第六例是 L8（45 分）拆成 L8〈Cost & Prefix Cache〉30 分與 L8e〈Cost Levers & Latency〉20 分（2026-12-24，James：「先拆 Cost & Latency」）。切在第 4、5 章之間：前四章把帳算對（成本、重送、prefix cache、net savings），後四章是 cache 以外可以動的項目（少走幾步、model、上限、完成時間），只用到前半的詞，前半不用後半。另一個訊號是首頁那一組的標題「所以靠 cache，並算清楚淨省多少」只蓋到前四章。堂名跟著改：latency 那一章搬走了，原頁不能再叫 Cost & Latency；改堂名要連別頁正文與題庫裡的堂名一起換（WORKFLOW K 第 12 點）。查閱依觀念分：論文與系統層手段留在 L8，speculation 的研究跟第 4 章到 L8e。
     - 其他超過門檻、還沒檢查的堂（2026-11-27 的顯示值）：L6b、L8 各 45 分。一個 session 一堂。
 - **新講次（L9 起，2026-11-06）**：沒有舊頁面，骨架用 `tools/new_lecture.py`。延伸閱讀摘要的「跟這堂課的關係」連到本頁的章。一堂有兩份 deck 時（L10）合成一篇，meta 一份一行。
 

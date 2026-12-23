@@ -19,7 +19,7 @@ GROUPS = [
     ("一個 agent 做不快、裝不下", "所以拆給多個 agent，也付出協調的代價", ["l03", "l05"], ["l03b"]),
     ("Model 會錯", "所以要驗證、能退回、能量測", ["l06", "l07", "l07b"], ["l08d", "l11"]),
     ("Model 分不出資料和指令", "所以保證放在 model 外面", ["l08c"], ["l08b"]),
-    ("每一步重送都要付錢", "所以靠 cache，並算清楚淨省多少", ["l08"], []),
+    ("每一步重送都要付錢", "所以靠 cache，並算清楚淨省多少", ["l08", "l08e"], []),
     ("GPU 算得快、讀得慢", "所以先找瓶頸，再選最佳化", ["l09", "l10"], ["l10b", "l12b", "l13", "l14"]),
     ("KV cache 佔著 GPU 記憶體", "所以要排隊、共用、決定丟誰", ["l12", "l15"], ["l13b"]),
 ]
@@ -29,7 +29,7 @@ SHORT = {
     "l01": "Systems Overview", "l02": "How Claude Code Works", "l02b": "Extending Claude Code",
     "l03": "Multi-agent Workflows", "l03b": "Plugin Case Studies", "l04": "Context Management",
     "l04b": "Tool Design", "l05": "Multi-agent Architecture", "l06": "Agent Reliability",
-    "l06b": "Agent Memory", "l07": "Agent Benchmarks", "l07b": "Agent Evals", "l08": "Cost & Latency",
+    "l06b": "Agent Memory", "l07": "Agent Benchmarks", "l07b": "Agent Evals", "l08": "Cost & Prefix Cache", "l08e": "Cost Levers & Latency",
     "l08b": "Harness Architecture", "l08c": "Agent Safety", "l08d": "Self-evolving Harnesses",
     "l09": "Inference Basics", "l10": "GPU Basics", "l10b": "Kernel Optimization", "l11": "Agent Pitfalls",
     "l12": "Batching & Scheduling", "l12b": "Multi-GPU Parallelism", "l13": "Speculative Decoding",

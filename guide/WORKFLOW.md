@@ -38,7 +38,7 @@ source ~/.venvs/cs2680/bin/activate && git pull --rebase && claude
 gh auth login && gh auth setup-git
 python3 -m venv ~/.venvs/cs2680
 source ~/.venvs/cs2680/bin/activate
-pip install playwright==1.63.0 fonttools brotli
+pip install playwright==1.63.0 fonttools brotli   # Mac 內建的 Python 3.9 裝不到 1.63，改裝 1.60.0（2026-12-24 實測檢查都跑得過）
 playwright install chromium
 ```
 
@@ -406,3 +406,9 @@ James 問：每次改一章，能不能像 CI 的 regression test 一樣，確�
    - **拆到一半，底被別的 session 換掉**（這一例做到第二輪審查之前，`origin/main` 多了 L2 拆堂的 commit，全站側欄、首頁、`dag.json`、`review_log.tsv` 都動了，L4 裡 12 處「L2」變成「L2b」）。接法：(1) 先把工作樹整份備份（`git stash -u` 加一份複本），rebase 自己還沒 push 的 commit；(2) 不要 `stash pop`，全站側欄一定衝突；把 `build.py` 的 `BASE` 改成新的 commit，重跑 `rebuild.sh`；(3) 替換表裡用到舊字的幾筆會被 assert 擋下來（這一例只有兩筆：`L4 / 16`、pager-note 的「L2」），逐條改；(4) `site.py` 裡別頁的字串照新的底改（閱讀順序、原本在 L2 現在在 L2b 的三處）；(5) 重跑之後拿新舊兩頁的讀者文字 diff，把已知的差別（L2b）正規化掉，剩下要是 0 行。
    - **不在重跑鏈裡的檔會跟著 stash 不見。** `guide/sources/l04.md` 新增的一節是直接改的，stash 之後回到舊的樣子，重跑也不會補回來，要從備份接回去。直接改的 guide 檔，rebase 前先列出來（`git status --short guide/`）。
    - 其他：`review_pack.py` 不印 `header.part-head`，lede 是新寫的，`packs.py` 把它補成一組 `#lede` 放在導讀和第 1 章之間；第二輪的定位用「新文字裡的一小段」重新找，不手抄 ¶ 編號。別頁只因為「L4」改成「L4b」而變成「改過」的章，用 `review_status.py mark --date <原日期> --checklist <原版本> --why …` 接回原本的紀錄，不要用今天的日期蓋掉。閱讀順序由 DAG 判斷：L3、L3b、L5 的節點沒有一個經過後半的節點，所以 L4b 接在 L4 後面只是方便，頁面上寫明可以晚讀。
+12. **第八例：L8 → L8〈Cost & Prefix Cache〉＋ L8e〈Cost Levers & Latency〉**（2026-12-24，`notes/l08split/build.py`、`site.py`、`rebuild.sh`）。有題庫，切在第 4、5 章之間。和前面不同的幾點：
+   - **同一頁第二次拆**（L8 在 11-16 拆過 L8b）。`#moved` 改成一個 list，一張表對一個目的頁；`app.js` 與 `add_anchors.py` 兩種寫法都接受。字母用下一個沒用過的（`l08e`；b、c、d 已經有了），閱讀順序寫在 `course.py`，和字母無關。
+   - **原頁改了堂名**（latency 搬走了）。`course.py` 的 `SHORT`、h1、`dag.json` 的 `lectures` 之外，別頁正文和題庫裡寫死的堂名也要換：`site.py` 看堂名後面那個連結指到哪一頁來決定換成哪個名字，沒有連結的（題庫的 JSON、`l08-exec.html`）逐條列出手改。跑完 `grep -c 'Cost & Latency\|Cost &amp; Latency' docs/*` 要是 0。
+   - **查閱章依觀念分到兩頁**，原頁的查閱從 `i9` 重編成 `i5`，和搬走的舊 `#i5` 撞號（第 9 點的限制）；站內連結由 `site.py` 直接改。題庫的查閱那一節（k46）也跟著分：留下的 point 留在 k46，搬走的 point 與題目放進新頁的新節（k49），題目 id 不變。
+   - **`rebuild.sh` 先把別頁還原到 BASE 再重跑**，所以 `site.py` 寫壞了可以整串重來（這一例第一次的堂名判斷用錯位移，就是這樣救的）。審查後的修改都寫回 `build.py`。別頁只因為堂名與連結變成「改過」的章，用一段 script 比對 BASE 與現在的狀態，把原本 ok 的接回原紀錄（第 11 點最後一條的做法，20 章）。
+   - 審查：兩頁的導讀各一包（lede 補在包尾），各兩輪；新頁整頁掃一輪 R3／R15。新頁第一輪 22 個 BLOCK 幾乎都是前半或更前面的堂定義過的詞，統一補進〈前情〉註；指到前半例子的三句在原地改。

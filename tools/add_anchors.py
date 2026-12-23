@@ -69,7 +69,9 @@ def number_beyond(text):
     # stay reserved too: reusing one here would catch old links meant for the moved content.
     mv = re.search(r'<script type="application/json" id="moved">(.*?)</script>', text, re.S)
     if mv:
-        reserved |= {i for i in json.loads(mv.group(1)).get("ids", {}) if re.fullmatch(r"x\d+", i)}
+        tables = json.loads(mv.group(1))   # one table, or a list when the page was split twice (L8, 2026-12-24)
+        for t in tables if isinstance(tables, list) else [tables]:
+            reserved |= {i for i in t.get("ids", {}) if re.fullmatch(r"x\d+", i)}
 
     def repl(m):
         if not re.match(r'\s*<summary>本文延伸', m.group(3)):

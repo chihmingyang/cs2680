@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-24（**L8 拆成 L8〈Cost & Prefix Cache〉與 L8e〈Cost Levers & Latency〉**，James 問目錄能不能再拆細，再說「先拆 Cost & Latency」）：45 分超過門檻，切在第 4、5 章之間；L8 30 分、L8e 20 分，主線 17 堂。題庫跟著分（L8 94 題 unit、5 題整合；L8e 63 題 unit、4 題整合，x5、x6 改成只用本頁的節）。`#moved` 支援兩張表。同一次盤點的其他建議（Agent Memory 拆堂、「Model 會錯」分成兩組、Plugin Case Studies 第 1 章拆兩章、L7 幾處補小標）還沒做，等 James 決定。本機的 venv 第一次建，Python 3.9 只裝得到 playwright 1.60.0。）
 - 2026-12-23（**照觀念重排，拿掉 Part 和堂號**，James：「照這個順序改」）：九組、主線 16 堂、選讀 10 堂，順序只寫在 `tools/course.py`；首頁的推論鏈和講次列表合成一份；內文、圖、題庫的「L9」換成堂名（約 1,100 處）；DAG 頁照新順序重算（前置在後面的邊剩 14 條，含選讀）。STYLE 跨堂引用、WORKFLOW B5、CLAUDE.md 跟著改。）
 - 2026-12-23（**站名後面不加「第一性原理」**，James：「會不會太奇怪」）：那是寫法，不是名字。站名只寫 Modern AI Systems，首頁副標改成「從 agent 到 inference」。）
 - 2026-12-23（**站名改成 Modern AI Systems**，James：「改成 Systems」）：Platform 會讓人期待講怎麼建公司的 AI 平台（多租戶、gateway、治理），內容沒有；Systems 對得上「零件怎麼組在一起」。L1 標題跟著改成 Modern AI Systems Overview，網址不變。）
@@ -148,6 +149,7 @@
 
 ## WORKFLOW.md
 
+- 2026-12-24（K 加第 12 點：L8 第二次拆堂，`#moved` 用 list、改堂名的做法、查閱章分兩頁；A1 註明 Python 3.9 裝 playwright 1.60.0）。
 - 2026-12-23（**工作搬到本機 Claude Code**，James：「每次你都會跟我要 push permission，也會去拉檔案」「幫我搬」）：A 分成 A1 本機（主要）、A2 雲端 session（備用）、A3 開工檢查；`guide/`、skill 裡寫死的 `/home/claude/cs2680` 改成 repo 根目錄或 `<repo>`；`CLAUDE.md` 加〈寫給 James 看的文字〉，原本只在 claude.ai 的 Project 裡。
 - 2026-12-22：B1 加第 4 點〈沒有 slides 但有 readings 頁的講次〉：骨架用 `new_lecture.py --readings`、鍵用字母、readings 清單存成 `slides/lXX-notes.md`、簡報加 `readings-lecture-brief.md`、審查的修改用 SendMessage 交回同一個寫作的 subagent。第 3 點拿掉「10/14 學生主講不佔編號」。
 - 2026-12-17（K 加第 11 點，第七例 L4 → L4＋L4b：審查後的修改不直接改頁面，寫成接在 build script 後面的 `editC.py`、`editD.py` 與紅字清單，整串可重跑；拆到一半底被別的 session 換掉時的接法（備份、換 `BASE`、重跑、和換底前的兩頁 diff）；不在重跑鏈裡的 guide 檔會跟著 stash 不見；lede 要補進審查包；別頁只改「L4 → L4b」的章用原日期與原版本 mark。）
@@ -187,6 +189,7 @@
 - 2026-10-21（討論改為每堂一串、只放基礎題）。
 
 ## STYLE_ARTICLE.md
+- 2026-12-24（第 0 節〈太長就拆堂〉加第六例 L8 → L8＋L8e）。
 - 2026-12-21（**記號用標記，不用字元拼**（James：「只做這樣夠嗎？有沒有其他類似錯誤？」）：只擋 `√` 不夠，稽核全站的字型後改四類：(1) MathML 根號在沒有數學字型的裝置上會再脫節，站台自帶 STIX Two Math 子集（42 KB）；(2) L6、L7、L9、L10、L10b 用 Unicode 字拼的上標、L9 掉了下標的 dk／Hkv／dff、L10b 的 O_i，換成 `<sup>`、`<sub>`、`tspan.dg-ss`；(3) 題庫的 `^`、`_`、`⁶` 由 `app.js` 換；(4) L2b、L3、L3b、L5、L6 式子裡的全形 ＋ ＝ 改半形。`check_article.py` 只認 √ 的那條檢查拿掉，換成 `check_glyphs.py`，對改之前的頁面抓到 161 處。）
 - 2026-12-21（**統計名詞改用英文**（James：「請檢查標準誤等名詞，請直接用數學英文定義」）：L7 正文、圖、題庫和 `calc.js` 全部換，L3、L8 的零星幾處一起換；「95% 範圍」是本站自取的名字，改成 margin of error，定義表補這一列。規則寫在第 1 節〈業界的詞優先〉。題庫的 `√` 由 `app.js` 顯示成 `<msqrt>`。）
 - 2026-12-21（**根號改用 MathML**（James 貼 L7 4.1 的表：「根號排版為什麼這麼奇怪」）：`√` 字元落到 Noto Sans TC 的全形字，橫線蓋不住式子。L7 的兩張表、一段註、一句正文、兩張圖和 L9 的 √dk、√128 全部改成 `<msqrt>` 或 `path.dg-root`；第 0 節〈圖優先〉加規則，`check_article.py` 加檢查。題庫是純文字，沒改。）
@@ -297,6 +300,7 @@
 
 ## QUIZ.md
 
+- 2026-12-24（〈各堂題庫〉：L8 拆堂後 L8 94 題 unit、5 題整合，L8e 63 題 unit、4 題整合；k46 的 speculation 兩個 point 與 k46b 搬到 L8e 的新節 k49）。
 - 2026-12-21（**L7 k32 照新的 saturation 定義重寫**：加 9 個觀念、3 題（k32g 天花板以上的分數、k32h 沒有人類基準線怎麼估、k32i 追上專家不等於 saturated），k32a 改問定義；k32f、k35b、k35c、k35f、k37c、k9d 跟著改；刪和 k32d 重複的 k35d，k32d 搬到 k35。169 → 171 題。開卷 15 題過 14 題（k32d 定位落在別節；搬節後和改了題幹的 k9d 重跑，2／2），閉卷 7 題都答對，標 `closed_ok`（常識或推理），題目的可讀性 0 BLOCK。第 7 章 `points` 的段落定位 7.1 以後原本整串少算一段，照文字重對。）
 - 2026-12-18（**L7 k32d 改成條件題**（James 貼這題問「這題設計的好嗎」）：舊題問「ARC-AGI-3 的最高分常被引用成 62.7%，漏了什麼」，考的是 2026-09 的快照，「不會更高」那個選項靠題幹的語氣就能刪。改成不寫 benchmark 名字的情境：同一個 model、同樣的 effort，兩種 harness 是 62.7% 和 98.6%，問「快飽和了嗎」；兩個錯的選項是「只認標準 harness」和「只看最高分」。觀念 k32.7 改寫成「最高分和飽不飽和依 harness 而定，引用要連 harness 寫」，數字另列 evidence k32.10。只跑了 `verify.sh l07`；開卷、閉卷、題目可讀性（readpack）沒有另開 agent 跑。）
 - 2026-12-18（**L9、L10、L10b 題庫照讀者自測優先掃過，並過題目的可讀性**：L9 128 → 127 題（改寫 5、只改字 3、刪 k45c），L10 76 題（改寫 k1c、只改字 4），L10b 73 → 72 題（改寫 k37c、k44a，只改字 8，刪 k59b）。開卷三頁 275 題選擇題全對，整合題 13 題過 11 題，改兩個要點（L10b x5 的第 4 個要點題目沒問、x7 的第 1 個要點太寬）。題目的可讀性第一輪 291 題 0 BLOCK；照 NIT 與正文的改動改 14 題，第二輪剩 1 題（L9 k29a），改完沒有再審。）
@@ -345,6 +349,7 @@
 - 2026-11-08（新增。James 2026-11-07 提：內容拆成有連貫性的 knowledge section，學完一節做 unit 題、最後做整合題，同一批題當 CI 第 2 層的 regression test。節＝文章自己的小節；題庫放在頁面的 `<script id="quiz">`；L6 第 1–4 章 pilot：16 節、22 題 unit、3 題整合。基準全過，mutation 刪 K4 算式後 3 題轉紅；從 k1b、k14b、k4a 學到三條出題規則。）
 
 ## DAG.md
+- 2026-12-24（L8 拆堂：`l08#i5`–`#i8` 的 src 改成 `l08e#i1`–`#i4`，`lectures` 加 l08e，excluded 的查閱分成 `l08#i5` 與 `l08e#i5`；節點與邊沒有變）。
 - 2026-12-23（**L12、L12b、L13、L13b、L14、L15、L8c、L8d 補進觀念圖**（James：「補進觀念圖」）：50 個新節點，三個現有節點加 `src`，`kv-architectures` 的主場搬到 L13b；四條新泳道；143 個節點、244 條邊、10 層。查閱章與 L15 的回顧章留在 `excluded`。判斷寫在 DAG.md 最後一節。`CLAUDE.md`、`guide/README.md` 的「DAG 節點還沒做」跟著改。）
 
 - 2026-11-12（L6b 重排後只改五個節點的 `src` 與 excluded 的 `l06b#i7`；四層（log 在下、view 在上）還沒有自己的節點。）
