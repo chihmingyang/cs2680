@@ -256,7 +256,7 @@ NUM_SKIP = re.compile(r"第\s*\d+\s*[章段節列項]|\bL\d+b?\b|20\d\d(?:-\d\d)
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 NUM_LIMIT = 5
 # R19 (2026-11-16): course-internal data (the class's own logs and assignments) means nothing to readers
-# who never took CS2680. L11 is about the course's assignment statistics, so it is exempt.
+# who never took CS2680. L11 was exempt until 2026-12-24, when its assignment statistics were removed.
 COURSE_DATA = re.compile(r"全班|兩份作業|Assignment\s*\d|同學")
 
 
@@ -403,11 +403,10 @@ def main():
     # 只抓已知的說法；清單外的靠改稿時做刪除測試。
     for m in re.finditer(r"先看一個例子|值得注意的是|值得一提的是|接下來我們|讓我們|如下所示|簡單來說|換句話說", re.sub(r"<script\b.*?</script>", "", html, flags=re.S)):
         print(f"  warn: 不帶資訊的句子「{m.group(0)}」：做刪除測試，拿掉後讀者沒有少知道一件事就刪（精簡第 9 類）")
-    if not path.name.startswith("l11"):
-        body = re.sub(r"<[^>]+>", "", html.split('id="s-src"')[0])
-        for m in COURSE_DATA.finditer(body):
-            ctx = re.sub(r"\s+", " ", body[max(0, m.start() - 20):m.end() + 20])
-            print(f"  warn: 課程內部的數據「{m.group(0)}」：改寫成機制加一個讀者會算的例子（R19）: …{ctx}…")
+    body = re.sub(r"<[^>]+>", "", html.split('id="s-src"')[0])
+    for m in COURSE_DATA.finditer(body):
+        ctx = re.sub(r"\s+", " ", body[max(0, m.start() - 20):m.end() + 20])
+        print(f"  warn: 課程內部的數據「{m.group(0)}」：改寫成機制加一個讀者會算的例子（R19）: …{ctx}…")
     for zh, en in TRANSLATED_TERMS.items():
         n = len(re.findall(zh, re.sub(r"<[^>]+>", "", html)))
         if n:
