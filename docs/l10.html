@@ -132,96 +132,103 @@
               <p><a href="l01.html">Systems Overview</a> 說過，LLM 的 decode（一次產生一個 token、逐字輸出的那一段）卡在記憶體頻寬，GPU 做運算的電路（下面叫運算單元）大多在等資料（Systems Overview〈<a href="l01-more.html#i7">Prefill 與 decode</a>〉）。這一堂解釋為什麼，以及怎麼量；怎麼改在〈<a href="l10b.html">Kernel Optimization</a>〉。這一章先看 GPU 為什麼做成上萬個簡單的 core。</p>
               <p id="i1-1"><b>Latency 與 throughput：CPU 為前者設計，GPU 為後者設計。</b>Latency（延遲）是一件工作從開始到結束要多久，throughput（吞吐量）是單位時間做完多少件。打個比方：跑車一次載 2 個人，到得最快；一隊巴士每台都比較慢，一次卻能載幾千人。CPU 是跑車，為 latency 設計；GPU 是巴士車隊，<strong>為整顆晶片的 throughput 設計</strong>。</p>
               <p>Core（核心）是執行指令的電路；thread 是一串依序執行的指令，帶著自己的 register（暫存器，core 裡最快、最小的儲存位置）。</p>
-              <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。GPU 反過來，把面積給了運算單元：</p>
+              <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。GPU 反過來，把面積給了運算單元（做加減乘除的電路，圖上 CPU 那邊標 ALU）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="左右兩個面板。左邊是 CPU：四個灰色的大方框各是一個 core，每個 core 大部分面積是黃色的控制邏輯（out-of-order、branch prediction），運算單元只有兩個青色的小 ALU，旁邊是藍色的 cache（第一、二層）；四個 core 共用第三層 cache，下面接灰色的主記憶體 DDR5，約 0.46 TB/s。64 核、每個 core 同時跑 2 個 thread，共 128 個。右邊是 GPU：畫出 132 個 SM 裡的 32 個，每個是一個青色的小方塊，是一個以運算單元為主的小處理器；所有 SM 共用一層藍色的 cache（叫 L2），下面接灰色的主記憶體 HBM3e，4.8 TB/s。16,896 個 FP32 core（做 32 位元浮點運算的核心）、待命的 thread 有 270,336 個。">
+                <svg viewBox="0 0 720 370" role="img" aria-label="左右兩個面板，比一顆晶片的面積怎麼分。左邊是 CPU，面積給控制邏輯和 cache，讓一個 thread 跑最快：四個灰色的大方框各是一個 core，每個 core 大部分面積是黃色的控制邏輯（out-of-order、branch prediction），運算單元只有兩個青色的小 ALU（做加減乘除的電路），旁邊是藍色的 cache（第一、二層）；四個 core 共用第三層 cache，下面接灰色的主記憶體 DDR5，約 0.46 TB/s。64 核、每個 core 同時跑 2 個 thread，共 128 個。右邊是 GPU，面積給上百個 SM，讓整顆晶片每秒做完最多的事：畫出 132 個 SM 裡的 32 個，每個是一個青色的小方塊，是一個以運算單元為主的小處理器；所有 SM 共用一層藍色的 cache（叫 L2），下面接灰色的主記憶體 HBM3e，4.8 TB/s。16,896 個 FP32 core（做 32 位元浮點運算的核心）、待命的 thread 有 270,336 個。">
                   <defs><marker id="l10v-cg-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-cg-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="8" y="8" width="344" height="284" rx="6" class="dg-panel"/>
-                  <rect x="368" y="8" width="344" height="284" rx="6" class="dg-panel"/>
+                  <rect x="8" y="8" width="344" height="354" rx="6" class="dg-panel"/>
+                  <rect x="368" y="8" width="344" height="354" rx="6" class="dg-panel"/>
                   <text x="180" y="32" text-anchor="middle" class="dg-h">CPU：為一個 thread 最佳化</text>
+                  <text x="180" y="52" text-anchor="middle" class="dg-c">面積給控制邏輯和 cache，讓一個 thread 跑最快</text>
                   <text x="540" y="32" text-anchor="middle" class="dg-h">GPU：為整顆晶片最佳化</text>
-                  <rect x="24" y="46" width="148" height="82" rx="4" class="dg-n-n"/>
-                  <rect x="30" y="52" width="136" height="38" rx="4" class="dg-n-b"/>
-                  <text x="98" y="76" text-anchor="middle" class="dg-ls">control</text>
-                  <rect x="30" y="96" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="45" y="113" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="64" y="96" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="79" y="113" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="100" y="96" width="66" height="26" rx="4" class="dg-n-c"/>
-                  <text x="133" y="113" text-anchor="middle" class="dg-mn">L1 / L2</text>
-                  <rect x="188" y="46" width="148" height="82" rx="4" class="dg-n-n"/>
-                  <rect x="194" y="52" width="136" height="38" rx="4" class="dg-n-b"/>
-                  <text x="262" y="76" text-anchor="middle" class="dg-ls">control</text>
-                  <rect x="194" y="96" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="209" y="113" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="228" y="96" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="243" y="113" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="264" y="96" width="66" height="26" rx="4" class="dg-n-c"/>
-                  <text x="297" y="113" text-anchor="middle" class="dg-mn">L1 / L2</text>
-                  <rect x="24" y="136" width="148" height="82" rx="4" class="dg-n-n"/>
-                  <rect x="30" y="142" width="136" height="38" rx="4" class="dg-n-b"/>
-                  <text x="98" y="166" text-anchor="middle" class="dg-ls">control</text>
-                  <rect x="30" y="186" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="45" y="203" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="64" y="186" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="79" y="203" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="100" y="186" width="66" height="26" rx="4" class="dg-n-c"/>
-                  <text x="133" y="203" text-anchor="middle" class="dg-mn">L1 / L2</text>
-                  <rect x="188" y="136" width="148" height="82" rx="4" class="dg-n-n"/>
-                  <rect x="194" y="142" width="136" height="38" rx="4" class="dg-n-b"/>
-                  <text x="262" y="166" text-anchor="middle" class="dg-ls">control</text>
-                  <rect x="194" y="186" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="209" y="203" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="228" y="186" width="30" height="26" rx="4" class="dg-n-a"/>
-                  <text x="243" y="203" text-anchor="middle" class="dg-mn">ALU</text>
-                  <rect x="264" y="186" width="66" height="26" rx="4" class="dg-n-c"/>
-                  <text x="297" y="203" text-anchor="middle" class="dg-mn">L1 / L2</text>
-                  <rect x="24" y="226" width="312" height="26" rx="4" class="dg-n-c"/>
-                  <text x="180" y="244.0" text-anchor="middle" class="dg-ls">L3 cache</text>
-                  <rect x="24" y="258" width="312" height="26" rx="4" class="dg-n-n"/>
-                  <text x="180" y="276.0" text-anchor="middle" class="dg-ls">DDR5 · ~0.46 TB/s</text>
-                  <rect x="384" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="424" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="464" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="504" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="544" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="584" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="624" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="664" y="46" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="384" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="424" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="464" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="504" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="544" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="584" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="624" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="664" y="76" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="384" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="424" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="464" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="504" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="544" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="584" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="624" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="664" y="106" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="384" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="424" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="464" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="504" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="544" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="584" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="624" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <rect x="664" y="136" width="34" height="24" rx="3" class="dg-n-a"/>
-                  <text x="540" y="176" text-anchor="middle" class="dg-c">132 個 SM（畫出 32 個），每個 SM 是一個小處理器</text>
-                  <rect x="384" y="188" width="312" height="26" rx="4" class="dg-n-c"/>
-                  <text x="540" y="206.0" text-anchor="middle" class="dg-ls">L2 cache · 50 MB</text>
-                  <rect x="384" y="220" width="312" height="26" rx="4" class="dg-n-n"/>
-                  <text x="540" y="238.0" text-anchor="middle" class="dg-ls">HBM3e · 4.8 TB/s</text>
-                  <text x="540" y="272" text-anchor="middle" class="dg-k">16,896 FP32 cores · 270,336 threads 待命</text>
+                  <text x="540" y="52" text-anchor="middle" class="dg-c">面積給上百個 SM，讓整顆晶片每秒做完最多的事</text>
+                  <rect x="24" y="64" width="148" height="96" rx="4" class="dg-n-n"/>
+                  <text x="98" y="79" text-anchor="middle" class="dg-ms">1 個 core</text>
+                  <rect x="30" y="86" width="136" height="36" rx="4" class="dg-n-b"/>
+                  <text x="98" y="109" text-anchor="middle" class="dg-ls">control</text>
+                  <rect x="30" y="128" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="45" y="145" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="64" y="128" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="79" y="145" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="100" y="128" width="66" height="26" rx="4" class="dg-n-c"/>
+                  <text x="133" y="145" text-anchor="middle" class="dg-mn">L1 / L2</text>
+                  <rect x="24" y="168" width="148" height="96" rx="4" class="dg-n-n"/>
+                  <text x="98" y="183" text-anchor="middle" class="dg-ms">1 個 core</text>
+                  <rect x="30" y="190" width="136" height="36" rx="4" class="dg-n-b"/>
+                  <text x="98" y="213" text-anchor="middle" class="dg-ls">control</text>
+                  <rect x="30" y="232" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="45" y="249" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="64" y="232" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="79" y="249" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="100" y="232" width="66" height="26" rx="4" class="dg-n-c"/>
+                  <text x="133" y="249" text-anchor="middle" class="dg-mn">L1 / L2</text>
+                  <rect x="188" y="64" width="148" height="96" rx="4" class="dg-n-n"/>
+                  <text x="262" y="79" text-anchor="middle" class="dg-ms">1 個 core</text>
+                  <rect x="194" y="86" width="136" height="36" rx="4" class="dg-n-b"/>
+                  <text x="262" y="109" text-anchor="middle" class="dg-ls">control</text>
+                  <rect x="194" y="128" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="209" y="145" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="228" y="128" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="243" y="145" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="264" y="128" width="66" height="26" rx="4" class="dg-n-c"/>
+                  <text x="297" y="145" text-anchor="middle" class="dg-mn">L1 / L2</text>
+                  <rect x="188" y="168" width="148" height="96" rx="4" class="dg-n-n"/>
+                  <text x="262" y="183" text-anchor="middle" class="dg-ms">1 個 core</text>
+                  <rect x="194" y="190" width="136" height="36" rx="4" class="dg-n-b"/>
+                  <text x="262" y="213" text-anchor="middle" class="dg-ls">control</text>
+                  <rect x="194" y="232" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="209" y="249" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="228" y="232" width="30" height="26" rx="4" class="dg-n-a"/>
+                  <text x="243" y="249" text-anchor="middle" class="dg-mn">ALU</text>
+                  <rect x="264" y="232" width="66" height="26" rx="4" class="dg-n-c"/>
+                  <text x="297" y="249" text-anchor="middle" class="dg-mn">L1 / L2</text>
+                  <rect x="384" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="424" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="464" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="504" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="544" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="584" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="624" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="664" y="64" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="384" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="424" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="464" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="504" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="544" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="584" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="624" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="664" y="108" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="384" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="424" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="464" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="504" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="544" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="584" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="624" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="664" y="152" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="384" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="424" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="464" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="504" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="544" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="584" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="624" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <rect x="664" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
+                  <text x="540" y="254" text-anchor="middle" class="dg-c">132 個 SM（畫出 32 個）：小處理器，大多是運算電路</text>
+                  <rect x="24" y="272" width="312" height="26" rx="4" class="dg-n-c"/>
+                  <text x="180" y="290" text-anchor="middle" class="dg-ls">L3 cache</text>
+                  <rect x="24" y="304" width="312" height="26" rx="4" class="dg-n-n"/>
+                  <text x="180" y="322" text-anchor="middle" class="dg-ls">主記憶體 DDR5 · ~0.46 TB/s</text>
+                  <rect x="384" y="272" width="312" height="26" rx="4" class="dg-n-c"/>
+                  <text x="540" y="290" text-anchor="middle" class="dg-ls">L2 cache · 50 MB</text>
+                  <rect x="384" y="304" width="312" height="26" rx="4" class="dg-n-n"/>
+                  <text x="540" y="322" text-anchor="middle" class="dg-ls">主記憶體 HBM3e · 4.8 TB/s</text>
+                  <text x="180" y="350" text-anchor="middle" class="dg-cb">64 cores（畫出 4 個）· 128 threads</text>
+                  <text x="540" y="350" text-anchor="middle" class="dg-k">132 個 SM · 270,336 threads 待命</text>
                 </svg>
               </div>
-              <figcaption>一顆晶片的面積要怎麼分？CPU 把面積給了控制邏輯和 cache，讓一個 thread 跑最快；GPU 把面積給了上百個 SM（GPU 裡的小處理器，大部分面積拿來做運算），讓整顆晶片每秒做完最多的事。黃色是控制邏輯，青色是做運算的部分（CPU 那邊是每個 core 裡標 ALU 的小方塊，ALU 是做加減乘除的電路；GPU 那邊一個小方塊是一個 SM），藍色是 cache，灰色是主記憶體；CPU 那邊每個灰色大方框是一個 core。</figcaption>
+              <figcaption>同樣一顆晶片，CPU 大半是控制邏輯和 cache，GPU 大半是運算單元。</figcaption>
             </figure>
               <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯（32 個 core 共用一份，下面 SIMT 一段會講），所以同樣大小的晶片放得下上萬個。拿來和 CPU 的 core 比的是 SM：一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
               <div class="table-wrap"><table>
@@ -237,49 +244,54 @@
               <p id="i1-2"><b>Warp（32 個 thread 一組）的切換：GPU 藏住記憶體延遲的方法。</b>從 HBM（high bandwidth memory，GPU 的主記憶體）讀一筆資料約要 500 個 cycle（時脈的一拍；H200 每秒約 20 億拍，所以約 250 ns）。<strong>CPU 靠 cache 和 out-of-order 撐過這段等待，GPU 則是換一批工作來做</strong>。GPU 的 thread 以 32 個為一組，叫 warp。每個 SM 有 4 個 warp scheduler，每個最多管 16 個 warp，所以一個 SM 上同時有 64 個 warp。一個 warp 在等記憶體時，scheduler 下一個 cycle 就改發另一個 warp 的指令：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 232" role="img" aria-label="時間由左往右，四列是 W0 到 W3 四個 warp。每個 warp 發一格指令（青色），接著等記憶體三格（灰色），再發下一格。四個 warp 錯開一格，所以每一格都有某個 warp 在發指令。最下面一列是運算單元，每一格都在忙，畫成一條深紅色的長條。">
+                <svg viewBox="0 0 720 264" role="img" aria-label="時間由左往右，四列是 W0 到 W3 四個 warp。一個 warp 發出 load 之後就去等，scheduler 下一個 cycle 改發別的 warp 的指令。每個 warp 發一格指令（青色），接著等記憶體三格（灰色；只畫三格，實際約 500 個 cycle，所以要更多 warp），再發下一格。四個 warp 錯開一格，所以每一格都有某個 warp 在發指令。最下面一列是運算單元，只要夠多 warp 的資料到了，每一格都在忙，畫成一條深紅色的長條。">
                   <defs><marker id="l10v-wp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-wp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="20" y="39" class="dg-mn-ink">W0</text>
-                  <rect x="112" y="18" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="150" y="18" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="264" y="18" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="302" y="18" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="416" y="18" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="454" y="18" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="568" y="18" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="606" y="18" width="72" height="26" rx="3" class="dg-n-n"/>
-                  <text x="20" y="75" class="dg-mn-ink">W1</text>
-                  <rect x="150" y="54" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="188" y="54" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="302" y="54" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="340" y="54" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="454" y="54" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="492" y="54" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="606" y="54" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="644" y="54" width="34" height="26" rx="3" class="dg-n-n"/>
-                  <text x="20" y="111" class="dg-mn-ink">W2</text>
-                  <rect x="188" y="90" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="226" y="90" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="340" y="90" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="378" y="90" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="492" y="90" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="530" y="90" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="644" y="90" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <text x="20" y="147" class="dg-mn-ink">W3</text>
-                  <rect x="226" y="126" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="264" y="126" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="378" y="126" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="416" y="126" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <rect x="530" y="126" width="34" height="26" rx="3" class="dg-n-a"/>
-                  <rect x="568" y="126" width="110" height="26" rx="3" class="dg-n-n"/>
-                  <text x="205.0" y="36" text-anchor="middle" class="dg-mn">wait memory</text>
-                  <rect x="112" y="166" width="566" height="28" rx="3" class="dg-n-focus"/>
-                  <text x="395.0" y="185" text-anchor="middle" class="dg-l-on">math units：每個 cycle 都有指令可以做</text>
-                  <text x="20" y="185" class="dg-mn-ink">SM</text>
-                  <text x="112" y="220" class="dg-c">青色：發一條指令　灰色：等記憶體（約 500 cycles 的一部分）</text>
+                  <text x="20" y="69" class="dg-mn-ink">warp 0</text>
+                  <rect x="112" y="48" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="150" y="48" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="264" y="48" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="302" y="48" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="416" y="48" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="454" y="48" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="568" y="48" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="606" y="48" width="72" height="26" rx="3" class="dg-n-n"/>
+                  <text x="20" y="105" class="dg-mn-ink">warp 1</text>
+                  <rect x="150" y="84" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="188" y="84" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="302" y="84" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="340" y="84" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="454" y="84" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="492" y="84" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="606" y="84" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="644" y="84" width="34" height="26" rx="3" class="dg-n-n"/>
+                  <text x="20" y="141" class="dg-mn-ink">warp 2</text>
+                  <rect x="188" y="120" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="226" y="120" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="340" y="120" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="378" y="120" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="492" y="120" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="530" y="120" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="644" y="120" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <text x="20" y="177" class="dg-mn-ink">warp 3</text>
+                  <rect x="226" y="156" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="264" y="156" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="378" y="156" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="416" y="156" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <rect x="530" y="156" width="34" height="26" rx="3" class="dg-n-a"/>
+                  <rect x="568" y="156" width="110" height="26" rx="3" class="dg-n-n"/>
+                  <text x="205.0" y="66" text-anchor="middle" class="dg-c">等記憶體</text>
+                  <rect x="112" y="196" width="566" height="28" rx="3" class="dg-n-focus"/>
+                  <text x="395.0" y="215" text-anchor="middle" class="dg-l-on">只要夠多 warp 的資料到了，每個 cycle 都有指令可以做</text>
+                  <text x="20" y="215" class="dg-cb">運算單元</text>
+                  <rect x="112" y="239" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="130" y="250" class="dg-c">發一條指令</text>
+                  <rect x="216" y="239" width="12" height="12" rx="2" class="dg-n-n"/>
+                  <text x="234" y="250" class="dg-c">等 load 的資料：只畫 3 格，實際約 500 個 cycle</text>
+                  <text x="678" y="250" text-anchor="end" class="dg-c">時間 →</text>
+                  <text x="20" y="20" class="dg-h">一個 warp 去等記憶體，scheduler 下一個 cycle 就換別的 warp</text>
                 </svg>
               </div>
-              <figcaption>GPU 怎麼不讓運算單元等記憶體？一個 warp 發出 load 之後就去等，scheduler 下一個 cycle 改發另一個 warp 的指令。只要隨時有夠多 warp 的資料已經到了，運算單元就一直有事做。圖裡等待只畫三格，實際的等待更長，所以要更多 warp。</figcaption>
+              <figcaption>實際的等待比圖上長得多，4 個 warp 填不滿，所以一個 SM 同時放著 64 個來輪流。</figcaption>
             </figure>
               <p><strong>切換不花時間，因為每個 warp 的 register 一直留在 SM 上</strong>，不必像 CPU 換 thread 時把狀態存回記憶體。<strong>代價是要有足夠多的 warp 可以換</strong>：工作太少時，所有 warp 都在等，運算單元就空轉。所以 <strong>GPU 要有幾十萬個 thread 的工作才填得滿</strong>。</p>
               <p id="i1-3"><b>SIMT：程式為一個 thread 寫，同一個 warp 的 thread 共用一條指令流。</b>CPU 有 SIMD（single instruction, multiple data）：一條指令同時處理 8 或 16 個數字，但程式要明確寫成一次處理一排數字。GPU 的 SIMT（single instruction, multiple threads）把這件事藏起來：你寫的是一個 thread 一次處理一個數字的程式，硬體把 32 個 thread 綁成一個 warp，共用同一串指令（指令流）：一條指令只讀進來一次，32 個 thread 一起執行。Warp 裡的 32 個位置各叫一個 lane，一個 lane 跑一個 thread。每個 thread 拿到的編號不同，程式拿編號當索引去取資料，所以 <strong>同一行程式在 32 個 lane 上算到 32 個不同的元素</strong>：</p>
@@ -527,22 +539,22 @@
               </table></div>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 236" role="img" aria-label="兩組橫條，比例尺 0 到 35 毫秒。上組是 decode、batch 1：bytes 除以頻寬是 3.3 毫秒，深紅；FLOPs 除以 peak 只有 0.016 毫秒，短到幾乎看不見。所以時間是 3.3 毫秒，memory-bound。下組是 prefill、2,048 個 token：bytes 除以頻寬一樣是 3.3 毫秒，灰色；FLOPs 除以 peak 是 33 毫秒，深紅。所以時間是 33 毫秒，compute-bound。">
+                <svg viewBox="0 0 720 236" role="img" aria-label="兩組橫條，比例尺 0 到 35 毫秒，較長的那一條（深紅）決定時間。上組是 decode、batch 1，weights 讀一次只算 1 個 token：bytes 除以頻寬是 3.3 毫秒，深紅；FLOPs 除以 peak 只有 0.016 毫秒，短到幾乎看不見。所以時間是 3.3 毫秒，memory-bound。下組是 prefill，weights 讀一次算 2,048 個 token：bytes 除以頻寬一樣是 3.3 毫秒，灰色，早就讀完；FLOPs 除以 peak 是 33 毫秒，深紅。所以時間是 33 毫秒，compute-bound。">
                   <defs><marker id="l10v-mx-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-mx-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="12" y="28" class="dg-h">Decode，batch 1</text>
-                  <text x="12" y="56" class="dg-mn-ink">bytes ÷ bandwidth</text>
-                  <text x="12" y="88" class="dg-mn-ink">FLOPs ÷ peak</text>
+                  <text x="12" y="28" class="dg-h">Decode，batch 1：weights 讀一次，只算 1 個 token</text>
+                  <text x="12" y="56" class="dg-mn-ink">讀：bytes ÷ bandwidth</text>
+                  <text x="12" y="88" class="dg-mn-ink">算：FLOPs ÷ peak</text>
                   <rect x="196" y="40" width="41.48571428571428" height="24" rx="2" class="dg-n-focus"/>
                   <rect x="196" y="72" width="2" height="24" rx="2" class="dg-n-n"/>
-                  <text x="245.48571428571427" y="57" class="dg-k">3.3 ms</text>
-                  <text x="206" y="89" class="dg-mn">0.016 ms</text>
+                  <text x="245.48571428571427" y="57" class="dg-k">3.3 ms：較長的那一條決定時間</text>
+                  <text x="206" y="89" class="dg-mn">0.016 ms：短到看不見</text>
                   <text x="706" y="28" text-anchor="end" class="dg-cb">→ 3.3 ms，memory-bound</text>
-                  <text x="12" y="132" class="dg-h">Prefill，2,048 tokens</text>
-                  <text x="12" y="160" class="dg-mn-ink">bytes ÷ bandwidth</text>
-                  <text x="12" y="192" class="dg-mn-ink">FLOPs ÷ peak</text>
+                  <text x="12" y="132" class="dg-h">Prefill：weights 讀一次，算 2,048 個 token</text>
+                  <text x="12" y="160" class="dg-mn-ink">讀：bytes ÷ bandwidth</text>
+                  <text x="12" y="192" class="dg-mn-ink">算：FLOPs ÷ peak</text>
                   <rect x="196" y="144" width="41.48571428571428" height="24" rx="2" class="dg-n-n"/>
                   <rect x="196" y="176" width="414.85714285714283" height="24" rx="2" class="dg-n-focus"/>
-                  <text x="245.48571428571427" y="161" class="dg-mn">3.3 ms</text>
+                  <text x="245.48571428571427" y="161" class="dg-mn">3.3 ms：早就讀完</text>
                   <text x="618.8571428571429" y="193" class="dg-k">33.0 ms</text>
                   <text x="706" y="132" text-anchor="end" class="dg-cb">→ 33 ms，compute-bound</text>
                   <path d="M196,224 L636,224" class="dg-soft-link"/>
@@ -553,7 +565,7 @@
                   <text x="636" y="220" text-anchor="end" class="dg-mn">ms</text>
                 </svg>
               </div>
-              <figcaption>同一份 16 GB 的 weights，decode 和 prefill 各卡在哪一邊？兩條橫條取較長的一條，深紅色就是決定時間的那一條。Decode 讀一次只算 1 個 token，計算短到看不見；prefill 讀一次算 2,048 個 token，讀取早就結束。Llama 3 8B、H200。</figcaption>
+              <figcaption>同一份 16 GB 的 weights（Llama 3 8B、H200），decode 卡在讀，prefill 卡在算。</figcaption>
             </figure>
               <p>Decode 和 prefill 要的改法完全相反：<strong>prefill 要更快的算力或更少的 FLOP，decode 要更少的 bytes</strong>。</p>
               <p id="i2-4"><b>Arithmetic intensity 與 ridge point：判斷 memory-bound 還是 compute-bound。</b>比較公式的兩項誰大，移項之後是比兩個數字，一個屬於 kernel，一個屬於硬體：</p>
@@ -564,7 +576,7 @@
               <p>Intensity 低於 ridge，kernel 受頻寬限制（memory-bound），每秒做到的 FLOP 等於頻寬 × intensity；高於 ridge，受算力限制（compute-bound），每秒做到的 FLOP 等於 peak。把這條規則畫在 log-log 圖上，形狀像屋頂，所以叫 roofline（Williams、Waterman、Patterson，2009）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 344" role="img" aria-label="Log-log 的 roofline 圖。橫軸是 arithmetic intensity，從 0.01 到 10,000 FLOP/B；縱軸是 TFLOP/s，從 0.1 到 10,000。左邊是斜線，代表頻寬 4.8 TB/s 乘以 intensity；右邊是水平線，在 989 TFLOP/s。兩條線在 206 FLOP/B 相交，標為 ridge。五個點：vector add（兩個向量逐項相加）在 0.17，0.8 TFLOP/s；batch 1 的 GEMV（矩陣乘一個向量）在 1，4.8 TFLOP/s，深紅色；decode 時 model 回頭讀前文的那一步（attention，下一節），在 8，38 TFLOP/s；batch 32 的 GEMV 在 32，154 TFLOP/s；N 等於 4096 的 GEMM（矩陣乘矩陣）在 1,365，貼在屋頂上 989 TFLOP/s。">
+                <svg viewBox="0 0 720 344" role="img" aria-label="Log-log 的 roofline 圖。橫軸是 arithmetic intensity，從 0.01 到 10,000 FLOP/B；縱軸是 TFLOP/s，從 0.1 到 10,000。讀法：在橫軸找到 kernel 的 intensity，往上碰到屋頂就是它的速度上限。左邊是斜線，代表頻寬 4.8 TB/s 乘以 intensity；右邊是水平線，在 989 TFLOP/s。兩條線在 206 FLOP/B 相交，標為 ridge：左邊碰到斜線，速度由頻寬決定（memory-bound）；右邊碰到平頂，速度由算力決定（compute-bound）。五個點：vector add（兩個向量逐項相加）在 0.17，0.8 TFLOP/s；batch 1 的 GEMV（矩陣乘一個向量）在 1，4.8 TFLOP/s，只到 peak 的 0.5%，深紅色；decode 時 model 回頭讀前文的那一步（attention，下一節），在 8，38 TFLOP/s；batch 32 的 GEMV 同一份 weights 讀一次、給 32 個請求各算一次，在 32，154 TFLOP/s；N 等於 4096 的 GEMM（矩陣乘矩陣）在 1,365，貼在屋頂上 989 TFLOP/s。">
                   <defs><marker id="l10v-rf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-rf-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M86.0,292 L86.0,297" class="dg-link"/>
                   <text x="86.0" y="310" text-anchor="middle" class="dg-mn">0.01</text>
@@ -605,18 +617,25 @@
                   <circle cx="209.0" cy="244.7" r="6" class="dg-fill-link"/>
                   <text x="199.0" y="248.7" text-anchor="end" class="dg-mn-ink">vector add</text>
                   <circle cx="287.3" cy="203.9" r="6" class="dg-fill-key"/>
-                  <text x="297.3333333333333" y="207.90295916151922" text-anchor="start" class="dg-k">GEMV b=1</text>
+                  <text x="297.3333333333333" y="207.90295916151922" text-anchor="start" class="dg-k">GEMV batch 1：peak 的 0.5%</text>
                   <circle cx="378.2" cy="156.6" r="6" class="dg-fill-link"/>
-                  <text x="388.24439202385565" y="160.5810438431414" text-anchor="start" class="dg-mn-ink">GQA decode attn</text>
+                  <text x="388.24439202385565" y="160.5810438431414" text-anchor="start" class="dg-mn-ink">decode attention</text>
                   <circle cx="438.9" cy="125.0" r="6" class="dg-fill-link"/>
-                  <text x="448.8517644842039" y="128.97391422816932" text-anchor="start" class="dg-mn-ink">GEMV b=32</text>
+                  <text x="420" y="101" text-anchor="end" class="dg-mn-ink">GEMV batch 32</text>
+                  <text x="420" y="118" text-anchor="end" class="dg-c">weights 讀一次，32 個請求各算一次</text>
                   <circle cx="602.9" cy="82.7" r="6" class="dg-fill-link"/>
-                  <text x="602.9" y="106.7" text-anchor="middle" class="dg-mn-ink">GEMM 4096</text>
-                  <text x="234.69687297511268" y="87.47808468162214" text-anchor="middle" class="dg-h">memory-bound</text>
+                  <text x="602.9" y="106.7" text-anchor="middle" class="dg-mn-ink">GEMM</text>
+                  <text x="234.7" y="54" text-anchor="middle" class="dg-h">memory-bound</text>
+                  <text x="234.7" y="73" text-anchor="middle" class="dg-c">碰到斜線，速度由頻寬決定</text>
                   <text x="629.3926275396518" y="162.1988462526897" text-anchor="middle" class="dg-h">compute-bound</text>
+                  <text x="629.4" y="181" text-anchor="middle" class="dg-c">碰到平頂，</text>
+                  <text x="629.4" y="198" text-anchor="middle" class="dg-c">速度由算力決定</text>
+                  <path d="M287.3,288 L287.3,214" class="dg-soft-link dg-dash" marker-end="url(#l10v-rf-ah)"/>
+                  <text x="298" y="246" class="dg-c">從 intensity 往上，</text>
+                  <text x="298" y="263" class="dg-c">碰到屋頂就是上限</text>
                 </svg>
               </div>
-              <figcaption>一個 kernel 最快能跑多快？在橫軸找到它的 intensity，往上碰到屋頂就是上限。Ridge 左邊碰到的是斜線，速度由頻寬決定；右邊碰到的是平頂，速度由算力決定。H200、BF16。五個點是五種運算，intensity 怎麼算在下一節；batch 32 的 GEMV 是 32，因為同一份 weights 讀一次給 32 個請求各算一次；decode attention 那一點用 Llama 3 70B 算，是 8。</figcaption>
+              <figcaption>H200、BF16。GEMV 是矩陣乘向量，GEMM 是矩陣乘矩陣；decode attention 用 Llama 3 70B 的 GQA 算。</figcaption>
             </figure>
               <p>Batch 1 的 GEMV（矩陣乘向量）只到 4.8 TFLOP/s，約 peak 的 0.5%。這張圖的結論是：<strong>memory-bound 的 kernel，換更快的算力沒有用</strong>，只能少搬 bytes，或讓每個 byte 多用幾次。</p>
               <details class="gloss" id="n-attn">
@@ -697,7 +716,7 @@
               <p id="i3-3"><b>Batching 的效果：分攤得了 weights，分攤不了 KV cache。</b>Weights 是所有請求共用的，KV cache 是每個請求自己的，所以 batch 對兩者的效果不同：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="折線圖，橫軸是 batch size，從 0 到 256；縱軸是 arithmetic intensity，0 到 300 FLOP/B，BF16。Weights 的線從 batch 1 的 1 一路直線上升，到 batch 256 是 256，在 batch 約 206 時碰到 ridge。Ridge 是一條灰色的水平虛線，在 206。Decode attention 是兩條深紅色的平線，batch 變大也不動：實線是 GQA（8 個 query head 共用一份 K、V），約 8；虛線是 MHA（每個 query head 各有一份），約 1，貼著橫軸。">
+                <svg viewBox="0 0 720 348" role="img" aria-label="折線圖，橫軸是 batch size，從 0 到 256；縱軸是 arithmetic intensity，0 到 300 FLOP/B，BF16。Weights 讀一份，batch 裡每個 token 都用，所以它的線從 batch 1 的 1 一路直線上升，到 batch 256 是 256，在 batch 約 206 時碰到 ridge。Ridge 是一條灰色的水平虛線，在 206。Decode attention 是兩條深紅色的平線，每個請求讀的是自己的 KV cache，別人用不到，所以 batch 變大也不動：實線是 GQA（Llama 3 70B，8 個 query head 共用一份 K、V），約 8；虛線是 MHA（每個 query head 各有一份），約 1，貼著橫軸。">
                   <defs><marker id="l10v-bt-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-bt-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M70,252 L600,252" class="dg-link"/>
                   <path d="M70,252 L70,30" class="dg-link"/>
@@ -710,82 +729,94 @@
                   <text x="335.0" y="270" text-anchor="middle" class="dg-mn">128</text>
                   <text x="467.5" y="270" text-anchor="middle" class="dg-mn">192</text>
                   <text x="600.0" y="270" text-anchor="middle" class="dg-mn">256</text>
-                  <text x="335.0" y="292" text-anchor="middle" class="dg-c">batch size（同時 decode 的請求數）</text>
+                  <text x="335.0" y="292" text-anchor="middle" class="dg-c">batch size（同時 decode 的請求數）；縱軸是 arithmetic intensity</text>
                   <text x="62" y="18" text-anchor="start" class="dg-c">FLOP/B</text>
                   <path d="M70,99.6 L600,99.6" class="dg-soft-link dg-dash"/>
                   <text x="608" y="103.56" class="dg-cb">ridge 206</text>
                   <path d="M72.1,251.3 L600.0,62.6" class="dg-link"/>
                   <text x="608.0" y="66.55999999999997" class="dg-cb">weights</text>
-                  <text x="608.0" y="82.55999999999997" class="dg-c">≈ batch</text>
+                  <text x="608.0" y="82.55999999999997" class="dg-c">intensity ≈ batch</text>
                   <circle cx="496.5" cy="99.6" r="5" class="dg-fill-link"/>
                   <text x="488.484375" y="89.56" text-anchor="end" class="dg-c">batch ≈ 206 碰到 ridge</text>
                   <path d="M72.1,246.1 L600.0,246.1" class="dg-link-key"/>
                   <path d="M72.1,251.3 L600.0,251.3" class="dg-link-key dg-dash"/>
                   <text x="608" y="220.08" class="dg-k">attention</text>
-                  <text x="608" y="236.08" class="dg-k">GQA 8、MHA 1</text>
+                  <text x="608" y="236.08" class="dg-k">intensity 不變</text>
+                  <text x="336" y="142" text-anchor="end" class="dg-cb">weights：讀一份，整批 token 共用</text>
+                  <text x="596" y="236" text-anchor="end" class="dg-c">每個請求讀自己的 KV cache，別人用不到</text>
+                  <path d="M70,314 L100,314" class="dg-link-key"/>
+                  <text x="110" y="318" class="dg-c">GQA 約 8：8 個 query head 共用一份 K、V</text>
+                  <path d="M70,334 L100,334" class="dg-link-key dg-dash"/>
+                  <text x="110" y="338" class="dg-c">MHA 約 1：每個 query head 各有一份 K、V</text>
                 </svg>
               </div>
-              <figcaption>Batch 變大，decode 的 intensity 跟著變大嗎？Weights 會：一份 weights 讀一次，給 batch 裡每個 token 用。Attention 不會：每個請求讀的是自己的 KV cache，別人用不到，所以深紅色的線是平的（深紅實線是 GQA，以 Llama 3 70B 為例，8 個 query head 共用一份 K、V，約 8，8B 是 4；深紅虛線是 MHA，每個 query head 各有一份；灰色虛線是 ridge）。H200、BF16。</figcaption>
+              <figcaption>GQA 那條線用 Llama 3 70B 算（8B 是 4）；H200、BF16。</figcaption>
             </figure>
               <p>所以 <strong>batch 加大之後，一步 decode 的時間會越來越由 KV cache 的讀取決定</strong>。</p>
               <p>Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉的例子是 Llama 3 8B、每個請求的前文有 4K 個 token，batch 從 1 加到 32：weights 還是只讀一份，KV cache 卻從可以忽略變成和 weights 差不多大，一步要讀的量和時間都變成 2 倍。<strong>所以整張 GPU 每秒產出的 token 只多 16 倍，不是 32 倍</strong>。</p>
               <p id="i3-4"><b>Context 長度對 decode 的影響：KV cache 越大，每一步越慢。</b>Context 長度是前文有幾個 token，也就是 KV cache 存的 token 數 n。例子是 Llama 3 8B、batch 16、BF16。Weights 16.1 GB 每一步讀一次，和長度無關；KV cache 每個 token 128 KiB，隨 batch × 長度成長。一步的時間約等於讀的總量 ÷ 4.8 TB/s：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="堆疊長條圖，Llama 3 8B、batch 16、BF16，一步 decode 要從 HBM 讀多少。五根長條是 context 1K、4K、8K、16K、32K。每根底部是 weights 16.1 GB，藍色，長度都一樣；上面是 KV cache，粉色，32K 那一段是深紅色。總量依序是 18.2、24.7、33.3、50.5、84.8 GB，一步的時間依序是 3.8、5.1、6.9、10.5、17.7 毫秒。">
+                <svg viewBox="0 0 720 314" role="img" aria-label="堆疊長條圖，Llama 3 8B、batch 16、BF16，一步 decode 要從 HBM 讀多少。五根長條是 context 1K、4K、8K、16K、32K。每根底部是 weights 16.1 GB，藍色，每一步讀一次，和 context 長度無關，所以都一樣高；上面是 KV cache，粉色，等於 batch 16 × 長度 × 128 KiB；32K 那一段是深紅色，是 weights 的 4 倍多。總量依序是 18.2、24.7、33.3、50.5、84.8 GB，一步的時間依序是 3.8、5.1、6.9、10.5、17.7 毫秒，32K 是 1K 的 4.7 倍。">
                   <defs><marker id="l10v-cx-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-cx-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <path d="M70,238 L550,238" class="dg-link"/>
-                  <text x="64" y="242.0" text-anchor="end" class="dg-mn">0</text>
-                  <text x="64" y="175.33333333333334" text-anchor="end" class="dg-mn">30</text>
-                  <text x="64" y="108.66666666666669" text-anchor="end" class="dg-mn">60</text>
-                  <text x="64" y="42.0" text-anchor="end" class="dg-mn">90</text>
-                  <text x="64" y="22" text-anchor="end" class="dg-mn">GB</text>
-                  <rect x="90" y="202.22222222222223" width="56" height="35.77777777777777" class="dg-n-c"/>
-                  <rect x="90" y="197.44444444444446" width="56" height="4.7777777777777715" class="dg-n-d"/>
-                  <text x="118" y="189.55555555555554" text-anchor="middle" class="dg-mn-ink">18.2 GB</text>
-                  <text x="118" y="256" text-anchor="middle" class="dg-cb">1K</text>
-                  <text x="118" y="274" text-anchor="middle" class="dg-mn">3.8 ms</text>
-                  <rect x="182" y="202.22222222222223" width="56" height="35.77777777777777" class="dg-n-c"/>
-                  <rect x="182" y="183.13333333333333" width="56" height="19.088888888888903" class="dg-n-d"/>
-                  <text x="210" y="175.11111111111111" text-anchor="middle" class="dg-mn-ink">24.7 GB</text>
-                  <text x="210" y="256" text-anchor="middle" class="dg-cb">4K</text>
-                  <text x="210" y="274" text-anchor="middle" class="dg-mn">5.1 ms</text>
-                  <rect x="274" y="202.22222222222223" width="56" height="35.77777777777777" class="dg-n-c"/>
-                  <rect x="274" y="164.04444444444442" width="56" height="38.177777777777806" class="dg-n-d"/>
-                  <text x="302" y="156.0" text-anchor="middle" class="dg-mn-ink">33.3 GB</text>
-                  <text x="302" y="256" text-anchor="middle" class="dg-cb">8K</text>
-                  <text x="302" y="274" text-anchor="middle" class="dg-mn">6.9 ms</text>
-                  <rect x="366" y="202.22222222222223" width="56" height="35.77777777777777" class="dg-n-c"/>
-                  <rect x="366" y="125.86666666666667" width="56" height="76.35555555555555" class="dg-n-d"/>
-                  <text x="394" y="117.77777777777777" text-anchor="middle" class="dg-mn-ink">50.5 GB</text>
-                  <text x="394" y="256" text-anchor="middle" class="dg-cb">16K</text>
-                  <text x="394" y="274" text-anchor="middle" class="dg-mn">10.5 ms</text>
-                  <rect x="458" y="202.22222222222223" width="56" height="35.77777777777777" class="dg-n-c"/>
-                  <rect x="458" y="49.51111111111112" width="56" height="152.7111111111111" class="dg-n-focus"/>
-                  <text x="486" y="41.55555555555557" text-anchor="middle" class="dg-k">84.8 GB</text>
-                  <text x="486" y="256" text-anchor="middle" class="dg-cb">32K</text>
-                  <text x="486" y="274" text-anchor="middle" class="dg-mn">17.7 ms</text>
-                  <text x="64" y="274" text-anchor="end" class="dg-c">一步</text>
-                  <rect x="560" y="120" width="16" height="14" class="dg-n-d"/>
-                  <text x="584" y="132" class="dg-cb">KV cache</text>
-                  <text x="584" y="150" class="dg-c">16 × 長度 × 128 KiB</text>
-                  <rect x="560" y="180" width="16" height="14" class="dg-n-c"/>
-                  <text x="584" y="192" class="dg-cb">weights 16.1 GB</text>
-                  <text x="584" y="210" class="dg-c">每一步讀一次</text>
+                  <path d="M70,264 L550,264" class="dg-link"/>
+                  <text x="64" y="268" text-anchor="end" class="dg-mn">0</text>
+                  <text x="64" y="201.333" text-anchor="end" class="dg-mn">30</text>
+                  <text x="64" y="134.667" text-anchor="end" class="dg-mn">60</text>
+                  <text x="64" y="68" text-anchor="end" class="dg-mn">90</text>
+                  <text x="64" y="48" text-anchor="end" class="dg-mn">GB</text>
+                  <rect x="90" y="228.222" width="56" height="35.77777777777777" class="dg-n-c"/>
+                  <rect x="90" y="223.444" width="56" height="4.7777777777777715" class="dg-n-d"/>
+                  <text x="118" y="215.556" text-anchor="middle" class="dg-mn-ink">18.2 GB</text>
+                  <text x="118" y="282" text-anchor="middle" class="dg-cb">1K</text>
+                  <text x="118" y="300" text-anchor="middle" class="dg-mn">3.8 ms</text>
+                  <rect x="182" y="228.222" width="56" height="35.77777777777777" class="dg-n-c"/>
+                  <rect x="182" y="209.133" width="56" height="19.088888888888903" class="dg-n-d"/>
+                  <text x="210" y="201.111" text-anchor="middle" class="dg-mn-ink">24.7 GB</text>
+                  <text x="210" y="282" text-anchor="middle" class="dg-cb">4K</text>
+                  <text x="210" y="300" text-anchor="middle" class="dg-mn">5.1 ms</text>
+                  <rect x="274" y="228.222" width="56" height="35.77777777777777" class="dg-n-c"/>
+                  <rect x="274" y="190.044" width="56" height="38.177777777777806" class="dg-n-d"/>
+                  <text x="302" y="182" text-anchor="middle" class="dg-mn-ink">33.3 GB</text>
+                  <text x="302" y="282" text-anchor="middle" class="dg-cb">8K</text>
+                  <text x="302" y="300" text-anchor="middle" class="dg-mn">6.9 ms</text>
+                  <rect x="366" y="228.222" width="56" height="35.77777777777777" class="dg-n-c"/>
+                  <rect x="366" y="151.867" width="56" height="76.35555555555555" class="dg-n-d"/>
+                  <text x="394" y="143.778" text-anchor="middle" class="dg-mn-ink">50.5 GB</text>
+                  <text x="394" y="282" text-anchor="middle" class="dg-cb">16K</text>
+                  <text x="394" y="300" text-anchor="middle" class="dg-mn">10.5 ms</text>
+                  <rect x="458" y="228.222" width="56" height="35.77777777777777" class="dg-n-c"/>
+                  <rect x="458" y="75.5111" width="56" height="152.7111111111111" class="dg-n-focus"/>
+                  <text x="486" y="67.5556" text-anchor="middle" class="dg-k">84.8 GB</text>
+                  <text x="486" y="282" text-anchor="middle" class="dg-cb">32K</text>
+                  <text x="486" y="300" text-anchor="middle" class="dg-mn">17.7 ms</text>
+                  <text x="64" y="300" text-anchor="end" class="dg-c">一步</text>
+                  <text x="12" y="20" class="dg-h">Context 越長，KV cache 越大，一步越慢</text>
+                  <text x="524" y="104" class="dg-k">KV cache 68.7 GB：</text>
+                  <text x="524" y="300" class="dg-k">1K 的 4.7 倍</text>
+                  <rect x="536" y="146" width="14" height="14" rx="2" class="dg-n-d"/>
+                  <text x="558" y="158" class="dg-cb">KV cache</text>
+                  <text x="558" y="176" class="dg-c">batch 16 × 長度</text>
+                  <text x="558" y="193" class="dg-c">× 128 KiB</text>
+                  <rect x="536" y="212" width="14" height="14" rx="2" class="dg-n-c"/>
+                  <text x="558" y="224" class="dg-cb">weights 16.1 GB</text>
+                  <text x="558" y="242" class="dg-c">每一步讀一次，</text>
+                  <text x="558" y="259" class="dg-c">和長度無關</text>
+                  <text x="524" y="121" class="dg-k">weights 的 4 倍多</text>
                 </svg>
               </div>
-              <figcaption>Context 變長，一步 decode 慢在哪裡？藍色的 weights 每一步讀一次，和長度無關；粉色的 KV cache 隨 batch × 長度成長。32K 時 KV cache（深紅）已經是 weights 的 4 倍多，一步的時間是 1K 的 4.7 倍。時間 = 總 bytes ÷ 4.8 TB/s。</figcaption>
+              <figcaption>一步的時間 = 要讀的總 bytes ÷ 4.8 TB/s；Llama 3 8B、BF16、H200。</figcaption>
             </figure>
               <p>1 秒除以圖上每一步的時間，就是每個請求的速度上限（本文用同一組數字算的，實際會更慢）：1K 時每秒 263 個 token，32K 時只剩 57 個，這時一步要讀的 bytes 有八成是 KV cache。所以 <strong>長 context 的 decode，速度由要讀多少 KV cache 決定</strong>：時間花在讀記憶體，不在運算。Batch 和 context 都會加大每一步要讀的 bytes：要維持同樣的每步時間，context 變長，batch 就得調小。</p>
               <p id="i3-5"><b>MoE 的 batching：batch 被分給各個 expert。</b>上面的分析假設每個 token 都用同一組 weights，一般的 model 是這樣。MoE（mixture of experts，Inference Basics〈<a href="l09.html#i5">MoE</a>〉）改的是 FFN（feed-forward network）：每一層在 attention 之後的那幾個大矩陣乘法，每個 token 各自算，占了 model 大部分的 weights。MoE 把每一層的 FFN 換成很多組，每一組叫一個 expert，每個 token 只送到其中幾組。</p>
               <p>例如 DeepSeek-V3（DeepSeek 的開放 MoE model）每層有 256 個 expert，每個 token 用 8 個。所以一步 batch B 個 token，每個 expert 平均只分到 B × 8 ÷ 256 = B ÷ 32 個：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 248" role="img" aria-label="左右兩個面板。左邊是 dense model：256 個 token 都送進同一組 FFN weights，所以每個 weight 讀一次用 256 次。右邊是 MoE，DeepSeek-V3 的設定：256 個 token 經過 router，每個 token 只送到 256 個 expert 裡的 8 個；畫出 E0 到 E7 和省略號，每個 expert 平均只分到約 8 個 token，每個 weight 讀一次只用約 8 次，深紅色。">
+                <svg viewBox="0 0 720 268" role="img" aria-label="左右兩個面板。左邊是 dense model（不是 MoE 的一般 model）：256 個 token 都送進同一組 FFN weights，所以每個 weight 讀一次用 256 次，intensity 約 256，高於 ridge 206。右邊是 MoE，DeepSeek-V3 的設定：256 個 token 經過 router，每個 token 只送到 256 個 expert 裡的 8 個；畫出 E0 到 E7 和省略號，假設平均分配，每個 expert 只分到 256 × 8 ÷ 256 = 8 個 token，每個 weight 讀一次只用約 8 次，深紅色；intensity 約 8，低於 ridge 206，又回到 memory-bound。">
                   <defs><marker id="l10v-me-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-me-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="8" y="8" width="252" height="232" rx="6" class="dg-panel"/>
-                  <rect x="276" y="8" width="436" height="232" rx="6" class="dg-panel"/>
-                  <text x="134" y="32" text-anchor="middle" class="dg-h">Dense</text>
+                  <rect x="8" y="8" width="252" height="252" rx="6" class="dg-panel"/>
+                  <rect x="276" y="8" width="436" height="252" rx="6" class="dg-panel"/>
+                  <text x="134" y="32" text-anchor="middle" class="dg-h">Dense：一般的 model</text>
                   <text x="494" y="32" text-anchor="middle" class="dg-h">MoE：每個 token 用 256 個 expert 裡的 8 個</text>
                   <rect x="34" y="50" width="200" height="36" rx="4" class="dg-n-n"/>
                   <text x="134" y="73.0" text-anchor="middle" class="dg-ls">batch：256 tokens</text>
@@ -826,11 +857,13 @@
                   <rect x="628" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
                   <text x="648" y="168.0" text-anchor="middle" class="dg-ls">E7</text>
                   <text x="692" y="168" text-anchor="middle" class="dg-cb">…</text>
-                  <text x="494" y="198" text-anchor="middle" class="dg-k">每個 expert 平均分到 256 × 8 ÷ 256 ≈ 8 個 token</text>
+                  <text x="494" y="198" text-anchor="middle" class="dg-k">每個 expert 平均分到 256 token × 8 ÷ 256 = 8 個</text>
                   <text x="494" y="220" text-anchor="middle" class="dg-cb">每個 weight 讀一次只用約 8 次 → intensity ≈ 8</text>
+                  <text x="134" y="236" text-anchor="middle" class="dg-c">高於 ridge 206</text>
+                  <text x="494" y="242" text-anchor="middle" class="dg-cb">低於 ridge 206：又回到 memory-bound</text>
                 </svg>
               </div>
-              <figcaption>同樣 batch 256，MoE 的 expert 分到幾個 token？Dense model（不是 MoE 的一般 model）的一組 weights 給全部 256 個 token 用；MoE 的每個 expert 平均只分到 8 個 token（batch 256 × 每個 token 用 8 個 expert ÷ 256 個 expert），又回到 memory-bound 的那一側。假設 token 平均分給各個 expert，畫出 256 個 expert 裡的 8 個。</figcaption>
+              <figcaption>DeepSeek-V3 的設定，畫出 256 個 expert 裡的 8 個；假設 token 平均分給各個 expert。</figcaption>
             </figure>
               <p>要讀的 weights 卻沒有跟著變少：batch 64 時，64 個 token 各挑 8 個 expert，大多數 expert 都至少被挑到一次，weights 大半要讀進來，每個 expert 平均卻只算 2 個 token。</p>
               <p>要讓每個 expert 也分到約 206 個 token（碰到 ridge），一步要 206 × 32 ≈ 6,600 個 token。</p>
@@ -846,7 +879,7 @@
               <p id="i4-1"><b>H200 的組成：132 個 SM、L2、HBM。</b>H200 屬於 Hopper 這一代（和 H100 同一代）。132 個 SM 共用一個 L2 和六個 HBM stack，每個 SM 有自己的 registers 和 256 KB 的 SRAM（晶片上的靜態記憶體，比 HBM 快得多，也小得多）；這 256 KB 在後面放大一個 SM 的圖裡叫 L1／shared memory：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 330" role="img" aria-label="H200 的版面。中間是 132 個小方塊，排成 12 乘 11，代表 132 個 SM，其中一個是深紅色，標註每個 SM 有 registers 和 256 KB SRAM。SM 下面是所有 SM 共用的 L2 cache，50 MB。左右各三個 HBM3e stack，每個 24 GB，六個合計 141 GB 可用，頻寬 4.8 TB/s。最右邊一個箭頭標著 NVLink，900 GB/s，是兩個方向合計，每個方向 450 GB/s，連到其他 GPU。">
+                <svg viewBox="0 0 720 358" role="img" aria-label="H200 的版面。中間是 132 個小方塊，排成 12 乘 11，代表 132 個 SM，其中一個是深紅色，標註每個 SM 有 registers 和 256 KB SRAM。SM 下面是所有 SM 共用的 L2 cache，50 MB。左右各三個 HBM3e stack，每個 24 GB，六個合計 141 GB 可用，頻寬 4.8 TB/s。最右邊是 NVLink，從 GPU die 接出去，900 GB/s，是兩個方向合計，每個方向 450 GB/s，連到其他 GPU。">
                   <defs><marker id="l10v-hl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-hl-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="124" y="8" width="380" height="314" rx="6" class="dg-panel"/>
                   <text x="314" y="30" text-anchor="middle" class="dg-h">GPU die</text>
@@ -1004,67 +1037,86 @@
                   <text x="566" y="260.0" text-anchor="middle" class="dg-l">HBM3e</text>
                   <text x="566" y="277.0" text-anchor="middle" class="dg-c">24 GB</text>
                   <path d="M110,165 L124,165 M504,165 L518,165" class="dg-link"/>
-                  <path d="M614,165 L640,165" class="dg-link" marker-end="url(#l10v-hl-ah)"/>
+                  <path d="M504,119 L629,119 L629,165" class="dg-link"/>
+                  <path d="M628,165 L640,165" class="dg-link" marker-end="url(#l10v-hl-ah)"/>
                   <rect x="644" y="120" width="68" height="90" rx="4" class="dg-n-b"/>
                   <text x="678" y="152" text-anchor="middle" class="dg-ls">NVLink</text>
                   <text x="678" y="172" text-anchor="middle" class="dg-mn-ink">900</text>
                   <text x="678" y="190" text-anchor="middle" class="dg-mn">GB/s</text>
+                  <text x="314" y="346" text-anchor="middle" class="dg-cb">HBM3e：6 × 24 GB，可用 141 GB，合計 4.8 TB/s</text>
+                  <text x="678" y="92" text-anchor="middle" class="dg-c">通往</text>
+                  <text x="678" y="109" text-anchor="middle" class="dg-c">其他 GPU</text>
+                  <text x="678" y="230" text-anchor="middle" class="dg-c">雙向合計</text>
+                  <text x="678" y="248" text-anchor="middle" class="dg-c">單向 450</text>
                 </svg>
               </div>
-              <figcaption>H200 由哪些部分組成？132 個 SM 共用一個 50 MB 的 L2，再接到六個 HBM3e stack（6 × 24 GB，可用 141 GB，4.8 TB/s）。灰色是 HBM，藍色是 L2，黃色是通往其他 GPU 的 NVLink（900 GB/s 是兩個方向合計，每個方向 450 GB/s）。依 Hopper whitepaper 與 H200 datasheet。</figcaption>
+              <figcaption>NVLink 從 GPU die 接出去，不經過 HBM。依 Hopper whitepaper 與 H200 datasheet。</figcaption>
             </figure>
               <p id="i4-2"><b>SM 的結構：四個 partition，各有一個 warp scheduler 與一個 Tensor Core。</b>第 1 章說每個 SM 有 4 個 warp scheduler，它們各自帶著一份 register 和一組運算單元，就是四個 partition：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="一個 SM 分成四個 partition，左右並排。每個 partition 由上到下是：warp scheduler，每個 cycle 發一條 warp 指令；64 KB registers；32 個 FP32 core；一個 Tensor Core，深紅色。四個 partition 下面是共用的 L1／shared memory，256 KB。最上面註記：最多 64 個 warp、2,048 個 thread 常駐。">
+                <svg viewBox="0 0 720 350" role="img" aria-label="一個 SM 分成四個 partition，左右並排。每個 partition 由上到下是：warp scheduler，每個 cycle 發一條 warp 指令，所以一個 SM 每個 cycle 最多發四條；64 KB registers；32 個 FP32 core，做矩陣乘法以外的運算；一個 Tensor Core，做矩陣乘法，深紅色。四個 partition 下面是共用的 L1／shared memory，256 KB。最上面註記：最多 64 個 warp、2,048 個 thread 常駐。">
                   <defs><marker id="l10v-sp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-sp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="8" y="8" width="704" height="284" rx="6" class="dg-panel"/>
-                  <text x="360" y="32" text-anchor="middle" class="dg-h">1 個 SM：最多 64 個 warp（2,048 個 thread）常駐</text>
-                  <rect x="22" y="44" width="160" height="192" rx="6" class="dg-panel"/>
-                  <text x="102" y="64" text-anchor="middle" class="dg-mn">partition 0</text>
-                  <rect x="32" y="74" width="140" height="34" rx="4" class="dg-n-b"/>
-                  <text x="102" y="96.0" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <rect x="32" y="114" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="102" y="136.0" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="32" y="154" width="140" height="34" rx="4" class="dg-n-a"/>
-                  <text x="102" y="176.0" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <rect x="32" y="194" width="140" height="34" rx="4" class="dg-n-focus"/>
-                  <text x="102" y="216.0" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <rect x="194" y="44" width="160" height="192" rx="6" class="dg-panel"/>
-                  <text x="274" y="64" text-anchor="middle" class="dg-mn">partition 1</text>
-                  <rect x="204" y="74" width="140" height="34" rx="4" class="dg-n-b"/>
-                  <text x="274" y="96.0" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <rect x="204" y="114" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="274" y="136.0" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="204" y="154" width="140" height="34" rx="4" class="dg-n-a"/>
-                  <text x="274" y="176.0" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <rect x="204" y="194" width="140" height="34" rx="4" class="dg-n-focus"/>
-                  <text x="274" y="216.0" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <rect x="366" y="44" width="160" height="192" rx="6" class="dg-panel"/>
-                  <text x="446" y="64" text-anchor="middle" class="dg-mn">partition 2</text>
-                  <rect x="376" y="74" width="140" height="34" rx="4" class="dg-n-b"/>
-                  <text x="446" y="96.0" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <rect x="376" y="114" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="446" y="136.0" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="376" y="154" width="140" height="34" rx="4" class="dg-n-a"/>
-                  <text x="446" y="176.0" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <rect x="376" y="194" width="140" height="34" rx="4" class="dg-n-focus"/>
-                  <text x="446" y="216.0" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <rect x="538" y="44" width="160" height="192" rx="6" class="dg-panel"/>
-                  <text x="618" y="64" text-anchor="middle" class="dg-mn">partition 3</text>
-                  <rect x="548" y="74" width="140" height="34" rx="4" class="dg-n-b"/>
-                  <text x="618" y="96.0" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <rect x="548" y="114" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="618" y="136.0" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="548" y="154" width="140" height="34" rx="4" class="dg-n-a"/>
-                  <text x="618" y="176.0" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <rect x="548" y="194" width="140" height="34" rx="4" class="dg-n-focus"/>
-                  <text x="618" y="216.0" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <rect x="22" y="244" width="676" height="36" rx="4" class="dg-n-c"/>
-                  <text x="360" y="267.0" text-anchor="middle" class="dg-ls">L1 / shared memory · 256 KB（四個 partition 共用）</text>
+                  <rect x="8" y="8" width="704" height="334" rx="6" class="dg-panel"/>
+                  <text x="360" y="32" text-anchor="middle" class="dg-h">1 個 SM：每個 cycle 最多發 4 條 warp 指令</text>
+                  <text x="360" y="52" text-anchor="middle" class="dg-c">最多 64 個 warp（2,048 個 thread）常駐</text>
+                  <rect x="22" y="62" width="160" height="224" rx="6" class="dg-panel"/>
+                  <text x="102" y="78" text-anchor="middle" class="dg-mn">partition 0</text>
+                  <rect x="32" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
+                  <text x="102" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
+                  <text x="102" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
+                  <rect x="32" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
+                  <text x="102" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
+                  <rect x="32" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
+                  <text x="102" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
+                  <text x="102" y="216" text-anchor="middle" class="dg-c">其他運算</text>
+                  <rect x="32" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
+                  <text x="102" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
+                  <text x="102" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
+                  <rect x="194" y="62" width="160" height="224" rx="6" class="dg-panel"/>
+                  <text x="274" y="78" text-anchor="middle" class="dg-mn">partition 1</text>
+                  <rect x="204" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
+                  <text x="274" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
+                  <text x="274" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
+                  <rect x="204" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
+                  <text x="274" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
+                  <rect x="204" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
+                  <text x="274" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
+                  <text x="274" y="216" text-anchor="middle" class="dg-c">其他運算</text>
+                  <rect x="204" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
+                  <text x="274" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
+                  <text x="274" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
+                  <rect x="366" y="62" width="160" height="224" rx="6" class="dg-panel"/>
+                  <text x="446" y="78" text-anchor="middle" class="dg-mn">partition 2</text>
+                  <rect x="376" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
+                  <text x="446" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
+                  <text x="446" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
+                  <rect x="376" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
+                  <text x="446" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
+                  <rect x="376" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
+                  <text x="446" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
+                  <text x="446" y="216" text-anchor="middle" class="dg-c">其他運算</text>
+                  <rect x="376" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
+                  <text x="446" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
+                  <text x="446" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
+                  <rect x="538" y="62" width="160" height="224" rx="6" class="dg-panel"/>
+                  <text x="618" y="78" text-anchor="middle" class="dg-mn">partition 3</text>
+                  <rect x="548" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
+                  <text x="618" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
+                  <text x="618" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
+                  <rect x="548" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
+                  <text x="618" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
+                  <rect x="548" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
+                  <text x="618" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
+                  <text x="618" y="216" text-anchor="middle" class="dg-c">其他運算</text>
+                  <rect x="548" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
+                  <text x="618" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
+                  <text x="618" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
+                  <rect x="22" y="294" width="676" height="36" rx="4" class="dg-n-c"/>
+                  <text x="360" y="317" text-anchor="middle" class="dg-ls">L1 / shared memory · 256 KB（四個 partition 共用）</text>
                 </svg>
               </div>
-              <figcaption>一個 SM 裡面長什麼樣？四個 partition 各有一個 warp scheduler，每個 cycle 各發一條 warp 指令，所以一個 SM 每個 cycle 最多發四條。每個 partition 有一個 Tensor Core（深紅），矩陣乘法由它做；其他運算交給 FP32 core。</figcaption>
+              <figcaption>矩陣乘法走 Tensor Core，其他運算走 FP32 core；四個 partition 的組成相同。</figcaption>
             </figure>
               <p id="i4-3"><b>Tensor Core：一條指令做一小塊矩陣乘法，peak 只有矩陣乘法拿得到。</b>LLM 的 FLOP 超過 99% 是矩陣乘法，softmax 和 normalization（把每個 token 的那串數字縮放到同一個尺度的運算）只占很小一部分。Tensor Core 是專門做 D = A × B + C 的電路，一條指令處理一整塊：</p>
               <figure class="diagram">
@@ -1225,11 +1277,12 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                    4 KB × 132 = 541 KB → 541 KB ÷ 250 ns ≈ 2.2 TB/s，peak 的 45%</code></pre></figure>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 236" role="img" aria-label="兩條代表 HBM 的水管，長度都是 250 奈秒。上面是寫法直接的 kernel（每個 thread 一次只讀 4 bytes）：每個 SM 只有 4 KB 在路上，水管裡的小方塊很稀疏，得到 2.2 TB/s，是 peak 的 45%，深紅色。下面是跑滿的情況：每個 SM 約 9 KB 在路上，方塊排滿，得到 4.8 TB/s。最上方寫著公式：頻寬等於路上的 bytes 除以延遲。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="兩條代表 HBM 的水管，長度都是 250 奈秒。上面是寫法直接的 kernel（每個 thread 一次只讀 4 bytes）：每個 SM 只有 4 KB 在路上，132 個 SM 合計 541 KB，水管裡的小方塊很稀疏，得到 2.2 TB/s，是 peak 的 45%，深紅色。下面是跑滿的情況：每個 SM 約 9 KB 在路上，132 個 SM 合計 1.2 MB，方塊排滿，得到 4.8 TB/s。最上方寫著公式：頻寬等於路上的 bytes 除以延遲。最下方：要放滿水管，就要很多讀取同時在路上，頻寬靠平行才拿得到。">
                   <defs><marker id="l10v-ll-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-ll-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="360" y="26" text-anchor="middle" class="dg-h">bandwidth = bytes in flight ÷ latency</text>
-                  <text x="12" y="74" class="dg-mn-ink">naive kernel</text>
+                  <text x="360" y="26" text-anchor="middle" class="dg-h">頻寬 = 在路上的 bytes ÷ latency</text>
+                  <text x="12" y="74" class="dg-mn-ink">寫法直接的 kernel</text>
                   <text x="12" y="94" class="dg-c">每個 SM 4 KB 在路上</text>
+                  <text x="12" y="111" class="dg-c">132 個合計 541 KB</text>
                   <rect x="170" y="56" width="380" height="44" rx="6" class="dg-panel"/>
                   <rect x="176.0" y="64" width="32.22222222222222" height="28" rx="3" class="dg-n-a"/>
                   <rect x="271.0" y="64" width="32.22222222222222" height="28" rx="3" class="dg-n-a"/>
@@ -1237,8 +1290,9 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                   <rect x="461.0" y="64" width="32.22222222222222" height="28" rx="3" class="dg-n-a"/>
                   <path d="M554,78 L574,78" class="dg-link" marker-end="url(#l10v-ll-ah)"/>
                   <text x="580" y="83" class="dg-k">2.2 TB/s（45%）</text>
-                  <text x="12" y="160" class="dg-mn-ink">full pipe</text>
+                  <text x="12" y="160" class="dg-mn-ink">跑滿</text>
                   <text x="12" y="180" class="dg-c">每個 SM ≈ 9 KB 在路上</text>
+                  <text x="12" y="197" class="dg-c">132 個合計 1.2 MB</text>
                   <rect x="170" y="142" width="380" height="44" rx="6" class="dg-panel"/>
                   <rect x="176.0" y="150" width="32.22222222222222" height="28" rx="3" class="dg-n-a"/>
                   <rect x="218.22222222222223" y="150" width="32.22222222222222" height="28" rx="3" class="dg-n-a"/>
@@ -1252,10 +1306,11 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                   <path d="M554,164 L574,164" class="dg-link" marker-end="url(#l10v-ll-ah)"/>
                   <text x="580" y="169" class="dg-cb">4.8 TB/s（100%）</text>
                   <path d="M170,218 L550,218" class="dg-soft-link"/>
-                  <text x="360" y="212" text-anchor="middle" class="dg-c">← HBM latency：約 250 ns（約 500 cycles）→</text>
+                  <text x="360" y="212" text-anchor="middle" class="dg-c">← 水管的長度 = HBM latency：約 250 ns（約 500 cycles）→</text>
+                  <text x="360" y="248" text-anchor="middle" class="dg-cb">要放滿水管，就要很多讀取同時在路上：頻寬靠平行才拿得到</text>
                 </svg>
               </div>
-              <figcaption>頻寬為什麼要靠平行？HBM 像一條 250 ns 長的水管，每秒送到的量，等於管子裡同時有多少資料除以 250 ns。要讓管子裡的資料多，就要有很多 warp 同時發讀取，這就是平行。上面每個 SM 只放 4 KB 進去，就只拿到 45%；要跑滿 4.8 TB/s，132 個 SM 合計要有 1.2 MB 在路上。數字由本文重算。</figcaption>
+              <figcaption>一個青色方塊是一筆已經發出、還沒送到的資料；數字由本文重算。</figcaption>
             </figure>
               <p>管子的長度是硬體定的，<strong>能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一次搬 4 倍）、讓每個 thread 同時發好幾個彼此獨立的 load，或用 Hopper 的 TMA 一條指令搬一整塊。每一代 GPU 的頻寬變大，要在路上的 bytes 也跟著變多，單靠 thread 一個一個發 load 越來越難做到：每個還在路上的 load，都要先在 register 裡留好放資料的位置，而每個 thread 的 register 有限。所以每一代都加了新的資料搬運硬體，讓一條指令搬更多、少占 register（下面的查閱）。這也解釋了第 1 章的規則：<strong>要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上</strong>。</p>
               <details class="gloss" id="n-datapath">
@@ -1308,48 +1363,53 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
             <h3><span class="idea-no">5</span>GPU 使用率的量測：nvidia-smi、MFU、MBU、DCGM counter、profiler</h3>
             <div class="prose">
               <p>前三章估算 GPU 最快能多快，上一章再看這些上限由晶片裡的哪個單元決定。<strong>實際跑起來，GPU 用得好不好要量</strong>。最常見的錯是看 nvidia-smi 的 GPU-Util：batch 1 的 decode 只用到 0.5% 的算力，它照樣顯示 100%。這一章講該看哪些數字，以及看到之後怎麼判斷下一步。</p>
-              <p id="i5-1"><b>nvidia-smi 的 GPU-Util：量的是有沒有 kernel 在跑，不是算力用了幾成。</b>NVML（nvidia-smi 背後的函式庫）的文件把 GPU utilization 定義成：過去一段取樣時間裡，有一個以上 kernel 在執行的時間比例。只要 kernel 一個接一個，數字就是 100%，不管 kernel 用了幾個 SM、Tensor Core（上一章那個專做矩陣乘法的電路）忙不忙：</p>
+              <p id="i5-1"><b>nvidia-smi 的 GPU-Util：量的是有沒有 kernel 在跑，不是算力用了幾成。</b>NVML（nvidia-smi 背後的函式庫）的文件把 GPU utilization 定義成：過去一段取樣時間裡，有一個以上 kernel 在執行的時間比例。只要 kernel 一個接一個，數字就是 100%，不管 kernel 用了幾個 SM、Tensor Core（上一章那個專做矩陣乘法的電路）忙不忙。下圖的後兩列要靠 counter 才看得到，也就是 GPU 內建的計數器，記錄某個單元忙了多少 cycle，本章後面有一張表：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 214" role="img" aria-label="示意圖，batch 1 的 decode 跑了一段時間。第一列是有沒有 kernel 在跑：一個接一個的 kernel 把整條時間填滿，nvidia-smi 顯示 100%。第二列是 HBM 在傳資料的時間比例（DRAM activity），黃色，畫成約三分之二。第三列是 Tensor Core 在算的時間比例（Tensor activity），只有每個 kernel 裡的一小條，畫成約 0.5%，深紅色。">
+                <svg viewBox="0 0 720 250" role="img" aria-label="示意圖，batch 1 的 decode 跑了一段時間。第一列是有沒有 kernel 在跑：一個接一個的 kernel 把整條時間填滿，nvidia-smi 只看這一列，所以顯示 100%。第二列是 HBM 在傳資料的時間比例（DRAM activity），黃色，畫成約三分之二。第三列是 Tensor Core 在算的時間比例（Tensor activity），只有每個 kernel 裡的一小條，畫成約 0.5%，深紅色。HBM 一忙就是全速在送，Tensor Core 一忙就是全速在算，所以忙碌的時間比例和頻寬、算力用了幾成大致相同。">
                   <defs><marker id="l10v-sm-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-sm-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="12" y="45" class="dg-cb">有 kernel 在跑？</text>
-                  <rect x="160" y="24" width="360" height="30" rx="2" class="dg-n-n"/>
-                  <text x="530" y="45" class="dg-mn-ink">nvidia-smi：100%</text>
-                  <text x="12" y="97" class="dg-cb">HBM 在傳資料？</text>
-                  <rect x="160" y="76" width="360" height="30" rx="2" class="dg-n-n"/>
-                  <text x="530" y="97" class="dg-mn-ink">DRAM activity ≈ 67%</text>
-                  <text x="12" y="149" class="dg-cb">Tensor Core 在算？</text>
-                  <rect x="160" y="128" width="360" height="30" rx="2" class="dg-n-n"/>
-                  <text x="530" y="149" class="dg-k">Tensor activity ≈ 0.5%</text>
-                  <rect x="161.0" y="24" width="58.0" height="30" rx="2" class="dg-n-a"/>
-                  <text x="190.0" y="44" text-anchor="middle" class="dg-mn">k1</text>
-                  <rect x="163.0" y="76" width="40.2" height="30" rx="2" class="dg-n-b"/>
-                  <rect x="187.0" y="128" width="3" height="30" class="dg-n-focus"/>
-                  <rect x="221.0" y="24" width="58.0" height="30" rx="2" class="dg-n-a"/>
-                  <text x="250.0" y="44" text-anchor="middle" class="dg-mn">k2</text>
-                  <rect x="223.0" y="76" width="40.2" height="30" rx="2" class="dg-n-b"/>
-                  <rect x="247.0" y="128" width="3" height="30" class="dg-n-focus"/>
-                  <rect x="281.0" y="24" width="58.0" height="30" rx="2" class="dg-n-a"/>
-                  <text x="310.0" y="44" text-anchor="middle" class="dg-mn">k3</text>
-                  <rect x="283.0" y="76" width="40.2" height="30" rx="2" class="dg-n-b"/>
-                  <rect x="307.0" y="128" width="3" height="30" class="dg-n-focus"/>
-                  <rect x="341.0" y="24" width="58.0" height="30" rx="2" class="dg-n-a"/>
-                  <text x="370.0" y="44" text-anchor="middle" class="dg-mn">k4</text>
-                  <rect x="343.0" y="76" width="40.2" height="30" rx="2" class="dg-n-b"/>
-                  <rect x="367.0" y="128" width="3" height="30" class="dg-n-focus"/>
-                  <rect x="401.0" y="24" width="58.0" height="30" rx="2" class="dg-n-a"/>
-                  <text x="430.0" y="44" text-anchor="middle" class="dg-mn">k5</text>
-                  <rect x="403.0" y="76" width="40.2" height="30" rx="2" class="dg-n-b"/>
-                  <rect x="427.0" y="128" width="3" height="30" class="dg-n-focus"/>
-                  <rect x="461.0" y="24" width="58.0" height="30" rx="2" class="dg-n-a"/>
-                  <text x="490.0" y="44" text-anchor="middle" class="dg-mn">k6</text>
-                  <rect x="463.0" y="76" width="40.2" height="30" rx="2" class="dg-n-b"/>
-                  <rect x="487.0" y="128" width="3" height="30" class="dg-n-focus"/>
-                  <text x="160" y="196" class="dg-c">同一段時間：nvidia-smi 只看第一列</text>
+                  <text x="12" y="91" class="dg-cb">有 kernel 在跑？</text>
+                  <rect x="160" y="70" width="360" height="30" rx="2" class="dg-n-n"/>
+                  <text x="530" y="91" class="dg-mn-ink">nvidia-smi：100%</text>
+                  <text x="12" y="143" class="dg-cb">HBM 在傳資料？</text>
+                  <rect x="160" y="122" width="360" height="30" rx="2" class="dg-n-n"/>
+                  <text x="530" y="143" class="dg-mn-ink">DRAM activity ≈ 67%</text>
+                  <text x="12" y="195" class="dg-cb">Tensor Core 在算？</text>
+                  <rect x="160" y="174" width="360" height="30" rx="2" class="dg-n-n"/>
+                  <text x="530" y="195" class="dg-k">Tensor activity ≈ 0.5%</text>
+                  <rect x="161.0" y="70" width="58.0" height="30" rx="2" class="dg-n-a"/>
+                  <text x="190.0" y="90" text-anchor="middle" class="dg-mn">k1</text>
+                  <rect x="163.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
+                  <rect x="187.0" y="174" width="3" height="30" class="dg-n-focus"/>
+                  <rect x="221.0" y="70" width="58.0" height="30" rx="2" class="dg-n-a"/>
+                  <text x="250.0" y="90" text-anchor="middle" class="dg-mn">k2</text>
+                  <rect x="223.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
+                  <rect x="247.0" y="174" width="3" height="30" class="dg-n-focus"/>
+                  <rect x="281.0" y="70" width="58.0" height="30" rx="2" class="dg-n-a"/>
+                  <text x="310.0" y="90" text-anchor="middle" class="dg-mn">k3</text>
+                  <rect x="283.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
+                  <rect x="307.0" y="174" width="3" height="30" class="dg-n-focus"/>
+                  <rect x="341.0" y="70" width="58.0" height="30" rx="2" class="dg-n-a"/>
+                  <text x="370.0" y="90" text-anchor="middle" class="dg-mn">k4</text>
+                  <rect x="343.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
+                  <rect x="367.0" y="174" width="3" height="30" class="dg-n-focus"/>
+                  <rect x="401.0" y="70" width="58.0" height="30" rx="2" class="dg-n-a"/>
+                  <text x="430.0" y="90" text-anchor="middle" class="dg-mn">k5</text>
+                  <rect x="403.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
+                  <rect x="427.0" y="174" width="3" height="30" class="dg-n-focus"/>
+                  <rect x="461.0" y="70" width="58.0" height="30" rx="2" class="dg-n-a"/>
+                  <text x="490.0" y="90" text-anchor="middle" class="dg-mn">k6</text>
+                  <rect x="463.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
+                  <rect x="487.0" y="174" width="3" height="30" class="dg-n-focus"/>
+                  <text x="12" y="236" class="dg-c">HBM、Tensor Core 一忙就是全速，所以忙碌的時間比例 ≈ 頻寬、算力用了幾成</text>
+                  <text x="12" y="20" class="dg-h">nvidia-smi 的 100% 只看第一列：有沒有 kernel 在跑</text>
+                  <text x="160" y="56" class="dg-c">Batch 1 的 decode，同一段時間 →</text>
+                  <text x="530" y="107" class="dg-c">kernel 一個接一個</text>
+                  <text x="530" y="159" class="dg-c">HBM 忙碌的時間比例</text>
+                  <text x="530" y="211" class="dg-c">幾乎整段都沒在算</text>
                 </svg>
               </div>
-              <figcaption>nvidia-smi 的 100% 量的是哪一列？只有第一列：有沒有 kernel 在跑。Batch 1 的 decode 讓 kernel 一個接一個，所以是 100%；但 Tensor Core 只有很小一段時間在算（深紅）。後兩列是兩個 counter：GPU 內建的計數器，記錄某個單元忙了多少 cycle，本章後面有一張表。它們量的是忙碌的時間比例；HBM 一忙就是全速在送，Tensor Core 一忙就是全速在算，所以和「頻寬、算力用了幾成」大致相同。示意圖：67% 借用本章 MBU 一段算出的頻寬用量，0.5% 借用第 3 章的算力用量，只表示量級。</figcaption>
+              <figcaption>示意，只表示量級：67% 借用本章 MBU 一段的頻寬用量，0.5% 借用第 3 章的算力用量。</figcaption>
             </figure>
               <p>所以 <strong>拿 nvidia-smi 做容量規劃會買錯 GPU</strong>：一台算力只用到 0.5% 的 GPU，和一台用到 70% 的 GPU，都顯示 100%。你會以為兩台都滿了，替第一台多買算力。它只適合回答一件事：GPU 有沒有在等 CPU。Kernel 是 CPU 一個一個送來的，數字低表示 kernel 之間有空檔，也就是 CPU 送得不夠快（Horace He 的〈Making Deep Learning Go Brrrr〉也這樣用它）。</p>
               <figure class="file"><figcaption>terminal：每秒印一次 GPU-Util（本文沒有實際跑過）</figcaption><pre><code class="lang-sh">$ nvidia-smi --query-gpu=utilization.gpu --format=csv -l 1
@@ -1395,7 +1455,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
               <p id="i5-5"><b>Counter 的讀法：依序問 GPU 忙嗎、SM 忙嗎、哪個單元在忙。</b>nvidia-smi 的數字加上其中三個 counter（SM activity、Tensor activity、DRAM activity），可以排成三個問題。圖裡的 Nsight Systems 和 Nsight Compute 是 NVIDIA 的兩個 profiler：前者畫出整段執行的時間軸（timeline），後者分析單一 kernel，下一節再講怎麼用：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 404" role="img" aria-label="讀 counter 的決策樹。第一問：GPU 忙嗎，nvidia-smi 接近 100%？否：kernel 之間有空檔，可能是 CPU 發 kernel 太慢或資料載入慢，看 Nsight Systems 的 timeline，考慮 CUDA Graphs（把一串 launch 錄下來一次送出，Kernel Optimization）。是：第二問：SM 忙嗎，SM activity 高嗎？否：thread block 太少，填不滿 SM，加大 batch 或讓每個 kernel 有更多 block。是：第三問：哪個單元在忙？三個結果：DRAM activity 高是 memory-bound，用 MBU 判斷；Tensor activity 高是 compute-bound，用 MFU 判斷；兩個都低是 latency-bound，用 Nsight Compute 看單一 kernel。">
+                <svg viewBox="0 0 720 476" role="img" aria-label="讀 counter 的決策樹。第一問：GPU 忙嗎，nvidia-smi 接近 100%？否：kernel 之間有空檔，可能是 CPU 發 kernel 太慢或資料載入慢，看 Nsight Systems 的 timeline，考慮 CUDA Graphs（把一串 launch 錄下來一次送出，Kernel Optimization）。是：第二問：SM 忙嗎，SM activity 高嗎？否：thread block 太少，填不滿 SM，加大 batch 或讓每個 kernel 有更多 block。是：第三問：哪個單元在忙？三個結果：DRAM activity 高是 memory-bound，用 MBU 判斷；Tensor activity 高是 compute-bound，用 MFU 判斷；兩個都低是 latency-bound（深紅，最難）：SM 上有 warp，但運算單元沒在算、HBM 也沒在送，時間花在等，例如一串小運算，每一個都要等上一個的結果，沒辦法平行；用 Nsight Compute 看單一 kernel。">
                   <defs><marker id="l10v-tr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-tr-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="14" width="260" height="54" rx="4" class="dg-n-b"/>
                   <text x="144" y="38.0" text-anchor="middle" class="dg-l">1. GPU 忙嗎？</text>
@@ -1424,18 +1484,25 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                   <rect x="14" y="292" width="208" height="96" rx="4" class="dg-n-c"/>
                   <text x="118" y="318" text-anchor="middle" class="dg-l">DRAM 高</text>
                   <text x="118" y="344" text-anchor="middle" class="dg-mn-ink">memory-bound</text>
-                  <text x="118" y="370" text-anchor="middle" class="dg-c">看 MBU</text>
+                  <text x="118" y="370" text-anchor="middle" class="dg-c">看 MBU：頻寬用了幾成</text>
                   <rect x="256" y="292" width="208" height="96" rx="4" class="dg-n-a"/>
                   <text x="360" y="318" text-anchor="middle" class="dg-l">Tensor 高</text>
                   <text x="360" y="344" text-anchor="middle" class="dg-mn-ink">compute-bound</text>
-                  <text x="360" y="370" text-anchor="middle" class="dg-c">看 MFU</text>
+                  <text x="360" y="370" text-anchor="middle" class="dg-c">看 MFU：算力用了幾成</text>
                   <rect x="498" y="292" width="208" height="96" rx="4" class="dg-n-focus"/>
                   <text x="602" y="318" text-anchor="middle" class="dg-l-on">兩個都低</text>
                   <text x="602" y="344" text-anchor="middle" class="dg-mn-on">latency-bound</text>
                   <text x="602" y="370" text-anchor="middle" class="dg-c-on">Nsight Compute</text>
+                  <text x="118" y="408" text-anchor="middle" class="dg-c">HBM 一直在送資料</text>
+                  <text x="360" y="408" text-anchor="middle" class="dg-c">Tensor Core 一直在算</text>
+                  <text x="602" y="408" text-anchor="middle" class="dg-c">SM 上有 warp，卻都在等：</text>
+                  <text x="602" y="426" text-anchor="middle" class="dg-c">沒在算，HBM 也沒在送。</text>
+                  <text x="602" y="444" text-anchor="middle" class="dg-c">例如一串小運算，每個都要</text>
+                  <text x="602" y="462" text-anchor="middle" class="dg-c">等上一個的結果，沒辦法平行</text>
+                  <text x="518" y="86" text-anchor="middle" class="dg-c">CUDA Graphs：把一串 kernel 錄下來，一次送出</text>
                 </svg>
               </div>
-              <figcaption>看到一組 counter，下一步做什麼？由上往下問三題，先排除空檔和閒置的 SM，再看是哪個單元在忙。DRAM activity 和 Tensor activity 兩個都低的情況（深紅，圖上叫 latency-bound）最難：SM 上有 warp，但運算單元沒在算、HBM 也沒在送，時間花在等，例如一串小運算，每一個都要等上一個的結果，沒辦法平行。這種要打開單一 kernel 看。</figcaption>
+              <figcaption>先排除空檔和閒置的 SM，再看哪個單元在忙；深紅那格最難，要打開單一 kernel 看。</figcaption>
             </figure>
               <p id="i5-6"><b>Profiler：Nsight Systems 看 timeline，Nsight Compute 看單一 kernel。</b>Counter 告訴你哪一類問題，兩個 profiler 告訴你在哪裡：</p>
               <figure class="file"><figcaption>terminal：先看 timeline，再看一個 kernel（本文沒有實際跑過，選項依 Nsight 文件）</figcaption><pre><code class="lang-sh">$ nsys profile -o run ./app          # Nsight Systems：記錄整段執行，輸出 run.nsys-rep
@@ -1501,7 +1568,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "CPU 為 latency（一件工作從開始到結束要多久）設計，讓一個 thread 跑最快；GPU 為整顆晶片的 throughput（單位時間做完多少件）設計，像一次載得少但到得最快的跑車，對上每台較慢、一次載幾千人的巴士車隊。",
      "at": [
       "#i1 ¶2",
-      "#i1 圖1 說明"
+      "#i1 圖1 內容"
      ]
     },
     {
@@ -1510,7 +1577,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "晶片面積的分法決定它為誰設計：CPU 的每個 core 把大部分面積給大的 cache 和兩種控制邏輯（out-of-order execution、branch prediction），運算單元只佔一小塊；GPU 反過來把面積給運算單元，做成上百個以運算為主的 SM，所有 SM 共用一層 cache。",
      "at": [
       "#i1 ¶4",
-      "#i1 圖1 說明",
       "#i1 圖1 內容"
      ]
     },
@@ -1595,7 +1661,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "GPU 藏住記憶體延遲的方法是切換 warp：一個 warp 發出 load 去等記憶體時，scheduler 下一個 cycle 就改發另一個 warp 的指令，運算單元不必跟著等。",
      "at": [
       "#i1 ¶6",
-      "#i1 圖2 說明",
       "#i1 圖2 內容"
      ]
     },
@@ -1612,6 +1677,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "切換 warp 要有效，得隨時有夠多 warp 的資料已經到了，運算單元才一直有事做；實際的等待比圖上畫的三格長，所以需要的 warp 更多。",
      "at": [
+      "#i1 圖2 內容",
       "#i1 圖2 說明"
      ]
     },
@@ -1991,7 +2057,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
       "#i2 表2 列1 ‹bytes ÷ 頻寬›",
       "#i2 表2 列1 ‹FLOPs ÷ peak›",
       "#i2 表2 列1 ‹時間›",
-      "#i2 圖2 說明",
       "#i2 圖2 內容"
      ]
     },
@@ -2006,7 +2071,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
       "#i2 表2 列2 ‹bytes ÷ 頻寬›",
       "#i2 表2 列2 ‹FLOPs ÷ peak›",
       "#i2 表2 列2 ‹時間›",
-      "#i2 圖2 說明",
       "#i2 圖2 內容"
      ]
     },
@@ -2085,7 +2149,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Intensity 低於 ridge 的 kernel 受頻寬限制（memory-bound），每秒做到的 FLOP 等於頻寬 × intensity；在 roofline 圖上它碰到的是 ridge 左邊的斜線。",
      "at": [
       "#i2 ¶13",
-      "#i2 圖3 說明",
       "#i2 圖3 內容"
      ]
     },
@@ -2095,7 +2158,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Intensity 高於 ridge 的 kernel 受算力限制（compute-bound），每秒做到的 FLOP 等於 peak；在 roofline 圖上它碰到的是 ridge 右邊的平頂。",
      "at": [
       "#i2 ¶13",
-      "#i2 圖3 說明",
       "#i2 圖3 內容"
      ]
     },
@@ -2104,7 +2166,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "Roofline 圖讀出來的是上限：在橫軸找到 kernel 的 intensity，往上碰到屋頂的高度是它最快能跑多快。",
      "at": [
-      "#i2 圖3 說明"
+      "#i2 圖3 內容"
      ]
     },
     {
@@ -2126,13 +2188,13 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k11.9",
      "type": "evidence",
-     "t": "H200 的 ridge 是 989 ÷ 4.8 ≈ 206 FLOP/B；roofline 出自 Williams、Waterman、Patterson，2009。圖上五個點（H200、BF16，位置是本文算的）：vector add 用 FP32 畫，在 0.083、0.4 TFLOP/s（表上用 BF16 算是 0.17）；batch 1 的 GEMV 在 1、4.8 TFLOP/s，約 peak 的 0.5%；decode attention 在 8、38 TFLOP/s；batch 32 的 GEMV 在 32、154 TFLOP/s；N 等於 8192 的 GEMM 在 2,731、989 TFLOP/s。",
+     "t": "H200 的 ridge 是 989 ÷ 4.8 ≈ 206 FLOP/B；roofline 出自 Williams、Waterman、Patterson，2009。圖上五個點（H200、BF16，位置是本文算的）：vector add 在 0.17、0.8 TFLOP/s；batch 1 的 GEMV 在 1、4.8 TFLOP/s，約 peak 的 0.5%；decode attention 在 8、38 TFLOP/s；batch 32 的 GEMV 在 32、154 TFLOP/s；N 等於 4096 的 GEMM 在 1,365、989 TFLOP/s。",
      "at": [
       "#i2 ¶12",
       "#i2 ¶13",
       "#i2 ¶14",
-      "#i2 圖3 說明",
-      "#i2 圖3 內容"
+      "#i2 圖3 內容",
+      "#i2 圖3 說明"
      ]
     },
     {
@@ -2497,8 +2559,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Batch 變大時 weights 的 intensity 跟著直線上升：一份 weights 讀一次，給 batch 裡每個 token 用；batch 要大到約等於 ridge 的數字（H200、BF16 約 206），weights 才碰到 ridge。",
      "at": [
-      "#i3 圖1 說明",
-      "#i3 圖1 內容"
+      "#i3 圖1 內容",
+      "#i3 圖1 說明"
      ]
     },
     {
@@ -2506,7 +2568,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "Decode attention 的 intensity 不隨 batch 變大：每個請求讀的是自己的 KV cache，別人用不到，所以在圖上是一條平線，高低只看架構（GQA 比 MHA 高）。",
      "at": [
-      "#i3 圖1 說明",
       "#i3 圖1 內容"
      ]
     },
@@ -2539,8 +2600,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "圖（H200、BF16）：weights 的線從 batch 1 的 1 升到 batch 256 的 256，在 batch 約 206 時碰到 ridge；decode attention 的 GQA 線約 8（以 Llama 3 70B 為例，8 個 query head 共用一份 K、V；8B 是 4），MHA 線約 1。Systems Overview 的例子：Llama 3 8B、每個請求的前文 4K 個 token、batch 從 1 加到 32，一步要讀的量和時間變成 2 倍，每秒產出的 token 只多 16 倍，不是 32 倍。",
      "at": [
-      "#i3 圖1 說明",
       "#i3 圖1 內容",
+      "#i3 圖1 說明",
       "#i3 ¶9"
      ]
     }
@@ -2558,7 +2619,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Context 越長，decode 每一步越慢：context 長度就是 KV cache 存的 token 數 n，KV cache 越大，每一步要讀的越多。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 說明"
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -2567,8 +2628,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "一步 decode 要讀的 bytes 有兩部分：weights 每一步讀一次，和 context 長度無關；KV cache 隨 batch × 長度成長。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 說明",
-      "#i3 圖2 內容"
+      "#i3 圖2 內容",
+      "#i3 圖2 說明"
      ]
     },
     {
@@ -2577,6 +2638,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "一步 decode 的時間約等於這一步讀的總 bytes（weights 加 KV cache）÷ 頻寬。",
      "at": [
       "#i3 ¶10",
+      "#i3 圖2 內容",
       "#i3 圖2 說明"
      ]
     },
@@ -2610,7 +2672,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "例子是 Llama 3 8B、batch 16、BF16：weights 16.1 GB，KV cache 每個 token 128 KiB，頻寬 4.8 TB/s。Context 1K、4K、8K、16K、32K 時，一步要讀 18.2、24.7、33.3、50.5、84.8 GB，一步的時間是 3.8、5.1、6.9、10.5、17.7 毫秒；32K 時 KV cache 是 weights 的 4 倍多，一步的時間是 1K 的 4.7 倍，要讀的 bytes 有八成是 KV cache。每個請求的速度上限（本文用同一組數字算的）：1K 時每秒 263 個 token，32K 時只剩 57 個。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 說明",
       "#i3 圖2 內容",
       "#i3 ¶11"
      ]
@@ -2629,7 +2690,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "MoE 的 batch 會被分給各個 expert：一步 batch B 個 token，每個 expert 平均只分到 B × 每個 token 用幾個 expert ÷ expert 總數個 token，所以同樣的 batch，MoE 每個 weight 讀一次被用到的次數比 dense model 少得多，又回到 memory-bound 的那一側。",
      "at": [
       "#i3 ¶12",
-      "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
     },
@@ -2662,7 +2722,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "每個 expert 分到幾個 token 的估算，前提是 routing 把 token 平均分配給各個 expert。",
      "at": [
-      "#i3 圖3 說明",
+      "#i3 圖3 內容",
       "#i3 ¶13"
      ]
     },
@@ -2707,7 +2767,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "DeepSeek-V3 每層有 256 個 expert、每個 token 用 8 個，每個 expert 平均分到 B × 8 ÷ 256 = B ÷ 32 個 token：batch 256 時約 8 個，batch 64 時 2 個；要讓每個 expert 分到約 206 個 token，一步要約 6,600 個 token。DeepSeek 2025-02 公開的推論系統說明寫了同一個理由，decode 時把 expert 分到 144 張 GPU 上。Wang 等 2025-12 在 A100 上的量測：decode 時把 batch 加大，dense model 的 FFN intensity 隨 batch 一路往上，MoE model 的幾乎不動。「MoE 要很大的總 batch 才吃得到 batching 的好處」是本文的判斷。",
      "at": [
       "#i3 ¶12",
-      "#i3 圖3 說明",
       "#i3 圖3 內容",
       "#i3 ¶13",
       "#i3 ¶14",
@@ -2736,7 +2795,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "H200 的 132 個 SM 共用一個 L2 和六個 HBM stack，每個 SM 另有自己的 registers 和一塊 SRAM；這塊 SRAM 在晶片上，比 HBM 快得多、也小得多。",
      "at": [
       "#i4 ¶2",
-      "#i4 圖1 說明",
       "#i4 圖1 內容"
      ]
     },
@@ -2745,7 +2803,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "NVLink 標的 900 GB/s 不是單一方向的頻寬，而是兩個方向合計，每個方向只有 450 GB/s。",
      "at": [
-      "#i4 圖1 說明",
       "#i4 圖1 內容"
      ]
     },
@@ -2755,8 +2812,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "H200 屬於 Hopper 這一代（和 H100 同一代）：132 個 SM（圖上排成 12 乘 11）、每個 SM 256 KB 的 SRAM（後面叫 L1／shared memory）、L2 50 MB、六個 HBM3e stack（6 × 24 GB，可用 141 GB，4.8 TB/s）、NVLink 900 GB/s（每個方向 450 GB/s）；依 Hopper whitepaper 與 H200 datasheet。",
      "at": [
       "#i4 ¶2",
-      "#i4 圖1 說明",
-      "#i4 圖1 內容"
+      "#i4 圖1 內容",
+      "#i4 圖1 說明"
      ]
     }
    ]
@@ -2773,7 +2830,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "一個 SM 分成四個 partition，每個 partition 各有一個 warp scheduler、一份 register、一組 FP32 core 和一個 Tensor Core；L1／shared memory 則是四個 partition 共用的。",
      "at": [
       "#i4 ¶3",
-      "#i4 圖2 說明",
       "#i4 圖2 內容"
      ]
     },
@@ -2782,7 +2838,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "每個 partition 的 warp scheduler 每個 cycle 發一條 warp 指令，所以一個 SM 每個 cycle 最多發四條。",
      "at": [
-      "#i4 圖2 說明",
       "#i4 圖2 內容"
      ]
     },
@@ -2791,7 +2846,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "SM 裡的分工是矩陣乘法由 Tensor Core 做，其他運算交給 FP32 core。",
      "at": [
-      "#i4 圖2 說明"
+      "#i4 圖2 內容"
      ]
     },
     {
@@ -3009,7 +3064,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "寫法直接的 kernel（每個 thread 一次讀一個 4-byte 的數字，一個 SM 上 32 個 warp 在讀）在路上的 bytes 不到跑滿所需的一半，照 Little's law 算只拿到 peak 頻寬的四成多。",
      "at": [
       "#i4 code1 內容",
-      "#i4 圖5 說明",
       "#i4 圖5 內容"
      ]
     },
@@ -3043,7 +3097,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "要有夠多的 warp 不只是為了藏延遲：頻寬要靠平行，很多 warp 同時發讀取，才有夠多的 bytes 同時在路上。",
      "at": [
       "#i4 ¶16",
-      "#i4 圖5 說明"
+      "#i4 圖5 內容"
      ]
     },
     {
@@ -3052,8 +3106,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "H200 跑滿需要 4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每個約 9 KB；寫法直接的 kernel 是 32 warps × 32 threads × 4 bytes = 4 KB／SM，4 KB × 132 = 541 KB，541 KB ÷ 250 ns ≈ 2.2 TB/s，peak 的 45%；數字由本文重算。",
      "at": [
       "#i4 code1 內容",
-      "#i4 圖5 說明",
-      "#i4 圖5 內容"
+      "#i4 圖5 內容",
+      "#i4 圖5 說明"
      ]
     },
     {
@@ -3149,7 +3203,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "NVML（nvidia-smi 背後的函式庫）把 GPU utilization 定義成過去一段取樣時間裡，有一個以上 kernel 在執行的時間比例。",
      "at": [
       "#i5 ¶2",
-      "#i5 圖1 說明",
+      "#i5 圖1 內容",
       "#i5 code1 內容"
      ]
     },
@@ -3160,7 +3214,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "at": [
       "#i5 ¶1",
       "#i5 ¶2",
-      "#i5 圖1 說明",
       "#i5 圖1 內容"
      ]
     },
@@ -3185,7 +3238,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "DRAM activity 和 Tensor activity 量的是 HBM、Tensor Core 忙碌的時間比例；它們能大致當成「頻寬、算力用了幾成」來看，是因為 HBM 一忙就是全速在送、Tensor Core 一忙就是全速在算。",
      "at": [
-      "#i5 圖1 說明"
+      "#i5 圖1 內容"
      ]
     },
     {
@@ -3195,8 +3248,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "at": [
       "#i5 ¶1",
       "#i5 ¶3",
-      "#i5 圖1 說明",
       "#i5 圖1 內容",
+      "#i5 圖1 說明",
       "#i5 code1 說明",
       "#i5 code1 內容"
      ]
@@ -3437,7 +3490,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "讀 counter 的方法是由上往下問三題：GPU 忙嗎（nvidia-smi 接近 100%？）、SM 忙嗎（SM activity 高嗎？）、哪個單元在忙（DRAM activity 還是 Tensor activity）。",
      "at": [
       "#i5 ¶16",
-      "#i5 圖4 說明",
       "#i5 圖4 內容"
      ]
     },
@@ -3446,8 +3498,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "DRAM activity 和 Tensor activity 要在先排除了 kernel 之間的空檔和閒置的 SM 之後才看。",
      "at": [
-      "#i5 圖4 說明",
-      "#i5 圖4 內容"
+      "#i5 圖4 內容",
+      "#i5 圖4 說明"
      ]
     },
     {
@@ -3471,7 +3523,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "DRAM activity 和 Tensor activity 兩個都低是 latency-bound，最難處理：SM 上有 warp，但運算單元沒在算、HBM 也沒在送，時間花在等（例如一串小運算，每一個都要等上一個的結果，沒辦法平行），這種情況要用 Nsight Compute 打開單一 kernel 看。",
      "at": [
-      "#i5 圖4 說明",
       "#i5 圖4 內容"
      ]
     },

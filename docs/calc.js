@@ -296,9 +296,9 @@
 
     if (t >= m.back) {
       var xb = xn(m.back);
-      if (m.expired) text(clamp(xb, 209, 623), Y5 - 10, 'dg-k', 'write 1.25×（整個 context）', 'middle');
+      if (m.expired) text(clamp(xb, 209, 594), Y5 - 10, 'dg-k', '重寫整個 context：write 1.25×', 'middle');
       else text(clamp(xb, 154, 662), Y5 - 10, 'dg-c', 'cache read', 'middle');
-      text(clamp(xb, 154, 662), Y1 - 10, 'dg-c', 'cache read', 'middle');
+      text(clamp(xb, 190, 636), Y1 - 10, 'dg-c', m.expired ? '還在，只要 cache read' : 'cache read', 'middle');
     }
     if (m.expired && t > 9) {
       var ge = Math.min(t, m.back);
@@ -560,11 +560,13 @@
     }
     if (t >= RS.N) {
       d.path('M70,182 L70,190 L390,190 L390,182', 'dg-link-key');
-      d.text(230, 208, 'dg-k', '重送的部分：和上一步完全相同', 'middle');
+      d.text(230, 208, 'dg-k', '重送的部分：和上一步完全相同，只有黃色是新的', 'middle');
     }
-    [['dg-n-n', 'system prompt、tool 定義'], ['dg-n-a', '前幾步留下的歷史'], ['dg-n-b', '這一步新進來的'], ['dg-n-d', 'model 的 output']].forEach(function (g, i) {
-      d.rect(510, 16 + 26 * i, 14, 14, g[0]);
-      d.text(532, 28 + 26 * i, 'dg-c', g[1]);
+    [[16, 'dg-n-n', 'system prompt、tool 定義'], [42, 'dg-n-a', '前幾步留下的歷史'], [68, 'dg-n-b', '這一步新進來的', '使用者的訊息或 tool 結果'],
+      [112, 'dg-n-d', 'model 的 output', '下一步和黃色一起變成歷史']].forEach(function (g) {
+      d.rect(510, g[0], 14, 14, g[1]);
+      d.text(532, g[0] + 12, g[3] ? 'dg-cb' : 'dg-c', g[2]);
+      if (g[3]) d.text(532, g[0] + 30, 'dg-c', g[3]);
     });
     return d.html();
   };
@@ -648,9 +650,9 @@
     d.text(14, 172, 'dg-c', m.name);
     row(m.row3, 136);
     if (cx >= m.diff) {
-      d.text(Math.max(m.diff, 134), 130, 'dg-k', '第一個不同', null, true);
-      d.text(632, 159, 'dg-k', '之後重算');
+      d.text(Math.max(m.diff, 134), 130, 'dg-k', '第一個不同：後面沒變也要重算', null, true);
     }
+    if (m.row3.some(function (r) { return r[3] === 'dg-n-d' && cx > r[0]; })) d.text(632, 159, 'dg-k', '粉色要重算');
     if (t < 1) d.playhead(cx, 66, 180);
     return d.html();
   };
@@ -700,15 +702,16 @@
       d.rect(170 + w, y, kv, 22, 'dg-n-focus');
       d.text(170 + w + kv + 8.1, y + 16, 'dg-mn', gb(b) + (note || ''));
     }
-    row(20, 1, 'batch 1');
-    if (t >= 8) row(56, 8, 'batch 8');
-    else if (t > 1) row(56, t, 'batch ' + Math.floor(t));
-    if (t >= DEC.MAX) row(92, DEC.MAX, 'batch 52（放滿）', '，一半是 KV cache');
-    else if (t > 8) row(92, t, 'batch ' + Math.floor(t));
-    d.rect(170, 128, 14, 14, 'dg-n-a');
-    d.text(190, 140, 'dg-c', '權重：整個 batch 共用，攤給 B 個 request');
-    d.rect(170, 150, 14, 14, 'dg-n-focus');
-    d.text(190, 162, 'dg-c', 'KV cache：每個 request 自己一份，攤不掉');
+    d.text(14, 22, 'dg-h', '每個 output token 要讀多少：權重越攤越少，KV cache 攤不掉');
+    row(46, 1, 'batch 1');
+    if (t >= 8) row(82, 8, 'batch 8');
+    else if (t > 1) row(82, t, 'batch ' + Math.floor(t));
+    if (t >= DEC.MAX) row(118, DEC.MAX, 'batch 52（放滿）', '，一半是 KV cache');
+    else if (t > 8) row(118, t, 'batch ' + Math.floor(t));
+    d.rect(170, 154, 14, 14, 'dg-n-a');
+    d.text(190, 166, 'dg-c', '權重：整個 batch 共用，攤給 B 個 request');
+    d.rect(170, 176, 14, 14, 'dg-n-focus');
+    d.text(190, 188, 'dg-c', 'KV cache：每個 request 自己一份，每根一樣長');
     return d.html();
   };
   CALCS.decode = function (fig, box) {
@@ -932,6 +935,10 @@
     d.rect(l, 34, r - l, B - 34, 'dg-panel');
     d.vline(X(80), 34, B, 'dg-soft-link dg-dash');
     d.text(X(80), 22, 'dg-cb', 'true value 80 分', 'middle');
+    d.text(50, 52, 'dg-c', '一個圓點＝考一次，');
+    d.text(50, 70, 'dg-c', '同分的往上疊');
+    d.text(l + 10, 52, 'dg-c', '底色：margin of error');
+    d.text(X(66), 222, 'dg-k', '落在外面', 'middle');
     for (var i = 0; i < k; i++) {
       var s = SMP.S[i], n = col[s] = (col[s] || 0) + 1;
       d.dot(X(s), B - 8 - (n - 1) * 14, 6, i === k - 1 && k < SMP.S.length ? 'dg-now-dot' : smpIn(s) ? 'dg-n-a' : 'dg-n-focus');
@@ -939,14 +946,15 @@
     d.path('M50,' + B + ' L690,' + B, 'dg-soft-link');
     for (var v = 60; v <= 95; v += 5) d.text(X(v), B + 18, 'dg-mn', v, 'middle');
     d.text(690, B + 18, 'dg-c', '分', 'end');
-    function span(y, h, cls, name, tc) {
+    function span(y, h, cls, val, name, tc) {
       d.path('M' + X(80 - h).toFixed(1) + ',' + y + ' L' + X(80 + h).toFixed(1) + ',' + y, cls);
       d.vline(X(80 - h), y - 5, y + 5, cls);
       d.vline(X(80 + h), y - 5, y + 5, cls);
+      d.text(X(80 - h) - 10, y + 5, tc, val, 'end');
       d.text(X(80 + h) + 10, y + 5, tc, name);
     }
-    span(B + 40, SMP.SE, 'dg-link', '±1 SE = ±5.7 分', 'dg-c');
-    span(B + 66, 1.96 * SMP.SE, 'dg-link-key', '±1.96 SE = ±11.1 分', 'dg-k');
+    span(B + 40, SMP.SE, 'dg-link', '±1 SE = ±5.7 分', 'standard error', 'dg-c');
+    span(B + 66, 1.96 * SMP.SE, 'dg-link-key', '±1.96 SE = ±11.1 分', 'margin of error', 'dg-k');
     return d.html();
   };
   CALCS.sampling = function (fig, box) {

@@ -65,7 +65,7 @@ James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂�
 ## 圖
 
 - 用 `tools/dg.py`（v6 畫法：填色方塊無外框、灰色直角線、深紅只標重點）。marker 前綴用 `l{N}v-` 加圖名（L9 → `l9v-life`），基礎題答案裡的圖用 `tk{N}-<題號>-`，全站不能重複。
-- 一張圖只講一件事。放不下就拆，或把說明移到 figcaption，不要縮字。Figcaption 先說這張圖回答什麼問題，再說結論。數據圖照比例畫，標實際數值（log 軸要寫明）。
+- 一張圖只講一件事。放不下就拆或加高，不要縮字，也不要把說明移到 figcaption。結論寫成圖裡的標題，figcaption 一行（來源、假設、哪一把尺），規則在 STYLE_ARTICLE 第 6 節〈圖說一行，最多兩行〉。數據圖照比例畫，標實際數值（log 軸要寫明）。
 - 新圖都要截圖用 Read 看過（`python3 -I tools/shot_article.py docs/lXX.html` 會截核心觀念的每一張圖，亮、暗都有）；挑幾張複雜的看暗色；整頁看一次 390px。James 說過圖也可能看不懂，看的時候問自己：沒看正文的人讀得懂這張圖嗎？
 
 ## 組裝

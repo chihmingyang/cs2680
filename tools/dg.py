@@ -10,7 +10,7 @@ Use it from a one-off build script in notes/ (notes/ is not committed):
     g.box(280, 14, 160, 42, 'focus', 'Supervisor')                    # deep red, white text
     g.box(50, 118, 180, 42, 'a', 'Researcher')                        # pale fills: a 青, b 黃, c 藍, d 粉, n 灰
     band(g, 50, 202, '事先拆好', '一個 supervisor', '星狀，全部經過中心')   # Task / Control / Comms strip
-    html = fig(g, 'figcaption：先說這張圖回答什麼，再說結論。')
+    html = fig(g, 'figcaption：一行，來源、假設或哪一把尺；結論寫成圖裡的標題。')
 
 Draw lines before boxes so boxes cover line ends. Text classes: dg-h (heading 15px), dg-l (box label 15px),
 dg-ls (small box label 13px), dg-c (note 13px), dg-cb (bold note), dg-k (deep red note), dg-mn (mono 12px).
@@ -76,7 +76,7 @@ class G:
 
 
 def fig(g, caption):
-    """Wrap an svg as figure.diagram. The caption says what question the figure answers, then the conclusion."""
+    """Wrap an svg as figure.diagram. The caption is one line (source, assumption or scale); the conclusion is a dg-h title inside the figure."""
     return ('<figure class="diagram">\n              <div class="scroll">\n                '
             + g.svg() + '\n              </div>\n              <figcaption>' + caption + '</figcaption>\n            </figure>')
 

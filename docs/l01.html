@@ -127,7 +127,7 @@
               <p id="i1-2"><b>Agent loop：model 提出 tool call，harness 執行，結果接回 context。</b>再看 coding agent 修一個 bug。Model 還是只會生成文字，但這次它生成的是一個 tool call，也就是「請執行 <code>pytest</code>」這樣一段請求。Model 自己碰不到檔案和 shell，真正去執行的是 model 外面那層程式，叫 harness。Harness 把執行結果接在對話後面，再整段送回 model；送進去的這一整段文字叫 context，所以 <strong>context 每一圈都變長</strong>。Model 看完結果再決定下一步，一直跑到它認為做完為止（這個 loop 的細節在 <a href="l02.html#i1">How Claude Code Works</a>）。於是一次 inference 變成一條鏈：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 288" role="img" aria-label="兩條時間軸。上：聊天，一個 request 經過一次 inference，回一個 response 就結束。下：agent，一個任務變成一條鏈，inference 和 tool、retrieval 輪流進行，每一步都等上一步，整條都在 critical path 上，跨過 GPU、CPU、storage、network 和外部服務。最下面是 context 與 KV cache，每一圈都變大，等 tool 的時候也留在 GPU 記憶體裡。">
+                <svg viewBox="0 0 720 306" role="img" aria-label="兩條時間軸。上：聊天，一個 request 經過一次 inference，回一個 response 就結束。下：agent，一個任務變成一條鏈，model 的 inference（青）和 model 以外的步驟（黃：tool，以及去 storage 找資料的 retrieval）輪流進行，每一步都等上一步，整條都在 critical path 上，也就是決定總時間的最長相依鏈，跨過 GPU、CPU、storage、network 和外部服務。最下面是 context 與 KV cache，每一圈都變大，等 tool 的時候也留在 GPU 記憶體裡。">
                   <defs><marker id="l1v-chain-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-chain-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="20" class="dg-h">聊天：一個 request，一次 inference</text>
                   <path d="M124,50 L150,50" class="dg-link" marker-end="url(#l1v-chain-ah)"/>
@@ -140,6 +140,10 @@
                   <text x="361" y="55.0" text-anchor="middle" class="dg-l">Response</text>
                   <text x="436" y="55" class="dg-c">請求之間互不相關</text>
                   <text x="14" y="100" class="dg-h">Agent：一個任務，一條鏈</text>
+                  <rect x="250" y="89" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="268" y="100" class="dg-c">model</text>
+                  <rect x="322" y="89" width="12" height="12" rx="2" class="dg-n-b"/>
+                  <text x="340" y="100" class="dg-c">model 以外的步驟；retrieval：去 storage 找資料</text>
                   <path d="M84,134 L100,134" class="dg-link" marker-end="url(#l1v-chain-ah)"/>
                   <path d="M170,134 L186,134" class="dg-link" marker-end="url(#l1v-chain-ah)"/>
                   <path d="M256,134 L272,134" class="dg-link" marker-end="url(#l1v-chain-ah)"/>
@@ -170,24 +174,25 @@
                   <text x="593" y="148.0" text-anchor="middle" class="dg-c">GPU</text>
                   <text x="672" y="139" class="dg-l">…</text>
                   <path d="M14,172 L690,172" class="dg-link-key" marker-start="url(#l1v-chain-ak)" marker-end="url(#l1v-chain-ak)"/>
-                  <text x="352" y="190" text-anchor="middle" class="dg-k">critical path：每一步都等上一步，跨過 GPU、CPU、storage、network 和外部服務</text>
-                  <rect x="14" y="264" width="86" height="12" class="dg-n-d"/>
-                  <rect x="100" y="258" width="86" height="18" class="dg-n-d"/>
-                  <rect x="186" y="252" width="86" height="24" class="dg-n-d"/>
-                  <rect x="272" y="246" width="100" height="30" class="dg-n-d"/>
-                  <rect x="372" y="240" width="86" height="36" class="dg-n-d"/>
-                  <rect x="458" y="234" width="100" height="42" class="dg-n-d"/>
-                  <rect x="558" y="228" width="86" height="48" class="dg-n-d"/>
-                  <text x="14" y="220" class="dg-cb">Context 與 KV cache 每一圈變大，等 tool 時也留在 GPU memory</text>
+                  <text x="352" y="190" text-anchor="middle" class="dg-k">critical path：決定總時間的最長相依鏈，每一步都等上一步</text>
+                  <text x="352" y="208" text-anchor="middle" class="dg-c">跨過 GPU、CPU、storage、network 和外部服務</text>
+                  <rect x="14" y="282" width="86" height="12" class="dg-n-d"/>
+                  <rect x="100" y="276" width="86" height="18" class="dg-n-d"/>
+                  <rect x="186" y="270" width="86" height="24" class="dg-n-d"/>
+                  <rect x="272" y="264" width="100" height="30" class="dg-n-d"/>
+                  <rect x="372" y="258" width="86" height="36" class="dg-n-d"/>
+                  <rect x="458" y="252" width="100" height="42" class="dg-n-d"/>
+                  <rect x="558" y="246" width="86" height="48" class="dg-n-d"/>
+                  <text x="14" y="238" class="dg-cb">Context 和它在 GPU 上的中間結果 KV cache：每一圈變大，等 tool 時也留在 GPU memory</text>
                 </svg>
               </div>
-              <figcaption>一次 inference 和一條鏈差在哪裡？聊天跑一次 inference 就結束。Agent 的 inference（青色）和 tool、retrieval（黃色）輪流進行；retrieval 是去 storage 找資料，例如搜尋文件，它和 tool 一樣是 model 以外的步驟，所以同色。深紅線是 critical path，也就是決定總時間的那條最長的相依鏈。粉色是 context 和它在 GPU 上的中間結果 KV cache，每一圈都變大。</figcaption>
+              <figcaption>聊天跑一次 inference 就結束；agent 的每一步都要等上一步，context 還一圈比一圈大。</figcaption>
             </figure>
               <p>因為每一步都等上一步，<strong>整條鏈都在 critical path 上</strong>：這裡任何一段慢，整個任務就慢，而這條鏈同時跨過 GPU、CPU、storage、網路和外部服務，沒有一個元件單獨負責。</p>
               <p id="i1-3"><b>Production trace 的量測：agent 一個 session 15 次 inference，每次輸入 68K token。</b>Agent 和聊天差多少，2026 年才有大規模的實測。Microsoft Azure Research 分析了 <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2026/08/ghcp_traces-6.pdf" target="_blank" rel="noopener">GitHub Copilot 的 production trace</a>，也就是線上真實流量的紀錄，樣本是 2026 年 6 月的一週、1,350 萬個 session（一段對話從開始到結束）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 244" role="img" aria-label="照比例的長條圖。上：inference 的次數，聊天一問一答是 1 次，coding agent 一個 session 中位數 15 次、平均 40.6 次。下：一次 inference 的 token 數中位數，用同一把尺。聊天輸入 750、輸出 105；coding agent 輸入 68,000、輸出 247，輸入是輸出的 275 倍以上。">
+                <svg viewBox="0 0 720 244" role="img" aria-label="照比例的長條圖。上：inference 的次數，聊天一問一答是 1 次，coding agent 一個 session 中位數 15 次、平均 40.6 次。下：一次 inference 的 token 數中位數，用同一把尺。聊天輸入 750、輸出 105；coding agent 輸入 68,000（聊天的約 90 倍）、輸出 247（約 2.4 倍），輸入是輸出的 275 倍以上。1 個 token 約是 4 個英文字母，中文一個字常是 1 到 2 個。">
                   <defs><marker id="l1v-scale-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-scale-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="18" class="dg-h">幾次 inference：聊天一問一答，agent 一個 session</text>
                   <text x="14" y="47" class="dg-cb">聊天</text>
@@ -199,6 +204,7 @@
                   <text x="189" y="79" text-anchor="middle" class="dg-ls">中位數 15</text>
                   <text x="572" y="79" class="dg-cb">平均 40.6</text>
                   <text x="14" y="120" class="dg-h">一次 inference 的 token 數（中位數，同一把尺）</text>
+                  <text x="706" y="120" text-anchor="end" class="dg-c">1 token：英文約 4 個字母，中文一字常是 1–2 個</text>
                   <text x="14" y="148" class="dg-cb">聊天 輸入</text>
                   <rect x="104" y="132" width="5.5" height="22" rx="1" class="dg-n-n"/>
                   <text x="117.5" y="148" class="dg-cb">750</text>
@@ -208,12 +214,13 @@
                   <text x="14" y="204" class="dg-cb">Agent 輸入</text>
                   <rect x="104" y="188" width="500.0" height="22" rx="1" class="dg-n-a"/>
                   <text x="612.0" y="204" class="dg-cb">68,000</text>
+                  <text x="354" y="204" text-anchor="middle" class="dg-cb">聊天的約 90 倍</text>
                   <text x="14" y="230" class="dg-cb">Agent 輸出</text>
                   <rect x="104" y="214" width="2" height="22" rx="1" class="dg-n-focus"/>
-                  <text x="114" y="230" class="dg-k">247：輸入是輸出的 275 倍以上</text>
+                  <text x="114" y="230" class="dg-k">247：聊天的約 2.4 倍；輸入是輸出的 275 倍以上</text>
                 </svg>
               </div>
-              <figcaption>Agent 的一個 session 要跑幾次 inference？一次 inference 多大？Coding agent 每次的輸入約是聊天的 90 倍，輸出只有約 2.4 倍。下半部用同一把尺，所以輸出短到幾乎看不見。聊天的數字是這篇論文引用的先前 production 研究。Token 有多大：英文約 4 個字母 1 個，中文一個字常是 1 到 2 個。</figcaption>
+              <figcaption>聊天的數字是分析 Copilot 流量的那篇論文引用的，來自更早的 production 研究。</figcaption>
             </figure>
               <p id="i1-4"><b>Agent workload 給 serving 的六個挑戰：步驟互相依賴、latency 差異、閒置的 KV cache、context 變大、平行的 tool call 與 speculation、失敗重試。</b>同一份 trace 裡，<strong>87% 的 inference 由 agent 自己發起</strong>，不是人送出的，所以 serving 收到的請求大多來自這條鏈。下表提到 Claude Code 的兩列出自 <a href="https://arxiv.org/abs/2606.30560" target="_blank" rel="noopener">TraceLab</a>，其餘出自這份 trace。TraceLab 是華盛頓大學的一個團隊記錄自己做研究時用 Claude Code 與 Codex（兩個 coding agent）的 4,265 個 session（是成員自己的用法，不代表所有開發者）：</p>
               <div class="table-wrap"><table>
@@ -300,10 +307,10 @@
               </ul>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 158" role="img" aria-label="照比例的兩組長條。左：每個請求的速度，agent 感受到的。Batch 1 是 97 tok/s，batch 8 是 79，batch 32 是 48。右：整張 GPU 的速度，也就是 tokens/sec。Batch 1 是 97，batch 8 是 631，batch 32 是 1,543。">
+                <svg viewBox="0 0 720 158" role="img" aria-label="照比例的兩組長條。左：每個請求的速度，agent 感受到的。Batch 1 是 97 tok/s，batch 8 是 79，batch 32 是 48，掉一半。右：整張 GPU 的速度，也就是 tokens/sec。Batch 1 是 97，batch 8 是 631，batch 32 是 1,543，升到約 16 倍。">
                   <defs><marker id="l1v-batch-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-batch-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="20" class="dg-h">每個請求：agent 感受到的</text>
-                  <text x="374" y="20" class="dg-h">整張 GPU：tokens/sec</text>
+                  <text x="14" y="20" class="dg-h">每個請求：agent 感受到的，掉一半</text>
+                  <text x="374" y="20" class="dg-h">整張 GPU：tokens/sec，升到約 16 倍</text>
                   <text x="14" y="58" class="dg-cb">batch 1</text>
                   <rect x="84" y="40" width="190.0" height="28" rx="2" class="dg-n-d"/>
                   <text x="282.0" y="59" class="dg-cb">97 tok/s</text>
@@ -324,7 +331,7 @@
                   <text x="628.0" y="135" class="dg-cb">1,543 tok/s</text>
                 </svg>
               </div>
-              <figcaption>Batch 加大時，兩個數字往哪裡走？儀表板上的 tokens/sec 升到約 16 倍，agent 感受到的速度掉到一半，而鏈上每一步都吃到這個變慢。數字是用「每一步要讀的資料 ÷ 記憶體頻寬」估的上限（8B model，也就是有 80 億個參數的 model；context 4K）。</figcaption>
+              <figcaption>估算的速度上限：記憶體頻寬 ÷ 每個 token 要讀的資料。8B model（80 億個參數），context 4K。</figcaption>
             </figure>
               <ul>
                 <li><b>繞遠路的 agent 生成更多 token。</b>Tokens/sec 只算每秒生成幾個 token，不管這些 token 該不該生成，<strong>多繞的路照樣算進產量</strong>，所以它看不出 agent 在繞路。同一個任務，直接做只要生成 5,000 個 token，繞路的 agent 生成 20,000 個，是 4 倍：tokens/sec 一樣好看，任務卻更慢、更貴。</li>
@@ -441,7 +448,7 @@
               <p>目標定了，下一個問題是要動哪裡。整個系統可以畫成六層，最上面是人怎麼用 agent，最下面是硬體。每一層都有人在優化，但它們動的是目標式（第 2 章；第 3 章加上人的時間）裡不同的項：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 402" role="img" aria-label="六層 stack，由上到下：Application / User、Agent / Harness、Model、Serving System、Runtime / Kernels、Hardware。右欄是每一層動目標的哪一項：Application 動人的時間與成功的定義；Agent / Harness 動每次嘗試的 token 數（tokens per attempt）、成功率、cache 命中；Model 動成功率與單價；Serving 動單價、latency、cache 命中；Runtime 動單價與 latency；Hardware 動單價、故障與能耗。上面兩層是課程的前半，講 agent；model 以下是後半，講 inference。左邊的外部環境和 Agent / Harness 之間有雙向箭頭。一條紅線從 Agent / Harness 連到 Serving System，標著 prefix cache：harness 怎麼組 context，決定 serving 能不能命中。">
+                <svg viewBox="0 0 720 434" role="img" aria-label="六層 stack，由上到下：Application / User、Agent / Harness、Model、Serving System、Runtime / Kernels、Hardware。右欄是每一層動目標的哪一項：Application 動人的時間與成功的定義；Agent / Harness 動每次嘗試的 token 數（tokens per attempt）、成功率、cache 命中；Model 動成功率與單價；Serving 動單價、latency、cache 命中；Runtime 動單價與 latency；Hardware 動單價、故障與能耗。上面兩層講 agent；model 以下講 inference。左邊的外部環境（tool 通往的地方）和 Agent / Harness 之間有雙向箭頭。最下面是圖例：青是每次嘗試的 token 數，黃是成功率，藍是單價（命中 cache 的 token 比較便宜，所以 cache 命中也算單價），粉是人的時間，灰是上限。一條紅線從 Agent / Harness 連到 Serving System，標著 prefix cache，也就是存下算過的前文、下次開頭相同就重用：harness 怎麼組 context，決定 serving 能不能命中。">
                   <defs><marker id="l1v-stack-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-stack-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="118" y="18" class="dg-cb">六層</text>
                   <text x="430" y="18" class="dg-cb">它動目標的哪一項</text>
@@ -480,7 +487,7 @@
                   <rect x="560" y="238" width="70" height="26" rx="4" class="dg-n-c"/>
                   <text x="595" y="256.0" text-anchor="middle" class="dg-ms">cache hit</text>
                   <rect x="118" y="284" width="300" height="50" rx="4" class="dg-n-n"/>
-                  <text x="268" y="306.0" text-anchor="middle" class="dg-ls">Runtime / Kernels</text>
+                  <text x="268" y="306.0" text-anchor="middle" class="dg-ls">Runtime / Kernels：把運算交給 GPU 執行</text>
                   <text x="268" y="323.0" text-anchor="middle" class="dg-c">CUDA · Triton · collectives</text>
                   <rect x="430" y="296" width="58" height="26" rx="4" class="dg-n-c"/>
                   <text x="459" y="314.0" text-anchor="middle" class="dg-ms">$/token</text>
@@ -495,31 +502,46 @@
                   <text x="524" y="372.0" text-anchor="middle" class="dg-ms">failures</text>
                   <rect x="560" y="354" width="56" height="26" rx="4" class="dg-n-n"/>
                   <text x="588" y="372.0" text-anchor="middle" class="dg-ms">energy</text>
-                  <text x="268.0" y="158" text-anchor="middle" class="dg-cb">↑ 前半：agent　　↓ 後半：inference</text>
-                  <rect x="4" y="76" width="94" height="70" rx="4" class="dg-n-b"/>
-                  <text x="51" y="96" text-anchor="middle" class="dg-ms">External</text>
-                  <text x="51" y="114" text-anchor="middle" class="dg-c">web · files</text>
-                  <text x="51" y="131" text-anchor="middle" class="dg-c">APIs · humans</text>
+                  <text x="268.0" y="158" text-anchor="middle" class="dg-cb">↑ 這兩層講 agent　　↓ 這四層講 inference</text>
+                  <rect x="4" y="62" width="94" height="90" rx="4" class="dg-n-b"/>
+                  <text x="51" y="82" text-anchor="middle" class="dg-ms">External</text>
+                  <text x="51" y="101" text-anchor="middle" class="dg-c">tool 通往這裡</text>
+                  <text x="51" y="122" text-anchor="middle" class="dg-c">web · files</text>
+                  <text x="51" y="140" text-anchor="middle" class="dg-c">APIs · humans</text>
                   <text x="8" y="172" class="dg-k">prefix cache：</text>
-                  <text x="8" y="190" class="dg-c">harness 怎麼</text>
-                  <text x="8" y="207" class="dg-c">組 context，</text>
-                  <text x="8" y="224" class="dg-c">決定 serving</text>
-                  <text x="8" y="241" class="dg-c">能不能命中</text>
+                  <text x="8" y="190" class="dg-c">存下算過的前</text>
+                  <text x="8" y="207" class="dg-c">文，下次開頭</text>
+                  <text x="8" y="224" class="dg-c">相同就重用</text>
+                  <text x="8" y="250" class="dg-c">harness 怎麼</text>
+                  <text x="8" y="267" class="dg-c">組 context，</text>
+                  <text x="8" y="284" class="dg-c">決定能不能</text>
+                  <text x="8" y="301" class="dg-c">命中</text>
+                  <text x="4" y="422" class="dg-cb">右欄的顏色：</text>
+                  <rect x="118" y="411" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="135" y="422" class="dg-c">每次嘗試的 token 數</text>
+                  <rect x="277" y="411" width="12" height="12" rx="2" class="dg-n-b"/>
+                  <text x="294" y="422" class="dg-c">成功率</text>
+                  <rect x="354" y="411" width="12" height="12" rx="2" class="dg-n-c"/>
+                  <text x="371" y="422" class="dg-c">單價；cache hit 較便宜</text>
+                  <rect x="527" y="411" width="12" height="12" rx="2" class="dg-n-d"/>
+                  <text x="544" y="422" class="dg-c">人的時間</text>
+                  <rect x="616" y="411" width="12" height="12" rx="2" class="dg-n-n"/>
+                  <text x="633" y="422" class="dg-c">上限</text>
                 </svg>
               </div>
-              <figcaption>六層各動目標的哪一項？青色是每次嘗試的 token 數，黃色是成功率與成功的定義，藍色是單價（$/token），粉色是人的時間，灰色是限制（latency、故障、能耗）；左邊的 External 是外部環境，tool 通往的地方。Runtime / Kernels 是把 model 的運算交給 GPU 執行的那層軟體。紅線標的 prefix cache 是 serving 把算過的前文存起來、下一次開頭相同就重用的機制（本章後面細講）。Cache hit 也是藍色，因為命中的 token 比較便宜，動的是單價。右欄和紅線是本文的整理。</figcaption>
+              <figcaption>右欄和紅線是本文的整理。</figcaption>
             </figure>
               <p>這張圖也是整份課程的範圍：前半講上面兩層，後半講下面四層。Training 不在範圍裡，這裡只問 model 訓練好之後怎麼用。傳統的 serving 只看下面四層，也就是 Model 和它底下的 Serving、Runtime、Hardware；agent 把上面兩層接進來，<strong>問題就開始跨層</strong>，這塊叫 agent serving。</p>
               <p>這張圖的用法是：<strong>agent 太貴時，先分清是哪一項</strong>。例如一個任務用 200K token、每百萬 token $3、成功率 40%，每個成功任務 $1.50。Token 數減半、單價減半、成功率提高到 80%，三條路都能降到 $0.75，但它們在不同的層，歸不同的人管，而 throughput 只碰得到單價那一條。</p>
-              <p id="i4-1"><b>跨層的問題：prefix cache 命中由 harness 決定，scheduling 要以 session 為單位。</b>Prefix cache 是把 KV cache（第 1 章：context 在 GPU 上算出的中間結果）留給下一個請求用：開頭和上一個請求完全相同時，那一段就不必重算。Agent 每一圈都重送前面的全部，所以最依賴它。它住在 serving 層，<strong>能不能命中卻由上面的 harness 決定</strong>：</p>
+              <p id="i4-1"><b>跨層的問題：prefix cache 命中由 harness 決定，scheduling 要以 session 為單位。</b>Prefix cache 是把 KV cache（第 1 章：context 在 GPU 上算出的中間結果）留給下一個請求用：開頭和上一個請求完全相同時，那一段就不必重算。Agent 每一圈都重送前面的全部，所以最依賴它。它住在 serving 層，<strong>能不能命中卻由上面的 harness 決定</strong>。Harness 組每次請求時，最前面放 system prompt（角色、規則這些固定說明），後面接 tool 的定義和對話歷史；最前面那一段只要動一個字，後面就全部對不上：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 252" role="img" aria-label="兩個例子，各畫連續兩步送給 model 的內容。上：時間戳放在 system prompt 開頭，而時間每一步都不同。第 N+1 步的第一段就和第 N 步不同，後面全部沒有命中，要重算約 127K token。下：穩定的內容放前面，新內容只往後加。第 N+1 步的開頭全部命中，只要算新增的約 857 token。">
+                <svg viewBox="0 0 720 252" role="img" aria-label="兩個例子，各畫連續兩步送給 model 的內容。上：時間戳放在 system prompt 開頭，而時間每一步都不同。第 N+1 步的第一段就和第 N 步不同，從頭比對到這裡就停，後面全部沒有命中，要重算約 127K token，也就是重讀的 126K 加新增的 857。下：穩定的內容放前面，新內容只往後加。第 N+1 步的開頭全部命中，只要算新增的約 857 token。">
                   <defs><marker id="l1v-prefix-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-prefix-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="18" class="dg-h">時間戳放在 system prompt 開頭</text>
+                  <text x="14" y="18" class="dg-h">時間戳放在 system prompt 開頭：每一步都不同</text>
                   <text x="14" y="46" class="dg-c">第 N 步</text>
                   <rect x="84" y="26" width="168" height="30" rx="4" class="dg-n-n"/>
-                  <text x="168" y="46.0" text-anchor="middle" class="dg-ms">system + 10:03:21</text>
+                  <text x="168" y="46.0" text-anchor="middle" class="dg-ms">10:03:21 + system</text>
                   <rect x="254" y="26" width="68" height="30" rx="4" class="dg-n-n"/>
                   <text x="288" y="46.0" text-anchor="middle" class="dg-ms">tools</text>
                   <rect x="324" y="26" width="228" height="30" rx="4" class="dg-n-n"/>
@@ -528,7 +550,7 @@
                   <text x="588" y="46.0" text-anchor="middle" class="dg-ms">新訊息</text>
                   <text x="14" y="80" class="dg-c">第 N+1 步</text>
                   <rect x="84" y="60" width="168" height="30" rx="4" class="dg-n-focus"/>
-                  <text x="168" y="80.0" text-anchor="middle" class="dg-l-on">system + 10:03:48</text>
+                  <text x="168" y="80.0" text-anchor="middle" class="dg-l-on">10:03:48 + system</text>
                   <rect x="254" y="60" width="68" height="30" rx="4" class="dg-n-d"/>
                   <text x="288" y="80.0" text-anchor="middle" class="dg-ms">tools</text>
                   <rect x="324" y="60" width="228" height="30" rx="4" class="dg-n-d"/>
@@ -537,7 +559,7 @@
                   <text x="588" y="80.0" text-anchor="middle" class="dg-ms">新訊息</text>
                   <rect x="624" y="60" width="78" height="30" rx="4" class="dg-n-d"/>
                   <text x="663" y="80.0" text-anchor="middle" class="dg-ms">tool 結果</text>
-                  <text x="84" y="110" class="dg-k">第一段就不同，後面全部重算：約 127K token</text>
+                  <text x="84" y="110" class="dg-k">從頭比對，第一段就不同，後面全部重算：重讀的 126K + 新增的 857 ≈ 127K token</text>
                   <text x="14" y="144" class="dg-h">穩定的內容放前面，新內容只往後加</text>
                   <text x="14" y="172" class="dg-c">第 N 步</text>
                   <rect x="84" y="152" width="168" height="30" rx="4" class="dg-n-n"/>
@@ -559,10 +581,10 @@
                   <text x="588" y="206.0" text-anchor="middle" class="dg-ms">新訊息</text>
                   <rect x="624" y="186" width="78" height="30" rx="4" class="dg-n-b"/>
                   <text x="663" y="206.0" text-anchor="middle" class="dg-ms">tool 結果</text>
-                  <text x="84" y="236" class="dg-cb">開頭完全相同，全部命中：只算新增的約 857 token</text>
+                  <text x="84" y="236" class="dg-cb">開頭完全相同，全部命中（青）：只算新增的約 857 token（黃）</text>
                 </svg>
               </div>
-              <figcaption>Harness 的一個小決定，怎麼影響 serving？System prompt 是 harness 放在每次請求最前面的固定說明（角色、規則），後面接 tool 的定義和對話歷史。上例把現在的時間寫進它的開頭，時間每一步都不同，所以第一段就對不上。Prefix cache 從第一個 token 開始比對，遇到不同就停。粉色是要重算的，青色是命中的，黃色是真的新增的。127K 是重讀的 126K 加上新增的 857，都是 TraceLab 裡 Claude Code 每一步的中位數。</figcaption>
+              <figcaption>126K 和 857 是 TraceLab 裡 Claude Code 每一步的中位數。</figcaption>
             </figure>
               <p>差距有多大？Claude Code 每一步的中位數是重讀 126K token、新增 857 token，<strong>沒有命中就要多算約 148 倍</strong>。<a href="https://www.manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" target="_blank" rel="noopener">Manus</a> 2025 年的經驗文章把這個命中率稱為 production agent 最重要的單一指標。他們給的理由是價差：他們用的 model，<strong>命中的 input 每百萬 token $0.30，沒命中 $3，同樣的 token 差 10 倍</strong>。</p>
               <p>Copilot 的 trace 也看得到上層的行為怎麼改變<strong>命中率：一個 turn 內平均 90%，跨 turn 掉到 55%，換 model 之後只剩 8%</strong>。跨 turn 時中間隔著人讀結果、想下一步的時間（中位數約 3 分鐘），別的請求可能已經把 cache 擠掉；換 model 時，舊 model 算出的中間結果新 model 用不上，幾乎全部要重算。這筆錢怎麼算，見 <a href="l08.html#i3">Cost &amp; Prefix Cache〈Prefix cache〉</a>。</p>
@@ -570,7 +592,7 @@
               <p id="i4-2"><b>Trace：一棵 span 的樹，看同一個任務在每一層花的時間與 token。</b><strong>要知道問題在哪一層，得看到同一個任務穿過每一層的時間</strong>。微服務的做法是 distributed trace：每個服務記下自己處理請求的起訖時間和上一層是誰，這一段叫 span，同一個請求的 span 串起來就是一條 trace。Agent 的 trace 多了巢狀，變成一棵樹：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 232" role="img" aria-label="巢狀的時間軸。最外層一條長 bar 是 Session；裡面是 Turn 1 與 Turn 2；Turn 1 裡有 Agent step 1 與 Agent step 2；Agent step 1 裡依序是 Inference、Tool call、Tool result；Agent step 2 裡是 Inference 和一個 Subagent，Subagent 底下又有自己的 step。底部說明：每一層都有起訖時間和 token 數，所以答得出哪一步最慢、錢花在哪、subagent 值不值得。">
+                <svg viewBox="0 0 720 232" role="img" aria-label="巢狀的時間軸。最外層一條長 bar 是 Session；裡面是 Turn 1 與 Turn 2；Turn 1 裡有 Agent step 1 與 Agent step 2；Agent step 1 裡依序是 Inference、Tool call、Tool result；Agent step 2 裡是 Inference 和一個 Subagent，Subagent 是主 agent 另外開的 agent，底下又有自己的 step，子樹的時間和 token 能單獨加總。底部說明：每一層都有起訖時間和 token 數，所以答得出哪一步最慢、錢花在哪、subagent 值不值得。">
                   <defs><marker id="l1v-trace-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-trace-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="8" width="692" height="28" rx="4" class="dg-n-n"/>
                   <text x="360" y="27.0" text-anchor="middle" class="dg-ms">Session</text>
@@ -602,9 +624,11 @@
                   <text x="512" y="163.0" text-anchor="middle" class="dg-ms">step</text>
                   <text x="14" y="198" class="dg-cb">每一層都有起訖時間和 token 數，所以答得出：</text>
                   <text x="14" y="218" class="dg-c">哪一步最慢？錢花在哪？這個 subagent 值不值得？</text>
+                  <text x="404" y="192" class="dg-c">subagent：主 agent 另外開的 agent，</text>
+                  <text x="404" y="210" class="dg-c">子樹的時間和 token 能單獨加總</text>
                 </svg>
               </div>
-              <figcaption>微服務的 trace 是一條鏈，agent 的 trace 為什麼是一棵樹？一個 session 有很多 turn，一個 turn 有很多 step，subagent（主 agent 另外開的 agent）讓它再長一層，子樹的時間和 token 都能單獨加總。</figcaption>
+              <figcaption>Agent 的 trace 是一棵樹：上一層包著下一層，subagent 讓它再長一層。</figcaption>
             </figure>
               <p><a href="https://code.claude.com/docs/en/monitoring-usage" target="_blank" rel="noopener">Claude Code</a> 可以把 trace 匯出成 OpenTelemetry（觀測資料的開放標準）的 span，下面先印在 terminal 看。它匯出的樹從 turn 開始（span 的名字是 <code>interaction</code>），底下直接是 inference 和 tool call，沒有 session 和 step 這兩層：</p>
               <figure class="file"><figcaption>terminal：打開 Claude Code 的 trace（beta，依 2026-12 的官方文件）</figcaption><pre><code>$ export CLAUDE_CODE_ENABLE_TELEMETRY=1          # 打開遙測
@@ -889,7 +913,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "t": "聊天跑一次 inference 就結束；agent 把一次 inference 變成一條鏈，inference 和 model 以外的步驟（tool、retrieval）輪流進行。",
      "at": [
       "#i1 ¶2",
-      "#i1 圖1 說明",
       "#i1 圖1 內容"
      ]
     },
@@ -898,7 +921,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "mechanism",
      "t": "Critical path 是決定總時間的那條最長的相依鏈；agent 的每一步都等上一步，所以整條鏈都在 critical path 上，鏈上任何一段慢，整個任務就慢。",
      "at": [
-      "#i1 圖1 說明",
       "#i1 圖1 內容",
       "#i1 ¶3"
      ]
@@ -934,7 +956,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "claim",
      "t": "Coding agent 每次 inference 的輸入比聊天大得多，輸出只大一點，所以 agent 的 inference 是輸入遠大於輸出。",
      "at": [
-      "#i1 圖2 說明",
       "#i1 圖2 內容"
      ]
     },
@@ -953,7 +974,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "t": "一次 inference 的 token 數中位數：聊天輸入 750、輸出 105；coding agent 輸入 68,000（68K）、輸出 247；coding agent 每次的輸入約是聊天的 90 倍，輸出只有約 2.4 倍，輸入是輸出的 275 倍以上。",
      "at": [
       "#i1 ¶4",
-      "#i1 圖2 說明",
       "#i1 圖2 內容"
      ]
     },
@@ -970,6 +990,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "evidence",
      "t": "圖裡聊天的數字不是這份 trace 量的，是這篇論文引用的先前 production 研究。",
      "at": [
+      "#i1 圖2 內容",
       "#i1 圖2 說明"
      ]
     }
@@ -1198,7 +1219,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "t": "盲點一：batch 加大時整張 GPU 的 tokens/sec 上升，但每個請求各有自己的中間結果、每次運算要讀的資料變多，每個請求等下一個 token 的時間變長；agent 感受到的速度下降，而且鏈上每一步都吃到這個變慢。",
      "at": [
       "#i2 ¶10",
-      "#i2 圖3 說明"
+      "#i2 圖3 內容"
      ]
     },
     {
@@ -1207,8 +1228,8 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "t": "一個跑 40 圈、每圈生成 500 個 token 的 agent，batch 從 1 加到 32，生成時間從約 3.4 分鐘變成約 6.9 分鐘；每個請求的速度在 batch 1 是 97 tok/s、batch 8 是 79、batch 32 是 48，整張 GPU 的速度在 batch 1 是 97、batch 8 是 631、batch 32 是 1,543，也就是 tokens/sec 升到約 16 倍、agent 感受到的速度掉到一半。這些數字是第 7 章的算式算的，只算讀記憶體的時間（8B model，context 4K）。",
      "at": [
       "#i2 ¶10",
-      "#i2 圖3 說明",
-      "#i2 圖3 內容"
+      "#i2 圖3 內容",
+      "#i2 圖3 說明"
      ]
     },
     {
@@ -1551,7 +1572,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "mechanism",
      "t": "六層各動目標式的哪一項：Application 動人的時間與成功的定義；Agent / Harness 動每次嘗試的 token 數、成功率、cache 命中；Model 動成功率與單價；Serving、Runtime / Kernels、Hardware 動的主要是單價，另外是 latency、cache 命中、故障與能耗這些限制。",
      "at": [
-      "#i4 圖1 說明",
       "#i4 圖1 內容"
      ]
     },
@@ -1560,7 +1580,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "mechanism",
      "t": "Cache 命中動的是目標式裡的單價，因為命中的 token 比較便宜。",
      "at": [
-      "#i4 圖1 說明"
+      "#i4 圖1 內容"
      ]
     },
     {
@@ -1600,6 +1620,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "evidence",
      "t": "Stack 圖的右欄（每一層動哪一項）和 prefix cache 那條紅線是本文的整理。",
      "at": [
+      "#i4 圖1 內容",
       "#i4 圖1 說明"
      ]
     }
@@ -1625,7 +1646,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "t": "Prefix cache 住在 serving 層，能不能命中卻由上面的 harness 決定。",
      "at": [
       "#i4 ¶4",
-      "#i4 圖2 說明"
+      "#i4 圖2 內容"
      ]
     },
     {
@@ -1633,7 +1654,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "mechanism",
      "t": "Prefix cache 從第一個 token 開始比對，遇到不同就停，所以開頭只要有一處不同，後面全部沒有命中。",
      "at": [
-      "#i4 圖2 說明",
       "#i4 圖2 內容"
      ]
     },
@@ -1642,8 +1662,8 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "claim",
      "t": "Harness 組 context 的順序決定命中：system prompt（harness 放在每次請求最前面的固定說明，後面接 tool 的定義和對話歷史）的開頭若寫進每一步都不同的內容（例如現在的時間），後面全部要重算；穩定的內容放前面、新內容只往後加，就只要算新增的部分。",
      "at": [
-      "#i4 圖2 說明",
-      "#i4 圖2 內容"
+      "#i4 圖2 內容",
+      "#i4 ¶4"
      ]
     },
     {
@@ -1651,8 +1671,8 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "evidence",
      "t": "TraceLab 裡 Claude Code 每一步的中位數是重讀 126K token、新增 857 token（127K 是重讀的 126K 加上新增的 857）；沒有命中就要重算約 127K token，是只算新增的約 148 倍。",
      "at": [
-      "#i4 圖2 說明",
       "#i4 圖2 內容",
+      "#i4 圖2 說明",
       "#i4 ¶5"
      ]
     },
@@ -1718,7 +1738,6 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "t": "Trace 讓你看到同一個任務穿過每一層的時間：每一段處理記成一個 span（起訖時間、上一層是誰）。微服務的 trace 是一條鏈，agent 的 trace 多了巢狀所以是一棵樹：session 裡有 turn，turn 裡有 step，step 裡是 inference 和 tool call，subagent 再長一層。",
      "at": [
       "#i4 ¶8",
-      "#i4 圖3 說明",
       "#i4 圖3 內容"
      ]
     },
@@ -1727,8 +1746,8 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
      "type": "claim",
      "t": "Trace 的每一層都有起訖時間和 token 數，子樹的時間和 token 能單獨加總，所以答得出哪一步最慢、錢花在哪、subagent 值不值得。",
      "at": [
-      "#i4 圖3 說明",
       "#i4 圖3 內容",
+      "#i4 圖3 說明",
       "#i4 ¶10"
      ]
     },

@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-24（**全站圖說縮到兩行以內，內容畫進圖裡**，James：「審全部章節的圖表 如果下面圖表超過兩行 請思考把圖片優化方式 讓 圖表本身就可以表達」）：原本約 240 張圖的圖說在三行以上，現在 0 張，多數是一行。結論變成圖的標題，顏色、倍數、但書標在它指的位置，名詞定義寫成圖上的小字或移進前面那一段正文；正文講過的刪掉。改過的圖由六個沒看過原稿的審查者讀一次，標出約 110 處讀不懂或會讀錯的地方，都改了；第二輪由作者自己看截圖，沒有再派審查者。題庫的 `at` 跟著改指圖的內容。工具表加 `caption_len.py`。
 - 2026-12-24（**L11 拿掉課程的 slides 連結、作業與統計，改名〈10 Agent Pitfalls〉**，James：「我現在不需要 slide 連結，也不需要知道 Harvard 的 assignment」）：統計換成機制加一個會算的例子，佐證只留公開來源；取捨在 `V7_DECISIONS.md` 的 L11。STYLE_ARTICLE、CLAUDE.md、`check_article.py` 的 L11 例外一起取消。）
 - 2026-12-24（**L7、L7b 改名**，James 找不到 eval 章節，看完原因後說「改名並 push」）：L7〈Reading Agent Benchmarks〉改成〈Agent Evals: Reading Benchmarks〉，L7b〈Building Agent Evals〉改成〈Agent Evals: Building Your Own〉，兩堂在目錄裡都找得到「Eval」。檔名、網址、錨點和內文用的短名（`course.py` 的 `SHORT`）不變。`dag.py` 寫死的 `app.js` 版本號跟著對齊，不然重建觀念地圖會退回舊版。）
 - 2026-12-24（**L8 拆成 L8〈Cost & Prefix Cache〉與 L8e〈Cost Levers & Latency〉**，James 問目錄能不能再拆細，再說「先拆 Cost & Latency」）：45 分超過門檻，切在第 4、5 章之間；L8 30 分、L8e 20 分，主線 17 堂。題庫跟著分（L8 94 題 unit、5 題整合；L8e 63 題 unit、4 題整合，x5、x6 改成只用本頁的節）。`#moved` 支援兩張表。同一次盤點的其他建議（Agent Memory 拆堂、「Model 會錯」分成兩組、Plugin Case Studies 第 1 章拆兩章、L7 幾處補小標）還沒做，等 James 決定。本機的 venv 第一次建，Python 3.9 只裝得到 playwright 1.60.0。）
@@ -191,6 +192,7 @@
 - 2026-10-21（討論改為每堂一串、只放基礎題）。
 
 ## STYLE_ARTICLE.md
+- 2026-12-24（第 6 節〈圖說一行，最多兩行〉補三條：每一句該去哪裡的分法、兩種錯的做法、短標籤要單獨讀得懂；淺色的意思標在圖上，不寫進 figcaption；原圖的圖說一樣最多兩行。來由：這一節在 12-22 定了一行，`dg.py`、兩份 brief、`rewrite-with-example` 卻還寫「圖說先問題再結論」，新圖照舊寫長，一起改掉。）
 - 2026-12-24（第 0 節〈太長就拆堂〉加第六例 L8 → L8＋L8e）。
 - 2026-12-21（**記號用標記，不用字元拼**（James：「只做這樣夠嗎？有沒有其他類似錯誤？」）：只擋 `√` 不夠，稽核全站的字型後改四類：(1) MathML 根號在沒有數學字型的裝置上會再脫節，站台自帶 STIX Two Math 子集（42 KB）；(2) L6、L7、L9、L10、L10b 用 Unicode 字拼的上標、L9 掉了下標的 dk／Hkv／dff、L10b 的 O_i，換成 `<sup>`、`<sub>`、`tspan.dg-ss`；(3) 題庫的 `^`、`_`、`⁶` 由 `app.js` 換；(4) L2b、L3、L3b、L5、L6 式子裡的全形 ＋ ＝ 改半形。`check_article.py` 只認 √ 的那條檢查拿掉，換成 `check_glyphs.py`，對改之前的頁面抓到 161 處。）
 - 2026-12-21（**統計名詞改用英文**（James：「請檢查標準誤等名詞，請直接用數學英文定義」）：L7 正文、圖、題庫和 `calc.js` 全部換，L3、L8 的零星幾處一起換；「95% 範圍」是本站自取的名字，改成 margin of error，定義表補這一列。規則寫在第 1 節〈業界的詞優先〉。題庫的 `√` 由 `app.js` 顯示成 `<msqrt>`。）
@@ -284,6 +286,7 @@
 - 2026-10-21（v1.2：「推薦」也附摘要；新增 `tools/insert_digest.py`）。對照的是 L1–L8 的 42 段摘要。
 
 ## REVIEW_READABILITY.md
+- 2026-12-24（R8 圖文：「圖說有先問題再結論嗎」改成「只看圖的內容說得出結論嗎」，和 STYLE_ARTICLE 第 6 節〈圖說一行，最多兩行〉一致；沒有加條目，版本不變。）
 - 2026-12-18（**L7 第 1 章可讀性審查**（補完 `#i1-2` 的三段之後整章審一次，13 BLOCK；James：「ok」，其餘的也清）：兩輪。第一輪 13 BLOCK 全修：Lewis 實驗的兩組對照搬進表、VM 那一段改成兩層誤差各自點名、式子改用本章的名字、圖 1 圖 3 的圖說補上圖裡沒解釋的詞。第二輪 10 BLOCK：8 個修了沒再審，1 個判 strict（¶1 剛好四個新名詞），1 個留給 James（圖 1 的青色方塊把 harness 和 prompt、tools、memory 並列，和正文「agent 是 model 加 harness」並存，要改圖）。Scale 那一段回原文多查到一點：mini-swe-agent 只給一個 bash tool，Pi 和 OpenCode 另給讀檔、搜尋、編輯的 tool。題庫跟著改 k3k 的題幹（式子換名字）與 k1.4、k3.1、k3.3、k3.16 四條觀念。沒有記進 `review_log.tsv`。報告與 TRIAGE 在 `guide/review_reports/l07-20261218/`。）
 - 2026-11-16（加 **R19 帶得走嗎**，Checklist 版本 18 → 19：只描述課程自己教室的數字（全班 log、作業、同學），結論靠它撐又沒寫機制，BLOCK。審查者人設加「沒上過 CS2680 的正課」。`check_article.py` 對「全班」「兩份作業」「Assignment N」「同學」印 warn（L11 除外）；idea-first-lecture 第 3 步加「slides 裡課程自己量的數據不要照搬」。測試題 `review_cases/l08-i2-class-logs.md`。）
 - 2026-11-25（審查報告加「可以刪的句子」（刪除測試）；同一句被標過兩次以上不能判 strict；「規則規定的寫法」不是 strict 的理由。寫作與改稿的 skill 加交稿前的刪除測試。James：「你還沒告訴我下次怎麼避免」。）
