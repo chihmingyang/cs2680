@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """The scan path of a page: what a reader sees who only reads h3, <b> lead-ins and red marks (<strong>).
 
+A red mark is there so the reader catches the learning point fast: the one sentence of a section worth
+remembering when everything else is forgotten (STYLE_ARTICLE 6c, 2026-12-25). Reading only this path is how
+to check that.
+
 Red marks are placed AFTER the readability review (STYLE_ARTICLE 6c, skill mark-red): the review
 rewrites sentences, so marks placed earlier end up on text that no longer exists. This script is the
 gate and the working view for that step:
@@ -13,15 +17,17 @@ gate and the working view for that step:
              - a red mark that leans on context (右邊、上圖、第 N 章、它、這兩個 …)
              - a red mark that is only a number (mark what the number means)
              - a red mark that repeats its <b> lead-in
+             - a sub-heading with more than 2 marks, or more than 1 before the first sub-heading
              Flags are hints for the person marking, not failures: a short section may need no mark.
 
-Counts and positions stay with check_article.py. Moving <strong> does not change the reader-visible
+Positions, and the per-section count (RedSections, red_limit), live in check_article.py. Moving <strong> does not change the reader-visible
 text, so the review record (text hash) stays valid.
 
 Usage:
   python3 -I tools/red_path.py l06b              # every group of the page
   python3 -I tools/red_path.py l06b i2 i3        # these groups
   python3 -I tools/red_path.py l06b --force      # skip the gate (read-only look)
+  python3 -I tools/red_path.py --scan            # every lecture, one line each: how far from the rule (read-only)
 Exit code 1 when a requested group is not reviewed (without --force).
 """
 import argparse
@@ -30,6 +36,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_article import RedSections, red_limit  # noqa: E402
 from review_pack import Node, chapters, parse, tldr_of  # noqa: E402
 from review_status import checklist_version, groups_of, read_log  # noqa: E402
 
@@ -74,7 +81,38 @@ def status_of(page, html):
     return st
 
 
+def scan():
+    """One line per lecture, main prose only (tables, 查閱 and the tldr are not counted)."""
+    print("堂        小節  紅字  沒有  太多  要拿掉  靠上下文  只有數字  重複小標  審查沒過的章")
+    tot = [0] * 8
+    for f in sorted((ROOT / "docs").glob("l[0-9]*.html")):
+        html = f.read_text(encoding="utf-8")
+        chs = RedSections(html).chapters
+        if not any(x["reds"] for secs in chs.values() for x in secs):
+            continue             # a stub that forwards, or an old draft
+        row = [0] * 8
+        for secs in chs.values():
+            for k, x in enumerate(secs):
+                n, lim = len(x["reds"]), red_limit(secs, k)
+                row[0] += bool(k)
+                row[1] += n
+                row[2] += bool(k) and n == 0
+                row[3] += n > lim
+                row[4] += max(0, n - lim)
+                row[5] += sum(bool(CONTEXT.search(r)) for r in x["reds"])
+                row[6] += sum(bool(NUM_ONLY.match(r)) for r in x["reds"])
+                row[7] += sum(len(r) >= 6 and r.rstrip("。") in x["title"] for r in x["reds"])
+        st = {g: v for g, v in status_of(f.stem, html).items() if g in chs}
+        bad = sum(v != "ok" for v in st.values())
+        print(f"{f.stem:<9}" + "".join(f"{v:>{w}}" for v, w in zip(row, (5, 6, 6, 6, 7, 9, 9, 9))) + f"{bad:>10}/{len(st)}")
+        tot = [a + b for a, b in zip(tot, row)]
+    print(f"{'合計':<7}" + "".join(f"{v:>{w}}" for v, w in zip(tot, (5, 6, 6, 6, 7, 9, 9, 9))))
+    return 0
+
+
 def main():
+    if "--scan" in sys.argv[1:]:
+        return scan()
     ap = argparse.ArgumentParser()
     ap.add_argument("page")
     ap.add_argument("groups", nargs="*")
@@ -82,6 +120,7 @@ def main():
     a = ap.parse_args()
     html = (ROOT / "docs" / f"{a.page}.html").read_text(encoding="utf-8")
     root = parse(html)
+    sections = RedSections(html).chapters
     nodes = {}
     t = tldr_of(root)
     if t is not None:
@@ -129,6 +168,11 @@ def main():
             else:
                 print(f"      （收合區塊）→ {x}")
         close()
+        secs = sections.get(g, [])
+        for k, x in enumerate(secs):
+            n, lim = len(x["reds"]), red_limit(secs, k)
+            if n > lim:
+                flags.append(f"紅字太多（{n} 處，最多 {lim}）：{x['title'][:30] or '章開頭'}")
         for f in flags:
             print(f"  ? {f}")
     return 1 if blocked and not a.force else 0

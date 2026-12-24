@@ -49,7 +49,7 @@
 | 檔案 | 做什麼 |
 |---|---|
 | `punct.py` | 中文標點正規化（全形標點、中英文間空格）。`--diff` 先看會改什麼；數學式與英文片語的 ASCII 括號、冒號會保留。只對新片段跑，不要對頁面盲跑。 |
-| `check_article.py` | 全頁結構（`#s-ideas`、`#s-try`、`#wrap`；`#s-background`、`#s-beyond` 可有可無）、slide 頁碼連結、STE 句長、閱讀時間（`--fix-time` 寫回三個時間；`deep-time` 含 `details.deep` 與 `details.gloss`）、紅字重點 `<strong>` 的位置與每章數量（依正文長度算目標）、用「；」串 4 項以上的段落（該改成清單；例外加 `data-inline`）。 |
+| `check_article.py` | 全頁結構（`#s-ideas`、`#s-try`、`#wrap`；`#s-background`、`#s-beyond` 可有可無）、slide 頁碼連結、STE 句長、閱讀時間（`--fix-time` 寫回三個時間；`deep-time` 含 `details.deep` 與 `details.gloss`）、紅字重點 `<strong>` 的位置與數量（每個小標最多 2 處，2026-12-25）、用「；」串 4 項以上的段落（該改成清單；例外加 `data-inline`）。 |
 | `add_anchors.py` | 核心觀念、觀念補充、本文延伸加上 `i1`、`t1`、`x1` 錨點，並列出標題（v5.0 頁面沒有觀念補充，`tN` 錨點手動保留在正文）。舊連結還指著的 `<span class="anchor" id="xN">` 保留原號，新的本文延伸跳過這些號碼（L6 的 x1–x4 是這種，所以 L6 第一個本文延伸是 `#x5`，2026-11-09）。頁面的 `#moved` 表（一堂拆成兩堂時搬走的 id）裡的 `xN` 也跳過（2026-11-10）。 |
 | `add_lecture.py` | 新講次接到全站：目錄、講次數、上一堂連結、首頁列表。`--sync-own` 依正文重建每一頁自己展開的那一塊（章名、小標改了就跑；`--check` 會報沒同步的頁，2026-11-16）。段號依頁面有沒有 `#s-background`／`#s-beyond` 決定；每頁自己的展開目錄不重建（L4 的三層目錄是手寫的）。Key 可以帶一個字母（`l06b`，2026-11-10）：新頁插在原堂之後，前後兩堂的 lecnav、pager 和首頁列表的位置跟著改。 |
 | `audit.py` | 全站連結、SVG 無障礙屬性、marker id 重複、390px 與 1280px 版面、JS 錯誤。 |
@@ -71,7 +71,7 @@
 | `review_noise.py` | 比對同一包的幾份審查報告：每份的 BLOCK／NIT 數、哪些單位每次都被標、兩兩重疊、「最難讀的三處」重疊。量審查者的雜訊用（2026-11-07）。 |
 | `quiz.py` | 題庫：`init` 從頁面的小節產生節的骨架；`spec` 印給列觀念的 agent 讀的文字；`merge` 把 subagent 寫的 points／題目併進頁面；`check` 題庫和頁面的小節對不對得上、`evidence` 以外的每個觀念（`points`）都有題目測到、題幹指文章或選項只差數字就擋（2026-12-17 起預設就擋；舊題庫 2026-12-18 全部掃完，沒有題庫標 `unit_legacy`；verify.sh 會跑）；`coverage` 列出每個觀念被哪幾題測到；`exam` 出作答包；`closed`／`closedcheck` 閉卷測試；`readpack` 題目的可讀性審查包（只有題幹和選項，2026-12-18）；`grade` 對定位、出評分包；`report` 彙整與比較各次結果；`exam`、`closed`、`grade` 可用題號、節號或章號挑題。流程見 `build-quiz` skill，規則見 `guide/QUIZ.md`（2026-11-08）。 |
 | `check_numbers.py` | 頁面引用外部來源的數字對不對得上 `guide/sources/lXX.md`：寫出來源的那一句起到段尾，每個數字都要在來源檔那一筆裡；題庫裡 `evidence` 類觀念的數字要在來源檔、也要還在那一章的正文。本文自己的數字加 `data-num-own`。來源檔有 `check_numbers: strict` 的講次（L6、L6b）對不上就讓 `verify.sh` 失敗，其他只提示。規則見 `guide/QUIZ.md`〈數字對照〉（2026-11-11）。 |
-| `red_path.py` | 標紅字用（WORKFLOW I2）：`red_path.py lXX [章]` 先確認那幾章的可讀性審查是 ok，不是就擋下來；過了印掃讀路徑（章名、`<b>` 小標、紅字）和提示。只讀不寫（2026-11-11）。 |
+| `red_path.py` | 標紅字用（WORKFLOW I2）：`red_path.py lXX [章]` 先確認那幾章的可讀性審查是 ok，不是就擋下來；過了印掃讀路徑（章名、`<b>` 小標、紅字）和提示。`--scan` 一堂一行印全站離 6c 的規則還多遠（2026-12-25）。只讀不寫（2026-11-11）。 |
 | `r18_backlog.py` | 數字太多的段落的舊帳（R18）：`list` 印全站一段 10 個數字以上的段落，最多的排最前面；`ratchet` 把 `guide/r18_backlog.tsv` 裡每一頁允許的段數降到現在剩下的，只降不升。`check_article.py` 讀這個檔：超過允許的段數就失敗（2026-12-24）。 |
 | `find_figure_spots.py` | 列出核心觀念裡可能該畫成圖的地方：結論是趨勢、轉折或最佳點的數字表和段落（文字有「越來越」「最划算」「再往下」這類詞），以及表和圖畫同一組數字的地方。只提示，`verify.sh` 會跑；決定留著的元素加 `data-no-figure`。規則見 `STYLE_ARTICLE.md` 第 6 節。 |
 | `anim_static.js` | 動畫圖的靜態 SVG（node）：不帶參數檢查頁面裡的靜態 SVG 和 `calc.js` 的 `FRAMES` 畫的最後一格一樣，`--write` 寫回。`verify.sh` 會跑檢查模式。每張動畫圖的預設參數寫在檔案開頭的 `DEFAULTS`（2026-11-19）。 |

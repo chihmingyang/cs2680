@@ -73,7 +73,7 @@ James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂�
 每章一個片段 `notes/lXX/i1.html`、`i2.html`…（可以由 `notes/lXX/chN.py` 產生，方便重跑），加上：
 
 - `head.html`：`section#s-ideas` 開頭、`header.part-head`（kicker「1 · 核心觀念」、h2、`p.lede`）、`nav.map`（分鐘數寫 `__i1__`）、`<div class="ideas">`。
-- `tldr.html`：整個 `section.tldr`（thesis 一段、`ul.core` 3 條，紅字剛好 3 處；句數不設上限，只讀 tldr 的人要讀得懂每一條，見 STYLE_ARTICLE 第 3 節第 6 點）。
+- `tldr.html`：整個 `section.tldr`（thesis 一段、`ul.core` 3 條，不放 `<strong>`，紅字審查過了才標；句數不設上限，只讀 tldr 的人要讀得懂每一條，見 STYLE_ARTICLE 第 3 節第 6 點）。
 - `fineprint.html`：整個 `p.fineprint`。第一句照骨架的（連到首頁〈來源〉），後面寫這一堂的但書與外部來源，句型照 L11。
 - `wrap.html`：整個 `section#wrap`（2026-11-17 起沒有 `try.html`）。
 
@@ -96,7 +96,7 @@ meta 的「註」標籤照頁面實際有的收合內容改（L5 是「前情註
 ## 檢查
 
 ```bash
-python3 -I tools/check_article.py docs/lXX.html --fix-time   # 要 OK；warn 看一次，紅字數量依 warn 調
+python3 -I tools/check_article.py docs/lXX.html --fix-time   # 要 OK；warn 看一次，紅字的 warn 不用理（審查過了才標）
 python3 -I tools/check_diagrams.py docs/lXX.html    # 要 OK
 python3 -I tools/audit.py                           # 你這一頁不能有 problem；別的新講次還在寫，它們的 problem 不用管
 python3 -I tools/punct.py notes/lXX/i1.html --diff  # 只看新片段，看過再決定要不要寫回片段

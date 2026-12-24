@@ -9,9 +9,10 @@ reading list ol.rg, pager, fineprint, read-time, full-time, read-box, sidenav);
 sidenav anchors; every a.ref points at the PDF with #page in 1..N;
 STE heuristics on prose; reading times;
 red key points (<strong>, STYLE_ARTICLE 6c): never inside b/a/code/pre/headings/summary/figcaption/
-figure/svg/table/nav/aside/details.gloss and no <b> inside them (problems); one mark per ~200 units of
-main chapter prose outside any <details> (target = round(units / 200), 1..5; target-1 is fine),
-plus at most 1 inside 深入/本文延伸 blocks per chapter, tldr exactly 3, #s-arch exactly 1, each mark <= 30 units (warnings);
+figure/svg/th/nav/aside and no <b> inside them (problems); main prose outside <details> and tables: at most
+RED_MAX per sub-heading (p#iN-M or p.h-minor), at most 1 before the first sub-heading, a chapter without
+sub-headings round(units / 200) in 1..5, every chapter at least 1 (2026-12-25, before that by length);
+at most 1 inside 深入/本文延伸 blocks per chapter, tldr at least 3, #s-arch exactly 1, each mark <= 30 units (warnings);
 inline lists (STYLE_ARTICLE 4, v5.6): a <p> with 4+ items joined by ； warns (skips p.lede, 相關：, p[data-inline]).
 table cells (REVIEW_READABILITY R5/R6, 2026-11-06): a <td> whose text is a source (link, or 公司／年月) + ：
 + fewer than 12 units warns "引用只有出處"; a hedge (單一公司／單方／不是對照實驗／數字會變) outside
@@ -142,14 +143,23 @@ class P(HTMLParser):
             self.text.append(data)
 
 
-class ChapterUnits(HTMLParser):
-    """Main-prose units per div.idea: nothing inside <details> (深入、本文延伸、名詞註), code,
-    figures, tables, headings or summaries."""
-    SKIP_IN = {"pre", "figure", "table", "svg", "summary", "h3", "nav"}
+RED_MAX = 2                  # red marks under one sub-heading (STYLE_ARTICLE 6c, 2026-12-25 James)
+SUBHEAD = re.compile(r"^i\d+-\d+$")
 
-    def __init__(self):
+
+class RedSections(HTMLParser):
+    """Red marks in the main prose, per sub-heading. self.chapters = {chapter id: [section, ...]}; the first
+    section of a chapter is what comes before its first sub-heading (id ""); self.names = its h3. A section is
+    {"id", "title", "units", "reds"}. Nothing inside <details>, code, figures, tables or headings counts.
+    A sub-heading is a <p id="iN-M"> or a <p class="h-minor"> (its title is the <b> it opens with)."""
+    SKIP_IN = {"details", "pre", "figure", "table", "svg", "summary", "h2", "h3", "nav", "script", "style"}
+
+    def __init__(self, html=""):
         super().__init__(convert_charrefs=True)
-        self.stack, self.cur, self.u = [], None, {}
+        self.stack, self.cur, self.chapters, self.names, self.h3 = [], None, {}, {}, None
+        self.red = self.title = False
+        self.feed(html)
+        self.close()
 
     def handle_starttag(self, tag, attrs):
         if tag in VOID:
@@ -158,12 +168,32 @@ class ChapterUnits(HTMLParser):
         cls = (a.get("class") or "").split()
         self.stack.append((tag, cls))
         if tag == "div" and "idea" in cls:
-            self.cur = a.get("id")
-            self.u[self.cur] = 0
+            self.cur = self.chapters.setdefault(a.get("id"), [])
+            self.cur.append({"id": "", "title": "", "units": 0, "reds": []})
+            self.names[a.get("id")] = ""
+        self.h3 = next(reversed(self.names)) if tag == "h3" and self.cur is not None else self.h3
+        if self.cur is None or self.skipped():
+            return
+        if tag == "p" and (SUBHEAD.match(a.get("id") or "") or "h-minor" in cls):
+            self.cur.append({"id": a.get("id") or "h-minor", "title": "", "units": 0, "reds": []})
+        elif tag == "b" and self.cur[-1]["id"] and not self.cur[-1]["title"]:
+            self.title = True
+        elif tag == "strong":
+            self.red = True
+            self.cur[-1]["reds"].append("")
+
+    def skipped(self):
+        return any(t in self.SKIP_IN for t, _ in self.stack)
 
     def handle_endtag(self, tag):
         if tag in VOID:
             return
+        if tag == "strong":
+            self.red = False
+        elif tag == "b":
+            self.title = False
+        elif tag == "h3":
+            self.h3 = None
         while self.stack:
             t, c = self.stack.pop()
             if t == "div" and "idea" in c:
@@ -172,17 +202,24 @@ class ChapterUnits(HTMLParser):
                 break
 
     def handle_data(self, data):
-        if self.cur and not any(t in self.SKIP_IN or t == "details" for t, c in self.stack):
-            self.u[self.cur] += units(data)
+        if self.h3:
+            self.names[self.h3] += data
+        if self.cur is None or self.skipped():
+            return
+        self.cur[-1]["units"] += units(data)
+        if self.red:
+            self.cur[-1]["reds"][-1] += data
+        if self.title:
+            self.cur[-1]["title"] += data
 
 
-def mark_target(n_units):
-    return min(5, max(1, int(n_units / 200 + 0.5)))
-
-
-def mark_max(n_units):
-    # 2026-11-13 (James: L6b 的紅字可以再多一點): up to one per ~100 units (2026-11-16)
-    return max(mark_target(n_units), int(n_units / 100 + 0.5))
+def red_limit(secs, k):
+    """How many marks section k of a chapter may carry (STYLE_ARTICLE 6c〈數量〉)."""
+    if k:
+        return RED_MAX
+    if len(secs) == 1:       # no sub-heading in the whole chapter
+        return min(5, max(1, int(secs[0]["units"] / 200 + 0.5)))
+    return 1
 
 
 def units(s):
@@ -380,20 +417,23 @@ def main():
         print(f"  filler words: {fillers}")
     print(f"  passive 被: {passive}; reading time: " + ", ".join(f"{k} {v} min" for k, v in t.items() if v))
     # red key points (STYLE_ARTICLE 6c): counts are advice, so they print as warn
-    per, deep, side = {}, {}, {}
+    per, deep = {}, {}
     for m in p.strongs:
         per[m["where"]] = per.get(m["where"], 0) + 1
         deep[m["where"]] = deep.get(m["where"], 0) + (m["deep"] and not m["side"])
-        side[m["where"]] = side.get(m["where"], 0) + m["side"]
-    cu = ChapterUnits()
-    cu.feed(html)
     print(f"  red marks: {len(p.strongs)} (" + ", ".join(f"{k or '?'} {v}" for k, v in per.items()) + ")")
-    for i, n in cu.u.items():
-        want, got = mark_target(n), per.get(i, 0) - deep.get(i, 0) - side.get(i, 0)
-        if not max(1, want - 1) <= got <= mark_max(n):
-            print(f"  warn: chapter {i} has {got} red marks in its main prose; {n} units want {want}–{mark_max(n)}")
+    # 2026-12-25 (James：紅字是幫讀者快速抓到學習重點): counted per sub-heading, not per length
+    over = []
+    rs = RedSections(html)
+    for i, secs in rs.chapters.items():
+        if not any(x["reds"] for x in secs) and "查閱" not in rs.names[i]:   # a look-up chapter may have none
+            print(f"  warn: chapter {i} has no red mark in its main prose")
+        over += [f"{x['id'] if k and x['id'] != 'h-minor' else i + (' 開頭' if not k else '〈' + x['title'][:12] + '〉')} "
+                 f"{len(x['reds'])}/{red_limit(secs, k)}" for k, x in enumerate(secs) if len(x["reds"]) > red_limit(secs, k)]
         if deep.get(i, 0) > 1:
             print(f"  warn: chapter {i} has {deep[i]} red marks inside 深入/本文延伸 (max 1)")
+    if over:
+        print(f"  warn: 紅字太多的小節 {len(over)} 個（6c：每個小標最多 {RED_MAX} 處）：" + "、".join(over))
     # 2026-11-20 (James：導讀不限三處): tldr wants at least 3
     if per.get("tldr", 0) < 3:
         print(f"  warn: tldr has {per.get('tldr', 0)} red marks (want at least 3)")
