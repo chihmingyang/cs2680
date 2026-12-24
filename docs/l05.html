@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261225b">
 </head>
 <body>
 <header class="topbar">
@@ -624,9 +624,9 @@ $ export CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=5   # 寬度：同時最多 5 個<
 </figure>
               <p id="t2">A 分不出來，所以兩邊都有風險：<strong>不重試可能一台都沒買，重試可能買到 16 台</strong>。傳遞層也幫不了你：它只能保證最多送達一次（可能丟），或至少送達一次（可能重複），因為「收到了」這個確認本身也會遺失。</p>
               <p id="t1">解法分兩層：傳遞層一直重送，接收端負責認出重複的請求，不做第二次。後者叫冪等（idempotent）：做一次和做很多次，結果相同。做法是用 <code>task_id</code> 當 key，收到請求先查紀錄：</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
 <div class="scroll">
-<svg viewBox="0 0 640 564" role="img" aria-label="購買請求 timeout 後重試的時序圖。四條直線由左到右是 Agent A、Agent B、B 的持久紀錄、雲端 API。A 送出 DELEGATE，task_id 是 t-17，要買 8 台。① B 先在紀錄寫入 working；② 再呼叫雲端 API 購買，購買時標上 t-17；③ 拿到 order_id 後寫入 done。B 回給 A 的 REPORT 在途中遺失，A 等到 timeout，不知道 B 買了沒。A 用同一個 task_id t-17 重試。④ B 查紀錄發現已經是 done，不再呼叫雲端 API，直接回傳同一個 order_id。下面是對照：B 先寫 working，重試在 B 還在買的時候就到了，查得到紀錄，就等它買完；B 買完、還沒寫 done 就 crash，重啟後查得到 working，知道可能已經買過，會先用 ② 標上的 t-17 去雲端確認，不直接再買。如果 B 先買、買完才寫紀錄，這兩種情況都查不到紀錄，會再買一次。底部對照：如果重試換了新的 task_id，B 查不到紀錄，會再買 8 台，共 16 台。">
+<svg viewBox="0 0 640 564" role="img" aria-label="購買請求 timeout 後重試的時序圖。四條直線由左到右是 Agent A、Agent B、B 的 durable log、Cloud API。A 送出 DELEGATE，task_id 是 t-17，要買 8 台。① B 先在紀錄寫入 working；② 再呼叫Cloud API 購買，購買時標上 t-17；③ 拿到 order_id 後寫入 done。B 回給 A 的 REPORT 在途中遺失，A 等到 timeout，不知道 B 買了沒。A 用同一個 task_id t-17 重試。④ B 查紀錄發現已經是 done，不再呼叫Cloud API，直接回傳同一個 order_id。下面是對照：B 先寫 working，重試在 B 還在買的時候就到了，查得到紀錄，就等它買完；B 買完、還沒寫 done 就 crash，重啟後查得到 working，知道可能已經買過，會先用 ② 標上的 t-17 去 Cloud API確認，不直接再買。如果 B 先買、買完才寫紀錄，這兩種情況都查不到紀錄，會再買一次。底部對照：如果重試換了新的 task_id，B 查不到紀錄，會再買 8 台，共 16 台。">
                   <defs><marker id="l5vt-4-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l5vt-4-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M96,42 L96,384" class="dg-soft-link dg-dash"/>
                   <path d="M280,42 L280,384" class="dg-soft-link dg-dash"/>
@@ -640,52 +640,81 @@ $ export CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=5   # 寬度：同時最多 5 個<
                   <text x="430" y="31.0" text-anchor="middle" class="dg-l">B durable log</text>
                   <rect x="516" y="10" width="108" height="32" rx="4" class="dg-n-n"/>
                   <text x="570" y="31.0" text-anchor="middle" class="dg-l">Cloud API</text>
-                  <rect x="90" y="72" width="12" height="166" rx="2" class="dg-n-d"/>
-                  <text x="84" y="150" text-anchor="end" class="dg-c">等回覆</text>
-                  <text x="84" y="168" text-anchor="end" class="dg-c">到 timeout</text>
-                  <text x="190" y="62" text-anchor="middle" class="dg-c">DELEGATE t-17：買 8 台</text>
-                  <path d="M103,70 L280,70" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
-                  <text x="355" y="92" text-anchor="middle" class="dg-k">① 先寫 working</text>
-                  <path d="M280,100 L430,100" class="dg-link-key" marker-end="url(#l5vt-4-ak)"/>
-                  <text x="500" y="122" text-anchor="middle" class="dg-c">② 買 8 台，tag t-17</text>
-                  <path d="M280,130 L570,130" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
-                  <text x="500" y="152" text-anchor="middle" class="dg-mn">order_id</text>
-                  <path d="M570,160 L280,160" class="dg-link dg-dash" marker-end="url(#l5vt-4-ah)"/>
-                  <text x="355" y="182" text-anchor="middle" class="dg-c">③ 寫 done + order_id</text>
-                  <path d="M280,190 L430,190" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
-                  <text x="225" y="214" text-anchor="middle" class="dg-c">REPORT</text>
-                  <path d="M280,222 L172,222" class="dg-link"/>
-                  <path d="M157,217 L167,227" class="dg-link-key"/>
-                  <path d="M157,227 L167,217" class="dg-link-key"/>
-                  <text x="134" y="227" text-anchor="middle" class="dg-k">遺失</text>
-                  <text x="108" y="258" class="dg-k">timeout：不知道 B 買了沒</text>
-                  <text x="190" y="282" text-anchor="middle" class="dg-k">重試：同一個 t-17</text>
-                  <path d="M96,290 L280,290" class="dg-link-key" marker-end="url(#l5vt-4-ak)"/>
-                  <text x="355" y="312" text-anchor="middle" class="dg-c">④ 查 t-17</text>
-                  <path d="M280,320 L430,320" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
-                  <text x="355" y="342" text-anchor="middle" class="dg-c">已是 done</text>
-                  <path d="M430,350 L280,350" class="dg-link dg-dash" marker-end="url(#l5vt-4-ah)"/>
-                  <text x="500" y="342" text-anchor="middle" class="dg-k">不再呼叫雲端 API</text>
-                  <text x="190" y="368" text-anchor="middle" class="dg-k">回傳同一個 order_id</text>
-                  <path d="M280,376 L97,376" class="dg-link-key" marker-end="url(#l5vt-4-ak)"/>
-                  <rect x="10" y="522" width="620" height="34" rx="4" class="dg-n-d"/>
-                  <text x="320" y="544" text-anchor="middle" class="dg-l">對照：重試換了新的 task_id → B 查不到紀錄 → 再買 8 台，共 16 台</text>
-                  <text x="10" y="412" class="dg-h">① 先寫 working，下面兩種情況都查得到紀錄</text>
-                  <text x="322" y="438" text-anchor="middle" class="dg-cb">① 先寫 working</text>
-                  <text x="530" y="438" text-anchor="middle" class="dg-cb">先買，買完才寫紀錄</text>
-                  <text x="10" y="467" class="dg-c">B 還在買，重試就到了</text>
-                  <rect x="222" y="447" width="200" height="30" rx="2" class="dg-n-a"/>
-                  <text x="322" y="467" text-anchor="middle" class="dg-ls">查到：等它買完</text>
-                  <rect x="430" y="447" width="200" height="30" rx="2" class="dg-n-d"/>
-                  <text x="530" y="467" text-anchor="middle" class="dg-ls">查不到：再買一次</text>
-                  <text x="10" y="501" class="dg-c">B 買完、還沒寫 done 就 crash</text>
-                  <rect x="222" y="481" width="200" height="30" rx="2" class="dg-n-a"/>
-                  <text x="322" y="501" text-anchor="middle" class="dg-ls">查到：先用 t-17 去雲端確認</text>
-                  <rect x="430" y="481" width="200" height="30" rx="2" class="dg-n-d"/>
-                  <text x="530" y="501" text-anchor="middle" class="dg-ls">查不到：再買一次</text>
+                  <rect data-s="1" x="90" y="72" width="12" height="166" rx="2" class="dg-n-d"/>
+                  <text data-s="1" x="84" y="150" text-anchor="end" class="dg-c">等回覆</text>
+                  <text data-s="1" x="84" y="168" text-anchor="end" class="dg-c">到 timeout</text>
+                  <text data-s="1" x="190" y="62" text-anchor="middle" class="dg-c">DELEGATE t-17：買 8 台</text>
+                  <path data-s="1" d="M103,70 L280,70" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
+                  <text data-s="2" x="355" y="92" text-anchor="middle" class="dg-k">① 先寫 working</text>
+                  <path data-s="2" d="M280,100 L430,100" class="dg-link-key" marker-end="url(#l5vt-4-ak)"/>
+                  <text data-s="3" x="500" y="122" text-anchor="middle" class="dg-c">② 買 8 台，tag t-17</text>
+                  <path data-s="3" d="M280,130 L570,130" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
+                  <text data-s="3" x="500" y="152" text-anchor="middle" class="dg-mn">order_id</text>
+                  <path data-s="3" d="M570,160 L280,160" class="dg-link dg-dash" marker-end="url(#l5vt-4-ah)"/>
+                  <text data-s="4" x="355" y="182" text-anchor="middle" class="dg-c">③ 寫 done + order_id</text>
+                  <path data-s="4" d="M280,190 L430,190" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
+                  <text data-s="5" x="225" y="214" text-anchor="middle" class="dg-c">REPORT</text>
+                  <path data-s="5" d="M280,222 L172,222" class="dg-link"/>
+                  <path data-s="5" d="M157,217 L167,227" class="dg-link-key"/>
+                  <path data-s="5" d="M157,227 L167,217" class="dg-link-key"/>
+                  <text data-s="5" x="134" y="227" text-anchor="middle" class="dg-k">遺失</text>
+                  <text data-s="6" x="108" y="258" class="dg-k">timeout：不知道 B 買了沒</text>
+                  <text data-s="6" x="190" y="282" text-anchor="middle" class="dg-k">重試：同一個 t-17</text>
+                  <path data-s="6" d="M96,290 L280,290" class="dg-link-key" marker-end="url(#l5vt-4-ak)"/>
+                  <text data-s="7" x="355" y="312" text-anchor="middle" class="dg-c">④ 查 t-17</text>
+                  <path data-s="7" d="M280,320 L430,320" class="dg-link" marker-end="url(#l5vt-4-ah)"/>
+                  <text data-s="7" x="355" y="342" text-anchor="middle" class="dg-c">已是 done</text>
+                  <path data-s="7" d="M430,350 L280,350" class="dg-link dg-dash" marker-end="url(#l5vt-4-ah)"/>
+                  <text data-s="7" x="500" y="342" text-anchor="middle" class="dg-k">不再呼叫 Cloud API</text>
+                  <text data-s="8" x="190" y="368" text-anchor="middle" class="dg-k">回傳同一個 order_id</text>
+                  <path data-s="8" d="M280,376 L97,376" class="dg-link-key" marker-end="url(#l5vt-4-ak)"/>
+                  <rect data-s="10" x="10" y="522" width="620" height="34" rx="4" class="dg-n-d"/>
+                  <text data-s="10" x="320" y="544" text-anchor="middle" class="dg-l">對照：重試換了新的 task_id → B 查不到紀錄 → 再買 8 台，共 16 台</text>
+                  <text data-s="9" x="10" y="412" class="dg-h">① 先寫 working，下面兩種情況都查得到紀錄</text>
+                  <text data-s="9" x="322" y="438" text-anchor="middle" class="dg-cb">① 先寫 working</text>
+                  <text data-s="9" x="530" y="438" text-anchor="middle" class="dg-cb">先買，買完才寫紀錄</text>
+                  <text data-s="9" x="10" y="467" class="dg-c">B 還在買，重試就到了</text>
+                  <rect data-s="9" x="222" y="447" width="200" height="30" rx="2" class="dg-n-a"/>
+                  <text data-s="9" x="322" y="467" text-anchor="middle" class="dg-ls">查到：等它買完</text>
+                  <rect data-s="9" x="430" y="447" width="200" height="30" rx="2" class="dg-n-d"/>
+                  <text data-s="9" x="530" y="467" text-anchor="middle" class="dg-ls">查不到：再買一次</text>
+                  <text data-s="9" x="10" y="501" class="dg-c">B 買完、還沒寫 done 就 crash</text>
+                  <rect data-s="9" x="222" y="481" width="200" height="30" rx="2" class="dg-n-a"/>
+                  <text data-s="9" x="322" y="501" text-anchor="middle" class="dg-ls">查到：先用 t-17 問 Cloud API</text>
+                  <rect data-s="9" x="430" y="481" width="200" height="30" rx="2" class="dg-n-d"/>
+                  <text data-s="9" x="530" y="501" text-anchor="middle" class="dg-ls">查不到：再買一次</text>
                 </svg>
 </div>
-<figcaption>時間由上往下。② 標上的 t-17，讓 B 在 crash 重啟後能去雲端確認買過沒有。</figcaption>
+<div class="calc" hidden>
+  <div class="calc-h">按播放，看 A 重試之後為什麼沒有買到 16 台</div>
+  <div class="calc-play">
+    <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+    <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+  </div>
+  <div class="calc-row">
+    <label for="l5-idem-t">走到第幾步</label>
+    <input type="range" id="l5-idem-t" min="0" max="10" step="1" value="10" data-k="t">
+    <output for="l5-idem-t" data-v="t">第 10 步，共 10 步</output>
+  </div>
+  <div class="calc-says" hidden>
+    <span data-s="0">四條直線是 Agent A、Agent B、B 的 durable log 和 Cloud API，時間由上往下。按播放或下一步。</span>
+    <span data-s="1">A 把任務交給 B：買 8 台，task_id 是 t-17。A 開始等回覆。</span>
+    <span data-s="2">B 動手之前，先在 durable log（重啟後還在的紀錄）寫下 t-17 是 working。之後不管在哪一步出事，都查得到這一筆。</span>
+    <span data-s="3">B 呼叫 Cloud API 買 8 台，請求帶著 t-17 這個 tag；Cloud API 回一個 order_id。</span>
+    <span data-s="4">B 把 done 和 order_id 寫進 log。到這裡，機器已經買好了。</span>
+    <span data-s="5">B 回 REPORT，訊息在路上遺失，A 沒收到。</span>
+    <span data-s="6">A 等到 timeout，分不出 B 是沒買、正在買，還是買完了。它只能重試，帶同一個 t-17。</span>
+    <span data-s="7">B 收到重試，先查 log：t-17 已經是 done，所以不再呼叫 Cloud API。</span>
+    <span data-s="8">B 回傳 log 裡同一個 order_id。A 重試了一次，機器還是只買 8 台。</span>
+    <span data-s="9">重試在別的時機到也一樣。B 還在買：查到 working，就等這一筆買完。B 買完、還沒寫 done 就 crash：重啟後查到 working，先用 t-17 這個 tag 問 Cloud API 買過沒有，不直接再買。如果先買才寫紀錄，這兩種情況都查不到，會再買一次。</span>
+    <span data-s="10">這些都靠重試帶同一個 task_id。換成新的，B 查不到紀錄，再買 8 台，共 16 台。</span>
+  </div>
+  <div class="calc-foot">
+    <output class="calc-out" aria-live="polite">這些都靠重試帶同一個 task_id。換成新的，B 查不到紀錄，再買 8 台，共 16 台。</output>
+    <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+  </div>
+</div>
+<figcaption>時間由上往下。② 標上的 t-17，讓 B 在 crash 重啟後能去 Cloud API 確認買過沒有。</figcaption>
 </figure>
               <p>LLM 還多一個陷阱：讓它自己決定重試，它會重新寫一整則訊息，task_id 這個欄位也是它填的，可能填成一個新的號碼，接收端用 task_id 查紀錄就查不到，key 就對不上了。所以<strong>重試由 runtime 用同一個訊息重送</strong>，不交給 model。</p>
               <p id="t3"><b>Partial failure：分不出對方是慢，還是掛了。</b>上面的購買例子，根源是分散式系統最基本的難題。單機程式要嘛整個在跑，要嘛整個停了；分散式系統裡，一部分正常、另一部分壞掉，而且從外面看不出來。沒有回覆，可能是對方 crash、網路斷了，或只是慢。在沒有時間上限保證的網路裡，只靠等待區分不了這三種：你永遠不知道回覆會不會在下一秒到。</p>
@@ -696,12 +725,12 @@ $ export CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=5   # 寬度：同時最多 5 個<
                 <li><b>換人之後，舊的 worker 可能還活著。</b>它只是卡住，回來後仍會寫結果，兩個 worker 都以為任務是自己的。解法是每次換手時發一個遞增的編號，叫 fencing token。<strong>寫入時要帶上編號，存放結果的地方只接受最新的編號</strong>。</li>
                 <li><b>等不到時，先用部分結果。</b><strong>七個 worker 回了六個，就先合併六份，並標明缺了哪一份</strong>。這是讓一個 worker 卡不住整個系統的邊界。</li>
               </ul>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="時序圖，三條直線是 Worker 1、Worker 2 和結果存放處。Worker 1 認領任務，拿到租約編號 7，之後送心跳續約。Worker 1 卡住，停止心跳，租約過期。存放處把任務交給 Worker 2，發出編號 8。Worker 2 帶著 8 寫入結果，被接受。Worker 1 醒來後帶著 7 寫入結果，因為 7 小於 8，被拒絕。">
                   <defs><marker id="l5w-f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l5w-f-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M110,44 L110,252" class="dg-soft-link dg-dash"/>
-                  <path d="M330,44 L330,252" class="dg-soft-link dg-dash"/>
+                  <path d="M330,44 L330,214" class="dg-soft-link dg-dash"/>
                   <path d="M560,44 L560,252" class="dg-soft-link dg-dash"/>
                   <rect x="50" y="10" width="120" height="34" rx="4" class="dg-n-a"/>
                   <text x="110" y="32.0" text-anchor="middle" class="dg-l">Worker 1</text>
@@ -709,24 +738,49 @@ $ export CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=5   # 寬度：同時最多 5 個<
                   <text x="330" y="32.0" text-anchor="middle" class="dg-l">Worker 2</text>
                   <rect x="490" y="10" width="140" height="34" rx="4" class="dg-n-b"/>
                   <text x="560" y="32.0" text-anchor="middle" class="dg-l">Result store</text>
-                  <path d="M560,68 L111,68" class="dg-link" marker-end="url(#l5w-f-ah)"/>
-                  <text x="220" y="61" text-anchor="middle" class="dg-c">acquire lease #7</text>
-                  <path d="M110,98 L559,98" class="dg-link" marker-end="url(#l5w-f-ah)"/>
-                  <text x="220" y="91" text-anchor="middle" class="dg-c">heartbeat · renew lease</text>
-                  <rect x="105" y="108" width="10" height="62" rx="2" class="dg-n-d"/>
-                  <text x="124" y="144" class="dg-k">stalled · no heartbeat</text>
-                  <text x="572" y="150" class="dg-k">lease expired</text>
-                  <path d="M560,176 L331,176" class="dg-link" marker-end="url(#l5w-f-ah)"/>
-                  <text x="445" y="169" text-anchor="middle" class="dg-c">failover · W2 gets #8</text>
-                  <path d="M330,206 L559,206" class="dg-link" marker-end="url(#l5w-f-ah)"/>
-                  <text x="445" y="199" text-anchor="middle" class="dg-cb">write result, token #8 · accepted</text>
-                  <path d="M110,238 L546,238" class="dg-link-key"/>
-                  <path d="M540,232 L552,244" class="dg-link-key"/>
-                  <path d="M540,244 L552,232" class="dg-link-key"/>
-                  <text x="220" y="227" text-anchor="middle" class="dg-k">wakes up, writes with #7 · rejected</text>
+                  <path data-s="1" d="M560,68 L111,68" class="dg-link" marker-end="url(#l5w-f-ah)"/>
+                  <text data-s="1" x="220" y="61" text-anchor="middle" class="dg-c">grant lease #7</text>
+                  <path data-s="2" d="M110,98 L559,98" class="dg-link" marker-end="url(#l5w-f-ah)"/>
+                  <text data-s="2" x="220" y="91" text-anchor="middle" class="dg-c">heartbeat · renew lease</text>
+                  <rect data-s="3" x="105" y="108" width="10" height="62" rx="2" class="dg-n-d"/>
+                  <text data-s="3" x="124" y="144" class="dg-cb">stalled · no heartbeat</text>
+                  <text data-s="4" x="572" y="150" class="dg-cb">lease expired</text>
+                  <path data-s="4" d="M560,176 L331,176" class="dg-link" marker-end="url(#l5w-f-ah)"/>
+                  <text data-s="4" x="445" y="169" text-anchor="middle" class="dg-c">failover · W2 gets #8</text>
+                  <path data-s="5" d="M330,206 L559,206" class="dg-link" marker-end="url(#l5w-f-ah)"/>
+                  <text data-s="5" x="445" y="199" text-anchor="middle" class="dg-cb">write result, token #8 · accepted</text>
+                  <path data-s="6" d="M110,238 L546,238" class="dg-link-key"/>
+                  <path data-s="6" d="M540,232 L552,244" class="dg-link-key"/>
+                  <path data-s="6" d="M540,244 L552,232" class="dg-link-key"/>
+                  <text data-s="6" x="220" y="227" text-anchor="middle" class="dg-k">wakes up, writes with #7 · rejected</text>
                 </svg>
               </div>
-              <figcaption>本文的整理。圖裡的 #7、#8 是每次換手時遞增的租約編號，也就是正文說的 fencing token。存放處只接受最新的編號，所以就算 Worker 1 其實沒死，它的舊結果也蓋不掉 Worker 2 的。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按播放，看一個卡住的 worker 回來時，舊結果怎麼被擋下</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l5-lease-t">走到第幾步</label>
+                  <input type="range" id="l5-lease-t" min="0" max="6" step="1" value="6" data-k="t">
+                  <output for="l5-lease-t" data-v="t">第 6 步，共 6 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">三條直線是 Worker 1、Worker 2 和 result store，時間由上往下。按播放或下一步。</span>
+                  <span data-s="1">Worker 1 認領任務，從 result store 拿到一份有期限的 lease，編號 #7。</span>
+                  <span data-s="2">工作中，Worker 1 定期送 heartbeat 續約，lease 就不會過期。</span>
+                  <span data-s="3">Worker 1 卡住，heartbeat 停了。Result store 分不出它是死了還是慢，只知道沒收到。</span>
+                  <span data-s="4">等到 lease 過期，result store 才把任務交給 Worker 2，編號加 1 變成 #8。</span>
+                  <span data-s="5">Worker 2 帶著 #8 寫入結果。#8 是最新的編號，result store 接受。</span>
+                  <span data-s="6">Worker 1 醒來，帶著舊的 #7 寫入，被拒絕：result store 只接受最新的編號，所以舊結果蓋不掉 Worker 2 的。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">Worker 1 醒來，帶著舊的 #7 寫入，被拒絕：result store 只接受最新的編號，所以舊結果蓋不掉 Worker 2 的。</output>
+                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+                </div>
+              </div>
+              <figcaption>本文的整理。#7、#8 是每次換手時遞增的 lease 編號，也就是正文說的 fencing token。</figcaption>
             </figure>
               <p>合起來看，前三點把「對方可能死了」變成可以處理的步驟：查得到狀態就照狀態做；查不到就等租約過期，過期就換人；換人之後用編號擋住舊 worker 的寫入。第四點讓系統在等的時候不必停下來。<strong>冪等處理重複的請求，fencing token 處理重複的執行者</strong>，兩個都要有。Agent 系統容易漏掉後者，因為大家常把 subagent 當成一次函式呼叫，很少有人設想它卡住之後又回來（本文的判斷）。</p>
               <p>其他常見的失敗，對策也都在 runtime：</p>
@@ -6173,5 +6227,6 @@ $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版�
 </script>
 <script src="app.js?v=20261224a"></script>
 <script src="code.js"></script>
+<script src="calc.js"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261225b">
 </head>
 <body>
 <header class="topbar">
@@ -471,7 +471,7 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
             </figure>
               <p>Q、K、V、O 各是 n × d，d 是每個 head 的向量長度，這裡是 128；n 是 8K 時，S 是 8K × 8K，是 Q 的 64 倍。<strong>所以這些不屬於 model、也不屬於結果的中間值，占了 attention 大部分的 HBM 流量</strong>，而且隨長度的平方成長。Fusion 想把 S 留在晶片上，但 8K 時一個 head 的 S 就有 134 MB（每個分數 2 bytes），一個 SM 的 shared memory 只有幾百 KB，只能一塊一塊算。這裡碰到一個障礙：softmax 要先看完整列才知道最大值（減掉最大值是為了避免溢位，下面會講）和總和，看起來沒辦法一塊一塊算。</p>
               <p id="i2-3"><b>FlashAttention：一塊一塊算，n × n 的中間值不離開晶片。</b>Dao 等人 2022 年的 FlashAttention 把 Q 切成幾塊，每塊 Q<sub>i</sub> 留在晶片上，再一塊一塊讀進 K、V，邊算邊累加：</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 276" role="img" aria-label="FlashAttention 的做法。左下是 HBM，有 Q、K、V、O。右邊是晶片上的 shared memory 和 registers 面板：Q 的一塊 Q_i 讀進來一次並留著；迴圈 j 等於 1、2、3，每次讀進 K_j 和 V_j 一塊；算出 S_ij 這一小塊，深紅色，只在晶片上，算完就丟；用 online softmax 邊讀邊累加，更新 running max m、running sum ℓ 和輸出 O_i。迴圈結束後 O_i 寫回 HBM 一次。HBM 只剩讀 Q、K、V 和寫 O，n × n 的 S、P 不再寫回 HBM。">
                   <defs><marker id="l10v-fa-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-fa-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -487,30 +487,56 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
                   <text x="83" y="225.0" text-anchor="middle" class="dg-ls">O</text>
                   <rect x="210" y="8" width="502" height="262" rx="6" class="dg-panel"/>
                   <text x="461" y="30" text-anchor="middle" class="dg-h">晶片上：shared memory 與 registers</text>
-                  <rect x="230" y="44" width="120" height="40" rx="4" class="dg-n-c"/>
-                  <text x="290" y="69.0" text-anchor="middle" class="dg-ls">Q<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3">（留著）</tspan></text>
-                  <rect x="230" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
-                  <text x="265" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">1</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">1</tspan></text>
-                  <rect x="312" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
-                  <text x="347" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">2</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">2</tspan></text>
-                  <rect x="394" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
-                  <text x="429" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">3</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">3</tspan></text>
-                  <text x="476" y="130" class="dg-c">…一次一塊</text>
-                  <rect x="230" y="162" width="150" height="46" rx="4" class="dg-n-focus"/>
-                  <text x="305" y="180" text-anchor="middle" class="dg-l-on">S<tspan class="dg-ss" dy="3">ij</tspan><tspan dy="-3">：S 的一小塊</tspan></text>
-                  <text x="305" y="202" text-anchor="middle" class="dg-c-on">算完就丟</text>
-                  <rect x="420" y="162" width="270" height="46" rx="4" class="dg-n-a"/>
-                  <text x="555" y="181" text-anchor="middle" class="dg-ls">最大值、總和、O<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3"> 更新</tspan></text>
-                  <text x="555" y="202" text-anchor="middle" class="dg-c">online softmax：邊讀邊累加</text>
-                  <path d="M380,188 L418,188" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
-                  <text x="230" y="254" class="dg-cb">n × n 的 S、P 從頭到尾不離開晶片，不再寫回 HBM</text>
-                  <path d="M138,64 L228,64" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
-                  <path d="M138,116 L184,116 L184,125 L228,125" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
-                  <path d="M138,168 L184,168 L184,125" class="dg-link"/>
-                  <path d="M555,208 L555,226 L196,226 L196,220 L140,220" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
-                  <text x="600" y="222" class="dg-c">O<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3"> 寫回</tspan></text>
-                  <text x="83" y="260" text-anchor="middle" class="dg-c">只讀 Q、K、V，寫 O</text>
+                  <rect data-s="1" x="230" y="44" width="120" height="40" rx="4" class="dg-n-c"/>
+                  <text data-s="1" x="290" y="69.0" text-anchor="middle" class="dg-ls">Q<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3">（留著）</tspan></text>
+                  <rect data-s="2" x="230" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
+                  <text data-s="2" x="265" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">1</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">1</tspan></text>
+                  <rect data-s="5" x="312" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
+                  <text data-s="5" x="347" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">2</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">2</tspan></text>
+                  <rect data-s="6" x="394" y="108" width="70" height="34" rx="4" class="dg-n-b"/>
+                  <text data-s="6" x="429" y="130.0" text-anchor="middle" class="dg-ls">K<tspan class="dg-ss" dy="3">3</tspan><tspan dy="-3">, V</tspan><tspan class="dg-ss" dy="3">3</tspan></text>
+                  <text data-s="6" x="476" y="130" class="dg-c">…一次一塊</text>
+                  <rect data-s="3" x="230" y="162" width="150" height="46" rx="4" class="dg-n-focus"/>
+                  <text data-s="3" x="305" y="180" text-anchor="middle" class="dg-l-on">S<tspan class="dg-ss" dy="3">ij</tspan><tspan dy="-3">：S 的一小塊</tspan></text>
+                  <text data-s="3" x="305" y="202" text-anchor="middle" class="dg-c-on">算完就丟</text>
+                  <rect data-s="4" x="420" y="162" width="270" height="46" rx="4" class="dg-n-a"/>
+                  <text data-s="4" x="555" y="181" text-anchor="middle" class="dg-ls">最大值、總和、O<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3"> 更新</tspan></text>
+                  <text data-s="4" x="555" y="202" text-anchor="middle" class="dg-c">online softmax：邊讀邊累加</text>
+                  <path data-s="4" d="M380,188 L418,188" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
+                  <text data-s="7" x="230" y="254" class="dg-cb">n × n 的 S、P 從頭到尾不離開晶片，不再寫回 HBM</text>
+                  <path data-s="1" d="M138,64 L228,64" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
+                  <path data-s="2" d="M138,116 L184,116 L184,125 L228,125" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
+                  <path data-s="2" d="M138,168 L184,168 L184,125" class="dg-link"/>
+                  <path data-s="7" d="M555,208 L555,226 L196,226 L196,220 L140,220" class="dg-link" marker-end="url(#l10v-fa-ah)"/>
+                  <text data-s="7" x="600" y="222" class="dg-c">O<tspan class="dg-ss" dy="3">i</tspan><tspan dy="-3"> 寫回</tspan></text>
+                  <text data-s="7" x="83" y="260" text-anchor="middle" class="dg-c">只讀 Q、K、V，寫 O</text>
                 </svg>
+              </div>
+              <div class="calc" hidden>
+                <div class="calc-h">按播放，看 FlashAttention 怎麼一塊一塊算，S 不寫回 HBM</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l10b-flash-t">走到第幾步</label>
+                  <input type="range" id="l10b-flash-t" min="0" max="7" step="1" value="7" data-k="t">
+                  <output for="l10b-flash-t" data-v="t">第 7 步，共 7 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">左邊是 HBM，右邊是晶片上的 shared memory 與 registers。按播放或下一步。</span>
+                  <span data-s="1">Q 切成幾塊。先把其中一塊從 HBM 讀進晶片，留著不動。</span>
+                  <span data-s="2">再從 HBM 讀進第一塊 K、V。</span>
+                  <span data-s="3">用這一塊算出分數 S 的一小塊。它只有這麼大，晶片上放得下。</span>
+                  <span data-s="4">用這一小塊更新晶片上的三個累計值（online softmax：邊讀邊累加）。更新完，這一小塊 S 就丟掉。</span>
+                  <span data-s="5">讀進第二塊 K、V，同樣算一小塊 S、更新累計值、丟掉。</span>
+                  <span data-s="6">第三塊也一樣。一次一塊，直到讀完整份 K、V。</span>
+                  <span data-s="7">最後把這一塊 Q 的輸出寫回 HBM，其他幾塊 Q 照做。S、P 每次只有一小塊、算完就丟，從頭到尾沒有寫到 HBM：HBM 上只讀 Q、K、V，只寫 O。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">最後把這一塊 Q 的輸出寫回 HBM，其他幾塊 Q 照做。S、P 每次只有一小塊、算完就丟，從頭到尾沒有寫到 HBM：HBM 上只讀 Q、K、V，只寫 O。</output>
+                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+                </div>
               </div>
               <figcaption>Online softmax（下一節）不看完整列，也能邊讀邊累加。依 Dao 等（2022）的演算法重畫。</figcaption>
             </figure>
@@ -5232,5 +5258,6 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
 </script>
 <script src="app.js?v=20261224a"></script>
 <script src="code.js"></script>
+<script src="calc.js"></script>
 </body>
 </html>

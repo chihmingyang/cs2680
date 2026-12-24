@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261225b">
 </head>
 <body>
 <header class="topbar">
@@ -416,7 +416,7 @@ histogram_quantile(0.99,
               <p>第 2 章說 batch 越大，整張 GPU 的產量越高。這一章看 batch 怎麼組。先看以 request 為單位組 batch 為什麼不適合 LLM，再看每一步重組的 continuous batching，最後是長短不一的 request 怎麼放進同一次運算。</p>
               <p id="i3-1"><b>Static 與 dynamic batching：以 request 為單位組 batch，先做完的位置空著、晚到的人要等。</b>LLM 之前的 model serving（例如影像分類）一個 request 算一次就結束，每個 request 花的時間差不多。它的 batching 以 request 為單位，有兩種。Static batching 由 client 自己湊好一批再送。Dynamic batching 由 server 來湊：request 來一個收一個，等一小段時間、湊到一批才開始算。兩種都是整批一起開始、一起結束，像坐滿才開、到終點才開門的遊覽車。</p>
               <p>LLM 套用這個做法，會遇到第 1 章的第二個性質：output 長度事先不知道，同一批的 request 各自在不同的時間做完。兩個浪費跟著出現。<strong>先做完的 request 佔的位置空著</strong>，要等同一批最長的那個結束。晚到的 request 就算 GPU 有空位，<strong>也要等目前這一批全部做完</strong>：</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="sweep">
               <div class="scroll">
                 <svg viewBox="0 0 720 420" role="img" aria-label="上下兩格，各是一張 GPU 的四個 batch 位置隨時間的使用情形，橫軸是 step，共 12 步。六個 request：A、B、C、D 在一開始就到，各要 3、8、5、2 步；E 在第 2 步結束時到，要 4 步；F 在第 4 步結束時到，要 3 步。上面一格是 request-level batching：A、B、C、D 組成一個 batch，跑到最長的 B 做完，也就是第 8 步結束；A、C、D 先做完，位置空著，畫成灰色的 idle；E 和 F 在粉色的 queue 裡等到第 8 步結束才開始，E 等了 6 步、F 等了 4 步；E 在第 12 步做完，F 在第 11 步做完，所以全部做完是第 12 步。下面一格是 continuous batching：每一步重組 batch。D 在第 2 步做完，E 剛好到，下一步就補進位置 4，第 6 步做完。A 在第 3 步做完，位置 1 空了一步，F 到了之後補進去，第 7 步做完。B 在第 8 步做完，六個 request 全部結束，比上面早 4 步。圖例：青色是一開始就到的 request，黃色是晚到的。">
                   <defs><marker id="l12v-batch-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-batch-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -427,29 +427,29 @@ histogram_quantile(0.99,
                   <text x="20" y="82" class="dg-c">位置 2</text>
                   <text x="20" y="108" class="dg-c">位置 3</text>
                   <text x="20" y="134" class="dg-c">位置 4</text>
-                  <rect x="111" y="40" width="136" height="22" rx="4" class="dg-n-a"/>
-                  <text x="179.0" y="55.5" text-anchor="middle" class="dg-ls">A：3 步</text>
-                  <rect x="249" y="40" width="228" height="22" rx="4" class="dg-n-n"/>
-                  <text x="363.0" y="55.5" text-anchor="middle" class="dg-ls">idle</text>
-                  <rect x="479" y="40" width="182" height="22" rx="4" class="dg-n-b"/>
-                  <text x="570.0" y="55.5" text-anchor="middle" class="dg-ls">E：4 步</text>
-                  <rect x="111" y="66" width="366" height="22" rx="4" class="dg-n-a"/>
-                  <text x="294.0" y="81.5" text-anchor="middle" class="dg-ls">B：8 步</text>
-                  <rect x="479" y="66" width="136" height="22" rx="4" class="dg-n-b"/>
-                  <text x="547.0" y="81.5" text-anchor="middle" class="dg-ls">F：3 步</text>
-                  <rect x="111" y="92" width="228" height="22" rx="4" class="dg-n-a"/>
-                  <text x="225.0" y="107.5" text-anchor="middle" class="dg-ls">C：5 步</text>
-                  <rect x="341" y="92" width="136" height="22" rx="4" class="dg-n-n"/>
-                  <text x="409.0" y="107.5" text-anchor="middle" class="dg-ls">idle</text>
-                  <rect x="111" y="118" width="90" height="22" rx="4" class="dg-n-a"/>
-                  <text x="156.0" y="133.5" text-anchor="middle" class="dg-ls">D：2 步</text>
-                  <rect x="203" y="118" width="274" height="22" rx="4" class="dg-n-n"/>
-                  <text x="340.0" y="133.5" text-anchor="middle" class="dg-ls">idle</text>
+                  <rect data-sw="" x="111" y="40" width="136" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="179.0" y="55.5" text-anchor="middle" class="dg-ls">A：3 步</text>
+                  <rect data-sw="" x="249" y="40" width="228" height="22" rx="4" class="dg-n-n"/>
+                  <text data-sw="" x="363.0" y="55.5" text-anchor="middle" class="dg-ls">idle</text>
+                  <rect data-sw="" x="479" y="40" width="182" height="22" rx="4" class="dg-n-b"/>
+                  <text data-sw="" x="570.0" y="55.5" text-anchor="middle" class="dg-ls">E：4 步</text>
+                  <rect data-sw="" x="111" y="66" width="366" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="294.0" y="81.5" text-anchor="middle" class="dg-ls">B：8 步</text>
+                  <rect data-sw="" x="479" y="66" width="136" height="22" rx="4" class="dg-n-b"/>
+                  <text data-sw="" x="547.0" y="81.5" text-anchor="middle" class="dg-ls">F：3 步</text>
+                  <rect data-sw="" x="111" y="92" width="228" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="225.0" y="107.5" text-anchor="middle" class="dg-ls">C：5 步</text>
+                  <rect data-sw="" x="341" y="92" width="136" height="22" rx="4" class="dg-n-n"/>
+                  <text data-sw="" x="409.0" y="107.5" text-anchor="middle" class="dg-ls">idle</text>
+                  <rect data-sw="" x="111" y="118" width="90" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="156.0" y="133.5" text-anchor="middle" class="dg-ls">D：2 步</text>
+                  <rect data-sw="" x="203" y="118" width="274" height="22" rx="4" class="dg-n-n"/>
+                  <text data-sw="" x="340.0" y="133.5" text-anchor="middle" class="dg-ls">idle</text>
                   <text x="20" y="166" class="dg-cb">queue</text>
-                  <rect x="203" y="150" width="274" height="22" rx="4" class="dg-n-d"/>
-                  <text x="340.0" y="165.5" text-anchor="middle" class="dg-ls">E 等 6 步</text>
-                  <rect x="295" y="176" width="182" height="22" rx="4" class="dg-n-d"/>
-                  <text x="386.0" y="191.5" text-anchor="middle" class="dg-ls">F 等 4 步</text>
+                  <rect data-sw="" x="203" y="150" width="274" height="22" rx="4" class="dg-n-d"/>
+                  <text data-sw="" x="340.0" y="165.5" text-anchor="middle" class="dg-ls">E 等 6 步</text>
+                  <rect data-sw="" x="295" y="176" width="182" height="22" rx="4" class="dg-n-d"/>
+                  <text data-sw="" x="386.0" y="191.5" text-anchor="middle" class="dg-ls">F 等 4 步</text>
                   <rect x="10" y="216" width="700" height="146" rx="6" class="dg-panel"/>
                   <text x="20" y="236" class="dg-h">Continuous batching</text>
                   <text x="700" y="236" text-anchor="end" class="dg-c">每一步重組 batch，有空位就補人</text>
@@ -457,23 +457,23 @@ histogram_quantile(0.99,
                   <text x="20" y="290" class="dg-c">位置 2</text>
                   <text x="20" y="316" class="dg-c">位置 3</text>
                   <text x="20" y="342" class="dg-c">位置 4</text>
-                  <rect x="111" y="248" width="136" height="22" rx="4" class="dg-n-a"/>
-                  <text x="179.0" y="263.5" text-anchor="middle" class="dg-ls">A：3 步</text>
-                  <rect x="249" y="248" width="44" height="22" rx="4" class="dg-n-n"/>
-                  <text x="271" y="263.5" text-anchor="middle" class="dg-ls">idle</text>
-                  <rect x="295" y="248" width="136" height="22" rx="4" class="dg-n-b"/>
-                  <text x="363.0" y="263.5" text-anchor="middle" class="dg-ls">F：3 步，接 A</text>
-                  <rect x="111" y="274" width="366" height="22" rx="4" class="dg-n-a"/>
-                  <text x="294.0" y="289.5" text-anchor="middle" class="dg-ls">B：8 步</text>
-                  <rect x="111" y="300" width="228" height="22" rx="4" class="dg-n-a"/>
-                  <text x="225.0" y="315.5" text-anchor="middle" class="dg-ls">C：5 步</text>
-                  <rect x="111" y="326" width="90" height="22" rx="4" class="dg-n-a"/>
-                  <text x="156.0" y="341.5" text-anchor="middle" class="dg-ls">D：2 步</text>
-                  <rect x="203" y="326" width="182" height="22" rx="4" class="dg-n-b"/>
-                  <text x="294.0" y="341.5" text-anchor="middle" class="dg-ls">E：4 步，接 D 的位置</text>
-                  <path d="M478,244 L478,354" class="dg-link-key dg-dash"/>
-                  <text x="486" y="296" class="dg-k">全部做完：第 8 步</text>
-                  <text x="486" y="314" class="dg-c">上面要到第 12 步</text>
+                  <rect data-sw="" x="111" y="248" width="136" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="179.0" y="263.5" text-anchor="middle" class="dg-ls">A：3 步</text>
+                  <rect data-sw="" x="249" y="248" width="44" height="22" rx="4" class="dg-n-n"/>
+                  <text data-sw="" x="271" y="263.5" text-anchor="middle" class="dg-ls">idle</text>
+                  <rect data-sw="" x="295" y="248" width="136" height="22" rx="4" class="dg-n-b"/>
+                  <text data-sw="" x="363.0" y="263.5" text-anchor="middle" class="dg-ls">F：3 步，接 A</text>
+                  <rect data-sw="" x="111" y="274" width="366" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="294.0" y="289.5" text-anchor="middle" class="dg-ls">B：8 步</text>
+                  <rect data-sw="" x="111" y="300" width="228" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="225.0" y="315.5" text-anchor="middle" class="dg-ls">C：5 步</text>
+                  <rect data-sw="" x="111" y="326" width="90" height="22" rx="4" class="dg-n-a"/>
+                  <text data-sw="" x="156.0" y="341.5" text-anchor="middle" class="dg-ls">D：2 步</text>
+                  <rect data-sw="" x="203" y="326" width="182" height="22" rx="4" class="dg-n-b"/>
+                  <text data-sw="" x="294.0" y="341.5" text-anchor="middle" class="dg-ls">E：4 步，接 D 的位置</text>
+                  <path data-at="8" d="M478,244 L478,354" class="dg-link-key dg-dash"/>
+                  <text data-at="8" x="486" y="296" class="dg-k">全部做完：第 8 步</text>
+                  <text data-at="8" x="486" y="314" class="dg-c">上面要到第 12 步</text>
                   <text x="110" y="386" text-anchor="middle" class="dg-mn">0</text>
                   <text x="202" y="386" text-anchor="middle" class="dg-mn">2</text>
                   <text x="294" y="386" text-anchor="middle" class="dg-mn">4</text>
@@ -488,14 +488,39 @@ histogram_quantile(0.99,
                   <text x="202" y="410" text-anchor="middle" class="dg-cb">E</text>
                   <path d="M294,392 L294,398" class="dg-soft-link"/>
                   <text x="294" y="410" text-anchor="middle" class="dg-cb">F</text>
-                  <path d="M662,36 L662,150" class="dg-soft-link dg-dash"/>
-                  <text x="700" y="168" text-anchor="end" class="dg-cb">全部做完：第 12 步</text>
-                  <text x="700" y="187" text-anchor="end" class="dg-c">空位補不了，E、F 只能等</text>
+                  <path data-at="12" d="M662,36 L662,150" class="dg-soft-link dg-dash"/>
+                  <text data-at="12" x="700" y="168" text-anchor="end" class="dg-cb">全部做完：第 12 步</text>
+                  <text data-at="12" x="700" y="187" text-anchor="end" class="dg-c">空位補不了，E、F 只能等</text>
                   <rect x="400" y="399" width="12" height="12" rx="2" class="dg-n-a"/>
                   <text x="418" y="410" class="dg-c">一開始就到的 request</text>
                   <rect x="566" y="399" width="12" height="12" rx="2" class="dg-n-b"/>
                   <text x="584" y="410" class="dg-c">晚到的 request</text>
                 </svg>
+              </div>
+              <div class="calc" data-x0="110" data-x1="662" data-y0="50" data-y1="372" data-fmt="第 {t} 步" data-dp="0" data-speed="1.6" data-hold="2200" hidden>
+                <div class="calc-h">按播放，看同樣六個 request 在兩種 batching 底下各等多久</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l12-batch-t">走到第幾步</label>
+                  <input type="range" id="l12-batch-t" min="0" max="12" step="0.05" value="12" data-k="t">
+                  <output for="l12-batch-t" data-v="t">第 12 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">A、B、C、D 四個 request 一開始就到，兩種做法都把四個位置排滿。上面是 request-level batching（整批做完才換人），下面是 continuous batching。按播放或下一步。</span>
+                  <span data-s="2">第 2 步結束：D 做完，E 也到了。上面要等整批結束才換人，E 進 queue，位置 4 空著；下面 E 直接接 D 的位置。</span>
+                  <span data-s="3">第 3 步結束：A 做完，兩邊的位置 1 都空下來。下面這時沒有人在等，位置空一步；上面 E 在 queue 裡，但整批還沒結束，不能進來。</span>
+                  <span data-s="4">第 4 步結束：F 到了。上面 F 也進 queue；下面 F 接 A 空出來的位置。</span>
+                  <span data-s="5">第 5 步結束：C 做完。上面已經空了三個位置，E、F 還是只能等；下面沒有人在等。</span>
+                  <span data-s="8">第 8 步結束：B 做完。下面六個 request 全部結束；上面這時才換下一批，E 等了 6 步、F 等了 4 步才開始跑。</span>
+                  <span data-s="12">第 12 步結束：上面才全部做完，比下面晚 4 步。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">第 12 步結束：上面才全部做完，比下面晚 4 步。</output>
+                  <button type="button" class="calc-reset" disabled>回到最後</button>
+                </div>
               </div>
               <figcaption>同樣六個 request、同樣四個位置，差別只在什麼時候可以換人。</figcaption>
             </figure>
@@ -966,32 +991,59 @@ histogram_quantile(0.99,
               <p><strong>代價是多一層查表</strong>：attention 要照 block table，把散在各處的 block 找齊。vLLM 的論文量到 attention 這一段運算慢了 20% 到 26%；但同樣的記憶體放得下更多 request，batch 變大，在同樣的 latency 下<strong>整體 throughput 是之前系統的 2 到 4 倍</strong>。</p>
               <p>PagedAttention 還有一個前提：每個 token 的 KV 一樣大。有些新的 model 架構不符合這個前提（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉），後續的做法見〈查閱〉的 Jenga。</p>
               <p id="i5-3"><b>Block 的共用與 copy-on-write：同一段 prompt 的 KV cache 只存一份。</b>有了 block table，兩個 request 的 logical block 可以指到同一個 physical block。每個 physical block 記著有幾個 request 在用它，這個數字叫 reference count。最直接的用途是同一個 prompt 要好幾個不同的回答（例如 API 的 <code>n</code> 參數）。每個回答各有一張 block table，prompt 的部分指到同一批 physical block。其中一個回答要寫進共用的 block 時，<strong>先複製一份再寫</strong>，這叫 copy-on-write（寫入時才複製）：</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 260" role="img" aria-label="標題：prompt 的 KV 只存一份，要寫進還有人共用的那一塊，才先複製。左邊兩個方塊是同一個 prompt 的兩個回答：回答 1 和回答 2。右邊三個 physical block。最上面的 block 0 是藍色的，放 prompt 的前 4 個 token，reference count（有幾個回答在用）是 2，兩個回答的 block table 都指到它。最下面的 block 1 也是藍色的，放 prompt 的最後 2 個 token，還有 2 格空位，原本也是兩個回答共用。回答 1 要在這一塊的空位寫自己的第一個 token 時，engine 先把 block 1 複製成中間深紅色的 block 2，回答 1 改指到 block 2 再寫；block 1 的 reference count 從 2 變 1，只剩回答 2 在用，所以回答 2 直接寫，不用複製。整段 prompt 只多複製一塊。">
                   <defs><marker id="l12v-cow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-cow-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="20" y="72" width="130" height="40" rx="4" class="dg-n-n"/>
-                  <text x="85" y="97" text-anchor="middle" class="dg-l">回答 1</text>
-                  <rect x="20" y="178" width="130" height="40" rx="4" class="dg-n-n"/>
-                  <text x="85" y="203" text-anchor="middle" class="dg-l">回答 2</text>
-                  <rect x="330" y="44" width="370" height="44" rx="4" class="dg-n-c"/>
-                  <text x="515" y="63" text-anchor="middle" class="dg-l">block 0：prompt 的前 4 個 token</text>
-                  <text x="515" y="80" text-anchor="middle" class="dg-c">兩個回答共用，reference count（幾個回答在用）是 2</text>
-                  <rect x="330" y="114" width="370" height="44" rx="4" class="dg-n-focus"/>
-                  <text x="515" y="133" text-anchor="middle" class="dg-l-on">block 2：block 1 的複本 + 回答 1 的 token</text>
-                  <text x="515" y="150" text-anchor="middle" class="dg-c-on">要寫入時才複製（copy-on-write），只多這一塊</text>
-                  <rect x="330" y="184" width="370" height="44" rx="4" class="dg-n-c"/>
-                  <text x="515" y="203" text-anchor="middle" class="dg-l">block 1：prompt 的後 2 個 token + 回答 2 的</text>
-                  <text x="515" y="220" text-anchor="middle" class="dg-c">回答 1 改用複本，count 2 → 1；只剩回答 2 在用，直接寫</text>
-                  <path d="M150,84 L240,84 L240,66 L326,66" class="dg-link" marker-end="url(#l12v-cow-ah)"/>
-                  <path d="M150,100 L240,100 L240,136 L326,136" class="dg-link-key" marker-end="url(#l12v-cow-ak)"/>
-                  <path d="M150,190 L270,190 L270,74 L326,74" class="dg-link" marker-end="url(#l12v-cow-ah)"/>
-                  <path d="M150,206 L326,206" class="dg-link" marker-end="url(#l12v-cow-ah)"/>
+                  <rect data-s="2" x="20" y="72" width="130" height="40" rx="4" class="dg-n-n"/>
+                  <text data-s="2" x="85" y="97" text-anchor="middle" class="dg-l">回答 1</text>
+                  <rect data-s="2" x="20" y="178" width="130" height="40" rx="4" class="dg-n-n"/>
+                  <text data-s="2" x="85" y="203" text-anchor="middle" class="dg-l">回答 2</text>
+                  <rect data-s="1" x="310" y="44" width="390" height="44" rx="4" class="dg-n-c"/>
+                  <text data-s="1" x="505" y="63" text-anchor="middle" class="dg-l">block 0：prompt 的前 4 個 token</text>
+                  <text data-s="2" x="505" y="80" text-anchor="middle" class="dg-c">兩個回答共用，reference count（幾個回答在用）是 2</text>
+                  <rect data-s="3" x="310" y="114" width="390" height="44" rx="4" class="dg-n-focus"/>
+                  <text data-s="3" x="505" y="133" text-anchor="middle" class="dg-l-on">block 2：block 1 的複本 + 回答 1 的 token</text>
+                  <text data-s="3" x="505" y="150" text-anchor="middle" class="dg-c-on">要寫入時才複製（copy-on-write），只多這一塊</text>
+                  <rect data-s="1" x="310" y="184" width="390" height="44" rx="4" class="dg-n-c"/>
+                  <text data-s="4" data-ghost="0" x="505" y="203" text-anchor="middle" class="dg-l">block 1：prompt 的後 2 個 token + 回答 2 的 token</text>
+                  <text data-s="4" data-ghost="0" x="505" y="220" text-anchor="middle" class="dg-c">回答 1 改用複本，count 2 → 1；只剩回答 2 在用，直接寫</text>
+                  <path data-s="2" d="M150,84 L240,84 L240,66 L306,66" class="dg-link" marker-end="url(#l12v-cow-ah)"/>
+                  <path data-s="3" d="M150,100 L240,100 L240,136 L306,136" class="dg-link-key" marker-end="url(#l12v-cow-ak)"/>
+                  <path data-s="2" d="M150,190 L270,190 L270,74 L306,74" class="dg-link" marker-end="url(#l12v-cow-ah)"/>
+                  <path data-s="2" d="M150,206 L306,206" class="dg-link" marker-end="url(#l12v-cow-ah)"/>
                   <text x="20" y="252" class="dg-c">線：每個回答的 block table 指到哪幾個 physical block</text>
                   <text x="20" y="20" class="dg-h">Prompt 的 KV 只存一份；要寫進還有人共用的那一塊，才先複製</text>
+                  <text data-s="1" data-e="4" x="505" y="203" text-anchor="middle" class="dg-l" display="none">block 1：prompt 的後 2 個 token，還空 2 格</text>
+                  <text data-s="2" data-e="3" x="505" y="220" text-anchor="middle" class="dg-c" display="none">兩個回答共用，reference count 是 2</text>
+                  <text data-s="3" data-e="4" x="505" y="220" text-anchor="middle" class="dg-c" display="none">回答 1 改用複本，reference count 2 → 1</text>
+                  <path data-s="2" data-e="3" d="M150,100 L240,100 L240,198 L306,198" class="dg-link" marker-end="url(#l12v-cow-ah)" display="none"/>
                 </svg>
               </div>
-              <figcaption>一塊放 4 個 token，prompt 共 6 個 token，所以第二塊有 2 格空位可以寫。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按播放，看兩個回答怎麼共用 prompt 的 KV，什麼時候才複製</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l12-cow-t">走到第幾步</label>
+                  <input type="range" id="l12-cow-t" min="0" max="4" step="1" value="4" data-k="t">
+                  <output for="l12-cow-t" data-v="t">第 4 步，共 4 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">右邊是存 KV cache 的 physical block，一塊放 4 個 token。按播放或下一步。</span>
+                  <span data-s="1">Prompt 有 6 個 token，prefill 之後佔兩塊：block 0 放滿，block 1 放了 2 個、還空 2 格。</span>
+                  <span data-s="2">同一個 prompt 要兩個回答。兩個回答各有一張 block table，都指到這兩塊：prompt 的 KV 只存一份，兩塊的 reference count 都是 2。</span>
+                  <span data-s="3">回答 1 要寫下它的第一個 token，位置在 block 1。Block 1 還有人共用，不能直接寫：先複製成 block 2，回答 1 改指 block 2 再寫，block 1 的 reference count 降到 1。</span>
+                  <span data-s="4">回答 2 也要寫進 block 1。這時只剩它自己在用，直接寫，不必複製。兩個回答總共只多用一塊。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">回答 2 也要寫進 block 1。這時只剩它自己在用，直接寫，不必複製。兩個回答總共只多用一塊。</output>
+                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+                </div>
+              </div>
+              <figcaption>一塊放 4 個 token，prompt 共 6 個 token，所以 block 1 有 2 格空位可以寫。</figcaption>
             </figure>
               <p>不同使用者的 request 共用同一段 system prompt（應用放在每個 request 最前面的固定指示）時，也是同一個機制。Engine 怎麼發現兩個 request 的開頭相同，是第 6 章的主題。</p>
               <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b><strong>不預留就等於超收（overcommit）</strong>。Engine 照每個 request 現在的長度收人，但它們都還在變長。一起長到記憶體用完時，要有人讓出來。vLLM 的做法是<strong>暫停最晚到的那個 request</strong>，把它的 block 全部收回，等有空位再讓它回來。一個 request 的 block 只能全留或全收，因為 attention 每一步都要讀它全部的 KV。</p>
@@ -1280,5 +1332,6 @@ because there is not enough KV cache space. ...</code></pre></figure>
 </div>
 <script src="app.js?v=20261224a"></script>
 <script src="code.js"></script>
+<script src="calc.js"></script>
 </body>
 </html>

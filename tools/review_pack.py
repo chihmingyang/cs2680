@@ -195,7 +195,9 @@ def units_of(container, loc):
                 if calc is not None:
                     # interactive figure (calc.js): the sliders with their ranges, then the readout at the default
                     parts = []
+                    # 逐步圖（data-calc="steps"）每一步的句子在 div.calc-says 的 span 裡，審查要讀得到
                     for x in calc.find_all(lambda x: x.tag in ("label", "input", "output", "button")
+                                           or (x.tag == "span" and x.attrs.get("data-s") is not None)
                                            or (x.tag == "div" and ("calc-h" in x.cls() or "calc-key" in x.cls()))):
                         if x.tag == "input":
                             parts.append(f"[滑桿 {x.attrs.get('min')}–{x.attrs.get('max')}]")

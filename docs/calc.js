@@ -334,6 +334,8 @@
 
   /* One controller for every animated figure. cfg:
        frame(t, s)   → SVG markup of one frame (s = the other sliders' values, by data-k)
+       apply(svg, t, s) → instead of frame: change the hand-drawn SVG in place (CALCS.steps); at the end it must
+                       leave the SVG as the source has it
        events(s)     → sorted times the play button pauses at and 下一步 jumps to; the last one is the end
        say(t, s)     → the one sentence for the event at or before t
        show(t, s, api) → optional: fill the outputs and bars under the figure
@@ -390,7 +392,8 @@
     }
     function render() {
       var s = state();
-      svg.innerHTML = cfg.frame(cur, s);
+      if (cfg.apply) cfg.apply(svg, cur, s);
+      else svg.innerHTML = cfg.frame(cur, s);
       follow(s);
       if (cfg.show) cfg.show(cur, s, api);
       var msg = cfg.say(cur, s);
@@ -402,7 +405,8 @@
       btn.disabled = false;
     }
     function restore() {
-      svg.innerHTML = orig.svg;
+      if (cfg.apply) cfg.apply(svg, END, state());
+      else svg.innerHTML = orig.svg;
       svg.setAttribute('aria-label', orig.label);
       keep.forEach(function (e, i) { e.innerHTML = orig.keep[i][0]; e.className = orig.keep[i][1]; });
       said = '';
@@ -463,10 +467,85 @@
       inT.value = END;
       cur = END;
       restore();
+      if (cfg.apply) svg.innerHTML = orig.svg;
     }
     btn.addEventListener('click', reset);
     return { reset: reset };
   }
+
+  /* 逐步圖（STYLE_ARTICLE 6〈逐步圖〉）：手繪的 SVG 不重畫。元素標 data-s="k" 就是第 k 步才出現，
+     沒標的從頭就在；每一步的一句話寫在 div.calc-says 的 [data-s="k"]（k = 0 是開場）。
+     滑桿的 max 是最後一步，那一格就是 HTML 裡的靜態圖。 */
+  CALCS.steps = function (fig, box) {
+    var inT = box.querySelector('[data-k="t"]');
+    if (!inT) return null;
+    var END = +inT.max, says = {}, ev = [];
+    [].forEach.call(box.querySelectorAll('.calc-says [data-s]'), function (e) { says[+e.getAttribute('data-s')] = e.textContent; });
+    for (var k = 0; k <= END; k++) ev.push(k);
+    function at(t) { return Math.floor(t + 1e-9); }
+    return makePlayer(fig, box, {
+      speed: 4, hold: +box.getAttribute('data-hold') || 2200,
+      apply: function (svg, t) {
+        var k = at(t);
+        [].forEach.call(svg.querySelectorAll('[data-s], [data-e]'), function (e) {
+          var from = +e.getAttribute('data-s') || 0;
+          if (e.hasAttribute('data-e')) {
+            /* 只在中間幾步出現的元素：原始碼裡是 display="none"，走到最後一步又藏回去 */
+            if (from <= k && k < +e.getAttribute('data-e')) e.removeAttribute('display');
+            else e.setAttribute('display', 'none');
+          } else if (from <= k) e.removeAttribute('data-off');
+          else e.setAttribute('data-off', '');
+        });
+      },
+      events: function () { return ev; },
+      say: function (t) { return says[at(t)] || ''; },
+      aria: function (t) { return '逐步圖，第 ' + at(t) + ' 步，共 ' + END + ' 步。'; },
+      show: function (t, s, api) { api.set('t', at(t) === 0 ? '開始' : '第 ' + at(t) + ' 步，共 ' + END + ' 步'); }
+    });
+  };
+
+  /* 時間軸圖（STYLE_ARTICLE 6〈逐步圖〉）：手繪的時間軸（Gantt、時序）不重畫，播放頭由左掃到右。
+     標 data-sw 的元素只露出播放頭左邊的部分；標 data-at="t" 的元素到時間 t 才出現。
+     div.calc 上寫 data-x0、data-x1（滑桿的 min、max 對到 viewBox 的哪兩個 x）、data-y0、data-y1（播放頭的上下端）、
+     data-fmt（讀數，{t} 換成時間）。每個事件一句話：div.calc-says 的 [data-s="時間"]。 */
+  var sweeps = 0;
+  CALCS.sweep = function (fig, box) {
+    var inT = box.querySelector('[data-k="t"]');
+    if (!inT) return null;
+    function num(k, d) { var v = box.getAttribute('data-' + k); return v === null ? d : +v; }
+    var T0 = +inT.min || 0, END = +inT.max, X0 = num('x0', 0), X1 = num('x1', 720), Y0 = num('y0', 0), Y1 = num('y1', 100);
+    var fmt = box.getAttribute('data-fmt') || '{t}', dp = num('dp', 0), id = 'sw-clip' + (++sweeps), says = [];
+    [].forEach.call(box.querySelectorAll('.calc-says [data-s]'), function (e) { says.push([+e.getAttribute('data-s'), e.textContent]); });
+    says.sort(function (a, b) { return a[0] - b[0]; });
+    function xOf(t) { return X0 + (X1 - X0) * (t - T0) / (END - T0); }
+    return makePlayer(fig, box, {
+      speed: num('speed', (END - T0) / 9), hold: num('hold', 1800),
+      apply: function (svg, t) {
+        var done = t >= END - 1e-9, x = xOf(t);
+        [].forEach.call(svg.querySelectorAll('[data-tmp]'), function (e) { e.parentNode.removeChild(e); });
+        [].forEach.call(svg.querySelectorAll('[data-sw]'), function (e) {
+          if (done) e.removeAttribute('clip-path'); else e.setAttribute('clip-path', 'url(#' + id + ')');
+        });
+        [].forEach.call(svg.querySelectorAll('[data-at]'), function (e) {
+          if (+e.getAttribute('data-at') <= t + 1e-9) e.removeAttribute('data-off'); else e.setAttribute('data-off', '');
+        });
+        if (done) return;
+        var vb = (svg.getAttribute('viewBox') || '0 0 720 300').split(/\s+/);
+        var cp = add(svg, 'clipPath', { id: id, 'data-tmp': '' });
+        add(cp, 'rect', { x: 0, y: 0, width: Math.max(0, x).toFixed(1), height: vb[3] });
+        add(svg, 'path', { d: 'M' + x.toFixed(1) + ',' + Y0 + ' L' + x.toFixed(1) + ',' + Y1, 'class': 'dg-now', 'data-tmp': '' });
+      },
+      events: function () { return says.map(function (e) { return e[0]; }); },
+      say: function (t) {
+        var m = '';
+        for (var i = 0; i < says.length; i++) if (says[i][0] <= t + 1e-9) m = says[i][1];
+        return m;
+      },
+      aria: function (t) { return '時間軸圖，播放到' + fmt.replace('{t}', t.toFixed(dp)) + '。'; },
+      x: function (t) { return xOf(t); },
+      show: function (t, s, api) { api.set('t', fmt.replace('{t}', t.toFixed(dp))); }
+    });
+  };
 
   /* SVG markup builder for frames: strings only, so node can run it (tools/anim_static.js). */
   function Draw(pre) {
@@ -875,7 +954,9 @@
     d.text(X(0) - 6, 58, 'dg-cb', 'p95', 'end');
     d.text(X(1) + 6, 58, 'dg-k', '上限 = 2 × p95');
     d.text(X(0.5), 82, 'dg-c', '× 2', 'middle');
-    d.text(X(-4.6), 120, 'dg-cb', '上限內：' + m.inside + ' 的成功任務');
+    /* 圖例放在曲線碰不到的左上角：σ 一變，曲線會掃過中間任何位置的字 */
+    d.rect(T.X0, 41, 12, 12, 'dg-n-c', 2);
+    d.text(T.X0 + 18, 52, 'dg-cb', '上限內：' + m.inside + ' 的成功任務');
     d.text(X(1) + 10, 176, 'dg-k', '超過上限：' + m.out);
     d.text(X(1) + 10, 194, 'dg-c', '會被誤殺的成功任務');
     d.path('M' + n(X(1) + 30) + ',200 L' + n(X(1.25)) + ',' + (T.BASE - 4), 'dg-link-key');

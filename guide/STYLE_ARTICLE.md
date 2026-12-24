@@ -325,6 +325,12 @@ James：「其實沒人會去看延伸閱讀，光看完原文就花時間了。
     4. `tools/anim_static.js` 的 `DEFAULTS` 加一行預設參數，跑 `--write`。
   - **時間軸不一定是時間**：只要是「一步一步發生」的量都可以放在播放的那一根上。L8 的五張：3.4 是分鐘、8.1 是秒、2.1 是第幾步、3.1 是比對到 context 的哪裡、3.7 是 batch 裡有幾個 request（一次加一個）。
   - **比較的結果要一眼看到誰贏**：兩根長條在比大小時，贏的那一根的數字加 `class="calc-win"`（紅色）。起因是 James 在 3.4 原本的表上自己把每一列比較便宜的數字標紅（改稿 35e89ae）。
+  - **逐步圖與時間軸圖：手畫的 SVG 不重畫，只標哪一步出現**（2026-12-25，James：「如果圖表能做成動畫會更有幫助的，就做成動畫形式」，16 張）。上面的動畫圖要把畫法寫成 `FRAMES`，適合數字會跟著時間變的圖；時序圖、分幾列的過程圖本來就是一步一步畫的，不值得重寫一次，用這兩種：
+    - **逐步圖** `figure[data-calc="steps"]`：SVG 最上層的元素加 `data-s="k"`，表示第 k 步才出現；還沒走到的留一層很淡的影子（讀者看得到整張圖的範圍），同一個位置先放別的字時用 `data-ghost="0"` 完全藏起來。只在中間幾步出現的元素加 `data-e` 和 `display="none"`（例：copy-on-write 複製前的 reference count）。每一步的句子在 `div.calc-says[hidden] > span[data-s]`，第 0 句是還沒按播放時的開場。
+    - **時間軸圖** `figure[data-calc="sweep"]`：圖本來就有橫的時間軸（Gantt、佔用時間）。`data-sw` 的元素由播放頭從左到右露出來，`data-at="t"` 的元素在時間 t 才出現；`div.calc` 的 `data-x0`、`data-x1` 是時間軸兩端在 SVG 裡的 x。
+    - **標記用工具加，不手寫**：`python3 -I tools/steps.py list docs/lXX.html N` 列出第 N 張圖的元素編號，寫一份 spec（哪幾個元素在哪一步、每一步一句話），`steps.py apply` 寫回頁面（可重跑），`steps.py check` 檢查步數、句子、滑桿對得上，`verify.sh` 會跑。Spec 的格式在 `steps.py` 開頭。
+    - **什麼圖值得做**：同上面〈什麼時候用〉。這一批做的是時序（lease 與 fencing token、冪等、MCP tool call、agent loop）、佔用時間（continuous batching、head-of-line blocking、warp 切換）、一輪一輪累積的狀態（KV cache、ring attention、copy-on-write、speculative decoding 的 verify、compaction、FlashAttention 的分塊）。結構圖、比大小的圖、決策流程圖不做。
+    - **每一步一句完整的話**，句子取代正文或圖說裡「先…然後…」的敘述；圖說只留顏色的意思、來源與假設。播完的畫面就是 HTML 裡的靜態圖，回到最後一步時 SVG 要和原始碼一個字都不差。亮、暗、390px 都看。
 
 ## 6b. Code snippet（`figure.file`）
 

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261225b">
 </head>
 <body>
 <header class="topbar">
@@ -278,51 +278,73 @@
               <p>兩段的瓶頸也不同。Prefill 吃算力，decode 吃記憶體頻寬（每秒能從記憶體讀出多少資料）：prefill 一次算幾千個 token，讀一遍參數的時間由這幾千個 token 分攤，GPU 的運算單元是忙的；decode 每一步只替每個 request 算 1 個 token，卻要把整個 model 的參數（也叫權重，weights）從記憶體讀一遍，運算單元多半在等資料。第 4 章用數字算這件事，GPU 為什麼算得快、讀得慢，見 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉。優化前要先知道使用者在等哪一段。</p>
               <p id="i1-2"><b>KV cache 在 request 裡的角色：Prefill 留下、Decode 每一步都要讀，跟著 context 變大。</b>Prefill 除了產生第一個 token，還會把 prompt 每個 token 在 model 的每一層（第 2 章）算出的兩組中間結果存起來，這兩組叫 key 和 value，合稱 KV cache。之後每一步 decode 都要讀它，也在後面加一格。它為什麼存在、有多大，是第 3、4 章的主題；這裡先記住兩件事：它跟著 context 的長度變大，而且 request 還在跑的時候，一直佔著 GPU 記憶體。Context 指到目前為止的整段輸入：prompt，加上已經產生的 token。</p>
               <p id="i1-3"><b>Continuous batching：scheduler 每一步重組 batch，KV cache 記憶體不夠時新 request 要排隊。</b>Request 一個一個獨立地來，GPU 卻要一次算一批才有效率，理由在第 4 章。<strong>所以 scheduler 每算完一步，就重新組一次 batch</strong>：做完的 request 立刻離開，新的 request 不用等整批結束就能加入（先做它自己的 prefill，再和其他 request 一起一步一步 decode），這叫 continuous batching：</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 232" role="img" aria-label="三個並排的方格，是連續三步 decode 的 batch。第 t 步：R1、R2、R3 在跑，R2 這一步做完。第 t+1 步：R2 已經離開，R4 加入，R1、R3、R4 在跑。第 t+2 步：R5 加入，R1、R3、R4、R5 在跑。每格底部有一條 KV cache 記憶體的長條，依序用了五分之三、五分之三、五分之四。">
                   <defs><marker id="l9v-cb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-cb-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="10" width="220" height="212" rx="6" class="dg-panel"/>
                   <text x="28" y="32" class="dg-h">第 t 步</text>
-                  <rect x="28" y="44" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="40" y="62" class="dg-ls">R1</text>
-                  <rect x="28" y="76" width="192" height="26" rx="4" class="dg-n-d"/>
-                  <text x="40" y="94" class="dg-ls">R2</text>
-                  <text x="208" y="94" text-anchor="end" class="dg-c">做完，離開</text>
-                  <rect x="28" y="108" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="40" y="126" class="dg-ls">R3</text>
-                  <text x="28" y="190" class="dg-c">KV cache 記憶體</text>
-                  <rect x="28" y="198" width="192" height="12" rx="2" class="dg-n-n"/>
-                  <rect x="28" y="198" width="115.2" height="12" rx="2" class="dg-n-focus"/>
+                  <rect data-s="1" x="28" y="44" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="1" x="40" y="62" class="dg-ls">R1</text>
+                  <rect data-s="1" x="28" y="76" width="192" height="26" rx="4" class="dg-n-d"/>
+                  <text data-s="1" x="40" y="94" class="dg-ls">R2</text>
+                  <text data-s="1" x="208" y="94" text-anchor="end" class="dg-c">做完，離開</text>
+                  <rect data-s="1" x="28" y="108" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="1" x="40" y="126" class="dg-ls">R3</text>
+                  <text data-s="1" x="28" y="190" class="dg-c">KV cache 記憶體</text>
+                  <rect data-s="1" x="28" y="198" width="192" height="12" rx="2" class="dg-n-n"/>
+                  <rect data-s="1" x="28" y="198" width="115.2" height="12" rx="2" class="dg-n-focus"/>
                   <rect x="250" y="10" width="220" height="212" rx="6" class="dg-panel"/>
                   <text x="264" y="32" class="dg-h">第 t+1 步</text>
-                  <rect x="264" y="44" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="276" y="62" class="dg-ls">R1</text>
-                  <rect x="264" y="76" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="276" y="94" class="dg-ls">R3</text>
-                  <rect x="264" y="108" width="192" height="26" rx="4" class="dg-n-b"/>
-                  <text x="276" y="126" class="dg-ls">R4</text>
-                  <text x="444" y="126" text-anchor="end" class="dg-c">新加入</text>
-                  <text x="264" y="190" class="dg-c">KV cache 記憶體</text>
-                  <rect x="264" y="198" width="192" height="12" rx="2" class="dg-n-n"/>
-                  <rect x="264" y="198" width="115.2" height="12" rx="2" class="dg-n-focus"/>
+                  <rect data-s="2" x="264" y="44" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="2" x="276" y="62" class="dg-ls">R1</text>
+                  <rect data-s="2" x="264" y="76" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="2" x="276" y="94" class="dg-ls">R3</text>
+                  <rect data-s="2" x="264" y="108" width="192" height="26" rx="4" class="dg-n-b"/>
+                  <text data-s="2" x="276" y="126" class="dg-ls">R4</text>
+                  <text data-s="2" x="444" y="126" text-anchor="end" class="dg-c">新加入</text>
+                  <text data-s="2" x="264" y="190" class="dg-c">KV cache 記憶體</text>
+                  <rect data-s="2" x="264" y="198" width="192" height="12" rx="2" class="dg-n-n"/>
+                  <rect data-s="2" x="264" y="198" width="115.2" height="12" rx="2" class="dg-n-focus"/>
                   <rect x="486" y="10" width="220" height="212" rx="6" class="dg-panel"/>
                   <text x="500" y="32" class="dg-h">第 t+2 步</text>
-                  <rect x="500" y="44" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="512" y="62" class="dg-ls">R1</text>
-                  <rect x="500" y="76" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="512" y="94" class="dg-ls">R3</text>
-                  <rect x="500" y="108" width="192" height="26" rx="4" class="dg-n-a"/>
-                  <text x="512" y="126" class="dg-ls">R4</text>
-                  <rect x="500" y="140" width="192" height="26" rx="4" class="dg-n-b"/>
-                  <text x="512" y="158" class="dg-ls">R5</text>
-                  <text x="680" y="158" text-anchor="end" class="dg-c">新加入</text>
-                  <text x="500" y="190" class="dg-c">KV cache 記憶體</text>
-                  <rect x="500" y="198" width="192" height="12" rx="2" class="dg-n-n"/>
-                  <rect x="500" y="198" width="153.6" height="12" rx="2" class="dg-n-focus"/>
+                  <rect data-s="3" x="500" y="44" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="3" x="512" y="62" class="dg-ls">R1</text>
+                  <rect data-s="3" x="500" y="76" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="3" x="512" y="94" class="dg-ls">R3</text>
+                  <rect data-s="3" x="500" y="108" width="192" height="26" rx="4" class="dg-n-a"/>
+                  <text data-s="3" x="512" y="126" class="dg-ls">R4</text>
+                  <rect data-s="3" x="500" y="140" width="192" height="26" rx="4" class="dg-n-b"/>
+                  <text data-s="3" x="512" y="158" class="dg-ls">R5</text>
+                  <text data-s="3" x="680" y="158" text-anchor="end" class="dg-c">新加入</text>
+                  <text data-s="3" x="500" y="190" class="dg-c">KV cache 記憶體</text>
+                  <rect data-s="3" x="500" y="198" width="192" height="12" rx="2" class="dg-n-n"/>
+                  <rect data-s="3" x="500" y="198" width="153.6" height="12" rx="2" class="dg-n-focus"/>
                 </svg>
               </div>
-              <figcaption>Requests 各自來去，GPU 怎麼一批一批算？每一步重新組 batch：做完的離開（粉色），新的馬上加入（黃色），不必等整批結束。能不能再收一個，看深紅色的 KV cache 記憶體還剩多少。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按播放，看 scheduler 每一步怎麼重組 batch</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l9-cb-t">走到第幾步</label>
+                  <input type="range" id="l9-cb-t" min="0" max="3" step="1" value="3" data-k="t">
+                  <output for="l9-cb-t" data-v="t">第 3 步，共 3 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">三格是連續三步 decode，每一格列出這一步的 batch 裡有誰。按播放或下一步。</span>
+                  <span data-s="1">第 t 步：R1、R2、R3 一起算一步。R2 在這一步產生代表結束的 stop token，做完離開。</span>
+                  <span data-s="2">第 t+1 步：scheduler 重新組 batch。R2 離開，它佔的 KV cache 記憶體空出來；剛到的 R4 立刻加入，不必等 R1、R3 做完。一出一進，深紅色那一條長度不變。</span>
+                  <span data-s="3">第 t+2 步：R5 也加入。每個 request 的 KV cache 各佔一份，深紅色那一條跟著變長；放不下時，新的 request 只能排隊。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">第 t+2 步：R5 也加入。每個 request 的 KV cache 各佔一份，深紅色那一條跟著變長；放不下時，新的 request 只能排隊。</output>
+                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+                </div>
+              </div>
+              <figcaption>粉色是做完離開的 request，黃色是新加入的，深紅色的長條是 KV cache 記憶體用了多少。</figcaption>
             </figure>
               <p><strong>能不能再收一個 request，看的是記憶體</strong>：每個 request 的 KV cache 各佔一份，<strong>KV cache 放不下時，新的 request 只能排隊</strong>，或由 scheduler 先暫停一個正在跑的（preempt）。</p>
               <p id="i1-4"><b>Decode 的停止條件：stop token、max_tokens、使用者斷線。</b>Decode 停在三種情況：model 產生 stop token（代表「說完了」的特殊 token）、長度到了上限（API 的 <code>max_tokens</code>）、使用者斷線。早一點停，KV cache 的記憶體就早一點釋放，可以收下一個 request。</p>
@@ -374,11 +396,11 @@
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="左邊是一個 token ID，374，代表「 is」。箭頭指到中間的 embedding table，一個 128,256 列、8,192 欄的表，第 374 列是紅色。箭頭再指到右邊：查到的那一列就是這個 token 的 vector，一串 8,192 個數字，畫成一排小格，標示為示意的數值。">
                   <defs><marker id="l9v-emb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-emb-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <path d="M150,118 L196,118" class="dg-link" marker-end="url(#l9v-emb-ah)"/>
-                  <path d="M452,118 L486,118" class="dg-link" marker-end="url(#l9v-emb-ah)"/>
-                  <rect x="14" y="94" width="136" height="48" rx="4" class="dg-n-n"/>
-                  <text x="82" y="115.0" text-anchor="middle" class="dg-l">ID 374</text>
-                  <text x="82" y="132.0" text-anchor="middle" class="dg-c">「 is」</text>
+                  <path d="M150,147 L196,147" class="dg-link" marker-end="url(#l9v-emb-ah)"/>
+                  <path d="M452,147 L486,147" class="dg-link" marker-end="url(#l9v-emb-ah)"/>
+                  <rect x="14" y="123" width="136" height="48" rx="4" class="dg-n-n"/>
+                  <text x="82" y="144" text-anchor="middle" class="dg-l">ID 374</text>
+                  <text x="82" y="161" text-anchor="middle" class="dg-c">「 is」</text>
                   <text x="324" y="22" text-anchor="middle" class="dg-h">Embedding table</text>
                   <text x="324" y="40" text-anchor="middle" class="dg-c">128,256 列 × 8,192 欄</text>
                   <rect x="196" y="52" width="256" height="26" rx="2" class="dg-n-n"/>
@@ -391,19 +413,19 @@
                   <text x="324" y="179" text-anchor="middle" class="dg-cb">⋮</text>
                   <rect x="196" y="186" width="256" height="26" rx="2" class="dg-n-n"/>
                   <text x="208" y="204" class="dg-ls">第 128,255 列</text>
-                  <text x="608" y="70" text-anchor="middle" class="dg-h">一個 vector</text>
-                  <text x="608" y="88" text-anchor="middle" class="dg-c">8,192 個數字</text>
-                  <rect x="486" y="104" width="44" height="28" rx="4" class="dg-n-b"/>
-                  <text x="508" y="123.0" text-anchor="middle" class="dg-mn-ink">0.02</text>
-                  <rect x="531" y="104" width="44" height="28" rx="4" class="dg-n-b"/>
-                  <text x="553" y="123.0" text-anchor="middle" class="dg-mn-ink">-0.31</text>
-                  <rect x="576" y="104" width="44" height="28" rx="4" class="dg-n-b"/>
-                  <text x="598" y="123.0" text-anchor="middle" class="dg-mn-ink">0.11</text>
-                  <rect x="621" y="104" width="44" height="28" rx="4" class="dg-n-n"/>
-                  <text x="643" y="123.0" text-anchor="middle" class="dg-mn-ink">…</text>
-                  <rect x="666" y="104" width="44" height="28" rx="4" class="dg-n-b"/>
-                  <text x="688" y="123.0" text-anchor="middle" class="dg-mn-ink">0.17</text>
-                  <text x="608" y="156" text-anchor="middle" class="dg-c">（數值是示意）</text>
+                  <text x="608" y="99" text-anchor="middle" class="dg-h">一個 vector</text>
+                  <text x="608" y="117" text-anchor="middle" class="dg-c">8,192 個數字</text>
+                  <rect x="486" y="133" width="44" height="28" rx="4" class="dg-n-b"/>
+                  <text x="508" y="152" text-anchor="middle" class="dg-mn-ink">0.02</text>
+                  <rect x="531" y="133" width="44" height="28" rx="4" class="dg-n-b"/>
+                  <text x="553" y="152" text-anchor="middle" class="dg-mn-ink">-0.31</text>
+                  <rect x="576" y="133" width="44" height="28" rx="4" class="dg-n-b"/>
+                  <text x="598" y="152" text-anchor="middle" class="dg-mn-ink">0.11</text>
+                  <rect x="621" y="133" width="44" height="28" rx="4" class="dg-n-n"/>
+                  <text x="643" y="152" text-anchor="middle" class="dg-mn-ink">…</text>
+                  <rect x="666" y="133" width="44" height="28" rx="4" class="dg-n-b"/>
+                  <text x="688" y="152" text-anchor="middle" class="dg-mn-ink">0.17</text>
+                  <text x="608" y="185" text-anchor="middle" class="dg-c">（數值是示意）</text>
                 </svg>
               </div>
               <figcaption>一個 token ID 怎麼變成 model 能算的東西？查表：ID 是列號，查到的那一列就是這個 token 的 vector。表的形狀依 Llama 3 70B：128,256 個 token，每個 8,192 個數字。</figcaption>
@@ -742,13 +764,13 @@
 </details>
               <p id="i3-3"><b>Attention 的成本：n 個 token 要算 n² 個分數。</b>每一層、每個 head 都要替每一對 token 算一個分數，n 個 token 就是 n × n 個，所以 <strong>context 加倍，分數變 4 倍</strong>。每一層約 4n²d 次運算：照第 2 章矩陣乘法的算法，64 個 head 合起來，算分數的 QK<sup>T</sup> 是 2n²d 次，依比例加總 v 的 AV 也是 2n²d 次。Causal mask 讓實際要算的約少一半。S 本身有 n² 格，context 一長就存不下，所以實作上用 FlashAttention 一塊一塊算 softmax，<strong>從不存下完整的 S</strong>（Kernel Optimization〈<a href="l10b.html#i2-3">FlashAttention</a>〉）。</p>
               <p id="i3-4"><b>KV cache 的原理：前面 token 的 K、V 不會變，存起來不重算。</b>回到第 1 章的 decode。新的 token 要讀前面全部的 token，需要它自己的 q，加上前面每個 token 的 k 和 v。<strong>前面 token 的 k、v 不會變</strong>，因為 causal mask 讓 token j 只受 j 之前的 token 影響，後來的 token 改變不了它。所以算過一次就存起來：</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 260" role="img" aria-label="一步 decode 在一層 attention 裡做的三件事。① 新的 token 算出自己的 q、k、v，黃色。② KV cache 是兩排格子，K 一排、V 一排，前面是 t1 到 t5 和省略號，青色；新的 k 和 v 接到兩排的最後，紅色。③ q 讀整份 K 和 V，n+1 格，得到輸出 o。下方註記：前面 n 格不重算，因為 causal mask 讓 token j 只受 j 之前的影響；代價是每個 token 每一層留下一格 k 和 v，直到 request 結束。">
                   <defs><marker id="l9v-kv-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-kv-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="20" y="92" width="150" height="60" rx="4" class="dg-n-b"/>
-                  <text x="95" y="119.0" text-anchor="middle" class="dg-l">① 新的 token</text>
-                  <text x="95" y="136.0" text-anchor="middle" class="dg-c">算出 q、k、v</text>
+                  <rect data-s="1" x="20" y="92" width="150" height="60" rx="4" class="dg-n-b"/>
+                  <text data-s="1" x="95" y="119.0" text-anchor="middle" class="dg-l">① 新的 token</text>
+                  <text data-s="1" x="95" y="136.0" text-anchor="middle" class="dg-c">算出 q、k、v</text>
                   <text x="230" y="22" class="dg-h">② KV cache</text>
                   <text x="214" y="86" text-anchor="end" class="dg-l">K</text>
                   <rect x="230" y="66" width="40" height="30" rx="2" class="dg-n-a"/>
@@ -763,8 +785,8 @@
                   <text x="434" y="86" text-anchor="middle" class="dg-ms">t5</text>
                   <rect x="460" y="66" width="40" height="30" rx="2" class="dg-n-a"/>
                   <text x="480" y="86" text-anchor="middle" class="dg-ms">…</text>
-                  <rect x="506" y="66" width="40" height="30" rx="2" class="dg-n-focus"/>
-                  <text x="526" y="86" text-anchor="middle" class="dg-l-on">新</text>
+                  <rect data-s="2" x="506" y="66" width="40" height="30" rx="2" class="dg-n-focus"/>
+                  <text data-s="2" x="526" y="86" text-anchor="middle" class="dg-l-on">新</text>
                   <text x="214" y="146" text-anchor="end" class="dg-l">V</text>
                   <rect x="230" y="126" width="40" height="30" rx="2" class="dg-n-a"/>
                   <text x="250" y="146" text-anchor="middle" class="dg-ms">t1</text>
@@ -778,20 +800,43 @@
                   <text x="434" y="146" text-anchor="middle" class="dg-ms">t5</text>
                   <rect x="460" y="126" width="40" height="30" rx="2" class="dg-n-a"/>
                   <text x="480" y="146" text-anchor="middle" class="dg-ms">…</text>
-                  <rect x="506" y="126" width="40" height="30" rx="2" class="dg-n-focus"/>
-                  <text x="526" y="146" text-anchor="middle" class="dg-l-on">新</text>
-                  <path d="M95,92 L95,50 L506,50 L506,62" class="dg-link" marker-end="url(#l9v-kv-ah)"/>
-                  <text x="340" y="44" class="dg-cb">新的 k、v 接到最後</text>
-                  <path d="M546,81 L562,81 L562,141 L546,141" class="dg-link"/>
-                  <path d="M562,122 L582,122" class="dg-link" marker-end="url(#l9v-kv-ah)"/>
-                  <rect x="582" y="92" width="126" height="60" rx="4" class="dg-n-b"/>
-                  <text x="645" y="119.0" text-anchor="middle" class="dg-l">③ q 讀全部</text>
-                  <text x="645" y="136.0" text-anchor="middle" class="dg-c">n+1 格 → 輸出 o</text>
-                  <text x="20" y="206" class="dg-c">前面的 n 格不重算：causal mask 讓 token j 只受 j 之前的 token 影響，算一次就能一直用。</text>
-                  <text x="20" y="228" class="dg-k">代價：每個 token 在每一層留下一格 k 和 v，直到 request 結束才釋放。</text>
+                  <rect data-s="2" x="506" y="126" width="40" height="30" rx="2" class="dg-n-focus"/>
+                  <text data-s="2" x="526" y="146" text-anchor="middle" class="dg-l-on">新</text>
+                  <path data-s="2" d="M95,92 L95,50 L506,50 L506,62" class="dg-link" marker-end="url(#l9v-kv-ah)"/>
+                  <text data-s="2" x="340" y="44" class="dg-cb">新的 k、v 接到最後</text>
+                  <path data-s="3" d="M546,81 L562,81 L562,141 L546,141" class="dg-link"/>
+                  <path data-s="3" d="M562,122 L582,122" class="dg-link" marker-end="url(#l9v-kv-ah)"/>
+                  <rect data-s="3" x="582" y="92" width="126" height="60" rx="4" class="dg-n-b"/>
+                  <text data-s="3" x="645" y="119.0" text-anchor="middle" class="dg-l">③ q 讀全部</text>
+                  <text data-s="3" x="645" y="136.0" text-anchor="middle" class="dg-c">n+1 格 → 輸出 o</text>
+                  <text data-s="4" x="20" y="206" class="dg-c">前面的 n 格不重算：causal mask 讓 token j 只受 j 之前的 token 影響，算一次就能一直用。</text>
+                  <text data-s="4" x="20" y="228" class="dg-k">代價：每個 token 在每一層留下一格 k 和 v，直到 request 結束才釋放。</text>
                 </svg>
               </div>
-              <figcaption>Decode 每一步，在每一層的 attention 裡做什麼？只替新的 token 算 q、k、v，把 k、v 接到 cache 最後（深紅），再讀整份 cache。前面的 n 格不重算，代價是一直佔著記憶體。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按播放，看 decode 的一步在一層 attention 裡做哪三件事</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l9-kv-t">走到第幾步</label>
+                  <input type="range" id="l9-kv-t" min="0" max="4" step="1" value="4" data-k="t">
+                  <output for="l9-kv-t" data-v="t">第 4 步，共 4 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">K、V 兩列是 KV cache，前面 n 個 token 各留了一格。按播放或下一步。</span>
+                  <span data-s="1">新的 token 進來，只替它自己算 q、k、v。前面那些格不重算。</span>
+                  <span data-s="2">把新的 k、v 接到 cache 最後，cache 多一格。</span>
+                  <span data-s="3">用新的 q 讀整份 cache，共 n + 1 格，算出這一層的輸出。</span>
+                  <span data-s="4">前面的格能一直沿用，是因為 causal mask 讓每個 token 只受它之前的 token 影響。代價是每個 token 在每一層都留下一格 k 和 v，request 結束才釋放。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">前面的格能一直沿用，是因為 causal mask 讓每個 token 只受它之前的 token 影響。代價是每個 token 在每一層都留下一格 k 和 v，request 結束才釋放。</output>
+                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+                </div>
+              </div>
+              <figcaption>深紅是這一步替新的 token 算的 q、k、v；前面的 n 格用讀的，不重算。</figcaption>
             </figure>
               <p>有了 cache，每一步 decode 只替 1 個新的 token 算 q、k、v，再讀整份 cache。<strong>沒有 cache，每一步都要把前面所有 token 重算一遍</strong>，生成 n 個 token 的總工作量隨 n² 成長。<strong>KV cache 是用記憶體換掉重算</strong>：每個 token 在每一層都留下一組 k 和 v，直到 request 結束。</p>
               <p id="i3-5"><b>Multi-head attention（MHA）：切成 64 個 head，運算量不變。</b>回到本章開頭的 head：Llama 3 70B 把 d = 8,192 切成 H = 64 個 head。Multi-head attention 原本的做法是每個 head 有自己的 128 維 q、k、v，各自做一次上面的 attention（Llama 3 的 k、v 是幾個 head 共用一份，下一節講）；64 個輸出接起來，再乘上一個訓練出來的矩陣 W<sub>O</sub>，讓各個 head 的結果互相混合。64 × 128 = 8,192，<strong>所以切成 head 不增加運算量</strong>，只改變 model 學到什麼。例如有的 head 專看前一個 token，有的看第一個 token，有的看整段 context。</p>
@@ -9283,5 +9328,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
 </script>
 <script src="app.js?v=20261224a"></script>
 <script src="code.js"></script>
+<script src="calc.js"></script>
 </body>
 </html>

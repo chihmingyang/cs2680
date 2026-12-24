@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261225b">
 </head>
 <body>
 <header class="topbar">
@@ -590,14 +590,14 @@
               <p>付這兩個代價換到兩件事。大的 MoE 一張 GPU 放不下所有 expert（DeepSeek-V3 的 weights 是 1,342 GB）。而且每個 expert 的 weights 只放一份，所有 GPU 的 token 都送來給它算。Weights 讀一次的時間不隨 token 數變，<strong>一次算的 token 越多，每個 token 分攤到的讀取時間越少</strong>（GPU Basics〈<a href="l10.html#i3-5">MoE 的 batching</a>〉）。</p>
               <p id="i4-3"><b>Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈。</b>Prefill 的運算量和 KV cache 都跟著 prompt 的長度成長：128K token 的 prompt，70B 的 KV cache 就有 43 GB，attention 的運算量更是隨長度的平方成長。Context parallelism（也有系統叫它 sequence parallelism）切的是 token 的序列：4 張 GPU 各拿 32K 個 token，各自算這一段的 K、V。</p>
               <p>難處在 attention：每個 token 要讀前面所有 token 的 K、V，其中一部分在別張 GPU 上。做法叫 <a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">ring attention</a>：GPU 排成一圈，<strong>每一輪把手上的一塊 K、V 傳給下一張</strong>。</p>
-              <figure class="diagram">
+              <figure class="diagram" data-calc="steps">
               <div class="scroll">
-                <svg viewBox="0 0 720 240" role="img" aria-label="四張 GPU 排成一圈。GPU 0 在左上，放 prompt 的第 0 到 32K 個 token；GPU 1 在右上，32K 到 64K；GPU 2 在右下，64K 到 96K；GPU 3 在左下，96K 到 128K。深紅色的箭頭順時針把每張 GPU 手上的一塊 K、V 傳給下一張：GPU 0 到 GPU 1、GPU 1 到 GPU 2、GPU 2 到 GPU 3、GPU 3 回到 GPU 0。">
+                <svg viewBox="0 0 720 240" role="img" aria-label="四張 GPU 排成一圈。GPU 0 在左上，放 prompt 的第 0 到 32K 個 token；GPU 1 在右上，32K 到 64K；GPU 2 在右下，64K 到 96K；GPU 3 在左下，96K 到 128K。深紅色的箭頭順時針把每張 GPU 手上的一塊 K、V 傳給下一張：GPU 0 到 GPU 1、GPU 1 到 GPU 2、GPU 2 到 GPU 3、GPU 3 回到 GPU 0。 每張 GPU 旁邊有四個小格，編號 0 到 3，記它讀過哪幾張 GPU 那一段的 K、V：一開始只有自己的一段，每一輪多一段，3 輪之後四格全滿。">
                   <defs><marker id="l12bv-ring-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-ring-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <path d="M310,62 L408,62" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
-                  <path d="M510,90 L510,142" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
-                  <path d="M410,172 L312,172" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
-                  <path d="M210,144 L210,92" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
+                  <path data-s="2" d="M310,62 L408,62" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
+                  <path data-s="2" d="M510,90 L510,142" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
+                  <path data-s="2" d="M410,172 L312,172" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
+                  <path data-s="2" d="M210,144 L210,92" class="dg-link-key" marker-end="url(#l12bv-ring-ak)"/>
                   <rect x="110" y="34" width="200" height="56" rx="4" class="dg-n-a"/>
                   <text x="210" y="59.0" text-anchor="middle" class="dg-l">GPU 0</text>
                   <text x="210" y="76.0" text-anchor="middle" class="dg-c">token 0–32K</text>
@@ -610,12 +610,87 @@
                   <rect x="110" y="144" width="200" height="56" rx="4" class="dg-n-d"/>
                   <text x="210" y="169.0" text-anchor="middle" class="dg-l">GPU 3</text>
                   <text x="210" y="186.0" text-anchor="middle" class="dg-c">token 96K–128K</text>
-                  <text x="360" y="52" text-anchor="middle" class="dg-k">K、V block</text>
-                  <text x="360" y="192" text-anchor="middle" class="dg-k">K、V block</text>
-                  <text x="14" y="230" class="dg-c">128K token 的 prompt 切成 4 段。每一輪傳一塊，3 輪之後每張 GPU 都看過別張的 K、V。</text>
+                  <text data-s="2" x="360" y="52" text-anchor="middle" class="dg-k">K、V block</text>
+                  <text data-s="2" x="360" y="192" text-anchor="middle" class="dg-k">K、V block</text>
+                  <text data-s="4" x="14" y="230" class="dg-c">128K token 的 prompt 切成 4 段。每一輪傳一塊，3 輪之後每張 GPU 都看過別張的 K、V。</text>
+                  <text x="16" y="50" class="dg-c">讀過的 K、V</text>
+                  <rect x="16" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="1" x="16" y="58" width="18" height="18" rx="2" class="dg-n-a"/>
+                  <text x="25" y="71" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="37" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="4" x="37" y="58" width="18" height="18" rx="2" class="dg-n-b"/>
+                  <text x="46" y="71" text-anchor="middle" class="dg-ms">1</text>
+                  <rect x="58" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="3" x="58" y="58" width="18" height="18" rx="2" class="dg-n-c"/>
+                  <text x="67" y="71" text-anchor="middle" class="dg-ms">2</text>
+                  <rect x="79" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="2" x="79" y="58" width="18" height="18" rx="2" class="dg-n-d"/>
+                  <text x="88" y="71" text-anchor="middle" class="dg-ms">3</text>
+                  <text x="622" y="50" class="dg-c">讀過的 K、V</text>
+                  <rect x="622" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="2" x="622" y="58" width="18" height="18" rx="2" class="dg-n-a"/>
+                  <text x="631" y="71" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="643" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="1" x="643" y="58" width="18" height="18" rx="2" class="dg-n-b"/>
+                  <text x="652" y="71" text-anchor="middle" class="dg-ms">1</text>
+                  <rect x="664" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="4" x="664" y="58" width="18" height="18" rx="2" class="dg-n-c"/>
+                  <text x="673" y="71" text-anchor="middle" class="dg-ms">2</text>
+                  <rect x="685" y="58" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="3" x="685" y="58" width="18" height="18" rx="2" class="dg-n-d"/>
+                  <text x="694" y="71" text-anchor="middle" class="dg-ms">3</text>
+                  <text x="622" y="160" class="dg-c">讀過的 K、V</text>
+                  <rect x="622" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="3" x="622" y="168" width="18" height="18" rx="2" class="dg-n-a"/>
+                  <text x="631" y="181" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="643" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="2" x="643" y="168" width="18" height="18" rx="2" class="dg-n-b"/>
+                  <text x="652" y="181" text-anchor="middle" class="dg-ms">1</text>
+                  <rect x="664" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="1" x="664" y="168" width="18" height="18" rx="2" class="dg-n-c"/>
+                  <text x="673" y="181" text-anchor="middle" class="dg-ms">2</text>
+                  <rect x="685" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="4" x="685" y="168" width="18" height="18" rx="2" class="dg-n-d"/>
+                  <text x="694" y="181" text-anchor="middle" class="dg-ms">3</text>
+                  <text x="16" y="160" class="dg-c">讀過的 K、V</text>
+                  <rect x="16" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="4" x="16" y="168" width="18" height="18" rx="2" class="dg-n-a"/>
+                  <text x="25" y="181" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="37" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="3" x="37" y="168" width="18" height="18" rx="2" class="dg-n-b"/>
+                  <text x="46" y="181" text-anchor="middle" class="dg-ms">1</text>
+                  <rect x="58" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="2" x="58" y="168" width="18" height="18" rx="2" class="dg-n-c"/>
+                  <text x="67" y="181" text-anchor="middle" class="dg-ms">2</text>
+                  <rect x="79" y="168" width="18" height="18" rx="2" class="dg-ghost"/>
+                  <rect data-s="1" x="79" y="168" width="18" height="18" rx="2" class="dg-n-d"/>
+                  <text x="88" y="181" text-anchor="middle" class="dg-ms">3</text>
                 </svg>
               </div>
-              <figcaption>Token 分在 4 張 GPU 上，attention 怎麼讀到別張的 token？K、V 沿著 ring 一塊一塊傳（深紅）。每一輪，每張 GPU 用剛收到的那一塊算 attention，同時把它傳給下一張，傳輸和計算重疊。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按播放，看 K、V 沿 ring 傳幾輪，每張 GPU 才讀得到每一段</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row">
+                  <label for="l12b-ring-t">走到第幾步</label>
+                  <input type="range" id="l12b-ring-t" min="0" max="4" step="1" value="4" data-k="t">
+                  <output for="l12b-ring-t" data-v="t">第 4 步，共 4 步</output>
+                </div>
+                <div class="calc-says" hidden>
+                  <span data-s="0">128K token 的 prompt 切成 4 段，4 張 GPU 各拿一段。每張旁邊的四格，記它讀過哪幾段的 K、V（編號是那一段原本在哪張 GPU）。按播放或下一步。</span>
+                  <span data-s="1">第 0 輪：每張 GPU 先算自己這一段的 K、V，用它算這一段的 attention。這時每張只讀過自己的一段。</span>
+                  <span data-s="2">第 1 輪：每張 GPU 把自己這一段的 K、V（一塊）沿 ring 傳給下一張，同時用剛收到的那一塊算 attention。每張多讀到一段。</span>
+                  <span data-s="3">第 2 輪：剛收到的那一塊再往下傳。每張讀過三段。</span>
+                  <span data-s="4">第 3 輪：每一塊 K、V 都經過了每一張 GPU，每張都讀過全部四段。4 張 GPU 只要傳 3 輪。</span>
+                </div>
+                <div class="calc-foot">
+                  <output class="calc-out" aria-live="polite">第 3 輪：每一塊 K、V 都經過了每一張 GPU，每張都讀過全部四段。4 張 GPU 只要傳 3 輪。</output>
+                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
+                </div>
+              </div>
+              <figcaption>K、V 沿著 ring 一塊一塊傳（深紅）。傳輸和計算重疊：每張 GPU 一邊用剛收到的那一塊算 attention，一邊把它傳給下一張。</figcaption>
             </figure>
               <p>傳 G − 1 輪之後，每一塊 K、V 都經過了每一張 GPU，每個 token 要讀的那幾塊（排在它前面的 token 的 K、V）都讀到了。</p>
               <p>它只幫得上 prefill。<strong>Decode 一步只有一個新 token，沒有序列可以切</strong>。所以用它的系統會讓平行度跟著階段變：prefill 時用多張 GPU，進入 decode 就縮回少數幾張（〈查閱〉的 LoongServe）。</p>
@@ -1102,5 +1177,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
 </div>
 <script src="app.js?v=20261224a"></script>
 <script src="code.js"></script>
+<script src="calc.js"></script>
 </body>
 </html>

@@ -51,6 +51,8 @@ page() {   # 一堂的頁面檢查：check_article、check_diagrams、punct（�
   run check_glyphs '^OK$'                   python3 -I tools/check_glyphs.py "$P"
   # 動畫圖：HTML 裡的靜態 SVG 要和 calc.js 畫的最後一格一樣（STYLE_ARTICLE 6〈動畫圖〉）；沒有 node 就跳過
   if grep -q 'data-calc=' "$P" && command -v node >/dev/null; then run anim_static '^OK' node tools/anim_static.js "$P"; fi
+  # 逐步圖：SVG 的 data-s、每一步的句子、滑桿的步數三邊對得上（STYLE_ARTICLE 6〈逐步圖〉）
+  if grep -Eq 'data-calc="(steps|sweep)"' "$P"; then run steps '^OK$' python3 -I tools/steps.py check "$P"; fi
   # 有題庫（<script id="quiz">）的頁面：題庫的節和頁面的小節對得上（guide/QUIZ.md）
   if grep -q 'id="quiz"' "$P"; then run quiz '^ok ' python3 -I tools/quiz.py check "$P"; fi
   # 引用外部來源的數字對得上 guide/sources/lXX.md（來源檔標了 strict 的講次才算失敗，其他只提示；guide/QUIZ.md〈數字對照〉）
