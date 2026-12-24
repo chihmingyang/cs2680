@@ -70,12 +70,12 @@ git show HEAD:docs/lXX.html > notes/lXX/old.html
 python3 -I tools/anchor_map.py list docs/lXX.html > notes/lXX/incoming.txt   # 改之前跑：哪些 id 有別頁連進來
 ```
 
-每章一個片段 `notes/lXX/i1.html`、`i2.html`…（可以由 `notes/lXX/chN.py` 產生，方便重跑），加上 `head.html`（`section#s-ideas` 開頭、`header.part-head`、`nav.map`、`<div class="ideas">`，分鐘數寫 `__i1__`）、`tldr.html`、`fineprint.html`（句型照 L5，列出外部來源）。然後：
+每章一個片段 `notes/lXX/i1.html`、`i2.html`…（可以由 `notes/lXX/chN.py` 產生，方便重跑），加上 `head.html`（`section#s-ideas` 開頭、`header.part-head`、`nav.map`、`<div class="ideas">`，分鐘數寫 `__i1__`）、`tldr.html`、`fineprint.html`（第一句連到首頁〈來源〉，後面是但書與外部來源，句型照 L11）。然後：
 
 ```bash
 python3 -I tools/assemble_v7.py docs/lXX.html notes/lXX --base notes/lXX/old.html
 python3 -I notes/lXX/patch.py     # 你寫的：對保留段落做字串替換，每個舊字串先 assert 存在，才能重跑
-python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf --fix-time
+python3 -I tools/check_article.py docs/lXX.html --fix-time
 ```
 
 `assemble_v7.py` 會處理：tldr、`#s-ideas`、拿掉 `#s-arch`、段號與 kicker、eyebrow、meta、CSS 版本、本頁的側欄。用法寫在檔頭。長頁面分章寫，不要一次寫完。
@@ -87,7 +87,7 @@ python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf --fix-t
   grep -n '第 [0-9] 段\|架構圖\|s-arch' docs/lXX.html | cut -c1-160     # 頁面只剩核心觀念、原文出處（2026-11-09 拿掉問題討論，2026-11-17 拿掉動手試試），架構段沒了
   python3 -I tools/page_text.py docs/lXX.html wrap | grep -n '\b2\.[0-9]\|本文延伸'
   ```
-- `h1`、`p.en-title` 不改。
+- `h1` 不改。頁首沒有 Slides 連結與英文原題（2026-12-24 拿掉），不要加回去。
 
 ## 跨堂連結（重要）
 
@@ -104,7 +104,7 @@ python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf --fix-t
 
 ```bash
 python3 -I tools/anchor_map.py apply lXX notes/lXX/anchor-map.json docs/index.html docs/l0[1-8].html docs/l02-readings.html   # 只影響你 worktree 裡別頁的連結，讓 audit 能過；主線不會拿這些檔案
-python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf --fix-time   # 第一次跑：寫回閱讀時間
+python3 -I tools/check_article.py docs/lXX.html --fix-time   # 第一次跑：寫回閱讀時間
 bash tools/verify.sh lXX                            # 之後每一輪：六個檢查一次跑完，全過只印 ALL OK
 python3 -I tools/punct.py notes/lXX/i1.html --diff  # 只看新片段，不要對整頁寫回
 ```

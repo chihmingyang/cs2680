@@ -7,6 +7,8 @@
 
 - 2026-12-24（**概念地圖的說明改成圖例**，James：「改成圖例並推上 main」）：`dag.html` 圖下約 5 行英文說明拿掉，方框、線、點選後的顏色畫成三行圖例，放到圖的上方；層數的算法移到頁尾規則段；圖說剩一行。先前的圖說檢查只跑 `l*.html` 才漏掉這頁，`verify.sh` 補跑 `caption_len.py docs/dag.html`。規則寫進 DAG.md〈版面〉。
 - 2026-12-24（**其餘 25 頁拿掉課程外殼**，James：「照建議改」）：頁首的 Slides 連結、頁數、英文原題，頁尾的版權句，原文出處的「教授列了 N 篇」與 cs2680.com 連結都拿掉；正文「同一份 slides」「課程的後半會講」改寫。課程是唯一出處的四處留半句，連到首頁〈來源〉；取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。`new_lecture.py` 與 skill 的樣板還沒改。）
+- 2026-12-24（**新講次的樣板與 L1 頁尾也拿掉課程外殼**，James：「一起改」）：`new_lecture.py` 只剩 `--title`，不再產生 Slides 連結、頁數、英文原題、版權句；`idea-first-lecture` 的三份簡報與 SKILL、`rewrite-with-example`、WORKFLOW B1／B3／B4 的指令與句型跟著改，`check_article.py` 不必再給 `--pages`、`--pdf`。`new_lecture.py` 寫死的 `app.js` 版本號改成從 `l05.html` 複製。L1 與 `l01-more.html` 頁尾第一句和別堂一致。）
+- 2026-12-24（**其餘 25 頁拿掉課程外殼**，James：「照建議改」）：頁首的 Slides 連結、頁數、英文原題，頁尾的版權句，原文出處的「教授列了 N 篇」與 cs2680.com 連結都拿掉；正文「同一份 slides」「課程的後半會講」改寫。課程是唯一出處的四處留半句，連到首頁〈來源〉；取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。`new_lecture.py` 與 skill 的樣板同一天稍後改，見上一條。）
 - 2026-12-24（**全站圖說縮到兩行以內，內容畫進圖裡**，James：「審全部章節的圖表 如果下面圖表超過兩行 請思考把圖片優化方式 讓 圖表本身就可以表達」）：原本約 240 張圖的圖說在三行以上，現在 0 張，多數是一行。結論變成圖的標題，顏色、倍數、但書標在它指的位置，名詞定義寫成圖上的小字或移進前面那一段正文；正文講過的刪掉。改過的圖由六個沒看過原稿的審查者讀一次，標出約 110 處讀不懂或會讀錯的地方，都改了；第二輪由作者自己看截圖，沒有再派審查者。題庫的 `at` 跟著改指圖的內容。工具表加 `caption_len.py`。
 - 2026-12-24（**L11 拿掉課程的 slides 連結、作業與統計，改名〈10 Agent Pitfalls〉**，James：「我現在不需要 slide 連結，也不需要知道 Harvard 的 assignment」）：統計換成機制加一個會算的例子，佐證只留公開來源；取捨在 `V7_DECISIONS.md` 的 L11。STYLE_ARTICLE、CLAUDE.md、`check_article.py` 的 L11 例外一起取消。）
 - 2026-12-24（**L7、L7b 改名**，James 找不到 eval 章節，看完原因後說「改名並 push」）：L7〈Reading Agent Benchmarks〉改成〈Agent Evals: Reading Benchmarks〉，L7b〈Building Agent Evals〉改成〈Agent Evals: Building Your Own〉，兩堂在目錄裡都找得到「Eval」。檔名、網址、錨點和內文用的短名（`course.py` 的 `SHORT`）不變。`dag.py` 寫死的 `app.js` 版本號跟著對齊，不然重建觀念地圖會退回舊版。）
@@ -194,6 +196,7 @@
 - 2026-10-21（討論改為每堂一串、只放基礎題）。
 
 ## STYLE_ARTICLE.md
+- 2026-12-24（第 3 節頁面結構：`<title>` 改成「標題 · Modern AI Systems」，`p.eyebrow` 改成主線第幾堂與限制，拿掉日期和 Part；頁面 12-23 就改了，這裡漏改。）
 - 2026-12-24（第 0 節〈不提 slides 怎麼寫〉加「課程外殼也不留」，Slides 連結與版權句從「留著的」移掉；只出自 slides 的數字改成連到首頁〈來源〉；頁面結構一節的 `data-pdf`、`p.en-title`、`ul.meta`、`p.fineprint` 跟著改。）
 - 2026-12-24（第 6 節〈圖說一行，最多兩行〉補三條：每一句該去哪裡的分法、兩種錯的做法、短標籤要單獨讀得懂；淺色的意思標在圖上，不寫進 figcaption；原圖的圖說一樣最多兩行。來由：這一節在 12-22 定了一行，`dg.py`、兩份 brief、`rewrite-with-example` 卻還寫「圖說先問題再結論」，新圖照舊寫長，一起改掉。）
 - 2026-12-24（第 0 節〈太長就拆堂〉加第六例 L8 → L8＋L8e）。

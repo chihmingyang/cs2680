@@ -9,7 +9,7 @@
 - **來源檔更重要。** `guide/sources/lXX.md` 每一篇記：作者、日期（含版本）、網址、讀到哪一層（只讀摘要／讀了 html 的哪幾節）、用到的原文數字、哪些句子是本文的推論。只讀到摘要的論文，正文不寫摘要沒有的細節。
 - 清單上的論文不必每一篇都用。和這堂的決定無關、或讀不到全文的，不進正文，寫進回報。
 - 清單是 2026 年秋天排的。用 WebSearch 查一次 2026 年下半年有沒有改變結論的東西（新的攻擊、產品預設值改了、論文被推翻或有後續版本），有就補，並記進來源檔。
-- 頁面骨架已經建好（`tools/new_lecture.py --readings`）：`main` 的 `data-pdf` 是空的、`data-readings` 是篇數，meta 列的是 readings 頁。`p.fineprint` 的開頭是「本文取材自 CS2680 LX 的 readings 與下列來源」，照這個句型補完。
+- 頁面骨架已經建好（`tools/new_lecture.py`，和有 slides 的講次同一種）。頁首不寫篇數、不連 readings 頁，`p.fineprint` 第一句連到首頁〈來源〉，照這個句型補完（範例 `docs/l08c.html`）。
 - 正文不寫「readings 列了…」「課程指定…」，理由和〈不提 slides 怎麼寫〉一樣。
 
 ## 2. `new-lecture-brief.md` 作廢的段落（以 `guide/STYLE_ARTICLE.md` 第 0、2 節為準）
@@ -21,7 +21,7 @@
 - 沒有基礎題、進階題、動手試試、`STYLE_BASIC.md`、`#qset-*`：都不寫、不讀。題庫之後另做；值得出成整合題的練習列在回報。
 - 最後一章是不編號的〈查閱〉（`h3` 寫「查閱：內容」，沒有 `span.idea-no`）。
 - 章名與小標是 mind map 的節點（STYLE_ARTICLE 第 2 節〈標題是節點〉〈標題分兩層排〉）：概念名在前、用業界的詞，全形冒號後面接講它的哪一面。寫完跑 `python3 -I tools/outline.py lXX`、`outline.py lint lXX`、`outline.py lint lXX --width`。每個粗體小標的 `<p>` 要有 id（`i1-1` 這種）。
-- 檢查的指令（沒有 PDF，所以不給 `--pages`、`--pdf`）：
+- 檢查的指令：
   ```bash
   python3 -I tools/assemble_v7.py docs/lXX.html notes/lXX --base notes/lXX/base.html
   python3 -I tools/add_anchors.py docs/lXX.html

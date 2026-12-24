@@ -111,15 +111,11 @@ gh api repos/obra/superpowers/contents/hooks/hooks.json --jq .content | base64 -
 
 ### 7. 跑檢查
 
-頁數在 `slides/lXX-notes.md` 第 4 行，PDF 檔名在頁面的 `a.ref`：
-
 ```bash
 # 在 repo 根目錄跑
 python3 -I tools/punct.py docs/lXX.html --diff         # 要印 0 text nodes would change；有就只看自己改的那幾行
-grep -o 'slides/[^"#]*\.pdf' docs/lXX.html | head -1   # PDF 檔名
-sed -n 4p slides/lXX-notes.md                          # 頁數
-python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf > /tmp/after.txt 2>&1
-git stash -q && python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf > /tmp/before.txt 2>&1; git stash pop -q
+python3 -I tools/check_article.py docs/lXX.html > /tmp/after.txt 2>&1
+git stash -q && python3 -I tools/check_article.py docs/lXX.html > /tmp/before.txt 2>&1; git stash pop -q
 diff /tmp/before.txt /tmp/after.txt                    # 只能差行號和句數，不能多 warn
 ```
 

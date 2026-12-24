@@ -106,12 +106,12 @@
 
 ## 3. 頁面結構（照 l02.html）
 
-1. `<head>`：同 l02（fonts、styles.css）。`<title>LX 中文標題 · CS2680</title>`。
+1. `<head>`：同 l02（fonts、styles.css）。`<title>標題 · Modern AI Systems</title>`。
 2. `header.topbar`：`button.sn-open`、brand、`nav.lecnav`（`← L(X-1)`、`span.here` 寫 `LX / N`；最後一堂沒有下一堂連結）、`div.readbar`。
 3. `div.shell` > `aside.sidenav#sidenav`（照抄範本，`add_lecture.py` 會重建）+ `div.sn-scrim`。
 4. `main.page.gutter.article[data-lecture="lXX"][data-format="article"][data-pdf=""][data-pages-total="0"]`（2026-12-24 起不連 slides）。
 5. `header.lecture-head`：
-   - `p.eyebrow`：`Lecture 09 · 2026-10-19 · Part II`（腳本從這行讀日期和 Part）。
+   - `p.eyebrow`：`選讀 · Model 會錯` 這種「主線第幾堂或選讀 · 解哪一個限制」，由 `add_lecture.py` 從 `course.py` 寫，不手寫；不寫日期和 Part。
    - `h1` 標題；沒有 `p.en-title`（英文原題 2026-12-24 拿掉）。
    - `ul.meta`：閱讀 `span.read-time`、收合區塊 `span.deep-time`（v5.0 的頁面寫「註與延伸」，含 `details.gloss` 與本文延伸；舊頁面寫「深入」或「本文延伸」）、全部展開 `span.full-time`。時間由 `check_article.py --fix-time` 填。
 6. `section.tldr`「導讀」（`h2#tldr-h`；2026-11-16 以前叫「先看這裡」）是這一堂的**導讀**，不是摘要（2026-11-11 James 定；起因是程度落後的組員反應沒有案例、看不懂，而 11-07 放寬長度之後它長成了 1,000 字以上的小文章）。固定四塊：(1) `p.thesis` 一段案例，第一句直接進案例，不寫「先看一個例子。」這類開場（2026-11-25 拿掉，見第 0 節〈精簡〉第 9 類），一個人、一個 agent 或一個系統、一件出錯或要決定的事，用平常的話寫，這堂的術語不在案例裡第一次出現就不解釋；(2) `p.thesis` 一段，說這堂回答的問題（`<strong>` 標出），不寫「下面三條是這堂的判斷」這類預告（2026-11-25 整站拿掉）；(3) `ul.core` 3 條，`<b>粗體判斷。</b>` 加兩到四句，每一條都回到同一個案例，句尾標去哪一章看；(4) `p.readhow` 一行指路，交代三條沒涵蓋的章，以及真的有的前置要求（例如 l03 的「建議先讀 L2 和 L4」）。標準是讀完知道這堂的三個判斷是什麼、去哪一章看為什麼，**不要求只讀導讀就能自己推出來**：每條最多留一個撐起判斷的數字，實驗設定、算式、例外條件留給正文；前幾堂講過的機制（例如 model 不記事、harness 每步重送）不在導讀重講，除非它就是這一堂的主題（L4）。案例盡量用正文已經有的例子，並在用到它的章開頭接回來，叫它「『先看這裡』的例子」。審查照 `REVIEW_READABILITY.md` 的 tldr 單獨審，審查者的讀者設定加一句「程度比較落後的組員」，BLOCK 只留三種：會讀錯意思、名詞沒交代到那一句讀不下去、例子和主張對不上；沒寫推導不算。

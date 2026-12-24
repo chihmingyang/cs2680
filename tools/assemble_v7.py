@@ -25,7 +25,7 @@ What it does:
   - rebuilds this page's own sidenav line from the h3s and the <p id="…"><b>小標</b> paragraphs
 
 What it leaves to you: tk-rel lines, digests and any「第 N 段」text in the kept sections. Next step:
-check_article.py --fix-time. `h1` and `p.en-title` stay as they are.
+check_article.py --fix-time. The `h1` stays as it is.
 """
 import re
 import sys

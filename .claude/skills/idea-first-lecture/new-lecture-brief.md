@@ -10,7 +10,7 @@ James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂�
 
 - 工作目錄是 repo 根目錄（`<repo>`，主線派工時換成 `git rev-parse --show-toplevel` 印出的路徑；repo 本身，三個 subagent 共用；**不是** worktree）。`cd` 不會跨指令保留，不在根目錄時，Bash 指令以 `cd "<repo>" &&` 開頭。Python 一律 `python3 -I`；build script 裡 `sys.path.insert(0, 'tools')` 再 import。
 - **你只能寫這些檔案**：`docs/lXX.html`、`notes/lXX/`（暫存，git-ignored）、`shots/lXX-*`、`guide/sources/lXX.md`（新檔）、`slides/lXX-notes.md`（只在發現筆記有錯時更正，加註更正日期）。別頁、`index.html`、`styles.css`、`app.js`、`code.js`、`tools/`、`guide/` 其他檔案都不要動。工具有 bug 或需要新的 CSS class，先用現有的繞過，寫進回報。
-- 已知的坑（2026-11-06）：兩份 deck 的 meta 一份一行（`new_lecture.py --deck-date`），合在一行 390px 會撐破；延伸閱讀的篇數以 readings 頁為準，自己再數一次。
+- **頁面不留課程外殼**（2026-12-24）：頁首沒有 Slides 連結、頁數、英文原題，頁尾沒有版權句，正文不寫「課程說」「教授列了 N 篇」，也不連 cs2680.com。骨架已經是這樣，不要加回去；規則在 STYLE_ARTICLE 第 0 節〈不提 slides 怎麼寫〉。
 - 頁面骨架已經由 `tools/new_lecture.py` 建好（head、topbar、側欄、meta、延伸閱讀的 legend、pager、scripts）。存一份：`cp docs/lXX.html notes/lXX/base.html`，之後一律用 `--base` 從它組裝，script 才能重跑。
 - 今天是 2026-11-06，你的知識可能過時。
 
@@ -57,7 +57,7 @@ James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂�
   | 成本公式、prompt caching 與單價、完成時間、harness 的邊界 | L8 |
   | 一個 LLM request 從頭到尾（tokenize → stream）、transformer block、attention 的成本、model 形狀 → weights／FLOPs／每 token 的 KV cache、GQA／MQA、MoE、改變 KV 成長方式的架構變體、sampling | L9（新） |
   | GPU 的硬體模型（throughput machine、SIMT 與 warp、三個規格、roofline 與 arithmetic intensity、記憶體階層、Tensor Core、scale-up／scale-out）、GPU 程式的抽象層、MFU／MBU 與 profiling、kernel 最佳化手法、AI 硬體的挑戰 | L10（新） |
-  | 學生實際怎麼用 Claude Code（三份作業的使用統計）、十個陷阱與對應的習慣、iteration loop | L11（新） |
+  | 十個陷阱與對應的習慣、iteration loop | L11（新） |
   | 之後的講次（slides 未公開）：batching／paging／parallelism（11/04，Orca、vLLM）、speculative decoding（11/11）、KV cache 最佳化（11/16）、pruning 與 quantization（11/18）、scheduling 與 prefix caching（11/23）、routing 與 load balancing（11/30） | 只用一句帶過「後面的講次會講」，不要教，也不要連 |
 
   想補的東西主場在別堂，就不要補，寫進回報的「給主線」。
@@ -74,12 +74,12 @@ James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂�
 
 - `head.html`：`section#s-ideas` 開頭、`header.part-head`（kicker「1 · 核心觀念」、h2、`p.lede`）、`nav.map`（分鐘數寫 `__i1__`）、`<div class="ideas">`。
 - `tldr.html`：整個 `section.tldr`（thesis 一段、`ul.core` 3 條，紅字剛好 3 處；句數不設上限，只讀 tldr 的人要讀得懂每一條，見 STYLE_ARTICLE 第 3 節第 6 點）。
-- `fineprint.html`：整個 `p.fineprint`，句型照 L5，列出外部來源。
+- `fineprint.html`：整個 `p.fineprint`。第一句照骨架的（連到首頁〈來源〉），後面寫這一堂的但書與外部來源，句型照 L11。
 - `wrap.html`：整個 `section#wrap`（2026-11-17 起沒有 `try.html`）。
 
 ```bash
 python3 -I tools/assemble_v7.py docs/lXX.html notes/lXX --base notes/lXX/base.html
-python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf --fix-time
+python3 -I tools/check_article.py docs/lXX.html --fix-time
 ```
 
 meta 的「註」標籤照頁面實際有的收合內容改（L5 是「前情註」）。`h1` 骨架已經有了；你覺得不貼切可以改（16 字以內），寫進回報，主線接到全站時會一起重建側欄。
@@ -91,12 +91,12 @@ meta 的「註」標籤照頁面實際有的收合內容改（L5 是「前情註
 ## 原文出處（2026-11-13 之前叫延伸閱讀）
 
 - 清單在 `slides/lXX-notes.md` 最後。只列標題、連結和 `rg-meta`（作者或出處 · 類型 · 年份），放在一個 `ol.rg.rg-src`，不分組、不寫等級、時間、導讀、摘要。格式見 `STYLE_ARTICLE.md`〈3 原文出處〉。
-- `p.rg-intro` 寫教授列了幾篇、官方清單連結。
+- `p.rg-intro` 一兩句：這幾篇講什麼，再接「要對照原文時從這裡找，不必讀；本文引用的其他來源列在頁尾」（L11）。不寫是誰列的、不連課程網站。
 
 ## 檢查
 
 ```bash
-python3 -I tools/check_article.py docs/lXX.html --pages N --pdf FILE.pdf --fix-time   # 要 OK；warn 看一次，紅字數量依 warn 調
+python3 -I tools/check_article.py docs/lXX.html --fix-time   # 要 OK；warn 看一次，紅字數量依 warn 調
 python3 -I tools/check_diagrams.py docs/lXX.html    # 要 OK
 python3 -I tools/audit.py                           # 你這一頁不能有 problem；別的新講次還在寫，它們的 problem 不用管
 python3 -I tools/punct.py notes/lXX/i1.html --diff  # 只看新片段，看過再決定要不要寫回片段

@@ -57,7 +57,7 @@
 | `check_glyphs.py` | 讀者看得到的字，站台的字型都畫得好：字型沒有的字、用字元拼的 √ 與上下標、`p^k`、掉了下標的 `dk`、式子裡的全形 ＋ ＝、不在數學字型子集裡的字。正文、圖、題庫都查，`verify.sh` 會跑（2026-12-21）。 |
 | `fonts.py` | 產生自帶的數學字型子集 `docs/fonts/stix-two-math-subset.woff2`（STIX Two Math，OFL）和 `font_coverage.json`（各字型有哪些字）。只有換字型、或式子要用子集沒有的字時才跑（2026-12-21）。 |
 | `assemble_v7.py` | 把 `notes/lXX/` 的章片段組回 v7 頁面：換掉 tldr 與 `#s-ideas`、拿掉 `#s-arch`、改段號、eyebrow、meta、CSS 版本，重建本頁側欄。新講次還可以給 `try.html`、`wrap.html`，整段換掉（2026-11-06）。 |
-| `new_lecture.py` | 新講次的 v7 骨架（2026-11-06）：head、topbar、本頁側欄、meta、原文出處的外框、pager。一堂兩份 deck 時給兩次 `--pdf`、`--pages`。沒有 slides、只有 readings 頁的講次用 `--readings oct-14 --count 18 --note "學生主講，依 readings 寫"`（2026-12-21）：`data-pdf` 留空、`data-pages-total` 是 0、`data-readings` 是篇數；鍵可以帶字母（`l08c`），上一堂取排序在它前面的那一頁。`add_lecture.py` 的首頁列表對這種頁面顯示「N 篇」，`check_article.py` 的 `--pages`、`--pdf` 變成選填。 |
+| `new_lecture.py` | 新講次的 v7 骨架（2026-11-06）：head、topbar、本頁側欄、閱讀時間、原文出處的外框、pager、頁尾第一句。只要堂的鍵和 `--title`；鍵可以帶字母（`l08c`），先放進 `course.py`。不產生課程外殼（Slides 連結、頁數、英文原題、版權句），`--en`、`--date`、`--pdf`、`--pages`、`--readings` 這些參數 2026-12-24 拿掉。 |
 | `page_text.py` | 把頁面印成純文字，圖印成 aria-label，連結印出目標；也能印全部 id。讀大頁面用。 |
 | `anchor_map.py` | 錨點對照表：`list` 哪些 id 有別頁連進來，`check` 對照表是否完整，`apply` 改別頁的連結（一個檔案只套一次）。 |
 | `shot_article.py` | 截圖：架構圖（亮／暗）、第一題基礎題、第一題進階題、手機版。看的時候一則訊息平行 Read 6 張。 |

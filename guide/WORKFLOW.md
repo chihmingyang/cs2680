@@ -88,7 +88,7 @@ playwright install chromium
 1. 用 WebFetch 打開 `https://cs2680.com`，找到這一講的 slides PDF 檔名和 readings 頁（格式像 `https://cs2680.com/readings/oct-19.html`）。雲端 session 的 shell 連不到 cs2680.com，只能用 WebFetch。
 2. Slides 還沒公開，就停下來告訴 James。
 3. 講次編號依站台順序往下排。只有公開 slides 的講次才編號（10/05 客座沒有 slides，就不佔編號）。編號有疑問就問 James。
-4. **沒有 slides 但有 readings 頁的講次**（2026-12-22，10/14 與 11/16 的學生主講）：直接從論文寫。骨架用 `new_lecture.py lXXc --readings <slug> --count N --note "學生主講，依 readings 寫"`；鍵用字母接在日期前一堂後面（10/14 → `l08c`、`l08d`；11/16 → `l13b`），不重編後面的堂。一次上課的 readings 是兩個互不依賴的主題就拆成兩堂。B2 改成把 readings 清單存成 `slides/lXX-notes.md`（只有標題與網址）；B3 的簡報多一份 `.claude/skills/idea-first-lecture/readings-lecture-brief.md`（論文是證據不是章、每個數字回原文核對、來源檔記讀到哪一層）。B4 的 `check_article.py` 不給 `--pages`、`--pdf`。可讀性審查的修改交回寫那一堂的 subagent（用 SendMessage 續用同一個 agent：它手上有來源），主線只開審查者、接線、發布。
+4. **沒有 slides 但有 readings 頁的講次**（2026-12-22，10/14 與 11/16 的學生主講）：直接從論文寫。骨架一樣用 `new_lecture.py`；鍵用字母接在日期前一堂後面（10/14 → `l08c`、`l08d`；11/16 → `l13b`），不重編後面的堂。一次上課的 readings 是兩個互不依賴的主題就拆成兩堂。B2 改成把 readings 清單存成 `slides/lXX-notes.md`（只有標題與網址）；B3 的簡報多一份 `.claude/skills/idea-first-lecture/readings-lecture-brief.md`（論文是證據不是章、每個數字回原文核對、來源檔記讀到哪一層）。可讀性審查的修改交回寫那一堂的 subagent（用 SendMessage 續用同一個 agent：它手上有來源），主線只開審查者、接線、發布。
 
 ### B2. 整理 slide 筆記
 
@@ -105,12 +105,10 @@ This is a lecture slide deck (PDF). Write page-by-page study notes so a student 
 
 1. 先建骨架（2026-11-06 起）：
    ```bash
-   python3 -I tools/new_lecture.py l09 --date 2026-10-19 --part "Part II" \
-       --title "中文標題" --en "英文原標題" --pdf 9_llm_serving_basics_1.pdf --pages 51
-   # 一堂有兩份 deck（L10）：--pdf、--pages 各給兩次；data-pdf 是第一份，data-pages-total 是總和
+   python3 -I tools/new_lecture.py l09 --title "標題"
    cp docs/l09.html notes/l09/base.html
    ```
-   骨架從 `docs/l05.html`（v7 範本）複製 head、topbar、側欄、延伸閱讀的 legend、pager。
+   先把這一堂放進 `tools/course.py`（B5）。骨架從 `docs/l05.html`（v7 範本）複製 head、topbar、側欄、pager；沒有 Slides 連結、頁數、英文原題，頁尾第一句連到首頁〈來源〉（2026-12-24）。
 2. 依 `STYLE_ARTICLE.md` 寫片段放 `notes/l09/`：`head.html`、`i1.html`…、`tldr.html`、`fineprint.html`，以及整段的 `wrap.html`（2026-11-17 起沒有動手試試）。組回頁面：`python3 -I tools/assemble_v7.py docs/l09.html notes/l09 --base notes/l09/base.html`。
 3. 頁面很長，分章寫。交給 subagent 時（好幾堂同時寫時一堂一個），每個 subagent 把 HTML 寫進檔案（片段放 `notes/lXX/`），只回報路徑和要主線確認的事，不要把 HTML 貼在回報裡：HTML 貼在回報裡，同一段就會生成兩次（subagent 一次、主線 Edit 一次），而生成是 session 裡最慢的部分。好幾堂同時寫時，簡報是 `.claude/skills/idea-first-lecture/new-lecture-brief.md`：共用同一個 checkout（新頁面不改既有檔案，所以不需要 worktree），每個 subagent 只寫自己的 `docs/lXX.html`、`notes/lXX/`、`guide/sources/lXX.md`；跨新講次的連結先只連頁面，主線整合時補錨點（2026-11-06 L9–L11 這樣做）。
 
@@ -120,7 +118,7 @@ This is a lecture slide deck (PDF). Write page-by-page study notes so a student 
 python3 -I tools/punct.py docs/l09.html --diff   # 看過再不帶 --diff 跑
 python3 -I tools/punct.py docs/l09.html
 python3 -I tools/add_anchors.py docs/l09.html
-python3 -I tools/check_article.py docs/l09.html --pages N --pdf FILE.pdf --fix-time
+python3 -I tools/check_article.py docs/l09.html --fix-time
 python3 -I tools/shot_article.py docs/l09.html
 ```
 
