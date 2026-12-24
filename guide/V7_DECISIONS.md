@@ -224,7 +224,8 @@ James：「不然一堆字 讀者看不完也沒有意義……可以把 cs2680 
   - 兩張 saturation 圖：時間軸的終點是來源判定 saturated 的時間，判法來源沒寫明，只知道比追上人類基準線晚；GPQA Diamond 差最多（不到一年對約兩年）。寫在時間軸前的引言，不寫成「天花板在基準線之上所以比較晚」，那是本文猜的。
   - 〈出題者的五招〉補一句每一招對付什麼（前三招對付 saturation、後兩招對付 model 背過題目）和「新舊兩版不能直接比」。
   - 〈查閱〉BFCL 註的「總分本身也要打折」改成「不能照字面讀」：第 6 章說兩種錯方向相反、不能一律打折。
-  - 沒改：第 4 章資源實驗那張圖的圖說「和內文的近 4 分對不上」是來源自己的圖和內文不一致，圖說是故意寫的（`sources/l07.md`）。可讀性審查另外標了「Agent Evals〈…〉」分不出指這一頁還是〈Agent Evals: Building Your Own〉：短名是全站的規則，等 James 決定。
+  - 沒改：第 4 章資源實驗那張圖的圖說「和內文的近 4 分對不上」是來源自己的圖和內文不一致，圖說是故意寫的（`sources/l07.md`）。可讀性審查另外標了「Agent Evals〈…〉」分不出指這一頁還是〈Agent Evals: Building Your Own〉。
+  - **短名改成 Building Evals（同日，James：「改短名」）。** 兩頁的標題 12-24 都改成 Agent Evals 開頭之後，原本的短名「Agent Evals」在〈Agent Evals: Reading Benchmarks〉這一頁讀起來像在指自己。改 `tools/course.py` 的 `SHORT`、六頁正文與題庫裡的 24 處（L1、L6b、L7、L8c、L8d、L9）、重產 `dag.html`。L7 自己的短名「Agent Benchmarks」沒動。
 
 ## L8 成本、速度與 harness 架構（10 章，40 分）
 

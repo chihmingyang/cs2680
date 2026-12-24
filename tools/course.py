@@ -29,7 +29,7 @@ SHORT = {
     "l01": "Systems Overview", "l02": "How Claude Code Works", "l02b": "Extending Claude Code",
     "l03": "Multi-agent Workflows", "l03b": "Plugin Case Studies", "l04": "Context Management",
     "l04b": "Tool Design", "l05": "Multi-agent Architecture", "l06": "Agent Reliability",
-    "l06b": "Agent Memory", "l07": "Agent Benchmarks", "l07b": "Agent Evals", "l08": "Cost & Prefix Cache", "l08e": "Cost Levers & Latency",
+    "l06b": "Agent Memory", "l07": "Agent Benchmarks", "l07b": "Building Evals", "l08": "Cost & Prefix Cache", "l08e": "Cost Levers & Latency",
     "l08b": "Harness Architecture", "l08c": "Agent Safety", "l08d": "Self-evolving Harnesses",
     "l09": "Inference Basics", "l10": "GPU Basics", "l10b": "Kernel Optimization", "l11": "Agent Pitfalls",
     "l12": "Batching & Scheduling", "l12b": "Multi-GPU Parallelism", "l13": "Speculative Decoding",
