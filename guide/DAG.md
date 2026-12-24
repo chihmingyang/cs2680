@@ -52,6 +52,7 @@ James 2026-11-09：granularity 要以大腦的觀念為第一性原理，不要�
 - y 是主題泳道（`themes` 的順序，15 條，第一條「The model as a function」放根；2026-12-23 加 Agent safety、Self-improving harnesses、Speculative decoding、Quantization 四條）。同一格有好幾個觀念時上下排，依前置的位置排序。
 - 顏色是難度：Basic `--dg-a`、Intermediate `--dg-c`、Expert `--dg-d`，方塊左緣的灰條也跟著難度變深。
 - hover／點一個觀念：前置用藍實線往左亮，延伸用橘虛線往右亮，其他淡掉；下方面板顯示主張、`why`、出處、前置、延伸出去的觀念。清單裡的觀念名也都可以點。
+- 圖例放在圖的上方、篩選列下面（圖高 3000px 以上，放在圖下面要捲完才看得到）：方框、線、點選後的顏色各一行；難度的顏色篩選列已經有，不重複。圖說照 STYLE_ARTICLE 第 6 節，一行。
 - 篩選：難度勾選、講次下拉（看一堂的章散在圖的哪裡）、Show practices（關掉只剩 concept 骨架）。「Fit to width」預設開，把約 1400px 的圖縮進內容欄（視窗 1100px 以上才縮）；關掉就 1:1 橫向捲。
 - 這一頁沒有側欄：圖要 1178px 寬，有側欄的內容欄只有 920px。topbar 的連結不要加 `rel`，手機版的 CSS 會把 `.lecnav a[rel]` 畫成圓形箭頭鈕。
 

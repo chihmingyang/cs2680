@@ -556,12 +556,18 @@ def render(d, info, L, A):
 .dag-e.is-desc {{ stroke: var(--caution); opacity: .9; stroke-width: 1.6; stroke-dasharray: 4 3; }}
 .dag-n.is-off {{ opacity: .15; }}
 .dag-e.is-off {{ opacity: .04; }}
-.dag-legend {{ display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .8125rem; color: var(--ink-soft); }}
-.dag-legend li {{ display: inline-flex; align-items: center; gap: .4rem; }}
-.dag-legend i {{ display: inline-block; width: 1.4rem; height: 0; border-top: 2px solid var(--signal); }}
-.dag-legend i.desc {{ border-top-style: dashed; border-color: var(--caution); }}
+.dag-legend {{ display: grid; gap: .3rem; margin: 0 0 .6rem; padding: 0; list-style: none; font-size: .8125rem; line-height: 1.5; color: var(--ink-soft); }}
+.dag-legend li {{ display: flex; flex-wrap: wrap; gap: .15rem 1.25rem; }}
+.dag-legend b {{ flex: 0 0 5.5rem; color: var(--ink); font-weight: 600; }}
+@media (max-width: 40rem) {{ .dag-legend b {{ flex-basis: 100%; }} }}
+.dag-legend i {{ display: inline-block; vertical-align: middle; box-sizing: border-box; width: 1.4rem; height: 0; margin-right: .25rem; font-style: normal; }}
+.dag-legend i.anc {{ border-top: 2px solid var(--signal); }}
+.dag-legend i.desc {{ border-top: 2px dashed var(--caution); }}
+.dag-legend i.edge {{ width: 1.1rem; margin: 0; border-top: 1.5px solid var(--ink-soft); }}
 .dag-legend i.sel {{ width: .9rem; height: .9rem; border: 2px solid var(--key); border-radius: 3px; }}
-.dag-legend i.box {{ width: 1.1rem; height: .8rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--dg-c); }}
+.dag-legend i.box {{ width: 1.5rem; height: 1rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--dg-c); font: 600 .6875rem/.9rem var(--font-mono); text-align: center; color: var(--ink); }}
+.dag-legend i.box.num {{ font-weight: 400; text-align: right; padding: .1rem .2rem 0 0; line-height: .8rem; }}
+.dag-legend i.box.ab:first-child {{ margin-right: 0; }}
 .dag-legend i.box.practice {{ border: 1px dotted var(--ink-soft); background: color-mix(in srgb, var(--dg-c) 38%, var(--sheet)); }}
 .dag-detail {{ margin-top: 1rem; border: 1px solid var(--rule); border-left: 4px solid var(--signal); border-radius: var(--radius); background: var(--sheet); padding: 1rem 1.1rem; display: grid; gap: .6rem; max-width: 52rem; }}
 .dag-detail .hint {{ color: var(--ink-soft); margin: 0; }}
@@ -622,7 +628,7 @@ def render(d, info, L, A):
     <p class="eyebrow">Course map · Concept DAG · draft {d["updated"]}</p>
     <h1>Concept DAG: where each concept comes from</h1>
     <p>The course is cut into one-hour lecture decks, but understanding does not come in one-hour pieces. This figure starts from the other end: what mental models does a reader have to hold, and which one must be in place before the next makes sense? It has <b>{A["kind_total"]["concept"]} concepts</b> (mental models that stay true across products), <b>{A["kind_total"]["practice"]} practices</b> (decision rules and techniques that apply them) and <b>{E} “understand this first” edges</b>. Everything grows from {len(A["roots"])} root{"s" if len(A["roots"]) > 1 else ""}: {roots_txt}.</p>
-    <p>How to read it: <b>left to right is dependency depth</b> (everything in layer k needs only layers 0 to k−1, so reading left to right is a valid order); <b>each row is a theme</b>; <b>color is difficulty</b>; <b>solid boxes are concepts, pale dotted boxes are practices</b>. Click a box to see what it builds on (to the left) and what builds on it (to the right). Untick “Show practices” to see only the skeleton of mental models. Pick a lecture to see where its chapters land.</p>
+    <p>How to read it: <b>left to right is dependency depth</b> (everything in layer k needs only layers 0 to k−1, so reading left to right is a valid order); <b>each row is a theme</b>; <b>color is difficulty</b>. Click a box to trace what it builds on and what builds on it. Untick “Show practices” to see only the skeleton of mental models. Pick a lecture to see where its chapters land.</p>
   </header>
 
   <div class="dag-bar" role="group" aria-label="Filters">
@@ -639,16 +645,13 @@ def render(d, info, L, A):
   </div>
 
   <figure class="diagram dag-fig" id="dag-fig">
-    <div class="scroll">{svg(d, info, L)}</div>
     <ul class="dag-legend" aria-label="Legend">
-      <li>{tier_badge("Basic")} {tier_badge("Intermediate")} {tier_badge("Expert")} difficulty</li>
-      <li><i class="box"></i> concept (mental model) · <i class="box practice"></i> practice (rule or technique)</li>
-      <li><i class="sel"></i> selected</li>
-      <li><i></i> its prerequisites (to the left)</li>
-      <li><i class="desc"></i> what builds on it (to the right)</li>
-      <li>The number in a box is the lesson that covers the concept most fully, numbered in reading order (“opt” is an optional lesson); concepts split across two lessons are listed below the figure.</li>
+      <li><b>Box</b> <span><i class="box"></i> concept (mental model)</span> <span><i class="box practice"></i> practice (rule or technique); no concept depends on one</span> <span><i class="box num">3</i> lesson that covers it most fully (“opt”: optional lesson)</span></li>
+      <li><b>Line</b> <span><i class="box ab">A</i><i class="edge"></i><i class="box ab">B</i> understand A before B; only direct prerequisites are drawn</span></li>
+      <li><b>After a click</b> <span><i class="sel"></i> the box you clicked</span> <span><i class="anc"></i> what it builds on (to the left)</span> <span><i class="desc"></i> what builds on it (to the right)</span></li>
     </ul>
-    <figcaption>Each box is one concept or practice, shown by its short name; click it for the one-sentence claim and why it builds on its prerequisites. An edge A → B means “understand A before reading B”. Only direct prerequisites are drawn: an edge that follows from other edges is omitted. A concept never depends on a practice, so the solid boxes alone form a complete map. Layout: x is the length of the longest dependency path, y is the theme; several boxes in one cell stack vertically.</figcaption>
+    <div class="scroll">{svg(d, info, L)}</div>
+    <figcaption>A concept split across two lessons shows one number here; both lessons are listed below.</figcaption>
   </figure>
 
   <aside class="dag-detail" id="dag-detail" aria-live="polite">
@@ -689,6 +692,7 @@ def render(d, info, L, A):
     <ul class="dag-rules">
       <li>A → B means “understand A before reading B”. B's “why” sentence must say what becomes unreadable without A.</li>
       <li>Only direct prerequisites are drawn. If A → C follows from A → B → C, it is not drawn.</li>
+      <li>A box's layer is the length of the longest chain of prerequisites leading to it.</li>
       <li>Edges look only at ideas, never at lectures. Prerequisites that live in a later lecture are therefore expected; they are exactly the gap this figure is meant to expose.</li>
       <li>A concept never depends on a practice. If it seems to, either the edge points the wrong way or the node is misclassified. <code>tools/dag.py --check</code> rejects it.</li>
     </ul>

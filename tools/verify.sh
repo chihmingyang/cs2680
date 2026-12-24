@@ -101,5 +101,6 @@ fi
 run audit          '^NO PROBLEMS$'        python3 -I tools/audit.py
 run add_lecture    'nothing \(in sync\)'  python3 -I tools/add_lecture.py --check
 run dag            '^OK'                  python3 -I tools/dag.py --check
+cl=$(python3 -I tools/caption_len.py docs/dag.html 2>&1); [ -n "$cl" ] && echo "note caption-len dag　$cl"
 
 [ $fail -eq 0 ] && echo "ALL OK" || exit 1
