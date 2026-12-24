@@ -22,3 +22,13 @@
 - L2b 4.3：全隊要共用的 server 用 --scope project，會寫進 repo 的 .mcp.json。
 - L15 3.1：engine 看不出哪些 request 屬於同一個 session，所以排程和 KV cache 都會判斷錯。
 - L15 4.1：engine 把去跑 tool 的 session 當成已經結束，所以會先丟掉馬上要用的 KV cache。
+- L8c 3.4：model 層的防線只能當過濾，不能當成讓 agent 同時讀不可信內容、讀私有資料、又能對外傳送的理由（現在沒有主詞，而且太長）。
+- L8c 4.2：用了 Dual LLM，欄位的值（例如收件人）還是要檢查（現在寫成「參數的洞」）。
+- L8c 5.1：trusted model 可信，是因為它弱到策劃不了攻擊（現在主詞是「它」）。
+- L8d 1.3：signal 要選 agent 改不到、也沒看過的題（目前只能從例子反推）。
+- L9 2.1：embedding table 只佔整個 model 的一小部分（現在主詞是「它」）。
+- L9 2.3：只有 attention 看得到其他 token，FFN 對每個 token 各自算（現在主詞是「這」，也分在兩個清單項目）。
+- L9 4.1：要縮短 prefill，只能少算 token 或加算力（要查證）。
+- L9 6.4：SSM 的 state 也是固定大小，和 linear attention 一樣記不住全部細節（要查證）。
+- L14 1.2：batch 變大之後，weights 減半對 decode 速度的幫助變小（現在條件和結論隔太遠）。
+- L14 5.1：weight error、layer error 漂亮，只代表那個方法達成了自己的目標（現在主詞是「它們」）。
