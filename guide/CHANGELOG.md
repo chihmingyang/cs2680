@@ -4,8 +4,8 @@
 這個檔案設了 `merge=union`（`.gitattributes`）：兩個 session 同時加一行，git 兩行都留，不會衝突。
 
 ## README.md
-- 2026-12-24（L7b 的短名從 Agent Evals 改成 Building Evals（James：「改短名」）：兩頁標題都以 Agent Evals 開頭之後，舊短名在 L7 那一頁分不出指哪一頁。`tools/course.py` 的 `SHORT`、六頁 24 處、`dag.html`。理由在 `V7_DECISIONS.md` 的 L7。）
 
+- 2026-12-24（L7b 的短名從 Agent Evals 改成 Building Evals（James：「改短名」）：兩頁標題都以 Agent Evals 開頭之後，舊短名在 L7 那一頁分不出指哪一頁。`tools/course.py` 的 `SHORT`、六頁 24 處、`dag.html`。理由在 `V7_DECISIONS.md` 的 L7。）
 - 2026-12-24（**L7 6.2〈測試通過不等於可 merge〉重寫**，James 貼這一段：「還是很難讀」）：原段一段 14 個數字，把 METR 的換算算法、代入的例子、三種單位的差距都寫進句子，後半又接 FrontierCode。改成：測試看不到的三種問題（清單）→ METR 怎麼量 → 一張照比例的圖（人寫的 68%、AI 寫的約 33% 到 50%）→ 怎麼讀 → FrontierCode 縮成機制加一個分數。換算後的「大約一半」兩輪審查都卡在「怎麼算」，刪掉，算法留在 `sources/l07.md`。題庫 k29 跟著改（刪 k29d、加 k29f）。規則寫進 STYLE_ARTICLE〈精簡〉第 3 類；審查在 `review_reports/l07-20261224-i62/`。
 - 2026-12-24（**概念地圖的說明改成圖例**，James：「改成圖例並推上 main」）：`dag.html` 圖下約 5 行英文說明拿掉，方框、線、點選後的顏色畫成三行圖例，放到圖的上方；層數的算法移到頁尾規則段；圖說剩一行。先前的圖說檢查只跑 `l*.html` 才漏掉這頁，`verify.sh` 補跑 `caption_len.py docs/dag.html`。規則寫進 DAG.md〈版面〉。
 - 2026-12-24（**新講次的樣板與 L1 頁尾也拿掉課程外殼**，James：「一起改」）：`new_lecture.py` 只剩 `--title`，不再產生 Slides 連結、頁數、英文原題、版權句；`idea-first-lecture` 的三份簡報與 SKILL、`rewrite-with-example`、WORKFLOW B1／B3／B4 的指令與句型跟著改，`check_article.py` 不必再給 `--pages`、`--pdf`。`new_lecture.py` 寫死的 `app.js` 版本號改成從 `l05.html` 複製。L1 與 `l01-more.html` 頁尾第一句和別堂一致。）
