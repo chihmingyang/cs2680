@@ -43,6 +43,14 @@ python3 -I tools/red_path.py lXX            # 整頁；只做幾章：red_path.p
 
 ## 3. 改：只搬 `<strong>`，不改字
 
+- 用 `tools/red_set.py`，不手改 HTML：
+
+  ```bash
+  python3 -I tools/red_set.py docs/lXX.html --dump i2 i3      # 每個小標的正文，現有紅字在 ⟦⟧ 裡
+  python3 -I tools/red_set.py docs/lXX.html picks.json         # 試跑；{"i2-1": ["短語"], "i2-2": []}
+  python3 -I tools/red_set.py docs/lXX.html picks.json --write
+  ```
+
 - 只加、刪、移 `<strong>` 標籤。**一個字都不改**：改了字，那一章的審查紀錄就變「改過」，要回去重審。
 - 好的紅字需要改字才成立（例如句首是「它」）：這一次不標那一句，或標同一節的另一句；把要改的字記進回覆，下次動到那一章時和審查一起做。
 - 頁面後段有題庫（`<script type="application/json" id="quiz">`），裡面有和正文一樣的句子。用程式取代時只處理這個標籤之前的部分。

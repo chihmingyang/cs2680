@@ -329,7 +329,8 @@ James 說看不懂而審查沒抓到：先在 `guide/review_cases/` 加一個測
 2. 逐個小標挑「其他內容都忘了也該記得的那一句」，照 6c 的三個問題，每個小標 1 處、最多 2 處（2026-12-25）；挑完只讀掃讀路徑驗一次。
 3. 只加、刪、移 `<strong>`，不改字。要改字才標得好的地方記下來，留給那一章下一次審查。
    - 查閱區塊、表的格子、導讀也要標（2026-11-20，6c〈位置〉）。掃讀路徑不印前兩種，要回頁面逐個看。
-   - 加紅字用 `tools/red_add.py`：寫一份清單（在哪一段之後、標哪幾個字），先試跑、全部 ok 再 `--write`。它只插入 `<strong>`，寫檔前會比對字沒有動。一次補很多頁時一頁一份清單，可以一頁一個 subagent，subagent 只准透過這支工具改 `docs/`。
+   - 重標正文與查閱區塊用 `tools/red_set.py`：一頁一份清單，寫每個小標最後留哪幾處；它拿掉舊的、放上新的，不動字。表的格子用 `tools/red_add.py`。
+   - 只加不拿掉時用 `tools/red_add.py`：寫一份清單（在哪一段之後、標哪幾個字），先試跑、全部 ok 再 `--write`。它只插入 `<strong>`，寫檔前會比對字沒有動。一次補很多頁時一頁一份清單，可以一頁一個 subagent，subagent 只准透過這支工具改 `docs/`。
 4. `review_status.py status lXX` 仍然全 ok、`verify.sh lXX` 沒有紅字的 warn，照 D push。
 
 寫作的 skill（`idea-first-lecture`、`rewrite-with-example`、`fact-check-extension`）寫新段落時不放 `<strong>`；原本有的留著，審完再由這一步整章看一次。
