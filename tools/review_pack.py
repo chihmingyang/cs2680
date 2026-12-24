@@ -81,7 +81,7 @@ class Node:
 def math_text(n):
     """MathML as a reader would say it in one line (2026-12-20: the pack used to glue
     a stacked fraction into '(ck)(nk)', so the reviewer saw something no reader sees).
-    Binomial (mfrac linethickness=0) -> 'n choose k'; fraction -> 'a ÷ b'; sub/sup -> _ and ^."""
+    Binomial (mfrac linethickness=0) -> 'n choose k'; fraction -> 'a ÷ b'; sub/sup -> _ and ^; msqrt -> √."""
     def lin(x):
         if isinstance(x, str):
             return x.strip()
@@ -97,6 +97,9 @@ def math_text(n):
             if x.tag == "msubsup" and len(kids) == 3:
                 return f"{base}_{lin(kids[1])}^{lin(kids[2])}"
             return f"{base}{'_' if x.tag == 'msub' else '^'}{lin(kids[1]) if len(kids) > 1 else ''}"
+        if x.tag == "msqrt":  # 2026-12-24: the root sign was dropped, so 「√N 分之一」 read as 「N 分之一」
+            t = lin_join(kids).strip()
+            return f"√{t}" if re.fullmatch(r"[\w.]+", t) else f"√({t})"
         if x.tag == "mo":
             t = lin_join(kids)
             return t if t in ("(", ")") else f" {t} "

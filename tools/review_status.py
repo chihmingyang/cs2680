@@ -16,6 +16,8 @@ Usage:
   python3 -I tools/review_status.py status [l06b ...]      # per group for these pages; with no page: one count line per page
   python3 -I tools/review_status.py status l06b --note     # one line, only if something is not ok (verify.sh)
   python3 -I tools/review_status.py stale l06b             # group ids that are not ok, for review_pack.py --chapter
+  python3 -I tools/review_status.py gate l06b [i2 i3]      # exit 1 if any (of these) groups is not ok: run before
+                                                           # building or sweeping a quiz (build-quiz step 0)
   python3 -I tools/review_status.py mark l06b i2 i3        # record: these groups pass the CURRENT checklist now
   python3 -I tools/review_status.py mark l06b              # … every group of the page
   python3 -I tools/review_status.py mark l06 --at c80866a --checklist 10 --date 2026-11-07 [groups]
@@ -97,7 +99,7 @@ def state(page, cur, rows, ver):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["status", "stale", "mark"])
+    ap.add_argument("cmd", choices=["status", "stale", "mark", "gate"])
     ap.add_argument("names", nargs="*")
     ap.add_argument("--note", action="store_true")
     ap.add_argument("--at")
@@ -128,6 +130,26 @@ def main():
             rows[(page, g)] = [page, g, str(a.checklist or ver), date, cur[g], a.why]
         write_log(rows)
         print(f"marked {page}: {' '.join(want or cur)}　checklist v{a.checklist or ver}　{date}")
+        return
+
+    if a.cmd == "gate":
+        # 2026-12-24: the quiz is a snapshot of the text. L7 第 6 章's quiz was swept on text last reviewed
+        # with checklist v16, and kept a question on arithmetic the rewrite then deleted.
+        if not a.names:
+            sys.exit("gate needs a page: gate l06b [groups]")
+        page, want = a.names[0], a.names[1:]
+        st = state(page, groups_of((ROOT / "docs" / f"{page}.html").read_text(encoding="utf-8")), rows, ver)
+        bad = [g for g in want if g not in st]
+        if bad:
+            sys.exit(f"{page} has no group {' '.join(bad)} (has: {' '.join(st)})")
+        notok = [(g, s, info) for g, (s, info) in st.items() if s != "ok" and (not want or g in want)]
+        if notok:
+            print(f"GATE {page}（checklist v{ver}）：這些章的可讀性審查不是 ok，先審再出題或掃題庫")
+            for g, s, info in notok:
+                print(f"  {g}\t{s}\t{info}")
+            print(f"  → 照 .claude/skills/readability-review/SKILL.md 審完，跑 review_status.py mark {page} <章>")
+            sys.exit(1)
+        print(f"ok gate {page}：" + (" ".join(want) if want else "整頁") + " 都是 ok")
         return
 
     for page in pages(a.names):

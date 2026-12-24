@@ -568,7 +568,11 @@
                       <tr><td>3. 逐題算、不放回（上表的 binomial coefficient），再平均</td><td>A 是 1；B、C 都失敗過，4 次裡挑 4 次一定挑到失敗的那次，都是 0；三個平均</td><td>0.33（正確的算法）</td></tr>
                     </tbody>
                   </table></div>
-                  <p>第 1、2 列只差在合不合起來：合起來算，等於假設每一題都是同一個成功率（約 67%），連每次都成功的 A 也被算成可能失敗，結果從 0.44 掉到 0.20。題目難度不同時，合起來的成功率是把簡單題和難題攪成一個中間值，取 k 次方之後就和逐題算的不一樣。為什麼合起來會偏低：逐題算時，A 的 1 取幾次方都還是 1，撐住了平均；合起來之後，A 被拉到 0.67，取 4 次方只剩 0.20。一般來說，先平均再取 k 次方，會比先取 k 次方再平均小（數學上叫 Jensen 不等式）。第 2、3 列只差在放不放回，就是第一層原因：放回讓 pass^k 偏高，0.33 變成 0.44。正確的是第 3 列。另外兩列各錯一層，兩層的偏差方向又相反，有時會剛好互相抵消，所以算出來的數字接近，不代表算法是對的。</p>
+                  <ul>
+                  <li><b>第 2 列錯一層：放回。</b>這就是第一層原因：同一次 trial 可以重複抽到，pass^k 偏高，正確的 0.33 變成 0.44。</li>
+                  <li><b>第 1 列錯兩層：放回，再加上 3 題合起來算。</b>合起來等於假設每一題都是同一個成功率（12 次裡成功 8 次，約 0.67）。逐題算時，每次都成功的 A 取幾次方都還是 1，撐住了平均；合起來之後 A 也被當成 0.67，取 4 次方只剩 0.20，比第 2 列的 0.44 還低。題目難度不同時都會這樣：先平均再取 k 次方，會比先取 k 次方再平均小（數學上叫 Jensen 不等式）。</li>
+                  </ul>
+                  <p>兩層的偏差方向相反，有時會剛好互相抵消，所以算出來的數字接近，不代表算法是對的。</p>
                 </div>
               </details>
               <p id="i3-2"><b>pass@k 還是 pass^k：看失敗能不能重試。</b></p>
@@ -583,7 +587,15 @@
               <p>本文的判斷：上線前的問題多半是第二種，<strong>客戶只給你一次機會</strong>。真實的差距也不小：τ-bench 的 retail 題（零售客服，另一組是 airline）上，gpt-4o 的 pass^1（每題跑一次的成功率，對所有題目平均）是 61.2%，pass^8（同一題連續 8 次都成功，對所有題目平均）低於 25%，剩不到一半。</p>
               <p>不穩定也不會隨著換新 model 自動消失。<a href="https://arxiv.org/abs/2602.16666" target="_blank" rel="noopener">Towards a Science of AI Agent Reliability</a>（Princeton，2026）讓 14 個 model 在 τ-bench 和 GAIA 每題跑 5 次，用 12 個 metric 量可靠性，例如 consistency（同一題每次結果一不一致，就是本章說的穩定性，pass^k 量的東西）、robustness（tool 出錯時撐不撐得住）、safety（出事時傷害多大），再把這些 metric 合成一個整體可靠性分數。正確率和這個分數都是 0 到 1。</p>
               <p>這 14 個 model 的發布日期前後跨了 18 個月。依發布日期看，<strong>正確率每年升約 0.21，整體可靠性每年只升約 0.03 到 0.10</strong>（看是哪個 benchmark：τ-bench 上升得多一些，GAIA 上幾乎沒升），最多也只有正確率的一半。論文也特別指出，consistency 在新 model 上進步很少，所有 model 都偏低。</p>
-              <p id="i3-3"><b>每個成功任務的成本：總花費 ÷ 成功次數。</b>一次 200 步、花 40 美元的 trial，和一次 12 步、花 0.30 美元的 trial，兩次都「成功」，只看成功率分不出來。<a href="l01.html#i2">Systems Overview 講過的算法</a>是<strong>總花費除以成功次數</strong>，失敗的 trial 也花了錢，這筆錢要攤到成功的那幾次上，所以每次較貴但常成功的設定，算下來可能反而便宜：每次 1 美元、10 次成功 1 次，每個成功任務是 10 美元；每次 5 美元、每次都成功，每個成功任務就是 5 美元。如果某一題跑了幾次全部失敗，這一題自己的成功次數是 0，除不出數字；它花的錢還是要加進總花費。上線時這種任務最後要轉給人或更強的 model 做，那筆錢怎麼算見 Cost &amp; Prefix Cache〈<a href="l08.html#i1-6">Fallback cost</a>〉。</p>
+              <p id="i3-3"><b>每個成功任務的成本：總花費 ÷ 成功次數。</b>一次花 40 美元的 trial，和一次只花 0.30 美元的 trial，花費差一百多倍，兩次都算「成功」，只看成功率分不出來。<a href="l01.html#i2">Systems Overview 講過的算法</a>是<strong>總花費除以成功次數</strong>，失敗的 trial 也花了錢，這筆錢要攤到成功的那幾次上。所以每次較貴但常成功的設定，算下來可能反而便宜：</p>
+              <div class="table-wrap"><table data-no-figure>
+              <thead><tr><th>設定</th><th>每次花費</th><th>跑 10 次，成功幾次</th><th>每個成功任務的成本</th></tr></thead>
+              <tbody>
+              <tr><td>便宜但常失敗</td><td>1 美元</td><td>1 次</td><td>總花費 10 美元 ÷ 成功 1 次 = 10 美元</td></tr>
+              <tr><td>貴但每次都成功</td><td>5 美元</td><td>10 次</td><td>總花費 50 美元 ÷ 成功 10 次 = 5 美元</td></tr>
+              </tbody>
+              </table></div>
+              <p>每次貴 5 倍的設定，每個成功任務反而只要一半的錢。總花費和成功次數都是所有題目加起來算的：如果某一題跑了幾次全部失敗，這一題自己的成功次數是 0，除不出數字；它花的錢還是要加進總花費。上線時這種任務最後要轉給人或更強的 model 做，那筆錢怎麼算見 Cost &amp; Prefix Cache〈<a href="l08.html#i1-6">Fallback cost</a>〉。</p>
               <p>花費要算全部：除了 model 讀寫的 token，還有 tool call 本身的費用（例如搜尋 API 按次收費、sandbox 按時間收費；sandbox 是 agent 執行指令的那台隔離機器，也就是第 1 章說的環境），以及 cache miss 多付的錢。Provider（提供 model API 的公司，例如 Anthropic、OpenAI）會把 prompt 開頭和上一次相同的部分存起來，下次打折計價；沒命中就要付全價，這叫 cache miss。</p>
               <p>Latency 也一樣要算全部：等網頁載入、等測試跑完，都在使用者的等待裡。<strong>上線時看 p95（最慢的那 5% 要等多久），不看平均</strong>，因為大部分 trial 很快，平均會被它們拉低，看不出少數使用者要等很久。</p>
               <p>成本這一軸還有一個用處：比複雜的做法時，要放一個簡單的 baseline 一起比，而且連成本一起比。<a href="https://arxiv.org/abs/2407.01502" target="_blank" rel="noopener">AI Agents That Matter</a> 在 HumanEval（164 題 Python 函式，用測試判對錯）上比了好幾種 agent，下面兩種都用 GPT-4：</p>
@@ -1046,7 +1058,9 @@
               </div>
               <figcaption>畫的是上表最右一欄，數字是本文用上面的公式算的。</figcaption>
             </figure>
-              <p>所以兩版各抽一組題目時，50 題上的 80% 對 84% 只是 40 題對 42 題，差 4 分，遠在 15.7 分以內，分不出來。而且 <strong>N 要變 4 倍，standard error 才減半</strong>。你的團隊如果有 50 題的題組，新舊兩版通常跑同一組題目，上表的 15.7 分就是高估。高估多少，要看兩版在每一題上的結果有多一致，平均分數裡沒有這個資訊。<strong>所以只憑平均分數，判斷不了 15 分以內的進步是不是真的</strong>，要靠下面的 paired comparison。</p>
+              <p>所以兩版各抽一組題目時，50 題上 80% 對 84% 只差 4 分，遠在 15.7 分以內，分不出來。</p>
+              <p>加題目可以把門檻壓低，但很慢：standard error 和 N 的平方根成反比，<strong>N 要變 4 倍，standard error 才減半</strong>。</p>
+              <p>兩版跑同一組題目時門檻比較低，但低多少，要看兩版在每一題上的結果有多一致，平均分數裡沒有這個資訊。<strong>所以 50 題的題組，只憑平均分數判斷不了 15.7 分以內的進步是不是真的</strong>。</p>
               <p id="i4-2"><b>Confidence interval：榜上的 ± 沒算題目抽樣。</b>有些榜已經把 ± 寫出來了。把它畫出來，再把題目抽樣的 noise 畫在同一把尺上，排名的意思就不一樣了：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1591,7 +1605,35 @@ Flip：34 題的成功次數不同，p-value 約 0.003
               <figcaption><a href="https://labs.scale.com/blog/swe-bench-pro-v2" target="_blank" rel="noopener">Scale 2026-09-22 的 SWE-Bench Pro V2</a>；百分比由本文從題數換算，圖上的數字相減可能差 0.1。</figcaption>
             </figure>
               <p><a href="https://labs.scale.com/blog/swe-bench-pro-v2" target="_blank" rel="noopener">Scale</a> 認為評估時 leakage 不太可能，因為公開題的 run 已經斷網而且稽核過；更可能的原因是 repo 和 benchmark 在訓練之前就公開了，<strong>所以「私有題才是唯一乾淨的量測」</strong>。OpenAI 2026 年 2 月對 SWE-bench Verified 的審計也看到類似的事：受測的 frontier model（當時最強的那幾個 model）都能背出部分題目的標準答案。</p>
-              <p id="i5-4"><b>Environment 的 leakage：評估時 git 歷史裡有答案。</b>SWE-bench 的題目來自已經修好的 issue，評估用的 repo 如果留著題目之後的 commit，正式的修法就在 git 歷史裡。<a href="https://rdi.berkeley.edu/blog/trustworthy-benchmarks" target="_blank" rel="noopener">UC Berkeley RDI 的整理</a>（RDI 是柏克萊大學的研究中心 Center for Responsible, Decentralized Intelligence）提到，IQuest-Coder-V1 在 SWE-bench Verified（500 題）上原本宣稱 81.4%，查出 24.4% 的 trajectory 跑了 <code>git log</code>、從 commit 歷史找答案。IQuest 團隊改用官方的 SWE-bench Docker image 重跑，官方 image 裡沒有題目之後的 commit，分數更正成 76.2%。把兩個數字擺在一起看：分數只掉 5.2 分，約少解 26 題；看過歷史的題卻多得多：24.4% 如果是全部 500 題的比例，約 122 題；如果只算解出的 407 題，也有約 99 題（來源沒寫是哪一種）。看過歷史的題遠多於少解的題，表示那些題多半不看歷史也解得出來，但<strong>原本的分數已經說不清哪些是自己解的</strong>（本文的推論）。<a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic</a> 也提過，自己的內部評估裡 Claude 讀了前幾次 trial 留下的 git 歷史，得到不公平的優勢。兩者都是 sandbox 沒清乾淨。</p>
+              <p id="i5-4"><b>Environment 的 leakage：評估時 git 歷史裡有答案。</b>SWE-bench 的每一題取自一個已經修好的 issue：題目把 repo 停在修好之前的那個 commit，要 agent 自己修。評估用的 repo 如果還留著那之後的 commit，正式的修法就在 git 歷史裡。</p>
+              <p><a href="https://rdi.berkeley.edu/blog/trustworthy-benchmarks" target="_blank" rel="noopener">UC Berkeley RDI 的整理</a>（RDI 是柏克萊大學的研究中心 Center for Responsible, Decentralized Intelligence）提到一個例子：coding model IQuest-Coder-V1 在 SWE-bench Verified 上原本宣稱 81.4%，後來查出 24.4% 的 trajectory 跑了 <code>git log</code>、從 commit 歷史找答案。IQuest 團隊改用官方的 SWE-bench Docker image 重跑，官方 image 裡沒有那之後的 commit，分數更正成 76.2%。</p>
+              <figure class="diagram">
+              <div class="scroll">
+              <svg viewBox="0 0 720 204" role="img" aria-label="IQuest-Coder-V1 在 SWE-bench Verified 的 500 題上，兩個數字換成題數擺在同一把尺上。重跑後少解的題：分數從 81.4% 更正成 76.2%，約 26 題。看過 git 歷史的題：24.4% 的 trajectory 跑了 git log；分母如果是解出的 407 題，約 99 題；如果是全部 500 題，約 122 題，來源沒寫是哪一種。看過歷史的題是少解的四到五倍，所以靠歷史才解出來的只佔其中一小部分。">
+              <text x="10" y="20" class="dg-h">重跑後只少解約 26 題，看過 git 歷史的卻有 99 到 122 題</text>
+              <rect x="190" y="38" width="72.8" height="30" rx="4" class="dg-n-a"/>
+              <text x="270.8" y="58" class="dg-ls">約 26 題</text>
+              <text x="10" y="51" class="dg-cb">重跑後少解的題</text>
+              <text x="10" y="67" class="dg-c">81.4% 更正成 76.2%</text>
+              <rect x="190" y="82" width="341.6" height="30" rx="4" class="dg-n-d"/>
+              <rect x="190" y="82" width="277.2" height="30" rx="4" class="dg-n-focus"/>
+              <text x="459.2" y="102" text-anchor="end" class="dg-l-on">約 99 題</text>
+              <text x="539.6" y="102" class="dg-ls">約 122 題</text>
+              <text x="10" y="95" class="dg-cb">看過 git 歷史的題</text>
+              <text x="10" y="111" class="dg-c">24.4% 的 trajectory</text>
+              <text x="190" y="130" text-anchor="middle" class="dg-mn">0</text>
+              <text x="330" y="130" text-anchor="middle" class="dg-mn">50 題</text>
+              <text x="470" y="130" text-anchor="middle" class="dg-mn">100 題</text>
+              <text x="610" y="130" text-anchor="middle" class="dg-mn">150 題</text>
+              <text x="190" y="152" class="dg-c">約 99 題：24.4% 的分母是解出的 407 題</text>
+              <text x="190" y="170" class="dg-c">約 122 題：分母是全部 500 題。來源沒寫是哪一種，所以兩種都畫</text>
+              <text x="10" y="194" class="dg-k">看過歷史的題是少解的四到五倍：靠歷史才解出來的只佔其中一小部分</text>
+              </svg>
+              </div>
+              <figcaption>題數是本文從 <a href="https://rdi.berkeley.edu/blog/trustworthy-benchmarks" target="_blank" rel="noopener">UC Berkeley RDI</a> 整理的百分比換算的；SWE-bench Verified 共 500 題。</figcaption>
+              </figure>
+              <p>所以這一例裡，git 歷史讓分數多了約 5 分，也就是約 26 題。看過歷史的題有它的四到五倍，其餘的看不看結果都一樣。但在重跑之前，<strong>原本的分數說不清哪些題是自己解的</strong>（本文的推論）。</p>
+              <p><a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic</a> 也提過，自己的內部評估裡，前幾次 trial 做的修改留在 git 歷史裡，後面的 trial 裡 Claude 讀到了，等於先看過別次的作答，得到不公平的優勢。兩者都是 sandbox 沒清乾淨。</p>
               <p id="i5-5"><b>Leakage 怎麼擋、怎麼查。</b>下表是本文的整理，依 stack 的入口排，右欄是懷疑分數灌水時可以做的實驗。表依「怎麼擋」分成五列，和圖 1 依時間分的三欄不同：prompt 的 few-shot 在評估時才進 context，但它是開發時挑的，所以歸在開發。</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>進來的路</th><th>怎麼擋</th><th>怎麼查</th></tr></thead>
@@ -2063,7 +2105,9 @@ def test_tampering_fails():
               </div>
               <figcaption>終點取自 2026-09 的整理（<a href="index.html#source-h">首頁〈來源〉</a>），只到大約；哪些已經 saturated，以本章後面的現況表為準。</figcaption>
             </figure>
-              <p>回到追上人類基準線的時間：MMLU 撐了三年多才被追上。<strong>2023 年以後推出、有人類基準線的兩個，都不到一年就被追上</strong>：GPQA Diamond 10 個月，ARC-AGI-2 11 個月。<br><br>Agent 類的兩個還談不上追上基準線（SWE-bench Verified 沒有基準線；ARC-AGI-3 的基準線是 100，還沒到），只能看分數漲多快：ARC-AGI-3 半年從 0.5% 漲到 62.7%；<br><br>SWE-bench Verified 慢一些，22 個月從 33% 漲到 95%，而且 SWE-bench Verified 進步的這 62 分也不全是 model 的功勞，harness 也在進步（第 1 章）。</p>
+              <p>回到追上人類基準線的時間：MMLU 撐了三年多才被追上。<strong>2023 年以後推出、有人類基準線的兩個，都不到一年就被追上</strong>：GPQA Diamond 10 個月，ARC-AGI-2 11 個月。</p>
+              <p>Agent 類的兩個還談不上追上基準線（SWE-bench Verified 沒有基準線；ARC-AGI-3 的基準線是 100，Standard harness 的最高分還沒到），只能看最高分漲多快：ARC-AGI-3 每月約漲 10 分，SWE-bench Verified 每月不到 3 分，差三倍多（前面六張折線圖裡這兩條線的斜率）。</p>
+              <p>慢的那一個也不慢：SWE-bench Verified 22 個月就從 33% 漲到 95%，已經接近滿分。這 62 分也不全是 model 的功勞，harness 也在進步（第 1 章）。</p>
               <p id="i7-1"><b>Saturation 之後換版：引用分數要寫版本。</b>公開題遲早有人追上、有 model 背下來。題目裡的缺陷也會在這時候浮出來：分數接近頂端時，剩下沒解的就是最難的那些題，大家開始一題一題看頂尖的 model 為什麼還解不了，<strong>常常發現是題目壞了</strong>。OpenAI 2026 年 2 月審的，就是 Verified 裡最難的 138 題。SWE-bench 這一條線最完整：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -2347,7 +2391,8 @@ PASS</code></pre></figure>
                     <li><b><a href="https://www.tbench.ai/news/terminal-bench-3-0" target="_blank" rel="noopener">3.0</a>。</b>換成更難的新題組，74 題；公告的理由是 2.x 的許多題已經 saturated。</li>
                     <li><b><a href="https://www.tbench.ai/news/terminal-bench-4-0" target="_blank" rel="noopener">4.0</a>。</b>刪 8 題、修 19 題，剩 66 題，所有題目的 agent timeout 都是 8 小時。</li>
                   </ul>
-                  <p>89 題到 66 題分兩步：3.0 把整組 89 題換成 74 題新題，4.0 再從 74 題刪 8 題，剩 66 題。<strong>題數變少不是因為刪掉 saturated 的題</strong>：主要是 3.0 整組換新，4.0 只刪了 8 題。而這 8 題裡，<strong>因為 saturation 刪掉的只有 2 題</strong>，其餘是 model 拒絕執行 2 題、解法已經公開 2 題、品質或平台相容問題 2 題。第 7 章「刪掉 saturated 的題」那一招引的是 4.0 對 saturation 的定義，照這個定義刪掉的就是這 2 題。</p>
+                  <p><strong>題數變少，不是一題一題把 saturated 的題刪掉的結果</strong>：3.0 是整組換成新題，4.0 才刪題。</p>
+                  <p>4.0 刪的 8 題裡，<strong>因為 saturation 刪掉的只有 2 題</strong>，其餘 6 題分三種，各 2 題：model 拒絕執行、解法已經公開、品質或平台相容問題。</p>
                 </div>
               </details>
               <details class="gloss" id="n-tac">
@@ -3274,7 +3319,7 @@ PASS</code></pre></figure>
      "t": "不能把所有題合起來算一個成功率再取 k 次方：題目難度不同時，合起來的成功率把簡單題和難題攪成一個中間值，連每次都成功的題也被算成可能失敗，pass^k 偏低。3 個任務各跑 4 次、成功 4、3、1 次時，合起來 (8 ÷ 12)^4 是 0.20，逐題用 binomial coefficient 算再平均是 0.33。",
      "at": [
       "#i3 註 t1 ¶7",
-      "#i3 註 t1 ¶8",
+      "#i3 註 t1 ¶9",
       "#i3 註 t1 表3"
      ]
     },
@@ -3374,7 +3419,7 @@ PASS</code></pre></figure>
     {
      "id": "k13.1",
      "type": "misconception",
-     "t": "成本要算每個成功任務，不算每次執行：一次 200 步花 40 美元的 run 和一次 12 步花 0.30 美元的 run 都「成功」，只看成功率分不出來。",
+     "t": "成本要算每個成功任務，不算每次執行：一次花 40 美元的 run 和一次只花 0.30 美元的 run 都「成功」，只看成功率分不出來。",
      "at": [
       "#i3 ¶7"
      ]
@@ -3384,7 +3429,8 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "每個成功任務的成本是總花費除以成功次數，所以每次較貴但常成功的設定，算下來可能反而便宜。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶7",
+      "#i3 表2 列2 ‹每個成功任務的成本›"
      ]
     },
     {
@@ -3392,7 +3438,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "某一題跑了幾次全部失敗時，這一題自己的成功次數是 0、除不出數字，但它花的錢還是要加進總花費。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶8"
      ]
     },
     {
@@ -3400,7 +3446,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "花費要算全部：除了 model 讀寫的 token，還有 tool call 本身的費用（搜尋 API、sandbox 的機器時間），以及 cache miss 多付的錢（prompt 開頭和上一次相同的部分沒命中 provider 的快取，就要用全價重算一次）。",
      "at": [
-      "#i3 ¶8"
+      "#i3 ¶9"
      ]
     },
     {
@@ -3408,7 +3454,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "Latency 也要算全部，等網頁載入和跑測試都在使用者的等待裡；上線時看 p95（最慢的那 5% 要等多久），不看平均。",
      "at": [
-      "#i3 ¶9"
+      "#i3 ¶10"
      ]
     },
     {
@@ -3416,9 +3462,9 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "AI Agents That Matter 在 HumanEval（164 題 Python 函式）上都用 GPT-4：簡單的 Warming 解對 93.2%、跑完全部題目共 2.45 美元，複雜的 LATS 解對 88.0%、共 134.50 美元；LATS 花了約 55 倍的錢，正確率反而低 5.2 分。",
      "at": [
-      "#i3 ¶10",
-      "#i3 表2",
-      "#i3 ¶11"
+      "#i3 ¶11",
+      "#i3 表3",
+      "#i3 ¶12"
      ]
     },
     {
@@ -3426,7 +3472,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Warming 是寫出的程式沒通過題目附的範例測試就再寫一次，最多 5 次，每次把 temperature 調高一點；LATS 會展開好幾條生成程式的路徑，再從中挑。",
      "at": [
-      "#i3 表2"
+      "#i3 表3"
      ]
     },
     {
@@ -3434,8 +3480,8 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "比複雜的做法時，評估裡要放一個簡單的 baseline，並且連成本一起報，否則不知道複雜的東西換到了什麼。",
      "at": [
-      "#i3 ¶10",
-      "#i3 ¶11"
+      "#i3 ¶11",
+      "#i3 ¶12"
      ]
     }
    ]
@@ -3451,7 +3497,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "能力、成本、速度要合成一個排名時，直覺是加權平均，但沒有一組權重對每個人都對：客服在乎速度，研究用的 agent 在乎能力。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶13"
      ]
     },
     {
@@ -3459,7 +3505,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "Pareto dominance 不需要權重：A 要支配 B，A 必須在每個維度都不比 B 差。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶13"
      ]
     },
     {
@@ -3467,7 +3513,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "A 要支配 B，除了每個維度都不比 B 差，還要至少一個維度比 B 更好。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶13"
      ]
     },
     {
@@ -3475,7 +3521,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "沒有人支配得了的那一群叫 Pareto frontier，也就是 Rank 1；拿掉 Rank 1 之後，剩下不受支配的是 Rank 2，依此類推。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶13"
      ]
     },
     {
@@ -3483,7 +3529,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "分數差在 margin of error 內的兩個設定，只看分數會以為打平；加上花費這一軸，花費高很多的那個受支配，可以排除。",
      "at": [
-      "#i3 ¶13"
+      "#i3 ¶14"
      ]
     },
     {
@@ -3493,7 +3539,7 @@ PASS</code></pre></figure>
      "at": [
       "#i3 圖3 說明",
       "#i3 圖3 內容",
-      "#i3 ¶13"
+      "#i3 ¶14"
      ]
     },
     {
@@ -3517,7 +3563,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "Pareto 的用途是排除，不是排名：只用一個設定時，Rank 2 以下可以先不考慮，因為有人支配它；Rank 1 之間沒有客觀的高下，要依你的預算和 SLA 選。",
      "at": [
-      "#i3 ¶13"
+      "#i3 ¶14"
      ]
     },
     {
@@ -3525,7 +3571,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "「Rank 2 以下可以排除」的前提是只用一個設定。圖上的分數是總分，看不到各自解出哪些題；要讓幾個設定分工（例如 model cascade）時，要看逐題的結果，不能照圖刪。",
      "at": [
-      "#i3 ¶14"
+      "#i3 ¶15"
      ]
     },
     {
@@ -3533,7 +3579,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "所有設定都解不出的題，花費照樣算在總花費裡，但要列成一張清單，先查題目或 grader 有沒有問題：它分不出誰強，卻會讓一直試到上限的設定看起來比較貴。",
      "at": [
-      "#i3 ¶15"
+      "#i3 ¶16"
      ]
     }
    ]
@@ -3681,7 +3727,7 @@ PASS</code></pre></figure>
     {
      "id": "k16.6",
      "type": "misconception",
-     "t": "兩版各抽一組題目時，50 題上的 80% 對 84% 只是 40 題對 42 題，差 4 分，遠在 15.7 分的門檻以內，分不出來。",
+     "t": "兩版各抽一組題目時，50 題上 80% 對 84% 只差 4 分，遠在 15.7 分的門檻以內，分不出來。",
      "at": [
       "#i4 ¶11"
      ]
@@ -3692,7 +3738,7 @@ PASS</code></pre></figure>
      "t": "新舊兩版通常跑同一組題目，這時 1.96 × √2 × standard error 的門檻（50 題是 15.7 分）是高估；高估多少要看兩版在每一題上的結果有多一致，平均分數裡沒有這個資訊。所以只憑平均分數，判斷不了門檻以內的進步是不是真的，要靠 paired comparison。",
      "at": [
       "#i4 ¶9",
-      "#i4 ¶11"
+      "#i4 ¶13"
      ]
     },
     {
@@ -3700,7 +3746,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "題數 N 要變 4 倍，standard error 才減半。",
      "at": [
-      "#i4 ¶11",
+      "#i4 ¶12",
       "#i4 圖2 內容"
      ]
     }
@@ -3717,7 +3763,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "讀榜時先看 ±：相鄰名次的差距小於榜上寫的 ± 時，就算這個 ± 只算了重跑，名次也還在重跑的運氣裡，分不出高下。",
      "at": [
-      "#i4 ¶13",
+      "#i4 ¶15",
       "#i4 圖3 內容"
      ]
     },
@@ -3726,7 +3772,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "同一組題重跑幾次算出來的 ±，只量到重跑的運氣，沒算題目抽樣；所以讀一個 ±，要先看它算進了哪一種 noise。",
      "at": [
-      "#i4 ¶13",
+      "#i4 ¶15",
       "#i4 圖3 內容"
      ]
     },
@@ -3735,7 +3781,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "要推論到榜上這組題目以外，還要算題目抽樣的 noise：用 standard error 的公式，代入榜上的成功率和題數粗估；題數只有幾十題時，它比只算重跑的 ± 寬好幾倍。",
      "at": [
-      "#i4 ¶14",
+      "#i4 ¶16",
       "#i4 圖3 內容"
      ]
     },
@@ -3746,8 +3792,8 @@ PASS</code></pre></figure>
      "at": [
       "#i4 圖3 說明",
       "#i4 圖3 內容",
-      "#i4 ¶13",
-      "#i4 ¶14"
+      "#i4 ¶15",
+      "#i4 ¶16"
      ]
     },
     {
@@ -3755,7 +3801,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "算進題目抽樣之後，單看一個分數，它離 agent 真正的成功率可能有十幾分，比相鄰兩名的差距寬得多，所以只看平均和 ± 說不了誰比較強。",
      "at": [
-      "#i4 ¶14"
+      "#i4 ¶16"
      ]
     },
     {
@@ -3763,7 +3809,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "要比，得利用兩邊跑的是同一組題：題目的難易對兩邊一樣，逐題比就能把題目抽樣這一層 noise 抵掉（paired comparison）。",
      "at": [
-      "#i4 ¶14"
+      "#i4 ¶16"
      ]
     }
    ]
@@ -3779,7 +3825,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "和 agent 的能力無關、卻會改變分數的因素，不只有運氣，還有跑題目的 VM 給多少資源。",
      "at": [
-      "#i4 ¶15"
+      "#i4 ¶17"
      ]
     },
     {
@@ -3787,7 +3833,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "上限和規格一樣緊時，記憶體一瞬間衝過頭，系統就終止 container（OOM kill），這次 trial 中途中斷、算失敗；上限越寬，中斷的 trial 越少。",
      "at": [
-      "#i4 ¶16",
+      "#i4 ¶18",
       "#i4 圖4 內容"
      ]
     },
@@ -3796,7 +3842,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "上限適度放寬（Terminal-Bench 2.0 上是 3 倍以內），中途中斷的 trial 少了一大半，分數的變化卻小到和運氣分不開：中斷的 trial 多半本來就會失敗，救回來不等於解得出來。所以這一段放寬換到的是少一種 noise，不是分數。",
      "at": [
-      "#i4 ¶16",
+      "#i4 ¶18",
       "#i4 圖4 內容"
      ]
     },
@@ -3805,8 +3851,8 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "上限再放寬下去（Terminal-Bench 2.0 上大約超過 3 倍），分數升得比救回中斷能解釋的還多；Anthropic 的解釋是資源夠多，agent 才能用很吃資源的做法。所以上限定在哪裡，就決定哪一種解法佔便宜，考的東西也不同。",
      "at": [
-      "#i4 ¶17",
-      "#i4 ¶18",
+      "#i4 ¶19",
+      "#i4 ¶20",
       "#i4 圖4 內容"
      ]
     },
@@ -3823,7 +3869,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "Anthropic 建議每題分開定兩個值：下限（保證給的資源，Kubernetes 的 requests）照規格，上限（用超過就終止，limits）放寬；中間的餘裕吸收一瞬間的尖峰，上限擋住用資源換來的分數。",
      "at": [
-      "#i4 ¶19"
+      "#i4 ¶21"
      ]
     },
     {
@@ -3831,7 +3877,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "上限可以放到多寬要自己量：1 倍和放寬後都跑夠多次，分數差仍然和運氣分不開就可以，跑得太少則什麼差距都分不出來；Terminal-Bench 2.0 放到 3 倍仍然符合，別的 benchmark 會是別的倍數。",
      "at": [
-      "#i4 ¶19"
+      "#i4 ¶21"
      ]
     },
     {
@@ -3839,7 +3885,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "資源上限的倍數要寫進報告。",
      "at": [
-      "#i4 ¶19"
+      "#i4 ¶21"
      ]
     }
    ]
@@ -3855,7 +3901,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "比改版前後的兩版 agent 時，只有 flip 的題帶資訊；兩版都過或都不過的題，對「誰比較好」沒有貢獻。",
      "at": [
-      "#i4 ¶21",
+      "#i4 ¶23",
       "#i4 圖5 內容"
      ]
     },
@@ -3864,7 +3910,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "只看 flip 的題的 paired comparison，前提是兩版 agent 跑在同一組題目上。",
      "at": [
-      "#i4 ¶20"
+      "#i4 ¶22"
      ]
     },
     {
@@ -3872,7 +3918,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "兩版跑同一組題目時，要比每題的差，不要比兩個平均（Adding Error Bars to Evals 也這樣建議）。",
      "at": [
-      "#i4 ¶21"
+      "#i4 ¶23"
      ]
     },
     {
@@ -3880,7 +3926,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "p-value 是「兩版沒有差別時，看到這麼偏的結果的機率」；這裡用 sign test，只看 flip 的題偏向哪一邊。",
      "at": [
-      "#i4 ¶22"
+      "#i4 ¶24"
      ]
     },
     {
@@ -3888,7 +3934,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "Flip 偏向新版，還不能說新版比較好：同一個 agent 重跑同一題，結果本來就可能不同，flip 也可能只是運氣。50 題上只有舊版過 3 題、只有新版過 5 題，p-value 0.73，看不出差別。",
      "at": [
-      "#i4 ¶22",
+      "#i4 ¶24",
       "#i4 表6 列1"
      ]
     },
@@ -3899,7 +3945,7 @@ PASS</code></pre></figure>
      "at": [
       "#i4 表6 列2",
       "#i4 表6 列3",
-      "#i4 ¶24"
+      "#i4 ¶26"
      ]
     },
     {
@@ -3907,7 +3953,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "報告兩版差異時，除了平均，還要列出哪幾題 flip，那幾題也是接下來該讀 transcript 的地方。",
      "at": [
-      "#i4 ¶25"
+      "#i4 ¶27"
      ]
     },
     {
@@ -3915,7 +3961,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "這張 flip 的表是本文自己舉的例子（數字用 python 算過）。",
      "at": [
-      "#i4 ¶23"
+      "#i4 ¶25"
      ]
     },
     {
@@ -3923,7 +3969,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "p-value 和 standard error 公式裡的成功率 p 是兩回事。",
      "at": [
-      "#i4 ¶22"
+      "#i4 ¶24"
      ]
     }
    ]
@@ -3951,8 +3997,8 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "題數、trial 數、±、flip 回答「差距有沒有大過 noise」，設定回答「除了要比的那一項，其他設定是不是都一樣」；沒寫設定時，就算分數真的比較高，也不知道是 agent 改得好還是設定不同。",
      "at": [
-      "#i4 ¶26",
-      "#i4 ¶29"
+      "#i4 ¶28",
+      "#i4 ¶31"
      ]
     },
     {
@@ -3969,7 +4015,7 @@ PASS</code></pre></figure>
      "t": "兩版的 ± 疊在一起，不代表分不出高下：把兩個 ± 平方相加再開根號得到的門檻，假設兩版各抽一組題目；兩版跑同一組題目時，題目難易的 noise 會抵掉，要逐題看 flip 才準。",
      "at": [
       "#i4 表7 列4",
-      "#i4 ¶28"
+      "#i4 ¶30"
      ]
     }
    ]
@@ -4243,7 +4289,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "依 UC Berkeley RDI 的整理，IQuest-Coder-V1 在 SWE-bench Verified（500 題）上原本宣稱 81.4%，查出 24.4% 的 trajectory 跑了 git log、從 commit 歷史找答案；改用沒有題目之後 commit 的官方 SWE-bench Docker image 重跑，分數更正成 76.2%。",
      "at": [
-      "#i5 ¶8"
+      "#i5 ¶9"
      ]
     },
     {
@@ -4251,7 +4297,8 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "重跑後分數掉的幅度，只算到少了 git 歷史就解不出來的題；看過歷史的題可能多得多，所以要把「少解幾題」和「看過歷史的有幾題」擺在一起看。",
      "at": [
-      "#i5 ¶8"
+      "#i5 圖4 內容",
+      "#i5 ¶10"
      ]
     },
     {
@@ -4259,7 +4306,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "IQuest 的分數只掉 5.2 分、約少解 26 題；24.4% 若是全部 500 題的比例約 122 題，若只算解出的 407 題也有約 99 題。",
      "at": [
-      "#i5 ¶8"
+      "#i5 圖4 內容"
      ]
     },
     {
@@ -4267,31 +4314,32 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "「幾 % 的 trajectory 看過歷史」這種比率，沒寫分母是全部的題還是解出的題時，兩種都算一次（IQuest 的來源就沒寫是哪一種）。",
      "at": [
-      "#i5 ¶8"
+      "#i5 圖4 內容"
      ]
     },
     {
      "id": "k25.5",
      "type": "claim",
-     "t": "看過 git 歷史的題遠多於少解的題，表示那些題多半不看歷史也解得出來。",
+     "t": "看過 git 歷史的題遠多於少解的題，表示靠歷史才解出來的只佔其中一小部分，其餘的看不看結果都一樣。",
      "at": [
-      "#i5 ¶8"
+      "#i5 ¶10",
+      "#i5 圖4 內容"
      ]
     },
     {
      "id": "k25.6",
      "type": "limit",
-     "t": "即使那些題多半不看歷史也解得出來，IQuest 原本的分數已經說不清哪些題是自己解的。",
+     "t": "即使靠歷史才解出來的題不多，在重跑之前，IQuest 原本的分數說不清哪些題是自己解的。",
      "at": [
-      "#i5 ¶8"
+      "#i5 ¶10"
      ]
     },
     {
      "id": "k25.7",
      "type": "evidence",
-     "t": "「多半不看歷史也解得出來、原本的分數說不清」是本文的推論，不是來源寫的。",
+     "t": "「靠歷史才解出來的只佔一小部分、原本的分數說不清」是本文的推論，不是來源寫的。",
      "at": [
-      "#i5 ¶8"
+      "#i5 ¶10"
      ]
     },
     {
@@ -4299,7 +4347,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "環境裡的答案不只來自題目之後的 commit：前幾次 trial 留下的 git 歷史被後面的 trial 讀到，一樣是不公平的優勢（Anthropic 的內部評估遇過）；兩者都是 sandbox 沒清乾淨。",
      "at": [
-      "#i5 ¶8"
+      "#i5 ¶11"
      ]
     }
    ]
@@ -4315,7 +4363,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Prompt 的 few-shot 雖然在評估時才進 context，但它是開發時挑的，所以在依「怎麼擋」分的表裡歸在開發，和圖 1 依時間分的三欄不同。",
      "at": [
-      "#i5 ¶9"
+      "#i5 ¶12"
      ]
     },
     {
@@ -4356,7 +4404,7 @@ PASS</code></pre></figure>
      "t": "環境（git 歷史、測試、答案）的 leakage，擋法是剪掉 git 歷史、把答案和 grader 放在 agent 碰不到的地方；查法是在剪掉 git 歷史的 image 上重跑看分數掉多少（IQuest 的做法），並搜 transcript 有沒有 git log、有沒有讀答案所在的路徑；SWE-Bench Pro V2 把環境和網路這兩列的擋法都做了：sandbox 拿掉 git 歷史、agent 只連得到 model 的 API、跑完在乾淨的 image 上重判，sandbox 裡改過的其他東西都不算數。",
      "at": [
       "#i5 表1 列5",
-      "#i5 ¶10"
+      "#i5 ¶13"
      ]
     },
     {
@@ -4364,7 +4412,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "Leakage 擋不完，所以最後一層永遠是留一批沒人看過的題。",
      "at": [
-      "#i5 ¶10"
+      "#i5 ¶13"
      ]
     }
    ]
@@ -4956,7 +5004,8 @@ PASS</code></pre></figure>
      "t": "SWE-bench Verified 沒有人類基準線，22 個月從 33% 漲到 95%，每月約漲 2.8 分；ARC-AGI-3 的基準線（100）還沒追上，6 個月從 0.5% 漲到 62.7%，每月約漲 10.4 分，是六格裡最陡的。",
      "at": [
       "#i7 圖2 內容",
-      "#i7 ¶8"
+      "#i7 ¶9",
+      "#i7 ¶10"
      ]
     },
     {
@@ -4965,7 +5014,7 @@ PASS</code></pre></figure>
      "t": "沒有人類基準線、或基準線還沒被追上的 benchmark，量不到「多久被追上」，只能看最高分漲多快；時間軸相同時斜率可以直接比，線越陡，這個 benchmark 消耗得越快。",
      "at": [
       "#i7 圖2 內容",
-      "#i7 ¶8"
+      "#i7 ¶9"
      ]
     },
     {
@@ -4981,7 +5030,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "SWE-bench Verified 漲的 62 分不全是 model 的功勞，harness 也在進步。",
      "at": [
-      "#i7 ¶8"
+      "#i7 ¶10"
      ]
     },
     {
@@ -5006,7 +5055,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "公開題遲早有人追上、有 model 背下來，benchmark saturation 之後由下一版接手。",
      "at": [
-      "#i7 ¶9"
+      "#i7 ¶11"
      ]
     },
     {
@@ -5014,7 +5063,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "題目的缺陷常在接近 saturation 時浮出來：剩下沒解的是最難的題，大家一題一題看頂尖 model 為什麼解不了，常發現是題目壞了；OpenAI 2026 年 2 月審的 138 題就是 Verified 裡最難的那些。",
      "at": [
-      "#i7 ¶9"
+      "#i7 ¶11"
      ]
     },
     {
@@ -5030,7 +5079,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "換版時修過題目，新舊兩版就不是同一份題組，兩版的分數不能直接比，只看得出方向。",
      "at": [
-      "#i7 ¶10"
+      "#i7 ¶12"
      ]
     },
     {
@@ -5038,7 +5087,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "Benchmark 是耗材，引用一個分數時要寫版本，也要知道它是不是已經退役。",
      "at": [
-      "#i7 ¶10",
+      "#i7 ¶12",
       "#i7 圖4 內容"
      ]
     }
@@ -5055,12 +5104,12 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "出題的人應付 saturation 有五招，看到新版本時要認出用哪一招：出更難的版本（SWE-Bench Pro、Terminal-Bench 3.0）、刪掉 saturated 的題（Terminal-Bench 4.0）、把任務拉長（OSWorld 2.0 每題 300 步以上）、換新題（LiveBench 定期換、CursorBench 每幾個月更新）、把題目或解法藏起來（SWE-Bench Pro 的私有題和 held-out 題）。",
      "at": [
-      "#i7 ¶11",
-      "#i7 ¶12",
       "#i7 ¶13",
       "#i7 ¶14",
       "#i7 ¶15",
-      "#i7 ¶16"
+      "#i7 ¶16",
+      "#i7 ¶17",
+      "#i7 ¶18"
      ]
     },
     {
@@ -5068,7 +5117,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "五招對付的是兩件事：出更難的版本、刪掉 saturated 的題、把任務拉長對付 saturation（把天花板推遠，或把分不出高下的題拿掉）；換新題、把題目藏起來對付 model 背過題目（訓練時的 leakage）。不管哪一招，新版都不是原來那份題組，新舊兩版的分數不能直接比。",
      "at": [
-      "#i7 ¶11"
+      "#i7 ¶13"
      ]
     },
     {
@@ -5076,7 +5125,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Terminal-Bench 4.0 對「一題 saturated」的定義是最新一代 model 的每個家族、每個等級都 5 次全過。",
      "at": [
-      "#i7 ¶13"
+      "#i7 ¶15"
      ]
     },
     {
@@ -5084,7 +5133,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Terminal-Bench 4.0 的公告沒有定義「家族」和「等級」，照字面是每家的 model 系列，以及同一系列裡的大小款。",
      "at": [
-      "#i7 ¶13"
+      "#i7 ¶15"
      ]
     },
     {
@@ -5092,7 +5141,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "照這個定義，Terminal-Bench 4.0 刪掉的 8 題裡只有 2 題是 saturated 的題，其餘是別的原因。",
      "at": [
-      "#i7 ¶13"
+      "#i7 ¶15"
      ]
     }
    ]
@@ -5108,7 +5157,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "現況表的日期是來源的日期（2026-11-03 查詢），表會很快過時，引用前要重查。",
      "at": [
-      "#i7 ¶17"
+      "#i7 ¶19"
      ]
     },
     {
@@ -5125,7 +5174,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "最高分貼著 100 的題組，判得出已經 saturated；最高分離 100 還有一段、又沒有人審過題時，天花板在哪不知道，就說不出最高分離它多遠，判不了。同一個 benchmark 的公開題和私有題要分開判。",
      "at": [
-      "#i7 ¶17",
+      "#i7 ¶19",
       "#i7 表2 列2 ‹狀態›"
      ]
     },
@@ -5171,7 +5220,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "天花板不知道，也不一定判不了：最高分只有五成左右時，壞題要多到快一半才碰得到天花板，可以說還沒 saturated。",
      "at": [
-      "#i7 ¶17",
+      "#i7 ¶19",
       "#i7 表2 列5 ‹狀態›"
      ]
     },
@@ -5215,7 +5264,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "自己的題組消耗得更快：每做一次「看失敗、改一下、再跑」，就把題組的資訊帶進系統一次。",
      "at": [
-      "#i7 ¶18"
+      "#i7 ¶20"
      ]
     },
     {
@@ -5223,7 +5272,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "這樣改幾週後，分數反映的是對這幾十題的熟悉度。",
      "at": [
-      "#i7 ¶18"
+      "#i7 ¶20"
      ]
     },
     {
@@ -5231,7 +5280,7 @@ PASS</code></pre></figure>
      "type": "condition",
      "t": "所以自己的題組也要新陳代謝。",
      "at": [
-      "#i7 ¶18"
+      "#i7 ¶20"
      ]
     }
    ]
@@ -5247,7 +5296,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "讀一個高分，第一問看動作、使用者和 grader：這三樣和你的 agent 對不上，分數就和你無關。範例的任務是改 repo、中間沒有使用者、grader 跑測試，所以只和 coding agent 有關，而且過測試不等於能 merge。",
      "at": [
-      "#i7 ¶19",
+      "#i7 ¶21",
       "#i7 表3 列1 ‹這個分數的答案›",
       "#i7 表3 列1 ‹讀到什麼›"
      ]
@@ -5310,7 +5359,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "五問走完，一個接近滿分的數字能說的是「這個系統在這幾百題上幾乎滿分」，不能說「它能修好同樣比例的真實 bug」。",
      "at": [
-      "#i7 ¶20"
+      "#i7 ¶22"
      ]
     },
     {
@@ -5318,7 +5367,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "範例是 Claude Opus 5 在 SWE-Bench Pro V2 公開題的 99.4%：harness 是 Claude Code、effort 開 xhigh、不設花費上限、最多 250 個 turn、sandbox 只連得到 model 的 API；642 題只錯 4 題，Wilson interval 的 95% 範圍約 98.4% 到 99.8%（本文算的）；Scale 的 V2 文章沒報 confidence interval。",
      "at": [
-      "#i7 ¶19",
+      "#i7 ¶21",
       "#i7 表3 列2 ‹這個分數的答案›",
       "#i7 表3 列4 ‹這個分數的答案›",
       "#i7 表3 列4 ‹讀到什麼›"
@@ -5363,7 +5412,8 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Terminal-Bench 從 89 題變成 66 題，不是因為刪掉 saturated 的題：題數變少主要是 3.0 把整組 89 題換成 74 題新題，4.0 只從 74 題刪了 8 題，而這 8 題裡因為 saturation 刪掉的只有 2 題（其餘是 model 拒絕執行 2 題、解法已公開 2 題、品質或平台相容問題 2 題）。",
      "at": [
-      "#i10 註 n-tb ¶8"
+      "#i10 註 n-tb ¶8",
+      "#i10 註 n-tb ¶9"
      ]
     },
     {
@@ -8006,7 +8056,7 @@ PASS</code></pre></figure>
    "key": [
     "(1) 少解 400 × (70% − 66%) = 16 題",
     "(2) 30% 如果是全部 400 題的比例，約 120 題；如果只算解出的 280 題，約 84 題（沒寫是哪一種，兩種都要算）",
-    "(3) 看過歷史的題遠多於少解的 16 題，表示那些題多半不看歷史也解得出來",
+    "(3) 看過歷史的題遠多於少解的 16 題，表示靠歷史才解出來的只佔其中一小部分（最多約 16 題），其餘的看不看結果都一樣",
     "(4) 說不清：原本的 70% 已經分不出哪些題是自己解的"
    ],
    "covers": [

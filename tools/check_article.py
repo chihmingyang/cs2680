@@ -255,6 +255,22 @@ NUM_SKIP = re.compile(r"第\s*\d+\s*[章段節列項]|\bL\d+b?\b|20\d\d(?:-\d\d)
                       r"|\b[A-Z]\d+\b|\bv\d+(?:\.\d+)*")
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 NUM_LIMIT = 5
+# 2026-12-24: 10 個以上不只 warn，擋 push。L7 6.2 那一段 14 個數字，warn 印了六週沒有人處理
+# （全站 111 條 warn，verify.sh 照樣 ALL OK）。舊帳記在 guide/r18_backlog.tsv：每一頁允許幾段，
+# 只能減不能加（tools/r18_backlog.py ratchet）。
+NUM_HARD = 10
+R18_BACKLOG = Path(__file__).resolve().parent.parent / "guide" / "r18_backlog.tsv"
+
+
+def r18_allow(page):
+    """How many paragraphs with NUM_HARD or more numbers this page is still allowed (old debt)."""
+    if not R18_BACKLOG.exists():
+        return 0
+    for line in R18_BACKLOG.read_text(encoding="utf-8").splitlines():
+        f = line.split("\t")
+        if len(f) >= 2 and f[0] == page and f[1].isdigit():
+            return int(f[1])
+    return 0
 # R19 (2026-11-16): course-internal data (the class's own logs and assignments) means nothing to readers
 # who never took CS2680. L11 was exempt until 2026-12-24, when its assignment statistics were removed.
 COURSE_DATA = re.compile(r"全班|兩份作業|Assignment\s*\d|同學")
@@ -413,6 +429,15 @@ def main():
             print(f"  warn: 「{zh}」{n} 處：標準術語保留英文，寫「{en}」（STYLE_ARTICLE 第 5 節第 2 點）")
     for line, n, txt in number_load(html):
         print(f"  warn: line {line}: 一段太多數字（{n} 個），數字進圖或表，句子只講結論（R18）: {txt[:40]}")
+    heavy = [x for x in number_load(html) if x[1] >= NUM_HARD]
+    allow = r18_allow(path.stem)
+    if len(heavy) > allow:
+        problems.append(f"一段 {NUM_HARD} 個數字以上的段落有 {len(heavy)} 段，這一頁的舊帳只允許 {allow} 段"
+                        f"（guide/r18_backlog.tsv）。先刪、再搬進圖或表；一步一步的算式才用 data-inline（R18）:")
+        problems.extend(f"  line {line}（{n} 個）: {txt[:40]}" for line, n, txt in heavy)
+    elif len(heavy) < allow:
+        print(f"  note: 這一頁 {NUM_HARD} 個數字以上的段落剩 {len(heavy)} 段，舊帳記的是 {allow} 段："
+              f"跑 python3 -I tools/r18_backlog.py ratchet 把它降下來")
     if args.fix_time:
         new = html
         for k, v in t.items():
