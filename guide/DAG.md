@@ -69,13 +69,13 @@ James 2026-12-24：之後要有一個可以放好幾門課的學習平台（登�
 
 做法是不搬檔案：檔名是固定代號，連結和作答紀錄都靠它。一門課只是一份清單，說它要哪幾組的堂、要過哪些節點，所以同一節可以被兩門課用到。
 
-- 定義寫在 `tools/course.py`：`COURSES`（四門課的名字、狀態、前置課）、`COURSE_OF_GROUP`（九組各屬於哪一門）、`FOUNDATION_NODES`。
+- 定義寫在 `tools/course.py`：`COURSES`（四門課的名字、狀態、前置課）、`COURSE_OF_GROUP`（十組各屬於哪一門）、`FOUNDATION_NODES`。
 - `python3 -I tools/courses.py` 從定義和 `docs/dag.json` 算出 `docs/courses.json`，平台讀這一份；`--check` 只檢查，`verify.sh` 會跑。`courses.json` 不手改。改了 `dag.json` 或 `course.py` 的組，就重跑一次。
 
 | 課 | 狀態 | 堂 | pass 的節點 | 前置 |
 |---|---|---|---|---|
-| Foundations | 內容有、還沒有獨立的一堂 | 0（六個節點在 Inference Basics 第 1、9 章與 GPU Basics 第 1 章） | 6 | 無 |
-| Agent Systems | 可以用 | 主線 13、選讀 5（前七組） | 67 | Foundations |
+| Foundations | 可以用（2026-12-24 寫成 `l00`〈LLM Foundations〉，題庫還沒做） | 主線 1（第一組；深入版在 Inference Basics 第 1、9 章與 GPU Basics 第 1 章） | 6 | 無 |
+| Agent Systems | 可以用 | 主線 13、選讀 5（第 2 到 8 組） | 67 | Foundations |
 | Inference Systems | 可以用 | 主線 4、選讀 5（後兩組） | 17 | Foundations，另外六個 agent 的節點 |
 | AI Safety | 提案，還沒寫 | 0 | 0（借用 `prompt-injection`、`lethal-trifecta`） | 七個 Basic 節點 |
 
@@ -90,7 +90,7 @@ pass 的定義（James：output 是有沒有 pass，不是分數；沒 pass 代�
 
 `courses.py` 擋的錯：節點沒有分完或分到兩門；Foundations 不封閉；agent 的節點依賴了不在 Foundations 的 inference 節點；要 pass 的節點，前置卻在 beyond。
 
-還沒定的：Foundations 要不要寫成獨立的一堂（現在的寫法是給讀 inference 的人看的）；AI Safety 的範圍（`course.py` 裡的 `todo` 是提案：資料、核實、留給人確認的動作、揭露、不過度依賴）。
+Foundations 在 2026-12-24 寫成獨立的一堂 `l00`：六個節點的 `src[0]` 改指 `l00#i1`–`#i6`，原本的 `src` 留在後面；根節點因此落在主線第 1 堂，〈2026-12-23〉記的「L1 總覽和根在 L9」那個循環少了一個原因。還沒定的：AI Safety 的範圍（`course.py` 裡的 `todo` 是提案：資料、核實、留給人確認的動作、揭露、不過度依賴）。
 
 ## 怎麼改
 

@@ -13,6 +13,8 @@ Prose never uses numbers: it uses SHORT names, so a new order does not touch the
 
 # (限制, 它逼出的做法, 主線, 選讀)
 GROUPS = [
+    # 第一組是起點（2026-12-24）：model 是什麼。後面每一組的限制都從這一堂的六個觀念推出來。
+    ("Model 一次只算下一個 token", "所以後面每一組的限制都從這裡推", ["l00"], []),
     ("要做成任務，而且便宜", "所以先定目標：每個成功任務的成本", ["l01"], []),
     ("Model 只會輸出文字", "所以外面要有一圈程式替它動手", ["l02", "l04b", "l02b"], []),
     ("Model 沒有記憶", "所以每一步重送 context，要決定放什麼", ["l04"], ["l06b"]),
@@ -26,6 +28,7 @@ GROUPS = [
 
 # 內文提到別堂時用的名字（標題太長的取短）
 SHORT = {
+    "l00": "Foundations",
     "l01": "Systems Overview", "l02": "How Claude Code Works", "l02b": "Extending Claude Code",
     "l03": "Multi-agent Workflows", "l03b": "Plugin Case Studies", "l04": "Context Management",
     "l04b": "Tool Design", "l05": "Multi-agent Architecture", "l06": "Agent Reliability",
@@ -47,18 +50,18 @@ assert len(set(ORDER)) == len(ORDER) and set(ORDER) == set(SHORT)
 # 算出每門課的堂與節點、檢查依賴，寫成 docs/courses.json（之後的學習平台讀那一份）。規則在 guide/DAG.md〈課程〉。
 
 # 每一組屬於哪一門課，和 GROUPS 同順序。加一組就要在這裡加一格。
-COURSE_OF_GROUP = ("agent",) * 7 + ("inference",) * 2
+COURSE_OF_GROUP = ("foundations",) + ("agent",) * 7 + ("inference",) * 2
 assert len(COURSE_OF_GROUP) == len(GROUPS)
 
-# Foundations 沒有自己的堂：這六個節點現在寫在 Inference Basics 和 GPU Basics 裡。
+# Foundations 的六個節點，主場是 l00〈LLM Foundations〉（2026-12-24 寫成獨立的一堂；之前散在
+# Inference Basics 和 GPU Basics，那兩堂的章沒有動，是深入版）。
 # 它們是 agent 那一半唯一用到的 inference 觀念（courses.py 會查：少列一個是 ERROR）。
 FOUNDATION_NODES = ["next-token", "sampling", "prefill-decode", "kv-cache", "batching", "gpu-throughput"]
 
 COURSES = [
-    {"id": "foundations", "title": "Foundations", "status": "partial",
-     "desc": "Model 是什麼：next-token 函數、sampling、prefill 與 decode、KV cache、batching、GPU 的 throughput。其他三門課的前置。",
-     "audience": "所有人",
-     "todo": ["還沒有獨立的一堂：六個節點散在 Inference Basics 第 1、9 章和 GPU Basics 第 1 章，寫法是給讀 inference 的人看的"]},
+    {"id": "foundations", "title": "Foundations", "status": "ready",
+     "desc": "Model 是什麼：next-token 函數、sampling、prefill 與 decode、KV cache、GPU 的 throughput、batching。其他三門課的前置。",
+     "audience": "所有人"},
     {"id": "agent", "title": "Agent Systems", "status": "ready", "requires": ["foundations"],
      "desc": "Model 外面的那一圈：harness、context、多個 agent、可靠性與 eval、safety、cost。",
      "audience": "用 agent 做事或做 agent 的人"},

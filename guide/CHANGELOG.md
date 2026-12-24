@@ -6,6 +6,7 @@
 ## README.md
 
 - 2026-12-24（**L7 清掉一段 10 個數字以上的六段**，James：「補流程並清 L7」；我先前說 5 段，實際是 6 段）：先刪、再搬、最後才補字。① pass^k 三種算法的註（14 個）：改成兩個清單項「第 2 列錯一層」「第 1 列錯兩層」。② 〈每個成功任務的成本〉（11 個）：算例搬進一張兩列的表。③ 兩版各抽一組題目（11 個）：刪掉和前面重複的「同一組題目是高估」，拆成三段。④ 〈Environment 的 leakage〉（11 個）：題數換算搬進一張照比例的圖（少解約 26 題，看過歷史的 99 到 122 題）；結論從「多半不看歷史也解得出來」改成兩種分母都成立的「靠歷史才解出來的只佔一小部分」。⑤ 追上人類基準線的時間（12 個，James 12-21 自己用 `<br><br>` 切過）：改成三個 `<p>`，漲速改寫成每月幾分，原始數字留在圖裡。⑥ Terminal-Bench 題數的註（19 個）：刪掉重複清單的那一句。審查兩輪（13 BLOCK → 3 BLOCK，都修了，第二輪的修改沒有再審），報告在 `guide/review_reports/l07-20261224-r18/`。`review_pack.py` 的 `msqrt` 沒印根號（「√N 分之一」印成「N 分之一」），已修。題庫只同步定位與六個觀念、一題 key 的字句，沒有重跑。）
+- 2026-12-24（**新增 L0〈LLM Foundations〉**，James：「寫 Foundations：把六個節點寫成一堂給所有人讀的短課，不動現有兩堂的章」）：`docs/l00.html`，6 章加查閱、9 張圖、約 15 分。讀者是公司裡所有人，不必會寫程式；導讀從五個用聊天助手時看過的現象講起，六章照依賴排（next-token function、sampling、prefill 與 decode、KV cache、GPU、batching）。沒有新查的來源，數字都取自 L9、L10、L1、L8，對照在 `guide/sources/l00.md`。`course.py` 在最前面加一組（十組、主線 18 堂），首頁〈從一個問題推下來〉的說明跟著改。可讀性審查兩輪（審查者照「不會寫程式」的讀者審）：第一輪 26 個 BLOCK、第二輪 6 個，都修了，沒有開第三輪；報告在 `guide/review_reports/l00-20261224/`。紅字 34 處。題庫還沒做。
 - 2026-12-24（L7b 的短名從 Agent Evals 改成 Building Evals（James：「改短名」）：兩頁標題都以 Agent Evals 開頭之後，舊短名在 L7 那一頁分不出指哪一頁。`tools/course.py` 的 `SHORT`、六頁 24 處、`dag.html`。理由在 `V7_DECISIONS.md` 的 L7。）
 - 2026-12-24（**L7 6.2〈測試通過不等於可 merge〉重寫**，James 貼這一段：「還是很難讀」）：原段一段 14 個數字，把 METR 的換算算法、代入的例子、三種單位的差距都寫進句子，後半又接 FrontierCode。改成：測試看不到的三種問題（清單）→ METR 怎麼量 → 一張照比例的圖（人寫的 68%、AI 寫的約 33% 到 50%）→ 怎麼讀 → FrontierCode 縮成機制加一個分數。換算後的「大約一半」兩輪審查都卡在「怎麼算」，刪掉，算法留在 `sources/l07.md`。題庫 k29 跟著改（刪 k29d、加 k29f）。規則寫進 STYLE_ARTICLE〈精簡〉第 3 類；審查在 `review_reports/l07-20261224-i62/`。
 - 2026-12-24（**概念地圖的說明改成圖例**，James：「改成圖例並推上 main」）：`dag.html` 圖下約 5 行英文說明拿掉，方框、線、點選後的顏色畫成三行圖例，放到圖的上方；層數的算法移到頁尾規則段；圖說剩一行。先前的圖說檢查只跑 `l*.html` 才漏掉這頁，`verify.sh` 補跑 `caption_len.py docs/dag.html`。規則寫進 DAG.md〈版面〉。
@@ -367,6 +368,7 @@
 - 2026-11-08（新增。James 2026-11-07 提：內容拆成有連貫性的 knowledge section，學完一節做 unit 題、最後做整合題，同一批題當 CI 第 2 層的 regression test。節＝文章自己的小節；題庫放在頁面的 `<script id="quiz">`；L6 第 1–4 章 pilot：16 節、22 題 unit、3 題整合。基準全過，mutation 刪 K4 算式後 3 題轉紅；從 k1b、k14b、k4a 學到三條出題規則。）
 
 ## DAG.md
+- 2026-12-24（L0〈LLM Foundations〉：六個 Foundations 節點的 `src[0]` 改成 `l00#i1`–`#i6`，`lectures` 加 l00，`excluded` 加 `l00#i7`；`course.py` 的 Foundations 改成 ready、`COURSE_OF_GROUP` 最前面加一格，`courses.json` 的 Foundations 現在有 1 堂。）
 - 2026-12-24（**課程清單**，James：「把這四門課寫成清單（各要哪幾堂、哪些節點）」）：一門課是一份清單，不搬檔案。`tools/course.py` 加 `COURSES`、`COURSE_OF_GROUP`、`FOUNDATION_NODES`；新的 `tools/courses.py` 算出 `docs/courses.json` 並檢查依賴，`verify.sh` 會跑。四門：Foundations（6 個節點，還沒有獨立的一堂）、Agent Systems（主線 13 堂，pass 67 個節點）、Inference Systems（主線 4 堂，pass 17 個）、AI Safety（提案）。規則在 DAG.md〈課程〉。）
 - 2026-12-24（L8 拆堂：`l08#i5`–`#i8` 的 src 改成 `l08e#i1`–`#i4`，`lectures` 加 l08e，excluded 的查閱分成 `l08#i5` 與 `l08e#i5`；節點與邊沒有變）。
 - 2026-12-23（**L12、L12b、L13、L13b、L14、L15、L8c、L8d 補進觀念圖**（James：「補進觀念圖」）：50 個新節點，三個現有節點加 `src`，`kv-architectures` 的主場搬到 L13b；四條新泳道；143 個節點、244 條邊、10 層。查閱章與 L15 的回顧章留在 `excluded`。判斷寫在 DAG.md 最後一節。`CLAUDE.md`、`guide/README.md` 的「DAG 節點還沒做」跟著改。）
