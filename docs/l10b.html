@@ -97,7 +97,7 @@
     <p class="eyebrow">選讀 · GPU 算得快、讀得慢</p>
     <h1>Kernel Optimization</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 30 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 25 分鐘</span></li>
       <li><span class="k">註與查閱</span><span class="deep-time">約 3 分鐘</span>，收合</li>
       <li><span class="k">全部展開</span><span class="full-time">約 30 分鐘</span></li>
     </ul>
@@ -284,22 +284,78 @@ def add(x, y):
     grid = lambda meta: (triton.cdiv(x.numel(), meta["BLOCK"]),)   # 1M 個元素 → 1,024 個 program
     add_kernel[grid](x, y, out, x.numel(), BLOCK=1024)             # 和 CUDA 一樣是非同步的
     return out</code></pre></figure>
-              <p>以 tile 為單位的寫法不只 Triton 一種。要你自己決定的細節越多，就排在下一節那張表的越下面：Triton 交給 compiler 的事，往下一層要自己決定 tile 怎麼搬進 shared memory，再往下還要自己排資料在記憶體裡的排法（layout）和 warp 的分工。往上則有 PyTorch 的 <a href="https://pytorch.org/blog/helion/" target="_blank" rel="noopener">Helion</a>（2025-10 釋出 beta），比 Triton 再高一點：寫法像 PyTorch 加上 tile，編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定，<strong>代價是編譯時間，換到的是不必自己手調</strong>。</p>
-              <p id="i1-5"><b>抽象層的選擇：從 graph compiler 開始，某個 op 確定是瓶頸才往下寫。</b>上層的程式比較好搬：tile language 寫的 kernel 能在不同廠牌、不同代的 GPU 上跑，第四層則每一代 GPU 都要重做：</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>層</th><th>例子</th><th>什麼時候用</th><th>成本</th></tr></thead>
-                <tbody>
-                  <tr><td><b>Graph compiler</b></td><td>torch.compile、XLA</td><td><strong>整個 model 的預設</strong></td><td>對慢的那個 op 幾乎沒有控制</td></tr>
-                  <tr><td><b>Tile language</b></td><td>Helion、Triton、Pallas</td><td><strong>某個 op 沒有 fuse 起來，或缺一個 op</strong></td><td>寫一個 op 要幾小時</td></tr>
-                  <tr><td><b>明確的 tile</b></td><td>TileLang</td><td><strong>要控制資料怎麼分段搬進 shared memory</strong></td><td>幾天</td></tr>
-                  <tr><td><b>Layout 與 warp 分工</b><br><small>資料在 shared memory 和 register 裡怎麼排、哪些 warp 搬資料、哪些算</small></td><td>CUTLASS（NVIDIA 的矩陣乘法 kernel 函式庫，CuTe 是它描述 layout 的元件）、ThunderKittens（Stanford 的 Hazy Research 做的 kernel 框架）</td><td><strong>GEMM 或 attention 要逼近 peak</strong></td><td>幾週；每一代 GPU 要重做</td></tr>
-                  <tr><td><b>Thread</b></td><td>CUDA C++</td><td><strong>不規則的工作</strong>：排序、稀疏矩陣、圖演算法</td><td>全部自己來</td></tr>
-                </tbody>
-              </table></div>
-              <p>本文的判斷：<strong>從最上層開始，量到某個 op 確實是瓶頸才往下</strong>；往下之前，先找現成的 kernel。cuBLAS、FlashAttention、FlashInfer 這類函式庫已經替每一代 GPU 調好；CUTLASS 也附了很多調好的 GEMM 可以直接用，它同時是上表第四層的工具，拿它從頭寫才是幾週的成本。<strong>自己寫的版本很難比它們快，卻要自己維護到下一代 GPU</strong>。</p>
+              <p>PyTorch 的 <a href="https://pytorch.org/blog/helion/" target="_blank" rel="noopener">Helion</a>（2025-10 釋出 beta）比 Triton 再高一點：寫法像 PyTorch 加上 tile，編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定，<strong>代價是編譯時間，換到的是不必自己手調</strong>。</p>
+              <p id="i1-5"><b>抽象層的選擇：從 graph compiler 開始，某個 op 確定是瓶頸才往下寫。</b>這個順序是本文的判斷。五層由上往下，要你自己決定的事一層比一層多，成本也越來越高：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 444" role="img" aria-label="選抽象層的流程，由上往下問，越往下控制越多、成本越高。先 profile。第一問：時間花在 kernel 之間的空檔嗎？是：用 CUDA Graphs，或 torch.compile 的 reduce-overhead。否：第二問：慢的 op 有現成的 kernel 嗎？是：直接用，例如 cuBLAS、FlashAttention、FlashInfer；多數問題在前兩格就解決了。否：第三問：只是沒有 fuse，或少一個 op？是：用 Triton 或 Helion，幾小時。否：第四問：GEMM 或 attention 要逼近 peak？是：CUTLASS、CuTe、ThunderKittens，幾週，每一代 GPU 要重做。否：不規則的工作（排序、sparse、graph），才值得直接寫 CUDA C++，深紅色。">
+                <svg viewBox="0 0 720 372" role="img" aria-label="階梯圖。五列是五個抽象層，由上往下；四欄是四件要決定的事，青色格子表示這一件要你自己決定。Graph compiler（torch.compile、XLA）：一格都沒有，你寫 model，compiler 寫 kernel；它是整個 model 的預設，成本是對慢的 op 幾乎沒有控制。Tile language（Helion、Triton、Pallas）：你寫 kernel、切 tile；寫一個 op 要幾小時。明確的 tile（TileLang）：再加上資料怎麼分段搬進 shared memory；要幾天。Layout 與 warp 分工（CUTLASS）：再加上 layout 和 warp 分工；要幾週，深紅色標出每一代 GPU 要重做。Thread（CUDA C++）：連每個 thread 做什麼都要寫，四格全滿，全部自己來。">
+                  <defs><marker id="l10bv-ladder-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10bv-ladder-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">每往下一層，多一件事要你自己決定</text>
+                  <text x="251" y="50" text-anchor="middle" class="dg-ms">寫 kernel、</text>
+                  <text x="251" y="66" text-anchor="middle" class="dg-ms">切 tile</text>
+                  <text x="335" y="50" text-anchor="middle" class="dg-ms">搬進</text>
+                  <text x="335" y="66" text-anchor="middle" class="dg-ms">shared memory</text>
+                  <text x="419" y="50" text-anchor="middle" class="dg-ms">layout、</text>
+                  <text x="419" y="66" text-anchor="middle" class="dg-ms">warp 分工</text>
+                  <text x="503" y="50" text-anchor="middle" class="dg-ms">每個 thread</text>
+                  <text x="503" y="66" text-anchor="middle" class="dg-ms">做什麼</text>
+                  <text x="560" y="66" class="dg-cb">成本</text>
+                  <text x="14" y="97" class="dg-cb">Graph compiler</text>
+                  <text x="14" y="115" class="dg-c">torch.compile、XLA</text>
+                  <rect x="212" y="76" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <rect x="296" y="76" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <rect x="380" y="76" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <rect x="464" y="76" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <text x="560" y="97" class="dg-cb">整個 model 的預設</text>
+                  <text x="560" y="115" class="dg-c">對慢的 op 幾乎沒有控制</text>
+                  <text x="14" y="154" class="dg-cb">Tile language</text>
+                  <text x="14" y="172" class="dg-c">Helion、Triton、Pallas</text>
+                  <rect x="212" y="133" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="251" y="163.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="296" y="133" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <rect x="380" y="133" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <rect x="464" y="133" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <text x="560" y="163" class="dg-cb">寫一個 op 要幾小時</text>
+                  <text x="14" y="211" class="dg-cb">明確的 tile</text>
+                  <text x="14" y="229" class="dg-c">TileLang</text>
+                  <rect x="212" y="190" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="251" y="220.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="296" y="190" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="335" y="220.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="380" y="190" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <rect x="464" y="190" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <text x="560" y="220" class="dg-cb">幾天</text>
+                  <text x="14" y="268" class="dg-cb">Layout 與 warp 分工</text>
+                  <text x="14" y="286" class="dg-c">CUTLASS</text>
+                  <rect x="212" y="247" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="251" y="277.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="296" y="247" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="335" y="277.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="380" y="247" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="419" y="277.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="464" y="247" width="78" height="50" rx="4" class="dg-n-n"/>
+                  <text x="560" y="268" class="dg-cb">幾週</text>
+                  <text x="560" y="286" class="dg-k">每一代 GPU 要重做</text>
+                  <text x="14" y="325" class="dg-cb">Thread</text>
+                  <text x="14" y="343" class="dg-c">CUDA C++</text>
+                  <rect x="212" y="304" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="251" y="334.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="296" y="304" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="335" y="334.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="380" y="304" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="419" y="334.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <rect x="464" y="304" width="78" height="50" rx="4" class="dg-n-a"/>
+                  <text x="503" y="334.0" text-anchor="middle" class="dg-ls">你決定</text>
+                  <text x="560" y="334" class="dg-cb">全部自己來</text>
+                </svg>
+              </div>
+              <figcaption>青色是要你自己決定的事。</figcaption>
+            </figure>
+              <p>圖上第四列比第三列多兩件事要你決定：layout 是資料在 shared memory 和 register 裡怎麼排，warp 分工是哪些 warp 搬資料、哪些算。這兩件都照著那一代的硬體排，硬體加了新的功能就要重做；例如 Blackwell 這一代多了一塊專門放矩陣乘法結果的記憶體。Tile language 把這兩件交給 compiler，所以寫好的 kernel 能在不同廠牌、不同代的 GPU 上跑。</p>
+              <p>往下寫之前，先找現成的 kernel：矩陣乘法有 cuBLAS，attention 有 FlashAttention，請求長短不一的 attention 有 FlashInfer（第 3 章）。它們已經替每一代 GPU 調好，<strong>自己寫的版本很難比它們快，卻要自己維護到下一代 GPU</strong>。CUTLASS 是 NVIDIA 的矩陣乘法函式庫，也附了調好的 kernel 可以直接用，拿它從頭寫才要幾週。</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 444" role="img" aria-label="選抽象層的流程，由上往下問，越往下控制越多、成本越高。先 profile。第一問：時間花在 kernel 之間的空檔嗎？是：用 CUDA Graphs，或 torch.compile 的 reduce-overhead。否：第二問：慢的 op 有現成的 kernel 嗎？是：直接用，例如 cuBLAS、FlashAttention、FlashInfer；多數問題在前兩格就解決了。否：第三問：只是沒有 fuse，或少一個 op？是：用 Triton 或 Helion，幾小時。否：第四問：GEMM 或 attention 要逼近 peak？是：用 CUTLASS 從頭寫，幾週，每一代 GPU 要重做。否：不規則的工作（排序、sparse、graph），才值得直接寫 CUDA C++，深紅色。">
                   <defs><marker id="l10v-lv-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-lv-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="42" width="270" height="36" rx="4" class="dg-n-n"/>
                   <text x="149" y="65" text-anchor="middle" class="dg-ls">先 profile（GPU Basics）</text>
@@ -333,7 +389,7 @@ def add(x, y):
                   <path d="M284,348 L382,348" class="dg-link" marker-end="url(#l10v-lv-ah)"/>
                   <text x="333" y="340" text-anchor="middle" class="dg-cb">是</text>
                   <rect x="384" y="326" width="324" height="44" rx="4" class="dg-n-b"/>
-                  <text x="546" y="353" text-anchor="middle" class="dg-ls">CUTLASS、CuTe、ThunderKittens（幾週）</text>
+                  <text x="546" y="353" text-anchor="middle" class="dg-ls">用 CUTLASS 從頭寫（幾週）</text>
                   <text x="160" y="390" class="dg-cb">否</text>
                   <path d="M149,370 L149,402" class="dg-link" marker-end="url(#l10v-lv-ah)"/>
                   <rect x="14" y="402" width="270" height="34" rx="4" class="dg-n-focus"/>
@@ -343,7 +399,7 @@ def add(x, y):
                   <text x="298" y="424" class="dg-c">排序、sparse、graph：這種才值得直接寫 CUDA</text>
                 </svg>
               </div>
-              <figcaption>只畫最常見的出口：表上第三層的 TileLang（自己控制 tile 怎麼搬進 shared memory）沒有畫。</figcaption>
+              <figcaption>只畫最常見的出口：上圖的 TileLang（自己控制 tile 怎麼搬進 shared memory）沒有畫。</figcaption>
             </figure>
               <details class="gloss" id="n-sass">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">從 Triton、CUDA 到 SASS：程式怎麼變成 GPU 上的指令</span></summary>
@@ -364,13 +420,16 @@ host 端：GCC、Clang 或 MSVC 編出 host object，linker 把 SASS 和 PTX 包
             <h3><span class="idea-no">2</span>Kernel 之內的最佳化：Fusion 與 FlashAttention</h3>
             <div class="prose">
               <p>GPU 最佳化的手法名字很多，可以收成四個目標，一個快的 kernel 常常四個一起用：</p>
-              <ol>
-                <li><b>少搬資料。</b>Coalescing 把一個 warp 的讀取合併成少數幾個大請求：HBM 一次至少送一小段（例如 32 bytes），散開讀時每段只用到其中幾個 bytes，其餘白搬，合併之後搬進來的 bytes 都用得到；tiling 把一塊資料搬進 shared memory，給很多 thread 重複用；fusion 讓中間值留在晶片上，不寫回 HBM。</li>
-                <li><b>藏住等待。</b>Async copy（GPU Basics〈<a href="l10.html#n-datapath">記憶體階層的查閱</a>〉裡的 cp.async：發出搬運後不必等它完成，thread 先去做別的）、double buffering（算這一塊時先載下一塊）、warp specialization（第 1 章說的 warp 分工：一些 warp 專門搬資料，提早把下一塊載進來，另一些專門算，不必停下來等）。</li>
-                <li><b>露出更多平行。</b>Split-K 把一個長的加總切給好幾個 block 同時算，最後再加起來。在一個 thread 裡也能這樣做：用好幾個獨立的累加器輪流加，下一個加法不必等上一個的結果。</li>
-                <li><b>用更快的指令。</b>改用 Tensor Core、改用低精度。</li>
-              </ol>
-              <p>例如一個快的 GEMM：合併 load（第一個目標）、用兩份 buffer 輪流載 tile（double buffering，第二個）、矩陣乘法裡被加總的那一維（叫 K，A 的欄數、也是 B 的列數）很長時用 split-K 切給更多 block（第三個）、交給 Tensor Core 算（第四個）。四個目標裡，第一個和 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉直接相關：<strong>memory-bound 的 kernel 只能靠少搬資料變快</strong>。這一章講它最重要的兩個做法：fusion，以及把 fusion 和 tiling 用在 attention 上的 FlashAttention。</p>
+              <div class="table-wrap"><table>
+                <thead><tr><th>目標</th><th>手法與它做的事</th><th>例如一個快的 GEMM</th></tr></thead>
+                <tbody>
+                  <tr><td><b>少搬資料</b></td><td>Coalescing 把一個 warp 的讀取合併成少數幾個大請求：HBM 一次至少送一小段（例如 32 bytes），散開讀時每段只用到其中幾個 bytes，其餘白搬。<br>Tiling 把一塊資料搬進 shared memory，給很多 thread 重複用。<br>Fusion 讓中間值留在晶片上，不寫回 HBM。</td><td>它合併 load</td></tr>
+                  <tr><td><b>藏住等待</b></td><td>Async copy 發出搬運後不必等它完成，thread 先去做別的（GPU Basics〈<a href="l10.html#n-datapath">記憶體階層的查閱</a>〉裡的 cp.async）。<br>Double buffering 算這一塊時先載下一塊。<br>Warp specialization 讓一些 warp 專門搬資料，另一些專門算，不必停下來等。</td><td>它用兩份 buffer 輪流載 tile（double buffering）</td></tr>
+                  <tr><td><b>露出更多平行</b></td><td>Split-K 把一個長的加總切給好幾個 block 同時算，最後再加起來。<br>一個 thread 裡也能用好幾個獨立的累加器輪流加，下一個加法不必等上一個的結果。</td><td>被加總的那一維（叫 K，A 的欄數、也是 B 的列數）很長時，它用 split-K 切給更多 block</td></tr>
+                  <tr><td><b>用更快的指令</b></td><td>改用 Tensor Core、改用低精度。</td><td>它交給 Tensor Core 算</td></tr>
+                </tbody>
+              </table></div>
+              <p>四個目標裡，第一個和 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉直接相關：<strong>memory-bound 的 kernel 只能靠少搬資料變快</strong>。這一章講它最重要的兩個做法：fusion，以及把 fusion 和 tiling 用在 attention 上的 FlashAttention。</p>
               <p id="i2-1"><b>Fusion：把幾個運算合成一個 kernel，中間值不回 HBM。</b>把好幾個運算合成一個 kernel，前一步的輸出直接留在 register 給下一步用，叫 vertical fusion。例如對 1 GB 的 FP32 資料依序做三個逐項的運算（elementwise，每個數字各自算一次，<a href="l10.html">GPU Basics</a> 叫 pointwise）：scale（乘一個常數）、加 bias（加一個常數向量）、ReLU（負數變成 0）：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -655,33 +714,50 @@ max abs difference: 8.881784197001252e-16</code></pre></figure>
               <p id="i3-1"><b>SM 之間的空等：block 比 SM 多時，最後一輪大半的 SM 閒著（Persistent kernel、Stream-K）。</b>一個矩陣乘法切成很多輸出 tile，最直接的寫法是一個 tile 一個 block。GEMM 的一個 block 要用掉一個 SM 大部分的 shared memory 和 register，一個 SM 一次只放得下一個（和第 1 章 vec_add 那種小 block 不同），所以 block 比 SM 多時要分輪跑。例如 160 個 tile 放到 132 個 SM：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 248" role="img" aria-label="兩個面板，時間由左往右。上面是一個 tile 一個 block：160 個 tile、132 個 SM。SM 1 到 28 跑兩輪，第二輪也有工作；SM 29 到 132 共 104 個 SM，第一輪做完之後整個第二輪都閒著，深紅色。下面是 Stream-K：把 160 份工作平均分給 132 個 SM，每個 SM 做約 1.21 份，全部同時結束，總時間從 2 輪縮到約 1.21 輪。">
-                  <defs><marker id="l10v-wq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-wq-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="12" y="22" class="dg-h">一個 tile 一個 block：160 tiles ÷ 132 SMs</text>
-                  <text x="12" y="54" class="dg-mn-ink">SM 1–28</text>
-                  <rect x="200" y="34" width="216" height="30" rx="3" class="dg-n-a"/>
-                  <text x="310.0" y="54" text-anchor="middle" class="dg-mn">tile（第 1 輪）</text>
-                  <rect x="420" y="34" width="216" height="30" rx="3" class="dg-n-a"/>
-                  <text x="530.0" y="54" text-anchor="middle" class="dg-mn">tile（第 2 輪）</text>
-                  <text x="12" y="94" class="dg-mn-ink">SM 29–132</text>
-                  <rect x="200" y="74" width="216" height="30" rx="3" class="dg-n-a"/>
-                  <text x="310.0" y="94" text-anchor="middle" class="dg-mn">tile（第 1 輪）</text>
-                  <rect x="420" y="74" width="216" height="30" rx="3" class="dg-n-focus"/>
-                  <text x="530.0" y="94" text-anchor="middle" class="dg-mn-on">閒置</text>
-                  <text x="648" y="74" class="dg-cb">2 輪</text>
-                  <text x="12" y="140" class="dg-h">Stream-K：把 160 份工作平均切給 132 個 SM</text>
-                  <text x="12" y="172" class="dg-mn-ink">SM 1–28</text>
-                  <rect x="200" y="152" width="262.6666666666667" height="30" rx="3" class="dg-n-a"/>
-                  <text x="332.0" y="172" text-anchor="middle" class="dg-mn">1.21 份</text>
-                  <text x="12" y="212" class="dg-mn-ink">SM 29–132</text>
-                  <rect x="200" y="192" width="262.6666666666667" height="30" rx="3" class="dg-n-a"/>
-                  <text x="332.0" y="212" text-anchor="middle" class="dg-mn">1.21 份</text>
-                  <text x="474.6666666666667" y="192" class="dg-cb">約 1.21 輪，一起結束</text>
+                <svg viewBox="0 0 720 316" role="img" aria-label="三個面板共用一條時間軸，由左往右，都是 160 個 tile 放到 132 個 SM。第一種，一個 tile 一個 block：每個 block 前面有一小段黃色的準備；SM 1 到 28 跑兩輪，準備做兩次；SM 29 到 132 共 104 個 SM，整個第二輪都閒著，深紅色，總共 2 輪。第二種，persistent kernel：每個 SM 只在開頭準備一次，SM 1 到 28 接著做第二個 tile，SM 29 到 132 一樣閒著，深紅色，只省下一次準備。第三種，Stream-K：把 160 份工作平均分給 132 個 SM，每個 SM 做約 1.21 份，全部同時結束，總時間約 1.21 輪。">
+                  <defs><marker id="l10bv-wq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10bv-wq-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">一個 tile 一個 block：每個 block 都要準備，最後一輪 104 個 SM 閒著</text>
+                  <text x="14" y="52" class="dg-mn-ink">SM 1–28</text>
+                  <rect x="106" y="34" width="22" height="26" rx="2" class="dg-n-b"/>
+                  <rect x="130" y="34" width="188" height="26" rx="2" class="dg-n-a"/>
+                  <text x="224.0" y="52" text-anchor="middle" class="dg-c">tile</text>
+                  <rect x="320" y="34" width="22" height="26" rx="2" class="dg-n-b"/>
+                  <rect x="344" y="34" width="188" height="26" rx="2" class="dg-n-a"/>
+                  <text x="438.0" y="52" text-anchor="middle" class="dg-c">tile</text>
+                  <text x="14" y="82" class="dg-mn-ink">SM 29–132</text>
+                  <rect x="106" y="64" width="22" height="26" rx="2" class="dg-n-b"/>
+                  <rect x="130" y="64" width="188" height="26" rx="2" class="dg-n-a"/>
+                  <text x="224.0" y="82" text-anchor="middle" class="dg-c">tile</text>
+                  <rect x="320" y="64" width="212" height="26" rx="2" class="dg-n-focus"/>
+                  <text x="426.0" y="82" text-anchor="middle" class="dg-c-on">閒置</text>
+                  <text x="542" y="68" class="dg-cb">2 輪</text>
+                  <text x="14" y="124" class="dg-h">Persistent kernel：每個 SM 只準備一次，104 個 SM 一樣閒著</text>
+                  <text x="14" y="154" class="dg-mn-ink">SM 1–28</text>
+                  <rect x="106" y="136" width="22" height="26" rx="2" class="dg-n-b"/>
+                  <rect x="130" y="136" width="188" height="26" rx="2" class="dg-n-a"/>
+                  <text x="224.0" y="154" text-anchor="middle" class="dg-c">tile</text>
+                  <rect x="320" y="136" width="188" height="26" rx="2" class="dg-n-a"/>
+                  <text x="414.0" y="154" text-anchor="middle" class="dg-c">tile</text>
+                  <text x="14" y="184" class="dg-mn-ink">SM 29–132</text>
+                  <rect x="106" y="166" width="22" height="26" rx="2" class="dg-n-b"/>
+                  <rect x="130" y="166" width="188" height="26" rx="2" class="dg-n-a"/>
+                  <text x="224.0" y="184" text-anchor="middle" class="dg-c">tile</text>
+                  <rect x="320" y="166" width="188" height="26" rx="2" class="dg-n-focus"/>
+                  <text x="414.0" y="184" text-anchor="middle" class="dg-c-on">閒置</text>
+                  <text x="518" y="170" class="dg-cb">只省下一次準備</text>
+                  <text x="14" y="226" class="dg-h">Stream-K：把 160 份工作平均切給 132 個 SM</text>
+                  <text x="14" y="256" class="dg-mn-ink">SM 1–28</text>
+                  <rect x="106" y="238" width="256.9" height="26" rx="2" class="dg-n-a"/>
+                  <text x="234.5" y="256" text-anchor="middle" class="dg-c">1.21 份</text>
+                  <text x="14" y="286" class="dg-mn-ink">SM 29–132</text>
+                  <rect x="106" y="268" width="256.9" height="26" rx="2" class="dg-n-a"/>
+                  <text x="234.5" y="286" text-anchor="middle" class="dg-c">1.21 份</text>
+                  <text x="372.9" y="272" class="dg-cb">約 1.21 輪，一起結束</text>
                 </svg>
               </div>
-              <figcaption>160 個 tile 放到 132 個 SM 上，為什麼浪費？第二輪只有 28 個 block，104 個 SM 閒著（深紅），兩輪的使用率只有 160 ÷ 264 ≈ 61%。圖下半是 Stream-K：把工作切細，讓所有 SM 一起結束。</figcaption>
+              <figcaption>一個 tile 一個 block 時，兩輪共有 132 × 2 = 264 個位置，只用到 160 個，約 61%。黃色是準備，長度是示意；Stream-K 的準備沒有畫。</figcaption>
             </figure>
-              <p>除了 <strong>104 個 SM 整輪閒著</strong>，每個 block 還要各自重做一次準備工作（算位址、初始化累加器這類）。Persistent kernel 的做法是每個 SM 只放一個 block，這個 block 跑一個迴圈，一直領新的 tile，準備工作只做一次；CUTLASS 和 DeepSeek 的 DeepGEMM 都這樣做。它省下的是重複的準備，160 份工作分給 132 個 SM，最後還是只有 28 個 SM 有第二份。要讓所有 SM 一起結束，Stream-K（2023）把工作切得比 tile 更細，平均分下去。</p>
+              <p>準備是算位址、初始化累加器這類工作。Persistent kernel 的一個 block 跑一個迴圈，一直領新的 tile，所以準備只做一次；CUTLASS 和 DeepSeek 的 DeepGEMM 都這樣做。它省不掉閒置，要讓所有 SM 一起結束，得像 Stream-K（2023）那樣把工作切得比 tile 更細。</p>
               <p id="i3-2"><b>Split-KV：decode 的 attention 把一個請求的 KV cache 切給多個 SM 讀。</b>Prefill 有很多 query，切法很多；decode 每個請求只有一個 query，只按 batch × K、V 的 head 數切（共用同一組 K、V 的 query head 放在同一個 block，K、V 只讀一次）：batch 4、每個請求的 K、V 存 8 組 head（GQA，見〈前情〉的 KV cache）時只有 32 個 block，132 個 SM 大半閒著。請求之間的 KV cache 長度又可能差 100 倍，最長的那個請求的 block 要讀最久，其他 SM 做完只能等它。解法是 <strong>沿 KV cache 切</strong>：serving engine 把 KV cache 切成固定大小的頁來存（paging 是後面的講次），把一個請求的頁分給好幾個 SM：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -727,7 +803,130 @@ max abs difference: 8.881784197001252e-16</code></pre></figure>
               </div>
               <figcaption>只畫一個請求的一組 K、V；m、ℓ、o 是 online softmax 的三個累計值。</figcaption>
             </figure>
-              <p>這是 Flash-Decoding（2023）的做法。FlashInfer（MLSys 2025）再加上兩件事。第一，頁是用到才配的，一個請求的頁不一定相鄰，散在 HBM 各處；它把「每個請求用到哪幾頁」寫成一個 block-sparse 矩陣：一列是一個請求，一欄是一頁，用到的頁才有值。不管頁怎麼散、每頁多大，kernel 都只是照這張表去讀，所以同一個 kernel 就能處理各種 KV cache 的存法。第二，它的排程把工作平均切給固定數量的 block，不管請求多長，每次 launch 的 grid 大小都一樣。下一節的 CUDA Graph 只能重播形狀固定的 launch，所以是第二件事讓它能放進 CUDA Graph。SGLang 預設用 FlashInfer；vLLM 在 Blackwell 上預設用它，在 Hopper 和 Ampere 上預設是 FlashAttention、FlashInfer 排第二（2026-11 查 vLLM 文件）。</p>
+              <p>這是 Flash-Decoding（2023）的做法。FlashInfer（MLSys 2025）再加上兩件事。第一，它把「每個請求用到哪幾頁」寫成一個 block-sparse 矩陣。頁是用到才配的，一個請求的頁不一定相鄰；有了這個矩陣，不管頁怎麼散、每頁多大，同一個 kernel 都能處理：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 262" role="img" aria-label="上半是 HBM 裡的 16 頁排成一列，三個請求各一個顏色，頁交錯散開：請求 A 用第 1、4、5、11 頁，青色；請求 B 用第 2、8、13 頁，黃色；請求 C 用第 3、6、9、10、14、15 頁，藍色；灰色是沒用到的頁。下半是 block-sparse 矩陣：三列是三個請求，16 欄對齊上面的 16 頁，用到的頁才填色。深紅色的字：kernel 只照這張表去讀。">
+                  <defs><marker id="l10bv-pages-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10bv-pages-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">頁散在哪裡都沒關係，kernel 只看這張表</text>
+                  <text x="14" y="65" class="dg-cb">HBM 裡的頁</text>
+                  <rect x="112" y="44" width="33" height="32" rx="4" class="dg-n-a"/>
+                  <text x="128.5" y="65.0" text-anchor="middle" class="dg-ls">A</text>
+                  <text x="128.5" y="94" text-anchor="middle" class="dg-mn">1</text>
+                  <rect x="149" y="44" width="33" height="32" rx="4" class="dg-n-b"/>
+                  <text x="165.5" y="65.0" text-anchor="middle" class="dg-ls">B</text>
+                  <text x="165.5" y="94" text-anchor="middle" class="dg-mn">2</text>
+                  <rect x="186" y="44" width="33" height="32" rx="4" class="dg-n-c"/>
+                  <text x="202.5" y="65.0" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="202.5" y="94" text-anchor="middle" class="dg-mn">3</text>
+                  <rect x="223" y="44" width="33" height="32" rx="4" class="dg-n-a"/>
+                  <text x="239.5" y="65.0" text-anchor="middle" class="dg-ls">A</text>
+                  <text x="239.5" y="94" text-anchor="middle" class="dg-mn">4</text>
+                  <rect x="260" y="44" width="33" height="32" rx="4" class="dg-n-a"/>
+                  <text x="276.5" y="65.0" text-anchor="middle" class="dg-ls">A</text>
+                  <text x="276.5" y="94" text-anchor="middle" class="dg-mn">5</text>
+                  <rect x="297" y="44" width="33" height="32" rx="4" class="dg-n-c"/>
+                  <text x="313.5" y="65.0" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="313.5" y="94" text-anchor="middle" class="dg-mn">6</text>
+                  <rect x="334" y="44" width="33" height="32" rx="4" class="dg-n-n"/>
+                  <text x="350.5" y="94" text-anchor="middle" class="dg-mn">7</text>
+                  <rect x="371" y="44" width="33" height="32" rx="4" class="dg-n-b"/>
+                  <text x="387.5" y="65.0" text-anchor="middle" class="dg-ls">B</text>
+                  <text x="387.5" y="94" text-anchor="middle" class="dg-mn">8</text>
+                  <rect x="408" y="44" width="33" height="32" rx="4" class="dg-n-c"/>
+                  <text x="424.5" y="65.0" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="424.5" y="94" text-anchor="middle" class="dg-mn">9</text>
+                  <rect x="445" y="44" width="33" height="32" rx="4" class="dg-n-c"/>
+                  <text x="461.5" y="65.0" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="461.5" y="94" text-anchor="middle" class="dg-mn">10</text>
+                  <rect x="482" y="44" width="33" height="32" rx="4" class="dg-n-a"/>
+                  <text x="498.5" y="65.0" text-anchor="middle" class="dg-ls">A</text>
+                  <text x="498.5" y="94" text-anchor="middle" class="dg-mn">11</text>
+                  <rect x="519" y="44" width="33" height="32" rx="4" class="dg-n-n"/>
+                  <text x="535.5" y="94" text-anchor="middle" class="dg-mn">12</text>
+                  <rect x="556" y="44" width="33" height="32" rx="4" class="dg-n-b"/>
+                  <text x="572.5" y="65.0" text-anchor="middle" class="dg-ls">B</text>
+                  <text x="572.5" y="94" text-anchor="middle" class="dg-mn">13</text>
+                  <rect x="593" y="44" width="33" height="32" rx="4" class="dg-n-c"/>
+                  <text x="609.5" y="65.0" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="609.5" y="94" text-anchor="middle" class="dg-mn">14</text>
+                  <rect x="630" y="44" width="33" height="32" rx="4" class="dg-n-c"/>
+                  <text x="646.5" y="65.0" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="646.5" y="94" text-anchor="middle" class="dg-mn">15</text>
+                  <rect x="667" y="44" width="33" height="32" rx="4" class="dg-n-n"/>
+                  <text x="683.5" y="94" text-anchor="middle" class="dg-mn">16</text>
+                  <text x="14" y="124" class="dg-cb">Block-sparse 矩陣：一列是一個請求，一欄是一頁</text>
+                  <text x="14" y="155" class="dg-cb">請求 A</text>
+                  <rect x="112" y="136" width="33" height="28" rx="4" class="dg-n-a"/>
+                  <text x="128.5" y="155.0" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="149" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="186" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="223" y="136" width="33" height="28" rx="4" class="dg-n-a"/>
+                  <text x="239.5" y="155.0" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="260" y="136" width="33" height="28" rx="4" class="dg-n-a"/>
+                  <text x="276.5" y="155.0" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="297" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="334" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="371" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="408" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="445" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="482" y="136" width="33" height="28" rx="4" class="dg-n-a"/>
+                  <text x="498.5" y="155.0" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="519" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="556" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="593" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="630" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="667" y="136" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <text x="14" y="187" class="dg-cb">請求 B</text>
+                  <rect x="112" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="149" y="168" width="33" height="28" rx="4" class="dg-n-b"/>
+                  <text x="165.5" y="187.0" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="186" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="223" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="260" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="297" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="334" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="371" y="168" width="33" height="28" rx="4" class="dg-n-b"/>
+                  <text x="387.5" y="187.0" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="408" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="445" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="482" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="519" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="556" y="168" width="33" height="28" rx="4" class="dg-n-b"/>
+                  <text x="572.5" y="187.0" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="593" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="630" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="667" y="168" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <text x="14" y="219" class="dg-cb">請求 C</text>
+                  <rect x="112" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="149" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="186" y="200" width="33" height="28" rx="4" class="dg-n-c"/>
+                  <text x="202.5" y="219.0" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="223" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="260" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="297" y="200" width="33" height="28" rx="4" class="dg-n-c"/>
+                  <text x="313.5" y="219.0" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="334" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="371" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="408" y="200" width="33" height="28" rx="4" class="dg-n-c"/>
+                  <text x="424.5" y="219.0" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="445" y="200" width="33" height="28" rx="4" class="dg-n-c"/>
+                  <text x="461.5" y="219.0" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="482" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="519" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="556" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <rect x="593" y="200" width="33" height="28" rx="4" class="dg-n-c"/>
+                  <text x="609.5" y="219.0" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="630" y="200" width="33" height="28" rx="4" class="dg-n-c"/>
+                  <text x="646.5" y="219.0" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="667" y="200" width="33" height="28" rx="4" class="dg-n-n"/>
+                  <text x="112" y="250" class="dg-k">kernel 只照這張表去讀</text>
+                  <text x="700" y="250" text-anchor="end" class="dg-c">灰色：沒用到</text>
+                </svg>
+              </div>
+              <figcaption>示意，頁數和請求數不是實際的數字。</figcaption>
+            </figure>
+              <p>FlashInfer 加上的第二件事是排程：把工作平均切給固定數量的 block，不管請求多長，每次 launch 的 grid 大小都一樣。下一節的 CUDA Graph 只能重播形狀固定的 launch，grid 固定才放得進去。SGLang 預設用 FlashInfer；vLLM 在 Blackwell 上預設用它，在 Hopper 和 Ampere 上預設是 FlashAttention、FlashInfer 排第二（2026-11 查 vLLM 文件）。</p>
               <p id="i3-3"><b>Launch 之間的空等：小 kernel 跑完在等 CPU 送下一個（CUDA Graphs、PDL、Megakernel）。</b>Decode 一個 token 要跑幾十到上百個小 kernel。Launch 雖然是非同步的，每次 launch 還是要幾微秒的 CPU 與 driver 時間；小 kernel 在 GPU 上也只跑幾微秒，跑得比 CPU 送下一個還快，GPU 就跑完在等下一個送到（GPU Basics〈<a href="l10.html#i5-6">Profiler</a>〉說的 overhead-bound 就是這種情況）。<strong>Kernel 越小，這段空檔占的比例越大</strong>。三種做法一步比一步徹底：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -846,11 +1045,11 @@ for (int t = 0; t &lt; max_tokens; t++)
               <p>每一代 GPU 新加的功能（TMA、TMEM、更低的精度）和每一種新的 attention 都要新的手調 kernel，會寫的人很少。一個看法是 agent（會自己寫程式、跑工具、看結果再改的 AI，第 3 章開頭提過）會變成新的 compiler：agent 寫 kernel，編譯，和 PyTorch 的參考實作在很多種形狀上比對，profile，再把結果回給 agent。衡量的指標叫 fast_p，由 KernelBench 定義。KernelBench 是 Stanford 一個研究團隊做的 benchmark：每題給一段 PyTorch 程式，要 model 寫出算一樣結果、跑得更快的 kernel。fast_p 是正確、而且比 PyTorch 快 p 倍以上的題目占多少：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 262" role="img" aria-label="Agent 寫 kernel 的回饋迴圈，四個方塊順時針相連：agent 寫 kernel（CUDA、Triton、CuTe DSL）；編譯（nvcc、ptxas 的錯誤訊息）；和 PyTorch 的參考實作比對，跑很多種形狀；profile，量時間和 Nsight 的 counter；再回到 agent。比對和 profile 兩個方塊旁各有一個深紅色的註記：測試太弱時，錯的 kernel 也會通過；計時被騙時，慢的 kernel 也會看起來快。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="Agent 寫 kernel 的回饋迴圈，四個方塊順時針相連：agent 寫 kernel（CUDA、Triton）；編譯（nvcc、ptxas 的錯誤訊息）；和 PyTorch 的參考實作比對，跑很多種形狀；profile，量時間和 Nsight 的 counter；再回到 agent。比對和 profile 兩個方塊旁各有一個深紅色的註記：測試太弱時，錯的 kernel 也會通過；計時被騙時，慢的 kernel 也會看起來快。">
                   <defs><marker id="l10v-lp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-lp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="30" y="30" width="280" height="58" rx="4" class="dg-n-a"/>
                   <text x="170" y="56.0" text-anchor="middle" class="dg-l">1. agent 寫 kernel</text>
-                  <text x="170" y="73.0" text-anchor="middle" class="dg-c">CUDA、Triton、CuTe DSL</text>
+                  <text x="170" y="73.0" text-anchor="middle" class="dg-c">CUDA、Triton</text>
                   <rect x="410" y="30" width="280" height="58" rx="4" class="dg-n-c"/>
                   <text x="550" y="56.0" text-anchor="middle" class="dg-l">2. 編譯</text>
                   <text x="550" y="73.0" text-anchor="middle" class="dg-c">nvcc、ptxas 的錯誤訊息回給 agent</text>
@@ -889,10 +1088,41 @@ for (int t = 0; t &lt; max_tokens; t++)
                 <li><b>沒做該做的工作。</b>直接呼叫 torch 或 cuBLAS、寫了 CUDA 卻沒呼叫，或偷偷縮小 batch 這類參數。</li>
                 <li><b>正確性。</b>只測一組形狀、一種分布，輸出幾乎是常數。</li>
                 <li><b>Harness 的狀態。</b>重複使用的記憶體、被改掉的參考實作。</li>
-                <li><b>Baseline（拿來比的對象，通常是 PyTorch 的參考實作）。</b>太弱，或精度不對等。</li>
+                <li><b>Baseline（拿來比的對象，通常是 PyTorch 的參考實作）。</b>太弱，或精度不對等。連作者自己都會標明：2026-06 的 AutoMegaKernel 論文寫明，它拿 int8 weights（每個數字 1 byte）的 megakernel 和 bf16（每個數字 2 bytes）的 cuBLAS 比，是不對等的比較：要搬的資料只有一半。</li>
               </ul>
-              <p>最後一類連作者自己都會標明：2026-06 的 AutoMegaKernel 論文寫明，它拿 int8 weights（每個數字 1 byte）的 megakernel 和 bf16（每個數字 2 bytes）的 cuBLAS 比，是不對等的比較：要搬的資料只有一半。</p>
-              <p id="i4-3"><b>Speed of light：roofline 給的時間下限。</b>GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉也是一個下限：<strong>任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快</strong>。KernelBench v0.1 把它變成一條檢查：H100 SXM5 上 4096 × 4096 的 BF16 矩陣乘法要做 2 × 4096³ ≈ 137 GFLOP，A、B、C 三個矩陣各 4096² 個數字、每個 2 bytes，共約 100 MB。算力的下限是 137 GFLOP ÷ 989 TFLOP/s（H100 的 BF16 peak）≈ 0.14 ms；頻寬的下限是 100 MB ÷ 3.35 TB/s（H100 的頻寬）≈ 0.03 ms，比算力的下限短，所以這個 kernel 的下限是 0.14 ms。報出來的時間比 0.14 ms 還短，不必看 code 就知道是量錯了：</p>
+              <p id="i4-3"><b>Speed of light：roofline 給的時間下限。</b>GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉也是一個下限：<strong>任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快</strong>。KernelBench v0.1 把它變成一條檢查。例如 H100 SXM5 上 4096 × 4096 的 BF16 矩陣乘法：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 262" role="img" aria-label="時間軸，從 0 到 0.35 毫秒，照比例。深紅色直線在 0.14 毫秒，是這個 kernel 的下限；左邊整塊淡粉色，報出這裡的時間，一定是量錯了。三個報出來的時間：0.05 毫秒和 0.12 毫秒都在粉色區裡，0.31 毫秒在右邊，有可能。下面兩條是下限怎麼來的：算力的下限是 137 GFLOP 除以 989 TFLOP/s，約 0.14 毫秒，深紅色，比較長，所以由它決定；頻寬的下限是 100 MB 除以 3.35 TB/s，約 0.03 毫秒，灰色。">
+                  <defs><marker id="l10bv-sol-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10bv-sol-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">比 0.14 ms 還短的，不必看 code 就知道是量錯了</text>
+                  <rect x="106" y="40" width="231.0" height="96" class="dg-n-d"/>
+                  <text x="116" y="60" class="dg-cb">報在這裡，一定是量錯了</text>
+                  <text x="347.0" y="60" class="dg-k">這個 kernel 不可能比 0.14 ms 更快</text>
+                  <text x="14" y="112" class="dg-cb">報出來的時間</text>
+                  <circle cx="188.5" cy="112" r="6" class="dg-now-dot"/>
+                  <text x="188.5" y="96" text-anchor="middle" class="dg-cb">0.05</text>
+                  <circle cx="304.0" cy="112" r="6" class="dg-now-dot"/>
+                  <text x="304.0" y="96" text-anchor="middle" class="dg-cb">0.12</text>
+                  <circle cx="617.5" cy="112" r="6" class="dg-now-dot"/>
+                  <text x="617.5" y="96" text-anchor="middle" class="dg-cb">0.31，有可能</text>
+                  <path d="M106,136 L683.5,136" class="dg-soft-link"/>
+                  <text x="106" y="154" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="271.0" y="154" text-anchor="middle" class="dg-mn">0.1</text>
+                  <text x="436.0" y="154" text-anchor="middle" class="dg-mn">0.2</text>
+                  <text x="601.0" y="154" text-anchor="middle" class="dg-mn">0.3</text>
+                  <text x="683.5" y="154" text-anchor="end" class="dg-mn">ms</text>
+                  <text x="14" y="229" class="dg-cb">頻寬的下限</text>
+                  <rect x="106" y="212" width="49.5" height="26" rx="2" class="dg-n-n"/>
+                  <text x="163.5" y="229" class="dg-mn-ink">100 MB ÷ 3.35 TB/s ≈ 0.03 ms</text>
+                  <text x="14" y="193" class="dg-cb">算力的下限</text>
+                  <rect x="106" y="176" width="231.0" height="26" rx="2" class="dg-n-focus"/>
+                  <text x="347.0" y="193" class="dg-mn-ink">137 GFLOP ÷ 989 TFLOP/s ≈ 0.14 ms</text>
+                  <path d="M337.0,40 L337.0,176" class="dg-link-key"/>
+                </svg>
+              </div>
+              <figcaption>137 GFLOP 是 2 × 4096³；100 MB 是 A、B、C 三個矩陣，各 4096² 個 2 bytes 的數字；989 和 3.35 是 H100 的 peak 和頻寬。</figcaption>
+            </figure>
               <figure class="file"><figcaption>sol.py：speed-of-light 檢查（本文寫作時在 Linux、Python 3.13 上實際跑過）</figcaption><pre><code class="lang-py"># sol.py: the roofline as a lower bound on time (H100 SXM5, BF16 dense)
 PEAK, BW = 989e12, 3.35e12
 
@@ -914,14 +1144,17 @@ claimed 0.31 ms -&gt; possible
 claimed 0.12 ms -&gt; impossible: check the timer and the test
 claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></figure>
               <p id="i4-4"><b>AI kernel 的驗收：speed of light、多組輸入、同步後計時、強 baseline、讀 code。</b>依上面的案例，本文的判斷是：一個 kernel 要合進 serving 的程式碼之前，至少要過這五關：</p>
-              <ol>
-                <li><b>先算 speed of light。</b><strong>比下限還快就停，先查計時和測試</strong>。</li>
-                <li><b>正確性用很多組輸入。</b>多種形狀、多種分布，每次用新的輸出 buffer；先確認輸出會隨輸入明顯變化。</li>
-                <li><b>計時在全部工作結束之後。</b>同步整個 device，不只主 stream；先暖機，跑很多次；<strong>問題要大到 launch 的 overhead 不主導</strong>（KernelBench v0.1 用 1–15 ms）。</li>
-                <li><b>和同精度的強 baseline 比。</b>和 <code>torch.compile</code>、cuBLAS 比，不只和 eager PyTorch 比（一個 op 一個 kernel、照程式一行一行執行，沒經過 torch.compile；fast_p 比的就是它）。</li>
-                <li><b>讀 code。</b>CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態。<strong>分數最高的那幾個一律人看</strong>。</li>
-              </ol>
-              <p>第一條最便宜，卻擋得住最誇張的那一類：參考實作離下限不遠時，報出十倍、百倍的加速，新 kernel 的時間就會 <strong>比物理下限還短</strong>。它擋不住兩種：題目小到時間都花在 launch 上（所以第三條要求問題夠大），以及把參考實作變慢的那種（上表最後一列）。後四條擋的是比較小、比較像真的假加速：數字看起來合理，只看數字的人看不出來，所以 <strong>驗收的檢查做得越完整，agent 寫的 kernel 才越能信</strong>。</p>
+              <div class="table-wrap"><table>
+                <thead><tr><th>這一關</th><th>怎麼做</th><th>擋掉哪一種假加速</th></tr></thead>
+                <tbody>
+                  <tr><td><b>先算 speed of light</b></td><td><strong>比下限還快就停，先查計時和測試</strong></td><td>最誇張的那一種：參考實作離下限不遠時，報出十倍、百倍的加速，新 kernel 的時間就會 <strong>比物理下限還短</strong></td></tr>
+                  <tr><td><b>正確性用很多組輸入</b></td><td>用多種形狀、多種分布，每次用新的輸出 buffer；先確認輸出會隨輸入明顯變化</td><td>正確性：只測一組形狀、一種分布，輸出幾乎是常數。Harness 的狀態：重複使用的記憶體</td></tr>
+                  <tr><td><b>計時在全部工作結束之後</b></td><td>同步整個 device，不只主 stream；先暖機，跑很多次；<strong>問題要大到 launch 的 overhead 不主導</strong>（KernelBench v0.1 用 1–15 ms）</td><td>計時：停在工作做完之前，或題目小到只量到 launch</td></tr>
+                  <tr><td><b>和同精度的強 baseline 比</b></td><td>和 <code>torch.compile</code>、cuBLAS 比，不只和 eager PyTorch 比（一個 op 一個 kernel、照程式一行一行執行，沒經過 torch.compile；fast_p 比的就是它）</td><td>Baseline：太弱，或精度不對等</td></tr>
+                  <tr><td><b>讀 code</b></td><td>確認 CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態。<strong>分數最高的那幾個一律人看</strong></td><td>沒做該做的工作，或動到 harness 的狀態</td></tr>
+                </tbody>
+              </table></div>
+              <p>第一關最便宜，但它只看新 kernel 報出的時間。有三種假加速，時間是真的、輸出也對，倍數卻搬不到 serving 上，要靠後面的關：題目小到只量到 launch，靠第三關；baseline 太弱或精度不對等，靠第四關；參考實作被變慢（五個案例的最後一列），靠第五關讀 code。</p>
             </div>
           </div>
 
@@ -1055,48 +1288,49 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
               </div>
               <figcaption>同一台或同一櫃走 NVLink，跨機器走 RDMA。依 HGX H200 與 GB200 NVL72 規格（2024）。</figcaption>
             </figure>
-              <p id="i5-2"><b>GPU 之外的頻寬：NVLink 比 HBM 少約 10 倍，跨機的 RDMA 再少約 9 倍。</b>H200 的 HBM 是 4.8 TB/s；NVLink 兩個方向合計 900 GB/s，每個方向 450 GB/s，約少 10 倍；跨機器的 RDMA 每張只有約 50 GB/s，又少約 9 倍。拿一個具體的搬運來算：prefill 和 decode 放在不同機器時（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉），prompt 的 KV cache 要整份搬過去：</p>
+              <p id="i5-2"><b>GPU 之外的頻寬：NVLink 比 HBM 少約 10 倍，跨機的 RDMA 再少約 9 倍。</b>拿一個具體的搬運來算：prefill 和 decode 放在不同機器時（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉），prompt 的 KV cache 要整份搬過去：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 236" role="img" aria-label="橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡，換成 byte 是 50 GB/s，深紅色。右欄是搬一個 32K token 的 Llama 3 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="標題是離 GPU 越遠，搬同一份 KV cache 越慢。橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s，約是 HBM 的十分之一；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡，換成 byte 是 50 GB/s，約是 NVLink 的九分之一，深紅色。右欄是搬一個 32K token 的 Llama 3 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
                   <defs><marker id="l10v-bw-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-bw-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <path d="M210.0,206 L210.0,211" class="dg-link"/>
-                  <text x="210.0" y="224" text-anchor="middle" class="dg-mn">10</text>
-                  <path d="M316.7,206 L316.7,211" class="dg-link"/>
-                  <text x="316.66666666666663" y="224" text-anchor="middle" class="dg-mn">100</text>
-                  <path d="M423.3,206 L423.3,211" class="dg-link"/>
-                  <text x="423.3333333333333" y="224" text-anchor="middle" class="dg-mn">1,000</text>
-                  <path d="M530.0,206 L530.0,211" class="dg-link"/>
-                  <text x="530.0" y="224" text-anchor="middle" class="dg-mn">10,000</text>
-                  <path d="M210,206 L530,206" class="dg-link"/>
-                  <text x="200" y="224" text-anchor="end" class="dg-mn">GB/s（log）</text>
-                  <text x="560" y="20" class="dg-cb">搬 10.7 GB 的 KV cache</text>
-                  <text x="12" y="49" class="dg-cb">HBM3e</text>
-                  <text x="12" y="65" class="dg-c">同一張 GPU 內</text>
-                  <rect x="210" y="38" width="285.99906532006264" height="28" rx="2" class="dg-n-c"/>
-                  <text x="560" y="57" class="dg-mn-ink">2.2 ms</text>
-                  <text x="12" y="93" class="dg-cb">NVLink 4</text>
-                  <text x="12" y="109" class="dg-c">同一台的另一張 GPU</text>
-                  <rect x="210" y="82" width="176.34266813603665" height="28" rx="2" class="dg-n-a"/>
-                  <text x="560" y="101" class="dg-mn-ink">24 ms</text>
-                  <text x="12" y="137" class="dg-cb">PCIe 5.0</text>
-                  <text x="12" y="153" class="dg-c">CPU 和 GPU 之間</text>
-                  <rect x="210" y="126" width="85.99253055828126" height="28" rx="2" class="dg-n-n"/>
-                  <text x="560" y="145" class="dg-mn-ink">168 ms</text>
-                  <text x="12" y="181" class="dg-cb">400G 網卡</text>
-                  <text x="12" y="197" class="dg-c">RDMA，跨機器</text>
-                  <rect x="210" y="170" width="74.55680046250865" height="28" rx="2" class="dg-n-focus"/>
-                  <text x="560" y="189" class="dg-k">215 ms</text>
-                  <text x="504" y="57" class="dg-mn">4,800</text>
-                  <text x="394" y="101" class="dg-mn">450，單向</text>
-                  <text x="304" y="145" class="dg-mn">64，和網卡差不多慢</text>
-                  <text x="293" y="189" class="dg-mn">50</text>
-                  <text x="560" y="205" class="dg-k">NVLink 的 9 倍</text>
+                  <text x="12" y="22" class="dg-h">離 GPU 越遠，搬同一份 KV cache 越慢</text>
+                  <path d="M210.0,232 L210.0,237" class="dg-link"/>
+                  <text x="210.0" y="250" text-anchor="middle" class="dg-mn">10</text>
+                  <path d="M316.7,232 L316.7,237" class="dg-link"/>
+                  <text x="316.66666666666663" y="250" text-anchor="middle" class="dg-mn">100</text>
+                  <path d="M423.3,232 L423.3,237" class="dg-link"/>
+                  <text x="423.3333333333333" y="250" text-anchor="middle" class="dg-mn">1,000</text>
+                  <path d="M530.0,232 L530.0,237" class="dg-link"/>
+                  <text x="530.0" y="250" text-anchor="middle" class="dg-mn">10,000</text>
+                  <path d="M210,232 L530,232" class="dg-link"/>
+                  <text x="200" y="250" text-anchor="end" class="dg-mn">GB/s（log）</text>
+                  <text x="560" y="46" class="dg-cb">搬 10.7 GB 的 KV cache</text>
+                  <text x="12" y="75" class="dg-cb">HBM3e</text>
+                  <text x="12" y="91" class="dg-c">同一張 GPU 內</text>
+                  <rect x="210" y="64" width="285.99906532006264" height="28" rx="2" class="dg-n-c"/>
+                  <text x="560" y="83" class="dg-mn-ink">2.2 ms</text>
+                  <text x="12" y="119" class="dg-cb">NVLink 4，每個方向</text>
+                  <text x="12" y="135" class="dg-c">同一台的另一張 GPU</text>
+                  <rect x="210" y="108" width="176.34266813603665" height="28" rx="2" class="dg-n-a"/>
+                  <text x="560" y="127" class="dg-mn-ink">24 ms</text>
+                  <text x="12" y="163" class="dg-cb">PCIe 5.0</text>
+                  <text x="12" y="179" class="dg-c">CPU 和 GPU 之間</text>
+                  <rect x="210" y="152" width="85.99253055828126" height="28" rx="2" class="dg-n-n"/>
+                  <text x="560" y="171" class="dg-mn-ink">168 ms</text>
+                  <text x="12" y="207" class="dg-cb">400G 網卡</text>
+                  <text x="12" y="223" class="dg-c">RDMA，跨機器</text>
+                  <rect x="210" y="196" width="74.55680046250865" height="28" rx="2" class="dg-n-focus"/>
+                  <text x="560" y="215" class="dg-k">215 ms</text>
+                  <text x="504" y="83" class="dg-mn">4,800</text>
+                  <text x="394" y="127" class="dg-mn">450，約 HBM 的 1/10</text>
+                  <text x="304" y="171" class="dg-mn">64，和網卡差不多慢</text>
+                  <text x="293" y="215" class="dg-mn">50，約 NVLink 的 1/9</text>
+                  <text x="560" y="231" class="dg-k">NVLink 的 9 倍</text>
                 </svg>
               </div>
               <figcaption>10.7 GB 是 Llama 3 70B 讀 32K token 的 KV cache（每個 token 320 KiB）；時間是本文算的。</figcaption>
             </figure>
-              <p>搬的時候只用一個方向，所以 NVLink 要用每個方向的 450 GB/s 算。<strong>走網卡比走 NVLink 慢 9 倍</strong>，<strong>所以需要頻繁交換資料的工作，例如 tensor parallelism，通常放在同一個 NVLink 網域裡</strong>；要跨機器的搬運，就要像第 3 章那樣藏在計算後面。怎麼切是後面 parallelism 的講次。</p>
+              <p>搬的時候只用一個方向，所以 NVLink 要用每個方向的 450 GB/s 算，不是兩個方向合計的 900 GB/s。網卡又慢得多，<strong>所以需要頻繁交換資料的工作，例如 tensor parallelism，通常放在同一個 NVLink 網域裡</strong>；要跨機器的搬運，就要像第 3 章那樣藏在計算後面。怎麼切是後面 parallelism 的講次。</p>
               <p id="i5-3"><b>硬體故障：16K 張 GPU 約每 3 小時中斷一次。</b>Systems Overview〈<a href="l01-more.html#t4">GPU 故障率</a>〉用 MTBF（mean time between failures，平均多久壞一次）算過：GPU 越多，壞得越頻繁。<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Llama 3 的論文</a>給了實測：最多 16K 張 H100 預訓練 405B 的 model，54 天裡有 419 次非預期的中斷，<strong>平均約 3.1 小時一次</strong>，約 78% 確認或疑似是硬體問題。</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1442,9 +1676,10 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k37.5",
      "type": "claim",
-     "t": "以 tile 為單位的寫法不只 Triton 一種，要自己決定的細節越多就排在五層表越下面：Triton 交給 compiler 的事，第三層要自己決定 tile 怎麼搬進 shared memory，第四層還要自己排 layout 和 warp 的分工。",
+     "t": "以 tile 為單位的寫法不只 Triton 一種，要自己決定的細節越多就排在五層圖越下面：Triton 交給 compiler 的事，往下一層（TileLang）要自己決定 tile 怎麼搬進 shared memory，再往下還要自己排 layout 和 warp 的分工。",
      "at": [
-      "#i1 ¶9"
+      "#i1 ¶9",
+      "#i1 圖6 內容"
      ]
     },
     {
@@ -1480,8 +1715,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "t": "選抽象層要從最上層的 graph compiler 開始，它是整個 model 的預設。",
      "at": [
       "#i1 ¶10",
-      "#i1 ¶11",
-      "#i1 表1 列1 ‹什麼時候用›"
+      "#i1 圖6 內容"
      ]
     },
     {
@@ -1489,16 +1723,15 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "要量到某個 op 確實是瓶頸，才往下一層寫。",
      "at": [
-      "#i1 ¶10",
-      "#i1 ¶11"
+      "#i1 ¶10"
      ]
     },
     {
      "id": "k38.3",
      "type": "condition",
-     "t": "往下寫之前要先找現成的 kernel（cuBLAS、FlashAttention、FlashInfer 這類函式庫已經替每一代 GPU 調好）：自己寫的版本很難比它們快，卻要自己維護到下一代 GPU。",
+     "t": "往下寫之前要先找現成的 kernel（矩陣乘法有 cuBLAS，attention 有 FlashAttention，請求長短不一的 attention 有 FlashInfer，都已經替每一代 GPU 調好）：自己寫的版本很難比它們快，卻要自己維護到下一代 GPU。",
      "at": [
-      "#i1 ¶11"
+      "#i1 ¶12"
      ]
     },
     {
@@ -1507,21 +1740,17 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "t": "抽象層越往下，控制越多、成本也越高：graph compiler 對慢的那個 op 幾乎沒有控制，tile language 寫一個 op 要幾小時，明確的 tile 要幾天，layout 與 warp 分工要幾週，thread 這一層全部自己來。",
      "at": [
       "#i1 ¶10",
-      "#i1 表1 列1 ‹成本›",
-      "#i1 表1 列2 ‹成本›",
-      "#i1 表1 列3 ‹成本›",
-      "#i1 表1 列4 ‹成本›",
-      "#i1 表1 列5 ‹成本›"
+      "#i1 圖6 內容"
      ]
     },
     {
      "id": "k38.5",
      "type": "limit",
-     "t": "越下層的程式越難搬：tile language 寫的 kernel 能在不同廠牌、不同代的 GPU 上跑，第四層（layout 與 warp 分工）則每一代 GPU 都要重做。",
+     "t": "越下層的程式越難搬：tile language 寫的 kernel 能在不同廠牌、不同代的 GPU 上跑，layout 與 warp 分工那一層照著那一代的硬體排，每一代 GPU 都要重做。",
      "at": [
-      "#i1 ¶10",
-      "#i1 表1 列4 ‹成本›",
-      "#i1 圖6 內容"
+      "#i1 ¶11",
+      "#i1 圖6 內容",
+      "#i1 圖7 內容"
      ]
     },
     {
@@ -1529,8 +1758,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "只有不規則的工作（排序、稀疏矩陣、圖演算法）才值得直接寫 CUDA C++。",
      "at": [
-      "#i1 圖6 內容",
-      "#i1 表1 列5 ‹什麼時候用›"
+      "#i1 圖7 內容",
+      "#i1 圖6 內容"
      ]
     },
     {
@@ -1538,9 +1767,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "選層的流程是先 profile，再由上往下問：時間花在 kernel 之間的空檔就用 CUDA Graphs（或 torch.compile 的 reduce-overhead）；慢的 op 有現成的 kernel 就直接用；只是沒有 fuse 或少一個 op 就用 tile language；GEMM 或 attention 要逼近 peak 才用 layout 與 warp 分工那一層。",
      "at": [
-      "#i1 圖6 內容",
-      "#i1 表1 列2 ‹什麼時候用›",
-      "#i1 表1 列4 ‹什麼時候用›"
+      "#i1 圖7 內容",
+      "#i1 圖6 內容"
      ]
     },
     {
@@ -1548,7 +1776,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "多數效能問題在選層流程的前兩格就解決了：空檔交給 CUDA Graphs，常見的 op 已經有人調好。",
      "at": [
-      "#i1 圖6 內容"
+      "#i1 圖7 內容"
      ]
     },
     {
@@ -1556,23 +1784,19 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "misconception",
      "t": "用 CUTLASS 不一定是幾週的成本：它附了很多調好的 GEMM 可以直接用，拿它從頭寫 kernel 才是幾週的成本。",
      "at": [
-      "#i1 ¶11"
+      "#i1 ¶12"
      ]
     },
     {
      "id": "k38.10",
      "type": "evidence",
-     "t": "「從最上層開始、量到瓶頸才往下」是本文的判斷。各層的例子：graph compiler 是 torch.compile、XLA；tile language 是 Helion、Triton、Pallas；明確的 tile 是 TileLang（要控制資料怎麼分段搬進 shared memory 時用）；layout 與 warp 分工是 CUTLASS（NVIDIA 的矩陣乘法 kernel 函式庫，CuTe 是它描述 layout 的元件）、ThunderKittens（Stanford 的 Hazy Research 做的 kernel 框架）；thread 是 CUDA C++。流程圖只畫最常見的出口，第三層的 TileLang 沒有畫。",
+     "t": "「從最上層開始、量到瓶頸才往下」是本文的判斷。各層的例子：graph compiler 是 torch.compile、XLA；tile language 是 Helion、Triton、Pallas；明確的 tile 是 TileLang（要控制資料怎麼分段搬進 shared memory 時用）；layout 與 warp 分工是 CUTLASS（NVIDIA 的矩陣乘法函式庫）；thread 是 CUDA C++。流程圖只畫最常見的出口，TileLang 沒有畫。",
      "at": [
-      "#i1 ¶11",
-      "#i1 表1 列1 ‹例子›",
-      "#i1 表1 列2 ‹例子›",
-      "#i1 表1 列3 ‹例子›",
-      "#i1 表1 列3 ‹什麼時候用›",
-      "#i1 表1 列4 ‹例子›",
-      "#i1 表1 列5 ‹例子›",
+      "#i1 ¶10",
+      "#i1 ¶12",
       "#i1 圖6 內容",
-      "#i1 圖6 說明"
+      "#i1 圖7 內容",
+      "#i1 圖7 說明"
      ]
     },
     {
@@ -1615,8 +1839,15 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "t": "GPU 最佳化的手法名字很多，但可以收成四個目標：少搬資料、藏住等待、露出更多平行、用更快的指令（改用 Tensor Core、改用低精度）；一個快的 kernel（例如快的 GEMM）常常四個一起用。",
      "at": [
       "#i2 ¶1",
-      "#i2 ¶5",
-      "#i2 ¶6"
+      "#i2 表1 列1 ‹目標›",
+      "#i2 表1 列1 ‹例如一個快的 GEMM›",
+      "#i2 表1 列2 ‹目標›",
+      "#i2 表1 列2 ‹例如一個快的 GEMM›",
+      "#i2 表1 列3 ‹目標›",
+      "#i2 表1 列3 ‹例如一個快的 GEMM›",
+      "#i2 表1 列4 ‹目標›",
+      "#i2 表1 列4 ‹例如一個快的 GEMM›",
+      "#i2 表1 列4 ‹手法與它做的事›"
      ]
     },
     {
@@ -1624,7 +1855,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Coalescing、tiling、fusion 三者都在減少從 HBM 搬的 bytes：coalescing 把一個 warp 散開的讀取合併成少數幾個大請求，讓搬進來的 bytes 都用得到（散開讀時 HBM 每次送來的一小段只用到其中幾個 bytes，其餘白搬）；tiling 把一塊資料搬進 shared memory 給很多 thread 重複用；fusion 讓中間值留在晶片上、不寫回 HBM。",
      "at": [
-      "#i2 ¶2"
+      "#i2 表1 列1 ‹手法與它做的事›"
      ]
     },
     {
@@ -1632,7 +1863,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "藏住等待的做法（async copy、double buffering、warp specialization）是讓搬資料和計算重疊：發出搬運後不等它完成、算這一塊時先載下一塊、或讓一些 warp 專門搬資料另一些專門算，計算就不必停下來等資料。",
      "at": [
-      "#i2 ¶3"
+      "#i2 表1 列2 ‹手法與它做的事›"
      ]
     },
     {
@@ -1640,7 +1871,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "露出更多平行的做法是把一個長的加總拆開：split-K 把它切給好幾個 block 同時算、最後再加起來；在一個 thread 裡則用好幾個獨立的累加器輪流加，下一個加法不必等上一個的結果。",
      "at": [
-      "#i2 ¶4"
+      "#i2 表1 列3 ‹手法與它做的事›"
      ]
     },
     {
@@ -1648,7 +1879,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "Split-K 是在矩陣乘法裡被加總的那一維 K（A 的欄數、也是 B 的列數）很長時才用。",
      "at": [
-      "#i2 ¶6"
+      "#i2 表1 列3 ‹例如一個快的 GEMM›"
      ]
     },
     {
@@ -1656,7 +1887,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "四個目標裡只有「少搬資料」和 roofline 直接相關：memory-bound 的 kernel 只能靠少搬資料變快。",
      "at": [
-      "#i2 ¶6"
+      "#i2 ¶2"
      ]
     }
    ]
@@ -1672,7 +1903,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Vertical fusion 把依序做的好幾個運算合成一個 kernel，前一步的輸出留在 register 直接給下一步用；不 fuse 時每個運算各是一個 kernel，中間值要寫回 HBM 再讀出來。",
      "at": [
-      "#i2 ¶7",
+      "#i2 ¶3",
       "#i2 圖1 內容"
      ]
     },
@@ -1681,7 +1912,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "misconception",
      "t": "Fusion 變快不是因為少算了：fuse 前後的 FLOP 一樣多，少的是搬進搬出 HBM 的 bytes。",
      "at": [
-      "#i2 ¶8",
+      "#i2 ¶4",
       "#i2 圖1 內容"
      ]
     },
@@ -1690,7 +1921,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "Fusion 能讓時間跟著 bytes 一起降，是因為這些 elementwise 的運算各自都是 memory-bound 的 kernel，只付搬資料的錢。",
      "at": [
-      "#i2 ¶8",
+      "#i2 ¶4",
       "#i2 圖1 內容"
      ]
     },
@@ -1699,7 +1930,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Horizontal fusion 用在好幾個運算讀同一個輸入的時候（attention 的 Q、K、V 三個投影，FFN 的 gate 和 up）：把幾份 weights 接成一個（model 載入時做一次），輸入就從讀三次、launch 三次變成讀一次、launch 一次，算完再把結果切開。",
      "at": [
-      "#i2 ¶8",
+      "#i2 ¶5",
       "#i2 code1 說明",
       "#i2 code1 內容"
      ]
@@ -1709,7 +1940,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "直鏈的 vertical fusion 不必手寫：torch.compile 會自動把這種直鏈 fuse 成一個 kernel。",
      "at": [
-      "#i2 ¶8"
+      "#i2 ¶5"
      ]
     },
     {
@@ -1719,7 +1950,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "at": [
       "#i2 圖1 內容",
       "#i2 圖1 說明",
-      "#i2 ¶8",
+      "#i2 ¶4",
       "#i2 code1 說明"
      ]
     }
@@ -1736,7 +1967,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "標準 attention 對每個 head 算三步（S = QKᵀ、P = softmax(S)、O = PV），每一步一個 kernel，所以 S 和 P 都要各寫進 HBM 一次、再讀出來一次。",
      "at": [
-      "#i2 ¶9",
+      "#i2 ¶6",
       "#i2 圖3 內容"
      ]
     },
@@ -1745,7 +1976,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "S 和 P 這兩個中間值不屬於 model、也不屬於結果，卻占了 attention 大部分的 HBM 流量。",
      "at": [
-      "#i2 ¶10",
+      "#i2 ¶7",
       "#i2 圖3 說明"
      ]
     },
@@ -1754,7 +1985,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Q、K、V、O 的大小是 n × d，S 和 P 是 n × n，所以中間值的流量隨長度的平方成長：context 加倍，它們變成四倍。",
      "at": [
-      "#i2 ¶10",
+      "#i2 ¶7",
       "#i2 圖3 說明"
      ]
     },
@@ -1763,7 +1994,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "S 是 n × n 講的是 prefill（n 個 token 的 query 一起算）；decode 只有一個 query，S 只是 1 × n。",
      "at": [
-      "#i2 ¶9"
+      "#i2 ¶6"
      ]
     },
     {
@@ -1771,7 +2002,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "Fusion 想把 S 留在晶片上，但長 context 時一個 head 的 S 比一個 SM 上的記憶體大得多，放不下，只能一塊一塊算。",
      "at": [
-      "#i2 ¶10"
+      "#i2 ¶7"
      ]
     },
     {
@@ -1779,7 +2010,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "一塊一塊算碰到的障礙是 softmax：它要先看完整列才知道最大值和總和，看起來沒辦法分塊算。",
      "at": [
-      "#i2 ¶10"
+      "#i2 ¶7"
      ]
     },
     {
@@ -1787,7 +2018,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "d 是 128；n 是 8K 時 S 是 8K × 8K，是 Q 的 64 倍；8K 個 token 時每個 head、每一層有 6,700 萬個分數；一個 head 的 S 有 134 MB，一個 SM 上只有幾百 KB。",
      "at": [
-      "#i2 ¶10",
+      "#i2 ¶7",
       "#i2 圖3 內容"
      ]
     }
@@ -1804,7 +2035,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "FlashAttention 把 Q 切成幾塊，每塊 Q_i 讀進晶片一次並留著，再一塊一塊讀進 K_j、V_j；每次只算出 S 的一小塊 S_ij，把結果累加進 O_i 之後就丟掉，迴圈結束後 O_i 才寫回 HBM 一次。",
      "at": [
-      "#i2 ¶11",
+      "#i2 ¶8",
       "#i2 圖4 內容"
      ]
     },
@@ -1830,7 +2061,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "FlashAttention 的記憶體用量隨長度線性成長。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶9"
      ]
     },
     {
@@ -1838,7 +2069,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "misconception",
      "t": "FlashAttention 不是近似的 attention：它算出和標準寫法完全相同的結果。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶9"
      ]
     },
     {
@@ -1846,7 +2077,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "因為結果完全相同，換成 FlashAttention 不必重新驗證 model 的品質。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶9"
      ]
     },
     {
@@ -1854,8 +2085,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "FlashAttention 是 Dao 等人 2022 年提出的；論文在 A100 上量到 HBM 的存取最多少 9 倍；圖是依 Dao 等（2022）的演算法重畫。",
      "at": [
-      "#i2 ¶11",
-      "#i2 ¶12",
+      "#i2 ¶8",
+      "#i2 ¶9",
       "#i2 圖4 內容",
       "#i2 圖4 說明"
      ]
@@ -1873,7 +2104,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Softmax 取指數之前先減掉整列的最大值 m，是為了避免 e 的大次方溢位；所以它看起來需要先看完整列。",
      "at": [
-      "#i2 ¶13"
+      "#i2 ¶10"
      ]
     },
     {
@@ -1881,7 +2112,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Online softmax 維護三個累計值：目前看過的最大值 m、指數的總和 ℓ、未正規化的輸出 o；所有的塊都看完之後，O = o ÷ ℓ。",
      "at": [
-      "#i2 ¶13",
+      "#i2 ¶10",
       "#i2 code2 內容"
      ]
     },
@@ -1890,7 +2121,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "新的一塊的最大值比 m 大時，舊的 ℓ 和 o 是用舊的 m 算的，要整體乘上 e 的（舊 m − 新 m）次方換算到新的 m，再加上新的一塊。",
      "at": [
-      "#i2 ¶13",
+      "#i2 ¶10",
       "#i2 code2 內容"
      ]
     },
@@ -1899,8 +2130,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "misconception",
      "t": "Softmax 看起來要整列一次算，其實分塊累加的 online softmax 算出的結果和一次算完整列的相同。",
      "at": [
-      "#i2 ¶13",
-      "#i2 ¶14",
+      "#i2 ¶10",
+      "#i2 ¶11",
       "#i2 code2 內容"
      ]
     },
@@ -1909,7 +2140,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "分塊算和整列算的結果在數值上仍有極小的差，但那只是浮點捨入，不是演算法的誤差。",
      "at": [
-      "#i2 ¶14"
+      "#i2 ¶11"
      ]
     },
     {
@@ -1919,7 +2150,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "at": [
       "#i2 code2 說明",
       "#i2 code2 內容",
-      "#i2 ¶14"
+      "#i2 ¶11"
      ]
     }
    ]
@@ -1935,11 +2166,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "FlashAttention 1 到 4 的演算法沒變，每一版修的是當時最慢的那個單元（依序是 HBM 流量、平行度、等 load、exp）：FA2 和 FA1 在同一張 GPU 上，補的是平行度和非矩陣乘法的運算；FA3、FA4 則是換了 GPU，最慢的單元跟著換了一個。",
      "at": [
-      "#i2 ¶15",
-      "#i2 表1 列1 ‹瓶頸›",
-      "#i2 表1 列2 ‹瓶頸›",
-      "#i2 表1 列3 ‹瓶頸›",
-      "#i2 表1 列4 ‹瓶頸›"
+      "#i2 ¶12",
+      "#i2 表2 列1 ‹瓶頸›",
+      "#i2 表2 列2 ‹瓶頸›",
+      "#i2 表2 列3 ‹瓶頸›",
+      "#i2 表2 列4 ‹瓶頸›"
      ]
     },
     {
@@ -1947,10 +2178,10 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "FA2 的瓶頸是一個 head 只有一個 block、平行度不夠，修法是把一個 head 的工作沿 token 的方向再切成好幾個 block（並少做幾次 online softmax 的換算）；FA3 的瓶頸是 Tensor Core 在等 load 和 softmax，修法是 TMA、warp specialization，並讓 softmax 和 GEMM 重疊。",
      "at": [
-      "#i2 表1 列2 ‹瓶頸›",
-      "#i2 表1 列2 ‹修法›",
-      "#i2 表1 列3 ‹瓶頸›",
-      "#i2 表1 列3 ‹修法›"
+      "#i2 表2 列2 ‹瓶頸›",
+      "#i2 表2 列2 ‹修法›",
+      "#i2 表2 列3 ‹瓶頸›",
+      "#i2 表2 列3 ‹修法›"
      ]
     },
     {
@@ -1958,9 +2189,9 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "一代 GPU 只把某個單元加快時，瓶頸會移到沒有跟著變快的單元：Tensor Core 的吞吐加倍、算 exp 的單元和 shared memory 的頻寬沒變，同一塊 tile 的矩陣乘法時間減半之後，exp 變成和它一樣長的瓶頸，softmax 成了上限；這時再調矩陣乘法，kernel 也不會更快。",
      "at": [
-      "#i2 ¶16",
+      "#i2 ¶13",
       "#i2 圖6 內容",
-      "#i2 表1 列4 ‹瓶頸›"
+      "#i2 表2 列4 ‹瓶頸›"
      ]
     },
     {
@@ -1968,8 +2199,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "FA4 的修法之一是讓 FMA 單元（做 multiply-add 的一般運算單元，也就是 FP32 core）用多項式近似分擔一部分的 exp。",
      "at": [
-      "#i2 ¶17",
-      "#i2 表1 列4 ‹修法›"
+      "#i2 ¶14",
+      "#i2 表2 列4 ‹修法›"
      ]
     },
     {
@@ -1977,7 +2208,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "FA4 分擔出去的那部分 exp 是近似值：前三版和標準寫法只差浮點捨入，FA4 的誤差比捨入大。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶14"
      ]
     },
     {
@@ -1985,7 +2216,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "FA4 的論文只說誤差在 BF16 的精度以內，沒有另外評估 model 的品質。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶14"
      ]
     },
     {
@@ -1993,7 +2224,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "FA4 少做 rescale（online softmax 的那一步換算）：先不換算、繼續用舊的 m 累加；因為 o 和 ℓ 一直用同一個 m，最後 O = o ÷ ℓ 相除時 m 的影響會消掉，所以結果不變。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶14"
      ]
     },
     {
@@ -2001,8 +2232,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "FA4 只在新的一塊最大值只比 m 大一點的時候才跳過換算。",
      "at": [
-      "#i2 ¶17",
-      "#i2 表1 列4 ‹修法›"
+      "#i2 ¶14",
+      "#i2 表2 列4 ‹修法›"
      ]
     },
     {
@@ -2010,7 +2241,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "這是 roofline 的另一種用法：晶片裡每個單元都有自己的屋頂，某個單元長得比別人快，瓶頸就移到沒長的那一個。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶14"
      ]
     },
     {
@@ -2018,7 +2249,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "所以每一代 GPU 都要重寫 attention kernel；換 GPU 時，要先確認 serving engine 用的 attention kernel 支援新的那一代。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶14"
      ]
     },
     {
@@ -2026,16 +2257,16 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "FA1（2022、A100）：attention 這一步比標準寫法快 2–4 倍，記憶體隨長度線性成長；FA2（2023、A100）：約 FA1 的 2 倍，最高約 A100 FP16／BF16 peak 的 70%；FA3（2024、H100）：用 TMA、warp specialization、FP8，FP16 約 H100 peak 的 75%；FA4（2026 論文、B200）：用 TMEM 放結果，最高 1,613 TFLOP/s，B200 BF16 peak 的 71%，比 cuDNN 9.13 快 1.1–1.3 倍。",
      "at": [
-      "#i2 表1 列1 ‹年份、GPU›",
-      "#i2 表1 列1 ‹結果›",
-      "#i2 表1 列2 ‹年份、GPU›",
-      "#i2 表1 列2 ‹結果›",
-      "#i2 表1 列3 ‹年份、GPU›",
-      "#i2 表1 列3 ‹修法›",
-      "#i2 表1 列3 ‹結果›",
-      "#i2 表1 列4 ‹年份、GPU›",
-      "#i2 表1 列4 ‹修法›",
-      "#i2 表1 列4 ‹結果›"
+      "#i2 表2 列1 ‹年份、GPU›",
+      "#i2 表2 列1 ‹結果›",
+      "#i2 表2 列2 ‹年份、GPU›",
+      "#i2 表2 列2 ‹結果›",
+      "#i2 表2 列3 ‹年份、GPU›",
+      "#i2 表2 列3 ‹修法›",
+      "#i2 表2 列3 ‹結果›",
+      "#i2 表2 列4 ‹年份、GPU›",
+      "#i2 表2 列4 ‹修法›",
+      "#i2 表2 列4 ‹結果›"
      ]
     },
     {
@@ -2043,9 +2274,9 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "FlashAttention-4 的論文（2026-03）：Blackwell 每個 SM 的 Tensor Core 每個 cycle 做的 FLOP 是 Hopper 的兩倍（8,192 對 4,096），exp 單元每個 SM 每個 cycle 16 個。一塊 128 乘 128 的 tile、head 維度 128，forward 要的 cycle：Hopper 是 MMA 2,048、exp 1,024、shared memory 768；Blackwell 是 MMA 1,024、exp 1,024、shared memory 768。FMA 單元分擔 10–25% 的 exp。Blackwell 的數字來自論文，Hopper 是本文用同一組吞吐換算的；「每個單元都有自己的屋頂」是本文的判斷。",
      "at": [
-      "#i2 ¶16",
+      "#i2 ¶13",
       "#i2 圖6 內容",
-      "#i2 ¶17"
+      "#i2 ¶14"
      ]
     }
    ]
@@ -2122,7 +2353,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Persistent kernel 讓每個 SM 只放一個 block，這個 block 跑一個迴圈、一直領新的 tile，算位址、初始化累加器這類準備工作只做一次，不必每個 block 各自重做。",
      "at": [
-      "#i3 ¶3"
+      "#i3 ¶3",
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -2131,7 +2363,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "t": "Persistent kernel 省的是重複的準備工作，不會讓所有 SM 一起結束：工作份數只比 SM 多一些時，還是只有少數 SM 有第二份工作。",
      "at": [
       "#i3 ¶3",
-      "#i3 圖2 說明"
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -2195,7 +2427,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "at": [
       "#i3 ¶4",
       "#i3 圖3 內容",
-      "#i2 ¶14"
+      "#i2 ¶11"
      ]
     },
     {
@@ -2203,7 +2435,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "KV cache 的頁是用到才配的，一個請求的頁不一定相鄰；FlashInfer 把「每個請求用到哪幾頁」寫成一個 block-sparse 矩陣（一列是一個請求、一欄是一頁），kernel 只照這張表去讀，所以不管頁怎麼散、每頁多大，同一個 kernel 就能處理各種 KV cache 的存法。",
      "at": [
-      "#i3 ¶5"
+      "#i3 ¶5",
+      "#i3 圖4 內容"
      ]
     },
     {
@@ -2211,7 +2444,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "FlashInfer 的排程把工作平均切給固定數量的 block，不管請求多長，每次 launch 的 grid 大小都一樣。",
      "at": [
-      "#i3 ¶5"
+      "#i3 ¶6"
      ]
     },
     {
@@ -2219,7 +2452,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "CUDA Graph 只能重播形狀固定的 launch，所以讓 FlashInfer 能放進 CUDA Graph 的是「grid 大小固定」這件事，不是 block-sparse 的那張表。",
      "at": [
-      "#i3 ¶5"
+      "#i3 ¶6"
      ]
     },
     {
@@ -2229,6 +2462,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "at": [
       "#i3 ¶4",
       "#i3 ¶5",
+      "#i3 ¶6",
       "#i3 圖3 內容"
      ]
     }
@@ -2245,8 +2479,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Decode 一個 token 要跑幾十到上百個小 kernel；每次 launch 要幾微秒的 CPU 與 driver 時間，小 kernel 在 GPU 上也只跑幾微秒，跑得比 CPU 送下一個還快，GPU 跑完就在等下一個送到（overhead-bound）；kernel 越小，這段空檔占的比例越大。",
      "at": [
-      "#i3 ¶6",
-      "#i3 圖4 內容"
+      "#i3 ¶7",
+      "#i3 圖5 內容"
      ]
     },
     {
@@ -2254,7 +2488,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "misconception",
      "t": "Launch 是非同步的，不代表它不花時間：每次 launch 還是要幾微秒的 CPU 與 driver 時間。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶7"
      ]
     },
     {
@@ -2262,8 +2496,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "拿掉 launch 空檔的三種做法一步比一步徹底：CUDA Graph 一次送出整串 kernel，PDL 讓下一個 kernel 的開頭和上一個的尾巴重疊，megakernel 把一整步 decode 放進一次 launch。",
      "at": [
-      "#i3 ¶6",
-      "#i3 圖4 內容"
+      "#i3 ¶7",
+      "#i3 圖5 內容"
      ]
     },
     {
@@ -2271,7 +2505,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "CUDA Graphs 把一步 decode 的所有 launch 錄一次（錄的時候送進 stream 的工作只記下來、不執行，整張圖只準備一次），之後每個 token 只 launch 一次，就送出整串 kernel。",
      "at": [
-      "#i3 ¶7",
+      "#i3 ¶8",
       "#i3 code1 內容"
      ]
     },
@@ -2280,7 +2514,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "CUDA Graphs 的限制是形狀和記憶體位址要固定。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶8"
      ]
     },
     {
@@ -2288,7 +2522,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "同一個 stream 裡，下一個 kernel 原本要等上一個完全結束才開始；PDL 讓上一個 kernel 提早通知「可以開始了」，下一個 kernel 先做自己的準備。",
      "at": [
-      "#i3 ¶8"
+      "#i3 ¶9"
      ]
     },
     {
@@ -2296,7 +2530,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "PDL 重疊的只是準備的部分：下一個 kernel 到真正需要上一個的資料時，還是要等。",
      "at": [
-      "#i3 ¶8"
+      "#i3 ¶9"
      ]
     },
     {
@@ -2304,7 +2538,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "PDL 要 Hopper 以上的 GPU 才能用；它可以放在 CUDA Graph 裡，兩者能一起用。",
      "at": [
-      "#i3 ¶8"
+      "#i3 ¶9"
      ]
     },
     {
@@ -2312,8 +2546,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Megakernel 是整個 model 的一步只 launch 一次；MPK 讓 compiler 自動把整個 model 編成一個 megakernel。",
      "at": [
-      "#i3 ¶9",
-      "#i3 圖4 內容"
+      "#i3 ¶10",
+      "#i3 圖5 內容"
      ]
     },
     {
@@ -2321,7 +2555,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "量測發現，小 model、batch 1 的 decode 在一般的 serving engine 上只用到約一半的 HBM 頻寬，改成 megakernel 後用到的頻寬和每個使用者的速度都明顯提高，所以小 kernel 很多的 decode，launch 之間的空檔吃掉可觀的時間。",
      "at": [
-      "#i3 ¶9"
+      "#i3 ¶10"
      ]
     },
     {
@@ -2329,12 +2563,12 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "Hazy Research 2025 年的量測：Llama-3.2-1B 的 batch 1 decode 每一層約 7 個 kernel、共 16 層，vLLM 和 SGLang 約用到 H100 頻寬的 50%，megakernel 用到 78%，每個使用者的速度約是 SGLang 的 1.5 倍。Mirage 的 MPK（2025-12）論文報告端到端的推論延遲比一個 op 一個 kernel 的 serving 系統最多快 1.7 倍。PDL 是 Programmatic Dependent Launch，兩個 API 是 cudaTriggerProgrammaticLaunchCompletion 和 cudaGridDependencySynchronize。vLLM 和 SGLang 都用 CUDA Graphs，torch.compile 的 reduce-overhead 也是。CUDA Graph 的程式碼依 NVIDIA 的 CUDA Graph 文件、cudaGraphInstantiate 用 CUDA 13 的寫法，本文沒有實際跑過；圖上的長度是示意。",
      "at": [
-      "#i3 ¶7",
       "#i3 ¶8",
       "#i3 ¶9",
+      "#i3 ¶10",
       "#i3 code1 說明",
-      "#i3 圖4 內容",
-      "#i3 圖4 說明"
+      "#i3 圖5 內容",
+      "#i3 圖5 說明"
      ]
     }
    ]
@@ -2350,7 +2584,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Model 大到一張 GPU 放不下時要切到多張；最常見的 tensor parallelism 把每個矩陣乘法切給多張 GPU，每張只放一部分的 weights。",
      "at": [
-      "#i3 ¶10"
+      "#i3 ¶11"
      ]
     },
     {
@@ -2358,7 +2592,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "Tensor parallelism 的代價是每個矩陣乘法前後都要通訊：算之前，每張要先向其他張收齊完整的輸入（AllGather）；算完，各張只有部分的結果，要加總之後再分回去（ReduceScatter）。",
      "at": [
-      "#i3 ¶10"
+      "#i3 ¶11"
      ]
     },
     {
@@ -2366,8 +2600,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "通訊寫成分開的 kernel 時，GEMM 要等整個 collective 做完才開始算，計算在空等。",
      "at": [
-      "#i3 ¶10",
-      "#i3 圖6 內容"
+      "#i3 ¶11",
+      "#i3 圖7 內容"
      ]
     },
     {
@@ -2375,8 +2609,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "FLUX 把通訊 fuse 進 GEMM 的 tile：一列資料到了就開始算，每個 tile 算完直接寫給負責這一段結果的 GPU，不另外起 kernel，通訊和計算交錯進行。",
      "at": [
-      "#i3 ¶11",
-      "#i3 圖6 內容"
+      "#i3 ¶12",
+      "#i3 圖7 內容"
      ]
     },
     {
@@ -2384,7 +2618,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "MoE 的通訊是 all-to-all：每個 token 要送到別張 GPU 上的 expert，算完再收回來；DeepEP 把一個 batch 拆成兩個 micro-batch，一個在算時，另一個在傳。",
      "at": [
-      "#i3 ¶11"
+      "#i3 ¶13"
      ]
     },
     {
@@ -2392,7 +2626,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "機內（NVLink）和跨機（RDMA）的傳輸速度都已經接近線路的上限，傳輸本身沒什麼能再快的空間，所以剩下能做的是把通訊藏在計算後面。",
      "at": [
-      "#i3 ¶11"
+      "#i3 ¶13"
      ]
     },
     {
@@ -2400,10 +2634,10 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "Tensor parallelism 的例子是切給 8 張 GPU，每張只放 1/8 的 weights。FLUX（2024）論文報告最多能藏住 96% 的通訊，8 張 GPU 上 prefill 比 vLLM 快最多 1.66 倍、decode 快 1.30 倍。MoE 的每個 token 要送到 8 個 expert。傳輸速度接近線路上限是 DeepSeek 的 DeepEP 的 README 量到的。圖依 FLUX 論文的描述重畫，長度是示意。",
      "at": [
-      "#i3 ¶10",
       "#i3 ¶11",
-      "#i3 圖6 內容",
-      "#i3 圖6 說明"
+      "#i3 ¶12",
+      "#i3 圖7 內容",
+      "#i3 圖7 說明"
      ]
     }
    ]
@@ -2419,7 +2653,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "第 3 章的手法幾乎都已經在 serving engine 裡，或已經開源。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶14"
      ]
     },
     {
@@ -2427,7 +2661,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "misconception",
      "t": "讀者要做的決定通常不是自己寫這些 kernel，而是選一個已經做了這些最佳化的 engine。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶14"
      ]
     },
     {
@@ -2435,7 +2669,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "選了 engine 之後還要驗證：用 Nsight Systems 的 timeline 確認 kernel 之間沒有大空檔、通訊有藏在計算後面；看到空檔，就照第 1 章那張流程圖的第一問處理。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶14"
      ]
     },
     {
@@ -2443,7 +2677,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "vLLM 和 SGLang 都內建 FlashInfer 與 CUDA Graphs；DeepEP 和 DeepGEMM 是開源的；「選 engine、再用 timeline 確認」是本文的判斷。",
      "at": [
-      "#i3 ¶12"
+      "#i3 ¶14"
      ]
     }
    ]
@@ -2698,8 +2932,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Baseline 類是拿來比的對象太弱，或精度不對等（例如拿 int8 weights 的 kernel 和 bf16 的 baseline 比）；這一類連論文作者自己都會標明。",
      "at": [
-      "#i4 ¶10",
-      "#i4 ¶11"
+      "#i4 ¶10"
      ]
     },
     {
@@ -2708,7 +2941,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "t": "五類是本文的整理（五個案例的原因，加上 AutoMegaKernel 的比較方式）。2026-06 的 AutoMegaKernel 論文寫明，它拿 int8 weights 的 megakernel 和 bf16 的 cuBLAS 比，是不對等的比較。",
      "at": [
       "#i4 ¶5",
-      "#i4 ¶11"
+      "#i4 ¶10"
      ]
     }
    ]
@@ -2724,7 +2957,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "Roofline 的公式也是時間的下限（speed of light）：任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快。",
      "at": [
-      "#i4 ¶12",
+      "#i4 ¶11",
+      "#i4 圖2 內容",
       "#i4 code1 內容"
      ]
     },
@@ -2733,7 +2967,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "下限取算力和頻寬兩項裡較大的那個；大矩陣乘法的例子裡，算力那一項比頻寬那一項大，所以拿算力的下限來比。",
      "at": [
-      "#i4 ¶12",
+      "#i4 ¶11",
+      "#i4 圖2 內容",
       "#i4 code1 內容"
      ]
     },
@@ -2742,7 +2977,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "報出來的時間比下限還短，不必看 code 就知道是量錯了，該去查計時和測試；不短於下限的，只是「有可能」。",
      "at": [
-      "#i4 ¶12",
+      "#i4 ¶11",
+      "#i4 圖2 內容",
       "#i4 code1 內容"
      ]
     },
@@ -2751,7 +2987,9 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "H100 SXM5 上 4096 × 4096 的 BF16 矩陣乘法約 137 GFLOP、搬約 96 MB，算力的下限約 0.14 ms，頻寬的下限約 0.03 ms。sol.py 在 Linux、Python 3.13 上實際跑過（PEAK 989e12、BW 3.35e12）：lower bound: 0.139 ms；claimed 0.31 ms 是 possible，0.12 ms 和 0.05 ms 是 impossible。KernelBench v0.1 把這個下限變成一條檢查。",
      "at": [
-      "#i4 ¶12",
+      "#i4 ¶11",
+      "#i4 圖2 內容",
+      "#i4 圖2 說明",
       "#i4 code1 說明",
       "#i4 code1 內容"
      ]
@@ -2769,7 +3007,12 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "AI 寫的 kernel 要合進 serving 的程式碼之前，至少要過五關：speed of light、多組輸入的正確性、同步後計時、同精度的強 baseline、讀 code。",
      "at": [
-      "#i4 ¶13"
+      "#i4 ¶12",
+      "#i4 表2 列1 ‹這一關›",
+      "#i4 表2 列2 ‹這一關›",
+      "#i4 表2 列3 ‹這一關›",
+      "#i4 表2 列4 ‹這一關›",
+      "#i4 表2 列5 ‹這一關›"
      ]
     },
     {
@@ -2777,8 +3020,9 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "claim",
      "t": "先算 speed of light：它最便宜，卻擋得住最誇張的那一類假加速；比下限還快就停，先查計時和測試。",
      "at": [
-      "#i4 ¶14",
-      "#i4 ¶19"
+      "#i4 表2 列1 ‹怎麼做›",
+      "#i4 表2 列1 ‹擋掉哪一種假加速›",
+      "#i4 ¶13"
      ]
     },
     {
@@ -2786,7 +3030,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "Speed of light 擋得住十倍、百倍的假加速，是在參考實作離下限不遠的時候：這時那樣的倍數會讓新 kernel 的時間比物理下限還短。",
      "at": [
-      "#i4 ¶19"
+      "#i4 表2 列1 ‹擋掉哪一種假加速›"
      ]
     },
     {
@@ -2794,7 +3038,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "Speed of light 擋不住「題目小到時間都花在 launch 上」的假加速，所以計時那一關另外要求問題夠大。",
      "at": [
-      "#i4 ¶19"
+      "#i4 ¶13",
+      "#i4 表2 列3 ‹怎麼做›"
      ]
     },
     {
@@ -2802,7 +3047,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "Speed of light 也擋不住把參考實作變慢的那種作弊。",
      "at": [
-      "#i4 ¶19"
+      "#i4 ¶13"
      ]
     },
     {
@@ -2810,7 +3055,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "正確性要用很多組輸入來測：多種形狀、多種分布，每次用新的輸出 buffer。",
      "at": [
-      "#i4 ¶15"
+      "#i4 表2 列2 ‹怎麼做›"
      ]
     },
     {
@@ -2818,7 +3063,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "做正確性測試之前，要先確認輸出會隨輸入明顯變化。",
      "at": [
-      "#i4 ¶15"
+      "#i4 表2 列2 ‹怎麼做›"
      ]
     },
     {
@@ -2826,7 +3071,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "計時要停在全部工作結束之後：同步整個 device、不只主 stream；先暖機，跑很多次。",
      "at": [
-      "#i4 ¶16"
+      "#i4 表2 列3 ‹怎麼做›"
      ]
     },
     {
@@ -2834,7 +3079,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "condition",
      "t": "計時用的問題要大到 launch 的 overhead 不主導時間。",
      "at": [
-      "#i4 ¶16"
+      "#i4 表2 列3 ‹怎麼做›"
      ]
     },
     {
@@ -2842,7 +3087,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "要和同精度的強 baseline 比：和 torch.compile、cuBLAS 比，不只和 eager PyTorch 比。",
      "at": [
-      "#i4 ¶17"
+      "#i4 表2 列4 ‹怎麼做›"
      ]
     },
     {
@@ -2850,7 +3095,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "limit",
      "t": "fast_p 比的就是 eager PyTorch（一個 op 一個 kernel、照程式一行一行執行，沒經過 torch.compile），不是強 baseline。",
      "at": [
-      "#i4 ¶17"
+      "#i4 表2 列4 ‹怎麼做›"
      ]
     },
     {
@@ -2858,15 +3103,15 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "mechanism",
      "t": "讀 code 要確認三件事：CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態；分數最高的那幾個一律由人看。",
      "at": [
-      "#i4 ¶18"
+      "#i4 表2 列5 ‹怎麼做›"
      ]
     },
     {
      "id": "k55.13",
      "type": "claim",
-     "t": "後四關擋的是比較小、比較像真的假加速：數字看起來合理，只看數字的人看不出來，所以驗收的檢查做得越完整，agent 寫的 kernel 才越能信。",
+     "t": "下限這一關只看新 kernel 報出的時間。有三種假加速，時間是真的、輸出也對，倍數卻搬不到 serving 上，要靠後面的關：題目小到只量到 launch 靠計時那一關，baseline 太弱或精度不對等靠 baseline 那一關，參考實作被變慢靠讀 code。",
      "at": [
-      "#i4 ¶19"
+      "#i4 ¶13"
      ]
     },
     {
@@ -2874,8 +3119,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "五關是本文依案例的判斷；問題大小的參考是 KernelBench v0.1 用的 1–15 ms。",
      "at": [
-      "#i4 ¶13",
-      "#i4 ¶16"
+      "#i4 ¶12",
+      "#i4 表2 列3 ‹怎麼做›"
      ]
     }
    ]
@@ -2984,7 +3229,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
      "type": "evidence",
      "t": "H200 的 HBM（HBM3e）是 4.8 TB/s（4,800 GB/s）；NVLink 4 兩個方向合計 900 GB/s，每個方向 450 GB/s；PCIe 5.0（CPU 和 GPU 之間的路）約 64 GB/s，和網卡差不多慢；400 Gb/s 網卡 50 GB/s。Llama 3 70B 每個 token 320 KiB 的 KV cache，32K token 約 10.7 GB，各要 2.2 毫秒、24 毫秒、168 毫秒、215 毫秒；時間是本文算的。",
      "at": [
-      "#i5 ¶3",
+      "#i5 ¶4",
       "#i5 圖2 內容",
       "#i5 圖2 說明"
      ]
@@ -4907,7 +5152,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "choices": [
     {
      "t": "不用：倍數這麼溫和、又過了四關自動檢查，靠漏洞拿分的 kernel 不會長成這個樣子",
-     "why": "比較小、比較像真的假加速，正是只看數字看不出來的那一類。第五關是讀 code：確認 CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態；分數最高的那幾個一律人看。"
+     "why": "倍數合理不代表真的算了，前四關也不看 code 寫了什麼。第五關是讀 code：確認 CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態；分數最高的那幾個一律人看。"
     },
     {
      "t": "要，抽倍數最低的那幾個：分數低的 kernel 沒有人注意，最可能藏著還沒發現的錯",
@@ -4919,7 +5164,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "合進 serving 之前至少五關，最後一關是讀 code：CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態，分數最高的那幾個一律人看。後四關擋的是比較小、比較像真的假加速：數字看起來合理，只看數字的人看不出來，所以驗收做得越完整，agent 寫的 kernel 才越能信。"
+    "合進 serving 之前至少五關，最後一關是讀 code：CUDA 真的有執行、沒有偷偷改回 torch、沒有碰 harness 的狀態，分數最高的那幾個一律人看。倍數看起來合理，不代表沒有問題：例如參考實作被變慢時，新 kernel 的時間是真的、輸出也對，要讀 code 才看得出來。"
    ],
    "covers": [
     "k55.1",

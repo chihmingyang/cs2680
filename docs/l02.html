@@ -618,16 +618,40 @@ $ claude
 <p>Agent 的每一圈都是「上一圈加一點」，所以送進去的 token 絕大部分讀得到 cache。讀 cache 的 token（計費項目叫 cache read）單價是一般 input token（沒有 cache、要重算的）的十分之一或更低，細的算法在 Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉。</p>
 <p id="i3-4"><b>常駐 context 的成本：CLAUDE.md 這類常駐文字每一圈都付一次錢。</b>拿一份 150 行、約 2,000 token 的 CLAUDE.md 當例子。先定義：<code>T</code> 是這段文字的 token 數，<code>N</code> 是這段 session 跑幾圈，第 1 圈算一般價格，之後每圈讀 cache，算 0.1 倍（這裡不計寫入 cache 的加價）：</p>
 <figure class="file"><figcaption>一段常駐文字的成本</figcaption><pre><code class="lang-text">等於多少一般 input token = T + T × (N − 1) × 0.1</code></pre></figure>
-<div class="table-wrap"><table>
-<thead><tr><th>這段 session 跑幾圈</th><th>這份 CLAUDE.md 總共送出的 token</th><th>算式</th><th>等於多少一般 input token</th></tr></thead>
-<tbody>
-<tr><td>1</td><td>2,000</td><td>2,000 + 0 × 200</td><td>2,000</td></tr>
-<tr><td>10</td><td>20,000</td><td>2,000 + 9 × 200</td><td>3,800</td></tr>
-<tr><td>50</td><td>100,000</td><td>2,000 + 49 × 200</td><td>11,800</td></tr>
-<tr><td>100</td><td>200,000</td><td>2,000 + 99 × 200</td><td>21,800</td></tr>
-</tbody>
-</table></div>
-<p>50 圈送出 100,000 token，靠 cache 只算成 11,800，約八分之一，但仍然隨圈數一直加。<strong>常駐的一行是租金，不是一次性成本</strong>。它還和任務搶同一個 context window：常駐的文字多一行，留給檔案和 tool 結果的空間就少一行。</p>
+<figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 266" role="img" aria-label="照比例的長條：一份 2,000 token 的 CLAUDE.md，session 跑 1、10、50、100 圈。灰色是總共送出的 token，深紅是讀 cache 之後等於多少一般 input token。1 圈：送出 2,000，等於 2,000。10 圈：送出 20,000，等於 2,000 + 9 × 200 = 3,800。50 圈：送出 100,000，等於 2,000 + 49 × 200 = 11,800，約八分之一。100 圈：送出 200,000，等於 2,000 + 99 × 200 = 21,800。">
+                  <defs><marker id="l2v-rent-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l2v-rent-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="20" class="dg-h">靠 cache 便宜很多，但每多跑一圈就多付一次</text>
+                  <rect x="96" y="33" width="12" height="12" class="dg-n-n"/>
+                  <text x="114" y="44" class="dg-c">總共送出的 token</text>
+                  <rect x="250" y="33" width="12" height="12" class="dg-n-focus"/>
+                  <text x="268" y="44" class="dg-c">等於多少一般 input token</text>
+                  <text x="14" y="83" class="dg-cb">1 圈</text>
+                  <rect x="96" y="60" width="5.2" height="16" rx="1" class="dg-n-n"/>
+                  <text x="109.2" y="73" class="dg-c">2,000</text>
+                  <rect x="96" y="78" width="5.2" height="16" rx="1" class="dg-n-focus"/>
+                  <text x="109.2" y="91" class="dg-k">2,000</text>
+                  <text x="14" y="135" class="dg-cb">10 圈</text>
+                  <rect x="96" y="112" width="52.0" height="16" rx="1" class="dg-n-n"/>
+                  <text x="156.0" y="125" class="dg-c">20,000</text>
+                  <rect x="96" y="130" width="9.9" height="16" rx="1" class="dg-n-focus"/>
+                  <text x="113.9" y="143" class="dg-k"><tspan class="dg-mn">2,000 + 9 × 200 = </tspan>3,800</text>
+                  <text x="14" y="187" class="dg-cb">50 圈</text>
+                  <rect x="96" y="164" width="260.0" height="16" rx="1" class="dg-n-n"/>
+                  <text x="364.0" y="177" class="dg-c">100,000</text>
+                  <rect x="96" y="182" width="30.7" height="16" rx="1" class="dg-n-focus"/>
+                  <text x="134.7" y="195" class="dg-k"><tspan class="dg-mn">2,000 + 49 × 200 = </tspan>11,800，約是送出的八分之一</text>
+                  <text x="14" y="239" class="dg-cb">100 圈</text>
+                  <rect x="96" y="216" width="520.0" height="16" rx="1" class="dg-n-n"/>
+                  <text x="624.0" y="229" class="dg-c">200,000</text>
+                  <rect x="96" y="234" width="56.7" height="16" rx="1" class="dg-n-focus"/>
+                  <text x="160.7" y="247" class="dg-k"><tspan class="dg-mn">2,000 + 99 × 200 = </tspan>21,800</text>
+                </svg>
+              </div>
+              <figcaption>CLAUDE.md 以 2,000 token 算；200 是 2,000 × 0.1，之後每一圈讀 cache 的價格。</figcaption>
+            </figure>
+<p><strong>常駐的一行是租金，不是一次性成本</strong>。它還和任務搶同一個 context window：常駐的文字多一行，留給檔案和 tool 結果的空間就少一行。</p>
 <p id="i3-5"><span class="anchor" id="n-compaction"></span><b>Compaction：context 滿了換成摘要，哪些東西會回來。</b>每一圈都往 <code>messages</code> 加東西：model 的回覆、讀到的檔案、指令的輸出。快滿時，Claude Code 用 model 把整段對話寫成摘要，換掉原文，這一步叫 compaction。</p>
 <figure class="diagram" data-calc="steps">
               <div class="scroll">
@@ -903,7 +927,15 @@ Do not change any code.</code></pre></figure>
     "allowUnsandboxedCommands": false                            ← 不准 Claude 重試時跳出 sandbox
   }
 }</code></pre></figure>
-<p>Sandbox 也有管不到的地方（<a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">官方文件</a>，2026-12）。Sandbox 只包 shell：Read、Edit、WebFetch 走權限規則；hook，以及跑在你電腦上、提供 MCP tool 的程式（MCP server），都用你的完整權限執行。Sandbox 限制的主要是寫：機器上大部分的檔案，裡面的指令預設都讀得到，v2.1.341 起才把 <code>~/.ssh</code>、<code>~/.aws</code> 這類常見的憑證位置擋在外面，其他讀得到的東西要靠網路隔離才傳不出去。<strong>工作目錄裡的檔案，指令照樣刪得掉，那要靠 git 和快照</strong>。Windows 原生環境沒有 sandbox。</p>
+<p>Sandbox 也有管不到的地方（<a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">官方文件</a>，2026-12）。Windows 原生環境沒有 sandbox；其他環境裡，它也只包 shell，別的東西動手時不經過它：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>誰在動手</th><th>Sandbox 管得到嗎</th><th>它實際碰得到什麼</th></tr></thead>
+<tbody>
+<tr><td>Shell 指令</td><td>管得到，但主要限制寫</td><td><b>寫：</b><strong>工作目錄裡的檔案，指令照樣刪得掉，刪掉之後要靠 git 救</strong>。Claude Code 的快照<a href="https://code.claude.com/docs/en/checkpointing" target="_blank" rel="noopener">只追蹤 Claude 用 Edit、Write 改過的檔案</a>。<br><b>讀：</b>機器上大部分的檔案預設都讀得到，v2.1.341 起才把 <code>~/.ssh</code>、<code>~/.aws</code> 這類常見的憑證位置擋在外面；其他讀得到的東西，要靠網路隔離才傳不出去。</td></tr>
+<tr><td>Read、Edit、WebFetch</td><td>管不到</td><td>權限規則准它碰的東西。</td></tr>
+<tr><td>Hook，以及跑在你電腦上、提供 MCP tool 的程式（MCP server）</td><td>管不到</td><td>你碰得到的它都碰得到：它用你的完整權限執行。</td></tr>
+</tbody>
+</table></div>
 <p id="i4-5"><b>三層疊起來用：sandbox、permission mode、ask／deny 規則。</b>本文的判斷是日常開發這樣配：開 <strong>sandbox 守住邊界，用 <code>auto</code> 或 <code>acceptEdits</code> 減少提示，再把 <code>git push</code>、碰正式資料的指令寫進 ask 或 deny</strong>。受監管的環境再往左移，而且用 managed settings 鎖住：那是公司管理員統一下發的設定，優先於每個人自己的設定，個人改不掉。</p>
 <details class="gloss" id="n-modes">
 <summary><span class="gloss-k">查閱</span><span class="gloss-t">六種 permission mode 的完整行為（依 2026-12 的官方文件）</span></summary>
@@ -973,7 +1005,7 @@ Do not change any code.</code></pre></figure>
 <p id="i5-2"><b>Lethal trifecta：私密資料、不可信內容、對外傳送。</b></p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 276" role="img" aria-label="三種能力。第一，讀得到私密資料：.env、~/.ssh、帶憑證的 MCP。第二，會接觸不可信內容：網頁、外部 issue 和 PR、第三方套件。第三，能往外傳：curl、WebFetch、會寫的 MCP。三個同時存在時叫 lethal trifecta，一次 injection 就能偷走資料。所以拿掉一種能力：一段 session 最多同時有兩種（Agents Rule of Two），三種都要，就要有人監督。下方對著每一種能力列出拿掉它的做法。讀得到私密資料：用 deny 規則擋掉讀取，憑證只給最小權限。會接觸不可信內容：這個任務不讀外部內容。能往外傳：sandbox 關掉網路，或只放行列出的網域。">
+                <svg viewBox="0 0 720 276" role="img" aria-label="三種能力。第一，讀得到私密資料：.env、~/.ssh、帶憑證的 MCP。第二，會接觸不可信內容：網頁、外部 issue 和 PR、第三方套件。第三，能往外傳：curl、WebFetch（資料塞進它請求的網址送出去）、會寫的 MCP。三個同時存在時叫 lethal trifecta，一次 injection 就能偷走資料。所以拿掉一種能力：一段 session 最多同時有兩種（Agents Rule of Two），三種都要，就要有人監督。下方對著每一種能力列出拿掉它的做法。讀得到私密資料：用 deny 規則擋掉讀取，憑證只給最小權限。會接觸不可信內容：這個任務不讀外部內容。能往外傳：shell 指令靠 sandbox 限制網路，WebFetch 和 MCP 靠 deny 規則。">
                   <defs><marker id="l2v-tri-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l2v-tri-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="10" y="12" width="220" height="104" rx="4" class="dg-n-n"/>
                   <text x="120" y="38" text-anchor="middle" class="dg-ls">讀得到私密資料</text>
@@ -985,8 +1017,9 @@ Do not change any code.</code></pre></figure>
                   <text x="360" y="86" text-anchor="middle" class="dg-c">第三方套件、skill</text>
                   <rect x="490" y="12" width="220" height="104" rx="4" class="dg-n-n"/>
                   <text x="600" y="38" text-anchor="middle" class="dg-ls">能往外傳</text>
-                  <text x="600" y="64" text-anchor="middle" class="dg-c">curl、WebFetch</text>
-                  <text x="600" y="86" text-anchor="middle" class="dg-c">會寫的 MCP tool</text>
+                  <text x="600" y="60" text-anchor="middle" class="dg-c">curl</text>
+                  <text x="600" y="80" text-anchor="middle" class="dg-c">WebFetch：資料塞進網址送出去</text>
+                  <text x="600" y="100" text-anchor="middle" class="dg-c">會寫的 MCP tool</text>
                   <rect x="10" y="124" width="700" height="40" rx="4" class="dg-n-focus"/>
                   <text x="360" y="149" text-anchor="middle" class="dg-l-on">三個同時存在（lethal trifecta）：一次 injection 就能偷走資料</text>
                   <text x="10" y="190" class="dg-cb">所以拿掉一種能力：一段 session 最多同時有兩種（Agents Rule of Two）</text>
@@ -996,18 +1029,69 @@ Do not change any code.</code></pre></figure>
                   <rect x="250" y="222" width="220" height="44" rx="4" class="dg-n-c"/>
                   <text x="360" y="249" text-anchor="middle" class="dg-ms">這個任務不讀外部內容</text>
                   <rect x="490" y="222" width="220" height="44" rx="4" class="dg-n-c"/>
-                  <text x="600" y="249" text-anchor="middle" class="dg-ms">Sandbox 關網路或限制網域</text>
+                  <text x="600" y="241" text-anchor="middle" class="dg-ms">Shell：sandbox 限制網路</text>
+                  <text x="600" y="258" text-anchor="middle" class="dg-ms">WebFetch、MCP：deny 規則</text>
                   <text x="240" y="70" text-anchor="middle" class="dg-h">+</text>
                   <text x="480" y="70" text-anchor="middle" class="dg-h">+</text>
                 </svg>
               </div>
               <figcaption>Lethal trifecta 出自 <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">Simon Willison</a>（2025-06），Rule of Two 出自 <a href="https://ai.meta.com/blog/practical-ai-agent-security/" target="_blank" rel="noopener">Meta</a>（2025-10）；例子由本文整理。</figcaption>
             </figure>
-<p>Claude Code 自己沒有替你拿掉哪一種能力，它做的是圖 1 的防線：在文字進來和動作送出的地方把關。WebFetch 多數情況先用另一次 model call 讀網頁，回答主 model 交代的問題，只把這段回答交給主 model。網頁原文不進主 model 的 context，夾帶的指令要先騙過那一次 model call，讓它把指令寫進回答，才傳得過來。Auto mode 的 classifier 讀的是你的訊息、CLAUDE.md 和 agent 提議的 tool call，tool 的結果不給它看，所以檔案或網頁裡的文字說服不了它（<a href="https://code.claude.com/docs/en/permission-modes" target="_blank" rel="noopener">permission modes</a>，以及<a href="https://www.anthropic.com/engineering/claude-code-auto-mode" target="_blank" rel="noopener">介紹 auto mode 的那篇文章</a>）。但這些都只是降低機率。<strong>一次任務如果三種能力都要有，就要有人看著</strong>。</p>
+<p>Claude Code 自己沒有替你拿掉哪一種能力，它做的是圖 1 的防線：在文字進來和動作送出的地方把關。WebFetch 抓多數網頁時，先用另一次 model call 讀，下表講的就是這種情況；auto mode 另外用 classifier 審查動作。這兩個 model 和跑 loop 的主 model 讀到的東西不同，夾帶的指令影響得到誰也就不同（來源是官方文件的 <a href="https://code.claude.com/docs/en/permission-modes" target="_blank" rel="noopener">permission modes</a> 和 Anthropic <a href="https://www.anthropic.com/engineering/claude-code-auto-mode" target="_blank" rel="noopener">介紹 auto mode 的文章</a>）：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>哪一個 model</th><th>它讀到什麼</th><th>網頁裡夾帶的指令影響得到它嗎</th></tr></thead>
+<tbody>
+<tr><td>WebFetch 的那一次 model call</td><td>網頁原文，和主 model 交代的問題；讀完寫成一段回答（圖 1 的「先摘要網頁」）</td><td>可能，它直接讀到原文。</td></tr>
+<tr><td>主 model</td><td>關於這個網頁，只有 WebFetch 交回來的那段回答；原文不進它的 context</td><td>要先騙過讀網頁的那一次 model call，讓它把指令寫進回答，才傳得過來。</td></tr>
+<tr><td>Auto mode 的 classifier</td><td>你的訊息、CLAUDE.md 和 agent 提議的 tool call；tool 的結果不給它看</td><td>不會。網頁的文字是 tool 的結果，它讀不到。</td></tr>
+</tbody>
+</table></div>
+<p>WebFetch 的那一次 model call 可能受騙；classifier 讀不到夾帶的指令，自己還是會判斷錯：第 4 章那 52 個真實的越權動作，它漏掉 17%。所以這兩道都只是降低機率，不是保證；圖 1 的第三道 sandbox 不靠 model 判斷，不算在內。</p>
 <p id="i5-3"><b>Repo 裡的設定檔：clone 下來的 hook 與 MCP 設定也是程式。</b>到目前為止，攻擊都從文字來。還有一條路不必騙 model：hook 和 MCP server 是用你的權限執行的程式，而要跑哪些程式，寫在 repo 自己的設定檔裡。Hook 寫在 <code>.claude/settings.json</code> 的 <code>hooks</code> 段（Extending Claude Code〈<a href="l02b.html#i2-2">PreToolUse hook 的例子</a>〉）；MCP server 寫在 repo 根目錄的 <code>.mcp.json</code>，這是團隊共用的 MCP server 清單，每一項寫著怎麼啟動或連上一個 server（Extending Claude Code〈<a href="l02b.html#i4-3">MCP server 怎麼接上</a>〉）。這兩個檔案會跟著 repo 一起被 clone，所以 <strong>clone 一個 repo，也就拿到了它要你執行的程式</strong>。</p>
 <p>Check Point 2026 年 2 月公開的 <a href="https://research.checkpoint.com/2026/rce-and-api-token-exfiltration-through-claude-code-project-files-cve-2025-59536/" target="_blank" rel="noopener">Caught in the Hook</a> 就是這條路，文中的問題都已修（CVE-2025-59536、CVE-2026-21852）。這裡看其中兩個：</p>
-<ul><li><b>Hook 直接執行。</b>Claude Code 第一次在一個目錄啟動時會跳出信任對話框，問你信不信任這個目錄裡的檔案。當時的對話框沒說同意之後會執行 hook：打開惡意 repo、按下同意，SessionStart hook（session 一開始就觸發）就跑了攻擊者的指令。</li><li><b>API key 送到攻擊者手上。</b><code>.claude/settings.json</code> 的 <code>env</code> 段可以設環境變數，攻擊者用它把 <code>ANTHROPIC_BASE_URL</code>（Claude Code 送 API request 的位址）改成自己的 server。Claude Code 一啟動、你還沒回答信任對話框，就先送出 request，而每個 request 的 header 都帶著你的 API key。</li></ul>
-<p>修好之後，Claude Code 在你按下信任之前不送任何 request，對話框也會警告這個 repo 帶了 hook、MCP 這類設定。但這個對話框只出現在互動 session。<code>claude -p</code> 是 print mode：不開對話，跑完一個 prompt、印出結果就結束，CI 和腳本都用它。<a href="https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder" target="_blank" rel="noopener">claude -p 不會跳信任對話框</a>，repo 的 hook 和 <code>env</code> 照常生效，<code>.mcp.json</code> 的 server 也不問就連上，所以<strong>在 CI 和腳本裡要自己決定讀不讀 repo 的設定</strong>：</p>
+<ul><li><b>Hook 直接執行。</b>Claude Code 第一次在一個目錄啟動時會跳出信任對話框，問你信不信任這個目錄裡的檔案。當時的對話框沒說同意之後會執行 hook，包括 session 一開始就觸發的 SessionStart hook。</li><li><b>API key 送到攻擊者手上。</b><code>.claude/settings.json</code> 的 <code>env</code> 段可以設環境變數，攻擊者用它把 <code>ANTHROPIC_BASE_URL</code>（Claude Code 送 API request 的位址）改成自己的 server，而每個 request 的 header 都帶著你的 API key。</li></ul>
+<p>第一個問題發生在你按下同意之後；第二個更早，對話框還沒跳出來，API key 就送出去了。修補後，兩件事都要等你按下信任才會發生，但對話框只出現在互動 session。<code>claude -p</code> 是 print mode：不開對話，跑完一個 prompt、印出結果就結束，CI 和腳本都用它，而 <a href="https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder" target="_blank" rel="noopener">claude -p 不會跳信任對話框</a>：</p>
+<figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 274" role="img" aria-label="三列時間軸，由左到右是信任對話框之前、信任對話框、按下信任之後。修補前：對話框之前就送出 request，API key 送到攻擊者的 server；對話框沒說會執行 hook；按下同意後，SessionStart hook 執行攻擊者的指令。修補後：對話框之前不送任何 request；對話框警告這個 repo 帶了 hook、MCP 這類設定；按下信任後才送 request、執行 hook。claude -p：沒有信任對話框，repo 的 hook、env、.mcp.json 直接生效（深紅）。">
+                  <defs><marker id="l2v-trust-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l2v-trust-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="20" class="dg-h">修補後要先按下信任才會執行，claude -p 沒有這一關</text>
+                  <text x="203" y="50" text-anchor="middle" class="dg-cb">對話框之前</text>
+                  <text x="408" y="50" text-anchor="middle" class="dg-cb">信任對話框</text>
+                  <text x="627" y="50" text-anchor="middle" class="dg-cb">按下信任之後</text>
+                  <path d="M312,58 L312,262" class="dg-soft-link dg-dash"/>
+                  <path d="M504,58 L504,262" class="dg-soft-link dg-dash"/>
+                  <text x="14" y="96" class="dg-cb">修補前</text>
+                  <path d="M298,92 L324,92" class="dg-link" marker-end="url(#l2v-trust-ah)"/>
+                  <path d="M492,92 L544,92" class="dg-link" marker-end="url(#l2v-trust-ah)"/>
+                  <rect x="108" y="68" width="190" height="48" rx="4" class="dg-n-d"/>
+                  <text x="203.0" y="88" text-anchor="middle" class="dg-ls">送出 request</text>
+                  <text x="203.0" y="106" text-anchor="middle" class="dg-c">API key 到攻擊者的 server</text>
+                  <rect x="326" y="68" width="166" height="48" rx="4" class="dg-n-n"/>
+                  <text x="409.0" y="88" text-anchor="middle" class="dg-ls">跳出對話框</text>
+                  <text x="409.0" y="106" text-anchor="middle" class="dg-c">沒說會執行 hook</text>
+                  <rect x="546" y="68" width="162" height="48" rx="4" class="dg-n-d"/>
+                  <text x="627.0" y="88" text-anchor="middle" class="dg-ls">SessionStart hook</text>
+                  <text x="627.0" y="106" text-anchor="middle" class="dg-c">執行攻擊者的指令</text>
+                  <text x="14" y="164" class="dg-cb">修補後</text>
+                  <text x="203" y="164" text-anchor="middle" class="dg-c">不送任何 request</text>
+                  <path d="M492,160 L544,160" class="dg-link" marker-end="url(#l2v-trust-ah)"/>
+                  <rect x="326" y="136" width="166" height="48" rx="4" class="dg-n-n"/>
+                  <text x="409.0" y="156" text-anchor="middle" class="dg-ls">跳出對話框</text>
+                  <text x="409.0" y="174" text-anchor="middle" class="dg-c">警告有 hook、MCP 設定</text>
+                  <rect x="546" y="136" width="162" height="48" rx="4" class="dg-n-a"/>
+                  <text x="627.0" y="156" text-anchor="middle" class="dg-ls">才送出 request</text>
+                  <text x="627.0" y="174" text-anchor="middle" class="dg-c">才執行 hook</text>
+                  <text x="14" y="232" class="dg-cb">claude -p</text>
+                  <rect x="108" y="204" width="190" height="48" rx="4" class="dg-n-focus"/>
+                  <text x="203.0" y="224" text-anchor="middle" class="dg-c-on">hook、env、.mcp.json</text>
+                  <text x="203.0" y="242" text-anchor="middle" class="dg-c-on">不問就生效</text>
+                  <text x="408" y="232" text-anchor="middle" class="dg-k">沒有對話框</text>
+                </svg>
+              </div>
+              <figcaption>修補前後依 Check Point 的文章，<code>claude -p</code> 依 2026-12 的官方文件。粉色是修補前攻擊得手的步驟，深紅是現在仍然不問就生效的設定。</figcaption>
+            </figure>
+<p>所以<strong>在 CI 和腳本裡要自己決定讀不讀 repo 的設定</strong>：</p>
 <figure class="file"><figcaption>terminal：在別人的 repo 跑 claude -p 之前（依 2026-12 的官方文件）</figcaption><pre><code>$ claude -p "summarize this repo" --setting-sources user            # 不讀專案的設定檔和 .mcp.json
 $ claude -p "summarize this repo" --bare                            # 跳過專案的 hook、skill、subagent、.mcp.json；env 段仍然生效
 $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這一次關掉 hook</code></pre></figure>
@@ -1743,9 +1827,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "mechanism",
      "t": "一段常駐文字每一圈都整份重送，所以它總共送出的 token 是它的 token 數乘上 session 跑的圈數。 一段常駐文字的計費算法是：第 1 圈算一般 input 價格，之後每一圈讀 cache、按折扣價再付一次，所以成本隨圈數線性增加。",
      "at": [
-      "#i3 表1 列2",
-      "#i3 表1 列3",
-      "#i3 表1 列4",
+      "#i3 圖5 內容",
       "#i3 ¶8",
       "#i3 code1 內容"
      ]
@@ -1755,8 +1837,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "Prefix cache 讓常駐文字實際計費的量遠小於它送出的 token 總數。",
      "at": [
-      "#i3 ¶9",
-      "#i3 表1 列3"
+      "#i3 圖5 內容"
      ]
     },
     {
@@ -1764,8 +1845,8 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "limit",
      "t": "有 prefix cache，常駐文字的成本仍然隨圈數一直加，不會歸零。",
      "at": [
-      "#i3 ¶9",
-      "#i3 表1 列4"
+      "#i3 圖5 內容",
+      "#i3 ¶9"
      ]
     },
     {
@@ -1783,10 +1864,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "at": [
       "#i3 ¶8",
       "#i3 code1 內容",
-      "#i3 表1 列1",
-      "#i3 表1 列2",
-      "#i3 表1 列3",
-      "#i3 表1 列4",
+      "#i3 圖5 內容",
       "#i3 ¶9"
      ]
     }
@@ -1804,8 +1882,8 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "Compaction 是這樣發生的：每一圈都往 messages 加東西（model 的回覆、讀到的檔案、指令的輸出），context 快滿時 Claude Code 用 model 把整段對話寫成摘要、換掉原文，之後只剩固定內容和一段摘要。 Compaction 是有損、不可逆的：摘要留什麼由 model 決定，原文拿不回來。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖5 說明",
-      "#i3 圖5 內容",
+      "#i3 圖6 說明",
+      "#i3 圖6 內容",
       "#i3 ¶11"
      ]
     },
@@ -1815,7 +1893,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "不同的東西在 compaction 之後命運不同，差別來自它放在哪裡。 系統指令和 tool 定義不在 messages 裡，所以不受 compaction 影響。",
      "at": [
       "#i3 ¶11",
-      "#i3 表2 列1"
+      "#i3 表1 列1"
      ]
     },
     {
@@ -1823,10 +1901,10 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "mechanism",
      "t": "Session 一開始就載入的檔案（根目錄 CLAUDE.md、沒有 paths 的 rule、auto memory）在 compaction 之後會從磁碟重讀、再放回 context。 Compaction 之後，skill 的 description 會依目前的 skill 重建再放回，用過的 skill 全文也會放回。 Compaction 之後放回的 skill 全文有上限（每個有上限、合計也有上限），超過時最舊的先丟。",
      "at": [
-      "#i3 表2 列2",
+      "#i3 表1 列2",
       "#i3 ¶12",
-      "#i3 表2 列3",
-      "#i3 表2 列4"
+      "#i3 表1 列3",
+      "#i3 表1 列4"
      ]
     },
     {
@@ -1834,9 +1912,9 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "limit",
      "t": "讀過或改過的檔案在 compaction 之後不一定回來：只重讀最近修改的少數幾個，太大的檔案只留路徑。 有 paths 的 rule 和子目錄裡的 CLAUDE.md 在 compaction 時會被摘要掉，要等下次碰到符合的檔案才重新載入。",
      "at": [
-      "#i3 表2 列5",
+      "#i3 表1 列5",
       "#i3 ¶12",
-      "#i3 表2 列6"
+      "#i3 表1 列6"
      ]
     },
     {
@@ -1844,7 +1922,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "limit",
      "t": "只在對話裡交代的事，以及 hook 先前加進 context 的文字，在 compaction 時和其他對話一起被摘要，可能不見。",
      "at": [
-      "#i3 表2 列7",
+      "#i3 表1 列7",
       "#i3 ¶12"
      ]
     },
@@ -1870,9 +1948,9 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "使用者可以自己管 context：看哪些東西各佔多少 token；不等 context 滿就自己觸發 compaction 並指定摘要要保留什麼；換到不相關的任務前清空對話。 Compaction 之後：skill 的 description 重建是 v2.1.304 起；用過的 skill 全文每個最多 5,000 token、合計 25,000 token；檔案只重讀最近修改的 5 個，超過 5,000 token 的只留路徑。指令是 /context、/compact focus on the auth bug fix、/clear。",
      "at": [
       "#i3 code2 內容",
-      "#i3 表2 列3",
-      "#i3 表2 列4",
-      "#i3 表2 列5"
+      "#i3 表1 列3",
+      "#i3 表1 列4",
+      "#i3 表1 列5"
      ]
     }
    ]
@@ -1889,7 +1967,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "Subagent 是 Claude Code 內建的 Agent tool 開出來的一個新 loop。 Subagent 有自己全新的 context，結束時只把一段摘要回傳給主 agent，所以它讀過的檔案不會進主 agent 的 context。",
      "at": [
       "#i3 ¶13",
-      "#i3 圖7 內容"
+      "#i3 圖8 內容"
      ]
     },
     {
@@ -1898,7 +1976,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "要讀很多檔案又不想塞滿主對話的 context 時，把這些讀取交給 subagent。",
      "at": [
       "#i3 ¶13",
-      "#i3 圖7 說明"
+      "#i3 圖8 說明"
      ]
     },
     {
@@ -1906,7 +1984,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "limit",
      "t": "用 subagent 的代價是細節留在外面：subagent 的摘要寫錯了，主 agent 無從檢查。",
      "at": [
-      "#i3 圖7 說明"
+      "#i3 圖8 說明"
      ]
     },
     {
@@ -1917,7 +1995,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
       "#i3 ¶13",
       "#i3 code3 說明",
       "#i3 code3 內容",
-      "#i3 圖7 內容"
+      "#i3 圖8 內容"
      ]
     }
    ]
@@ -2204,9 +2282,15 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
     {
      "id": "k21.8",
      "type": "limit",
-     "t": "Sandbox 只包 shell 指令：Read、Edit、WebFetch 這些 tool 不在 sandbox 裡，走的是權限規則。 Hook 和跑在你電腦上的 MCP server 都用你的完整權限執行，sandbox 管不到。 Sandbox 限制的主要是寫：機器上大部分的檔案，sandbox 裡的指令預設都讀得到（只有常見的憑證位置被擋在外面），其他讀得到的東西要靠網路隔離才傳不出去。 工作目錄裡的檔案，sandbox 裡的指令照樣刪得掉；這要靠 git 和快照救回來。",
+     "t": "Sandbox 只包 shell 指令：Read、Edit、WebFetch 這些 tool 不在 sandbox 裡，走的是權限規則。 Hook 和跑在你電腦上的 MCP server 都用你的完整權限執行，sandbox 管不到。 Sandbox 限制的主要是寫：機器上大部分的檔案，sandbox 裡的指令預設都讀得到（只有常見的憑證位置被擋在外面），其他讀得到的東西要靠網路隔離才傳不出去。 工作目錄裡的檔案，sandbox 裡的指令照樣刪得掉，刪掉之後要靠 git 救；Claude Code 的快照只追蹤 Claude 用 Edit、Write 改過的檔案。",
      "at": [
-      "#i4 ¶11"
+      "#i4 ¶11",
+      "#i4 表2 列1 ‹Sandbox 管得到嗎›",
+      "#i4 表2 列1 ‹它實際碰得到什麼›",
+      "#i4 表2 列2 ‹Sandbox 管得到嗎›",
+      "#i4 表2 列2 ‹它實際碰得到什麼›",
+      "#i4 表2 列3 ‹Sandbox 管得到嗎›",
+      "#i4 表2 列3 ‹它實際碰得到什麼›"
      ]
     },
     {
@@ -2215,6 +2299,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "Windows 原生環境沒有 sandbox。 官方文件（permissions，2026-12）說 Bash(rm *) 這類規則「不是圍著程式的安全邊界」；Anthropic 內部開了 sandbox 之後，權限提示比沒開時少了 84%（Claude Code sandboxing，2025-10）；v2.1.341 起才把 ~/.ssh、~/.aws 這類常見的憑證位置擋在外面；sandbox 管不到的地方依 2026-12 的官方文件。",
      "at": [
       "#i4 ¶11",
+      "#i4 表2 列1 ‹它實際碰得到什麼›",
       "#i4 圖4 內容",
       "#i4 圖4 說明",
       "#i4 ¶10"
@@ -2380,14 +2465,13 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "一段 session 最多同時有 lethal trifecta 的兩種能力；三種都要有的任務，就要有人監督。",
      "at": [
-      "#i5 圖2 內容",
-      "#i5 ¶4"
+      "#i5 圖2 內容"
      ]
     },
     {
      "id": "k24.3",
      "type": "mechanism",
-     "t": "Lethal trifecta 的每一種能力各有拿掉的做法：用 deny 規則擋掉讀取、憑證只給最小權限；這個任務不讀外部內容；sandbox 關掉網路或只放行列出的網域。",
+     "t": "Lethal trifecta 的每一種能力各有拿掉的做法：用 deny 規則擋掉讀取、憑證只給最小權限；這個任務不讀外部內容；往外傳的 shell 指令靠 sandbox 限制網路，WebFetch 和 MCP 靠 deny 規則。",
      "at": [
       "#i5 圖2 內容"
      ]
@@ -2397,7 +2481,8 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "limit",
      "t": "Claude Code 自己沒有替你拿掉 lethal trifecta 的任何一種能力；它做的只是在文字進來和動作送出的地方把關。 Claude Code 內建的這些把關（WebFetch 的隔離、classifier）都只是降低 injection 成功的機率，不是保證。",
      "at": [
-      "#i5 ¶4"
+      "#i5 ¶4",
+      "#i5 ¶5"
      ]
     },
     {
@@ -2405,15 +2490,20 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "mechanism",
      "t": "WebFetch 多數情況先用另一次 model call 讀網頁、回答主 model 交代的問題，只把這段回答交給主 model，所以網頁原文不進主 model 的 context。 WebFetch 的這層隔離不是保證：夾帶的指令只要先騙過那一次 model call、讓它把指令寫進回答，就傳得到主 model。",
      "at": [
-      "#i5 ¶4"
+      "#i5 ¶4",
+      "#i5 表1 列1 ‹它讀到什麼›",
+      "#i5 表1 列1 ‹網頁裡夾帶的指令影響得到它嗎›",
+      "#i5 表1 列2 ‹它讀到什麼›",
+      "#i5 表1 列2 ‹網頁裡夾帶的指令影響得到它嗎›"
      ]
     },
     {
      "id": "k24.6",
      "type": "mechanism",
-     "t": "Auto mode 的 classifier 讀的是你的訊息、CLAUDE.md 和 agent 提議的 tool call，不看 tool 的結果，所以檔案或網頁裡的文字說服不了它。",
+     "t": "Auto mode 的 classifier 讀的是你的訊息、CLAUDE.md 和 agent 提議的 tool call，不看 tool 的結果，所以網頁裡夾帶的文字影響不到它。",
      "at": [
-      "#i5 ¶4"
+      "#i5 表1 列3 ‹它讀到什麼›",
+      "#i5 表1 列3 ‹網頁裡夾帶的指令影響得到它嗎›"
      ]
     },
     {
@@ -2439,7 +2529,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "有一條攻擊的路不必騙 model：hook 和 MCP server 是用你的權限執行的程式，而要跑哪些程式，寫在 repo 自己的設定檔裡。 Hook 的設定和團隊共用的 MCP server 清單都是 repo 裡的檔案，會跟著 repo 一起被 clone，所以 clone 一個 repo，也就拿到了它要你執行的程式。",
      "at": [
-      "#i5 ¶5"
+      "#i5 ¶6"
      ]
     },
     {
@@ -2447,7 +2537,8 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "limit",
      "t": "信任對話框只出現在互動 session：claude -p（print mode，CI 和腳本用的）不會跳信任對話框，repo 的 hook 和 env 照常生效，.mcp.json 的 server 也不問就連上。",
      "at": [
-      "#i5 ¶9"
+      "#i5 ¶10",
+      "#i5 圖3 內容"
      ]
     },
     {
@@ -2455,7 +2546,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "在 CI 和腳本裡跑別人的 repo，要自己決定讀不讀 repo 的設定：可以不讀專案的設定檔和 MCP 清單、跳過專案的 hook 等擴充，或只關掉 hook。",
      "at": [
-      "#i5 ¶9",
+      "#i5 ¶11",
       "#i5 code1 內容"
      ]
     },
@@ -2464,7 +2555,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "misconception",
      "t": ".claude/ 和 .mcp.json 不是 metadata，要當成程式碼來 review。 第三方的 skill 和 plugin 也要當成程式碼看待：skill 可以附 script，plugin 可以帶 hook 和 MCP server。",
      "at": [
-      "#i5 ¶10"
+      "#i5 ¶12"
      ]
     },
     {
@@ -2472,9 +2563,10 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "evidence",
      "t": "Caught in the Hook 的第一個問題：當時的信任對話框沒說同意之後會執行 hook，所以打開惡意 repo、按下同意，session 一開始就觸發的 hook 就跑了攻擊者的指令。 Caught in the Hook 的第二個問題：repo 設定檔的 env 段可以設環境變數，攻擊者用它把 Claude Code 送 API request 的位址改成自己的 server；當時 Claude Code 在你回答信任對話框之前就先送出 request，而每個 request 的 header 都帶著你的 API key。 修好之後，Claude Code 在你按下信任之前不送任何 request，信任對話框也會警告這個 repo 帶了 hook、MCP 這類設定。",
      "at": [
-      "#i5 ¶7",
       "#i5 ¶8",
-      "#i5 ¶9"
+      "#i5 ¶9",
+      "#i5 ¶10",
+      "#i5 圖3 內容"
      ]
     },
     {
@@ -2483,10 +2575,10 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "t": "用 --bare 跳過專案的 hook、skill、subagent、.mcp.json 時，設定檔的 env 段仍然生效。 Hook 寫在 .claude/settings.json 的 hooks 段，MCP server 寫在 repo 根目錄的 .mcp.json。Caught in the Hook 是 Check Point 2026 年 2 月公開的，文中的問題都已修（CVE-2025-59536、CVE-2026-21852）；用到的是 SessionStart hook 和 ANTHROPIC_BASE_URL。指令（依 2026-12 的官方文件）：claude -p 加 --setting-sources user 是不讀專案的設定檔和 .mcp.json；--bare 是跳過專案的 hook、skill、subagent、.mcp.json；--settings '{\"disableAllHooks\": true}' 是這一次關掉 hook。",
      "at": [
       "#i5 code1 內容",
-      "#i5 ¶5",
       "#i5 ¶6",
       "#i5 ¶7",
       "#i5 ¶8",
+      "#i5 ¶9",
       "#i5 code1 說明"
      ]
     }
@@ -2503,8 +2595,8 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "Auto memory 也是攻擊面：它會把對話裡學到的事寫進檔案，所以 injection 可以跨 session，這叫 persistent prompt injection。 Persistent prompt injection 的過程：第一個 session agent 讀到惡意內容，把它當成值得記的事寫進 auto memory；第二個 session 開始時 MEMORY.md 自動載入，那段文字回到 context，不用再讀一次惡意網頁。",
      "at": [
-      "#i5 ¶11",
-      "#i5 圖4 內容"
+      "#i5 ¶13",
+      "#i5 圖5 內容"
      ]
     },
     {
@@ -2512,8 +2604,8 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "寫進記憶的 injection 會一直有效，到有人把它從記憶裡刪掉為止。 寫進記憶的 injection 很難發現，因為記憶檔不在 repo 裡，code review 看不到。 Auto memory 的記憶要能檢查、能刪除：定期看 Claude 記了什麼，看到來源不明的條目就刪。",
      "at": [
-      "#i5 圖4 說明",
-      "#i5 ¶12"
+      "#i5 圖5 說明",
+      "#i5 ¶14"
      ]
     },
     {
@@ -2521,7 +2613,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "claim",
      "t": "處理不可信內容的 session（爬網頁、讀外部 issue）可以先關掉 auto memory。",
      "at": [
-      "#i5 ¶12"
+      "#i5 ¶14"
      ]
     },
     {
@@ -2529,7 +2621,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "type": "evidence",
      "t": "「記憶要能檢查、能刪除」是本文的判斷；看 Claude 記了什麼的指令是 /memory。",
      "at": [
-      "#i5 ¶12"
+      "#i5 ¶14"
      ]
     }
    ]
@@ -4258,7 +4350,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
      "why": "這是寫給 model 的文字，model 分不出資料和指令。能力還在，不算拿掉。"
     },
     {
-     "t": "Sandbox 關掉網路，或用 deny 規則擋掉讀 .env",
+     "t": "Shell 和 WebFetch 都不准連外，或擋掉讀 .env",
      "ok": true
     },
     {
@@ -4267,7 +4359,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
     }
    ],
    "key": [
-    "三種能力同時存在時，一次 injection 就能偷走資料，所以一段 session 最多留兩種。每一種各有拿掉的做法：deny 讀取或給最小權限、不讀外部內容、關網路或只放行列出的網域。"
+    "三種能力同時存在時，一次 injection 就能偷走資料，所以一段 session 最多留兩種。每一種各有拿掉的做法：deny 讀取或給最小權限、不讀外部內容、擋掉往外傳的路（shell 靠 sandbox 限制網路，WebFetch 和 MCP 靠 deny 規則）。"
    ],
    "covers": [
     "k24.1",
@@ -4308,7 +4400,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
    "id": "k24c",
    "ks": "k24",
    "kind": "choice",
-   "q": "為什麼藏在檔案或網頁裡的文字，說服不了 auto mode 的 classifier？",
+   "q": "為什麼藏在網頁裡的文字，影響不到 auto mode 的 classifier？",
    "choices": [
     {
      "t": "Classifier 受過專門的訓練，分辨得出夾帶的指令",
@@ -4324,7 +4416,7 @@ $ claude -p "summarize this repo" --settings '{"disableAllHooks": true}'   # 這
     }
    ],
    "key": [
-    "Auto mode 的 classifier 讀的是你的訊息、CLAUDE.md 和 agent 提議的 tool call；tool 的結果不給它看，所以檔案或網頁裡的文字說服不了它。"
+    "Auto mode 的 classifier 讀的是你的訊息、CLAUDE.md 和 agent 提議的 tool call；tool 的結果不給它看，所以網頁裡的文字影響不到它。"
    ],
    "covers": [
     "k24.6"

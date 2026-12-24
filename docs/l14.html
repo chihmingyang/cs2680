@@ -97,9 +97,9 @@
     <p class="eyebrow">選讀 · GPU 算得快、讀得慢</p>
     <h1>Quantization</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 30 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 25 分鐘</span></li>
       <li><span class="k">註</span><span class="deep-time">約 2 分鐘</span>，收合</li>
-      <li><span class="k">全部展開</span><span class="full-time">約 30 分鐘</span></li>
+      <li><span class="k">全部展開</span><span class="full-time">約 25 分鐘</span></li>
     </ul>
   </header>
 
@@ -246,10 +246,9 @@
               <p>業界用一個記號寫「量化了誰、各幾 bit」，後面每一章都會用到：</p>
               <ul>
                 <li><code>W4A16</code>：weights 4 bit、activations 16 bit。Activations 沒有動，只量化 weights，叫 weight-only。</li>
-                <li><code>W8A8</code>：weights 與 activations 都 8 bit。</li>
+                <li><code>W8A8</code>：weights 與 activations 都 8 bit。瓶頸是 prefill 的算力時，要這種兩邊都量化的。</li>
                 <li><code>KV8</code>：接在後面，表示 KV cache 也 8 bit。</li>
               </ul>
-              <p>卡在「裝不下」和小 batch 的 decode，量化 weights 就有用。卡在 prefill 的算力，要 W8A8 這種兩邊都量化的。卡在長 context 的記憶體，要看 KV cache。第 3、4、6 章依序講這三個。</p>
             </div>
           </div>
           <div class="idea" id="i2">
@@ -680,7 +679,36 @@
                 </tbody>
               </table></div>
               <p>各自四捨五入時，兩個 weight 都往下捨，誤差疊在一起。第二列的做法是：量完 w<sub>1</sub> 發現它少了 0.2，就把這 0.2 加到 w<sub>2</sub> 上，w<sub>2</sub> 變成 0.4、捨入成 0.5；<strong>一個往下、一個往上，誤差抵消掉大半</strong>。這個例子能補，是因為兩個輸入永遠相等，輸出只看 w<sub>1</sub> + w<sub>2</sub> 的和。真實的 model 裡，哪些輸入會一起變大變小要量過才知道，GPTQ 照 calibration 量到的關係決定補多少。</p>
-              <p class="h-minor"><b>AWQ：保護輸入大的 channel。</b>找出輸入特別大的 channel，量化前先保護乘到它們的 weights。<a href="https://arxiv.org/abs/2306.00978" target="_blank" rel="noopener">AWQ 的論文</a>做了一個對照：把一個 model 量化到 3 bit，perplexity 從 10.86 變成 23.54；只把 1% 的 channel 留在原本的精度，依輸入的大小來選，perplexity 回到 11.39；依 weight 自己的大小來選，是 22.37，幾乎沒有用。<strong>重要的 weight 是輸入大的那些</strong>，自己的值大不大不是重點。AWQ 實際的保護方式在 4.3。</p>
+              <p class="h-minor"><b>AWQ：保護輸入大的 channel。</b>先找出輸入特別大的 channel，乘到它們的 weights，誤差要壓得比別的小。<a href="https://arxiv.org/abs/2306.00978" target="_blank" rel="noopener">AWQ 的論文</a>先用一個實驗比較照什麼標準挑：把一個 model 量化到 3 bit，只把 1% 的 channel 留在原本的精度。</p>
+            <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 236" role="img" aria-label="橫條圖，標題是留住 1% 的 channel 就救得回來，但要挑輸入大的。橫條是 perplexity，越短越好，灰色虛線標在原本的 10.86。四列。原本的 model：10.86。全部量化到 3 bit：23.54。留 1% 的 channel 在原本的精度，挑 weight 自己大的：22.37，幾乎沒有用。留 1% 的 channel 在原本的精度，挑輸入大的：11.39，深紅色，接近原本。">
+                  <defs><marker id="l14v-awq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l14v-awq-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">留住 1% 的 channel 就救得回來，但要挑輸入大的</text>
+                  <text x="16" y="55" class="dg-ls">原本的 model</text>
+                  <text x="16" y="73" class="dg-c">沒有量化</text>
+                  <rect x="180" y="44" width="184.6" height="28" rx="2" class="dg-n-n"/>
+                  <text x="374.6" y="63" class="dg-cb">10.86</text>
+                  <text x="16" y="103" class="dg-ls">全部量化到 3 bit</text>
+                  <text x="16" y="121" class="dg-c">一個 channel 都不留</text>
+                  <rect x="180" y="92" width="400.2" height="28" rx="2" class="dg-n-a"/>
+                  <text x="590.2" y="111" class="dg-cb">23.54</text>
+                  <text x="16" y="151" class="dg-ls">留 1% 的 channel</text>
+                  <text x="16" y="169" class="dg-c">挑 weight 自己大的</text>
+                  <rect x="180" y="140" width="380.3" height="28" rx="2" class="dg-n-a"/>
+                  <text x="570.3" y="159" class="dg-cb">22.37，幾乎沒有用</text>
+                  <text x="16" y="199" class="dg-ls">留 1% 的 channel</text>
+                  <text x="16" y="217" class="dg-c">挑輸入大的</text>
+                  <rect x="180" y="188" width="193.6" height="28" rx="2" class="dg-n-focus"/>
+                  <text x="383.6" y="207" class="dg-k">11.39，接近原本</text>
+                  <path d="M364.6,72 L364.6,92" class="dg-soft-link dg-dash"/>
+                  <path d="M364.6,120 L364.6,140" class="dg-soft-link dg-dash"/>
+                  <path d="M364.6,168 L364.6,188" class="dg-soft-link dg-dash"/>
+                </svg>
+              </div>
+              <figcaption>Perplexity，越低越好；數字取自 AWQ 論文，量化到 3 bit。</figcaption>
+            </figure>
+              <p>留在原本的精度只是這個實驗的做法。AWQ 自己是在量化前把乘到這些 channel 的 weights 放大、輸入縮小（4.3）。</p>
               <p class="h-minor"><b>Calibration 的代價。</b>要準備一小批資料，還要 GPU 時間：GPTQ 量化一個 175B 的 model 約 4 個 GPU 小時，AWQ 不做逐個補償，需要的資料也比較少。另一個代價是本文的推論：方法越貼著 calibration data 調整，<strong>資料和你實際的用途差得越遠，效果越可能打折</strong>。還有一類方法用訓練的方式調整量化的參數，更花時間，收在〈查閱〉。Hugging Face（最大的 model 下載站）上名字帶 <code>AWQ</code>、<code>GPTQ</code> 的 model 都屬於 calibration 這一類。</p>
             </div>
           </div>
@@ -954,7 +982,33 @@ $ ./build/bin/llama-perplexity -m model-Q4_K_M.gguf \
             </figure>
               <p>右欄的 Same top p 是比較直覺的讀法：下一個 token 的第一名和原版相同的比例。91.9% 表示每 100 個位置有 8 個，量化後的 model 最想輸出的 token 和原本不同。這不代表 8% 的答案會錯，但表示<strong>輸出已經不是同一個 model 的輸出</strong>。</p>
               <p id="i5-3"><b>Task success：決定要不要上線；accuracy 沒變不代表答案沒變。</b>Perplexity 和 KL divergence 是在百科文字上量的平均。你的任務可能是讓 model 呼叫工具（tool calling）、很長的推理、中文，百科文字的平均不一定反映這些。最後一層是拿你自己的任務，用同樣的測試流程和設定，比量化前後各做對幾成（自己的評估怎麼建，見〈<a href="l07b.html">Agent Evals: Building Your Own</a>〉）。</p>
-              <p><strong>比的時候不要只看總分</strong>。<a href="https://arxiv.org/abs/2407.09141" target="_blank" rel="noopener">Microsoft Research 2024 年的研究</a>比較了幾種量化方法：量化後的 accuracy 大多和原本差不到 2%，但有 5% 以上的題目答案換了，最高 13.6%。原本對的變錯、原本錯的變對，兩邊在總分上互相抵消；這種換掉的題目他們叫 flips。對使用者來說，這是「昨天會的今天不會」。他們也發現 KL divergence 和 flips 的比例高度相關，所以上一節的快篩有用。</p>
+              <p><strong>比的時候不要只看總分</strong>。<a href="https://arxiv.org/abs/2407.09141" target="_blank" rel="noopener">Microsoft Research 2024 年的研究</a>比較了幾種量化方法，把同一批題目在量化前後的答案逐題對照：</p>
+            <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 232" role="img" aria-label="上下兩條橫條，標題是總分幾乎沒變，答案卻換了。兩條是同一批題目，左右順序相同。上面是量化前：左邊一段答對，青色；右邊一段答錯，灰色。下面是量化後，分成四段：還是對、對變錯（深紅）、錯變對（黃色）、還是錯。對變錯和錯變對兩段畫成一樣寬，互相抵消，所以答對的總數沒變。下方註記：總分大多和量化前差不到 2%；換掉的題目叫 flips，有 5% 以上，最高 13.6%。">
+                  <defs><marker id="l14v-flips-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l14v-flips-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">總分幾乎沒變，答案卻換了</text>
+                  <text x="16" y="66" class="dg-ls">量化前</text>
+                  <text x="16" y="128" class="dg-ls">量化後</text>
+                  <rect x="90" y="44" width="364" height="36" rx="4" class="dg-n-a"/>
+                  <text x="272" y="67.0" text-anchor="middle" class="dg-l">答對</text>
+                  <rect x="456" y="44" width="248" height="36" rx="4" class="dg-n-n"/>
+                  <text x="580" y="67.0" text-anchor="middle" class="dg-l">答錯</text>
+                  <rect x="90" y="106" width="324" height="36" rx="4" class="dg-n-a"/>
+                  <text x="252" y="129.0" text-anchor="middle" class="dg-l">還是對</text>
+                  <rect x="416" y="106" width="38" height="36" rx="4" class="dg-n-focus"/>
+                  <rect x="456" y="106" width="38" height="36" rx="4" class="dg-n-b"/>
+                  <rect x="496" y="106" width="208" height="36" rx="4" class="dg-n-n"/>
+                  <text x="600" y="129.0" text-anchor="middle" class="dg-l">還是錯</text>
+                  <text x="450" y="162" text-anchor="end" class="dg-k">對變錯</text>
+                  <text x="460" y="162" class="dg-cb">錯變對</text>
+                  <text x="90" y="194" class="dg-c"><tspan class="dg-cb">總分</tspan>　兩段互相抵消，大多和量化前差不到 2%</text>
+                  <text x="90" y="217" class="dg-c"><tspan class="dg-cb">Flips（答案換掉的題目）</tspan>　兩段相加，5% 以上，最高 13.6%</text>
+                </svg>
+              </div>
+              <figcaption>各段的寬度是示意；數字取自 Microsoft Research 2024 年的研究。</figcaption>
+            </figure>
+              <p>對使用者來說，對變錯的那一段就是「昨天會的今天不會」。這篇研究也發現 KL divergence 和 flips 的比例高度相關：上一節量到的 KL divergence 越大，換掉的題目通常越多。</p>
               <p>本文的判斷是<strong>把換量化版本當成換 model</strong>：逐題和原本的 model 比對，看換掉的題目裡有沒有你不能接受的，再決定上線。</p>
             </div>
           </div>
@@ -1063,7 +1117,68 @@ $ ./build/bin/llama-perplexity -m model-Q4_K_M.gguf \
               <p id="i7-2"><b>GGUF 的 quant type：Q4_K_M 的讀法與各檔位的大小。</b>GGUF 是一種單一檔案的 model 格式：weights、tokenizer、設定都在同一個檔案裡，llama.cpp、Ollama、LM Studio 這幾個在個人電腦上跑 model 的工具都直接讀。<strong>它只量化 weights</strong>。量化的型別寫在檔名上，分幾族：</p>
               <ul>
                 <li><b>Legacy（<code>Q4_0</code>、<code>Q8_0</code>）。</b>每 32 個 weight 共用一個 scale，格點等距。<code>Q8_0</code> 還常用；現在多半改用下一族，不用 <code>Q4_0</code>。</li>
-                <li><b>K-quants（<code>Q4_K_M</code>、<code>Q5_K_M</code>、<code>Q6_K</code>）。</b>Scale 分兩層。每 256 個 weight 是一個 super-block，存一個完整精度的 scale；裡面每個小組只存一個 6 bit 的倍數，小組的 scale 是兩者相乘。這樣小組可以切得細，scale 佔的空間又不多。結尾的 <code>_S</code>、<code>_M</code>、<code>_L</code> 是小、中、大三個檔位：越大，越多 weight 矩陣改用 bit 數比較高的型別。<code>Q4_K_M</code> 是一部分矩陣用 6-bit 的 <code>Q6_K</code>，其餘用 4-bit。</li>
+                <li><b>K-quants（<code>Q4_K_M</code>、<code>Q5_K_M</code>、<code>Q6_K</code>）。</b>結尾的 <code>_S</code>、<code>_M</code>、<code>_L</code> 是小、中、大三個檔位：越大，越多 weight 矩陣改用 bit 數比較高的型別。<code>Q4_K_M</code> 是一部分矩陣用 6-bit 的 <code>Q6_K</code>，其餘用 4-bit。這一族的 scale 分兩層：完整精度的那一個由 256 個 weight 共用，每個小組自己只存一個 6 bit 的倍數，所以組切得細，scale 也佔不了多少空間（下圖）。</li>
+              </ul>
+            <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 232" role="img" aria-label="標題是完整精度的 scale 一整塊只存一個，每個小組只多存 6 bit。一個大框是一個 super-block，共 256 個 weight。框的上方是一個深紅方塊：一個完整精度的 scale，整塊共用。框裡切成幾個小組，每個小組上面是一個黃色方塊，存一個 6 bit 的倍數，下面一排藍色小格是這一組的 weight。下方註記：小組的 scale 等於 super-block 的 scale 乘以這一組的倍數。">
+                  <defs><marker id="l14v-kq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l14v-kq-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">完整精度的 scale 一整塊只存一個，每個小組只多存 6 bit</text>
+                  <rect x="12" y="38" width="696" height="154" rx="6" class="dg-panel"/>
+                  <text x="28" y="69" class="dg-cb">Super-block：256 個 weight</text>
+                  <rect x="276" y="48" width="376" height="32" rx="4" class="dg-n-focus"/>
+                  <text x="464" y="69.0" text-anchor="middle" class="dg-c-on">1 個完整精度的 scale，整塊共用</text>
+                  <rect x="28" y="100" width="144" height="32" rx="4" class="dg-n-b"/>
+                  <text x="100" y="121.0" text-anchor="middle" class="dg-ls">6 bit 的倍數</text>
+                  <rect x="28" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="46" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="64" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="82" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="100" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="118" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="136" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="154" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <text x="99" y="178" text-anchor="middle" class="dg-c">小組 1</text>
+                  <rect x="188" y="100" width="144" height="32" rx="4" class="dg-n-b"/>
+                  <text x="260" y="121.0" text-anchor="middle" class="dg-ls">6 bit 的倍數</text>
+                  <rect x="188" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="206" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="224" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="242" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="260" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="278" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="296" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="314" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <text x="259" y="178" text-anchor="middle" class="dg-c">小組 2</text>
+                  <rect x="348" y="100" width="144" height="32" rx="4" class="dg-n-b"/>
+                  <text x="420" y="121.0" text-anchor="middle" class="dg-ls">6 bit 的倍數</text>
+                  <rect x="348" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="366" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="384" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="402" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="420" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="438" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="456" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="474" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <text x="419" y="178" text-anchor="middle" class="dg-c">小組 3</text>
+                  <rect x="508" y="100" width="144" height="32" rx="4" class="dg-n-b"/>
+                  <text x="580" y="121.0" text-anchor="middle" class="dg-ls">6 bit 的倍數</text>
+                  <rect x="508" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="526" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="544" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="562" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="580" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="598" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="616" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <rect x="634" y="138" width="16" height="20" rx="2" class="dg-n-c"/>
+                  <text x="579" y="178" text-anchor="middle" class="dg-c">小組 4</text>
+                  <text x="680" y="134" text-anchor="middle" class="dg-l">…</text>
+                  <text x="16" y="218" class="dg-cb">小組的 scale = super-block 的 scale × 這一組的倍數</text>
+                </svg>
+              </div>
+              <figcaption>K-quants 的兩層 scale；小組的個數和每組的 weight 數是示意。</figcaption>
+            </figure>
+              <ul>
                 <li><b>I-quants（<code>IQ4_XS</code>、<code>IQ2_XXS</code>）。</b>Non-uniform 的格點加查表（3.2 的想法），主要用在 4 bit 以下。</li>
               </ul>
               <p>另外常看到 imatrix（importance matrix）這個詞：它是 3.3 的 calibration，量化時先跑一小批文字，記下每個輸入有多大，誤差照這個加權。它只影響量化的過程，<strong>檔案格式和執行速度都不變</strong>；bit 數越低，它的幫助越大。</p>
@@ -1130,7 +1245,36 @@ $ ./build/bin/llama-quantize --imatrix imatrix.dat model-F16.gguf model-Q4_K_M.g
             </figure>
               <p>套回「導讀」的例子：一張 H200、vLLM。<strong>FP8 的 weights 是 70 GB，剩下約一半的記憶體給 KV cache</strong>，品質幾乎不掉，矩陣乘法也變快，所以先選它。如果要在同一張卡上放兩個 model，或 context 很長，才往 W4A16 和 KV cache FP8 走。</p>
               <p>4 bit 的品質不夠、8 bit 又放不下時，還有一條路：<strong>看 model 的提供者有沒有放出 QAT 的版本</strong>。前面講的都是訓練完才量化，叫 PTQ（post-training quantization）。QAT（quantization-aware training）是訓練時就帶著量化一起訓練，讓 model 自己適應低 bit；它要訓練資料和訓練的算力，通常只有提供者做。兩者之間的光譜在〈查閱〉。</p>
-              <p id="i7-4"><b>Simulated quantization 與 bit accounting：論文的「4-bit 無損」沒有量速度，bit 數的算法也不一致。</b>很多量化的論文用的是 simulated quantization：把 weights 量化之後馬上還原成 16 bit，整份放回記憶體，再用一般的 16 bit 矩陣乘法跑。這樣量得到 accuracy，但<strong>記憶體和速度都和沒量化一樣</strong>。4.1 的 W4A16 不同：記憶體裡放的是 4-bit 的版本，算到哪一塊才臨時還原哪一塊。要真的省、真的快，得有直接讀這種格式的 GPU 程式，而且你的 serving engine 支援它。所以讀到一個新方法時，先問兩件事：</p>
+              <p id="i7-4"><b>Simulated quantization 與 bit accounting：論文的「4-bit 無損」沒有量速度，bit 數的算法也不一致。</b>很多量化的論文用的是 simulated quantization：把 weights 量化之後馬上還原成 16 bit，再照一般的 16 bit model 跑。這樣量得到 accuracy，但<strong>記憶體和速度都和沒量化一樣</strong>，因為記憶體裡放的還是 16 bit。4.1 的 W4A16 放的才是 4 bit 的版本：</p>
+            <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 262" role="img" aria-label="標題是 simulated quantization 的記憶體裡放的還是 16 bit。上下兩列流程，都是記憶體裡放的東西送進矩陣乘法。上面是 simulated quantization：weights 量化之後馬上還原成 16 bit，整份放回記憶體，深紅色，直接送進 16 bit 的矩陣乘法；記憶體沒有省。下面是真的存成 4 bit，也就是 W4A16：記憶體裡放的是 4 bit 的版本，算到哪一塊才臨時還原哪一塊，再送進 16 bit 的矩陣乘法；記憶體省了。">
+                  <defs><marker id="l14v-sim-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l14v-sim-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">Simulated quantization 的記憶體裡，放的還是 16 bit</text>
+                  <text x="16" y="54" class="dg-cb">Simulated quantization：量化之後馬上還原</text>
+                  <path d="M236,88 L506,88" class="dg-link" marker-end="url(#l14v-sim-ah)"/>
+                  <rect x="16" y="64" width="220" height="48" rx="4" class="dg-n-focus"/>
+                  <text x="126" y="93.0" text-anchor="middle" class="dg-l-on">記憶體：16 bit 整份</text>
+                  <rect x="506" y="64" width="198" height="48" rx="4" class="dg-n-n"/>
+                  <text x="605" y="93.0" text-anchor="middle" class="dg-l">16 bit 矩陣乘法</text>
+                  <text x="371" y="80" text-anchor="middle" class="dg-c">直接讀來算</text>
+                  <text x="16" y="134" class="dg-k">記憶體沒有省</text>
+                  <text x="16" y="176" class="dg-cb">真的存成 4 bit（W4A16）</text>
+                  <path d="M236,210 L276,210" class="dg-link" marker-end="url(#l14v-sim-ah)"/>
+                  <path d="M466,210 L506,210" class="dg-link" marker-end="url(#l14v-sim-ah)"/>
+                  <rect x="16" y="186" width="220" height="48" rx="4" class="dg-n-a"/>
+                  <text x="126" y="215.0" text-anchor="middle" class="dg-l">記憶體：4 bit 的版本</text>
+                  <rect x="276" y="186" width="190" height="48" rx="4" class="dg-n-n"/>
+                  <text x="371" y="207.0" text-anchor="middle" class="dg-l">臨時還原</text>
+                  <text x="371" y="224.0" text-anchor="middle" class="dg-c">算到哪一塊，還原哪一塊</text>
+                  <rect x="506" y="186" width="198" height="48" rx="4" class="dg-n-n"/>
+                  <text x="605" y="215.0" text-anchor="middle" class="dg-l">16 bit 矩陣乘法</text>
+                  <text x="16" y="256" class="dg-c">記憶體省了</text>
+                </svg>
+              </div>
+              <figcaption>以 weights 量化到 4 bit 為例。</figcaption>
+            </figure>
+              <p>要真的省，低 bit 的版本就得直接放在記憶體裡，算的時候再由 GPU 程式臨時還原，或直接用低 bit 相乘（4.1），所以你的 serving engine 要支援這種格式。論文寫的 bit 數也不能直接拿來比，因為各篇算進去的東西不同。所以讀到一個新方法時，先問兩件事：</p>
               <ul>
                 <li><b>有沒有 engine 能直接跑這個格式。</b>沒有的話，它目前只是一個 accuracy 的數字。</li>
                 <li><b>Bit 數怎麼算的。</b>3.1 算過：4-bit 的 weight 加上每組的 scale 和位移量是 4.25 bit。有的論文把這些算進去，有的不算；另外存的查表和留在高精度的 outlier 也一樣。2 到 3 bit 的方法差得最多，<strong>比較兩篇論文之前先對齊 bpw</strong>。</li>

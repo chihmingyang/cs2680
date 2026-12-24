@@ -519,13 +519,16 @@
               <figcaption>同一個 warp 的 lane 走不同分支時會怎樣？Warp 只能輪流跑兩邊，用 active mask 關掉不該寫結果的 lane（灰色）。這段的時間是 f 加 g，f 那一輪只用到 8 個 lane。</figcaption>
             </figure>
               <p>所以寫 GPU 程式時，<strong>同一個 warp 的 thread 最好走同一條路</strong>；控制流程很不規則的工作，例如排序或圖演算法，在 GPU 上比較難寫快。</p>
-              <p id="i1-5"><b>GPU 放棄的四樣：單一 thread 的速度、自動的平行、各自的控制流程、每個 thread 的大記憶體。</b></p>
-              <ul>
-                <li><b>放棄單一 thread 的速度。</b>不先猜分支、不重排指令，循序的程式慢很多。換到的是面積和電力都給了上萬個 FP32 core。</li>
-                <li><b>放棄自動的平行。</b>CPU 會在一個 thread 裡自己找出能同時做的指令（instruction-level parallelism，靠 out-of-order execution）；GPU 要你自己給它夠多的 thread，約 27 萬個才填得滿 132 個 SM，<strong>工作小的時候晶片大半閒著</strong>。換到的是不必把面積花在大 cache 和 out-of-order 上，等待改用切換 warp 藏住。</li>
-                <li><b>放棄各自的控制流程。</b>32 個 thread 共用一條指令流，分支不同就要輪流跑（上一段的 divergence）。換到的是取一次指令、解碼一次，就能驅動 32 個 core。</li>
-                <li><b>放棄每個 thread 的大記憶體。</b>滿載時 registers 加 shared memory（SM 上給同一個 thread block 共用的晶片內記憶體；thread block 是程式一次交給一個 SM 的一批 thread，Kernel Optimization〈<a href="l10b.html#i1-2">CUDA kernel</a>〉講；這塊記憶體第 4 章細講），平均每個 thread 只有約 240 bytes（CPU 的每個 thread 光是 core 自己的 cache 就分得到幾百 KB，是它的上千倍）。換到的是所有 thread 的狀態都留在晶片上，切換 warp 才不花時間。</li>
-              </ul>
+              <p id="i1-5"><b>GPU 放棄的四樣：單一 thread 的速度、自動的平行、各自的控制流程、每個 thread 的大記憶體。</b>每放棄一樣，都換到一樣。表裡的 shared memory 是 SM 上給同一個 thread block 共用的晶片內記憶體，第 4 章細講；thread block 是程式一次交給一個 SM 的一批 thread（Kernel Optimization〈<a href="l10b.html#i1-2">CUDA kernel</a>〉）：</p>
+              <div class="table-wrap"><table>
+                <thead><tr><th>放棄什麼</th><th>後果</th><th>換到什麼</th></tr></thead>
+                <tbody>
+                  <tr><td><b>單一 thread 的速度</b></td><td>GPU 不先猜分支、不重排指令，循序的程式慢很多</td><td>不做大 cache、不猜分支、不重排指令，省下的面積給了上萬個 FP32 core</td></tr>
+                  <tr><td><b>自動的平行</b></td><td>CPU 會在一個 thread 裡自己找出能同時做的指令；GPU 要你自己給它夠多的 thread，約 27 萬個才填得滿 132 個 SM，<strong>工作小的時候晶片大半閒著</strong></td><td>Thread 夠多時，一個 warp 在等記憶體，就換另一個上去算，等待藏得住</td></tr>
+                  <tr><td><b>各自的控制流程</b></td><td>32 個 thread 共用一條指令流，分支不同就要輪流跑（上一段的 divergence）</td><td>取一次指令、解碼一次，就能驅動 32 個 core</td></tr>
+                  <tr><td><b>每個 thread 的大記憶體</b></td><td>滿載時 registers 加 shared memory，平均每個 thread 只有約 240 bytes；CPU 的每個 thread 光是 core 自己的 cache 就分得到幾百 KB，是它的上千倍</td><td>所有 thread 的狀態都留在晶片上，切換 warp 才不花時間</td></tr>
+                </tbody>
+              </table></div>
               <p>本文的判斷：<strong>讀者最常撞到的是工作量太小、晶片大半閒著</strong>。LLM 適合 GPU，因為 model 處理的每個 token（文字切成的小段）都用同一組 weights（model 的參數）做同樣的矩陣乘法，可以大量平行。但 decode 一次只產生一個 token，<strong>每一步的工作量太小</strong>，缺的東西有兩層。第一層缺的是每個 byte 上的運算，和 thread 的數量無關：讀進來的每個 weight 只做一次乘法和一次加法，而 HBM 每秒送得來的資料有上限，warp 再多，送來的資料也只夠運算單元忙一小段時間（下一章把它算成數字）。第二層缺的才是 thread，也就是上面第二個取捨的後果：有些運算能拆開平行的部分不多，切不出上百個 thread block；一個 block 交給一個 SM，多出來的 SM 沒有工作。怎麼把這類運算切得更細，在 Kernel Optimization〈<a href="l10b.html#i3-1">SM 之間的空等</a>〉。</p>
             </div>
           </div>
@@ -553,40 +556,37 @@
               <p id="i2-3"><b>Kernel 時間的公式：max(bytes ÷ 頻寬, FLOPs ÷ peak 算力)。</b><strong>搬資料和算數字可以同時進行，所以 kernel 的時間取兩者較慢的那一個</strong>：</p>
               <figure class="file"><figcaption>kernel 的時間（下限）</figcaption><pre><code class="lang-text">kernel 時間 ≈ max( 搬的 bytes ÷ 頻寬 , 算的 FLOPs ÷ peak 算力 )</code></pre></figure>
               <p>用 <a href="l09.html">Inference Basics</a> 算過的 Llama 3 8B（Meta 的開放 model，8B 是 80 億個參數）代進去：BF16 的 weights 約 16 GB，每個 token 約 16 GFLOP（1 GFLOP 是十億個 FLOP；每個參數做一次乘法和一次加法，所以是 2 × 參數量，見 Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉），GPU 用上表的 H200。</p>
-              <p>表裡兩種情境：decode 是一次產生一個 token，batch 1 表示一次只服務一個請求；prefill 是一次讀完整段輸入，這裡是 2,048 個 token 一起算。時間欄的 memory-bound 是卡在搬資料，compute-bound 是卡在運算：</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>情境</th><th>搬的 bytes</th><th>算的 FLOPs</th><th>bytes ÷ 頻寬</th><th>FLOPs ÷ peak</th><th>時間</th></tr></thead>
-                <tbody>
-                  <tr><td><b>Decode，batch 1</b><br><small>產生 1 個 token</small></td><td>16 GB</td><td>16 GFLOP</td><td><strong>3.3 ms</strong></td><td>0.016 ms</td><td>3.3 ms，memory-bound</td></tr>
-                  <tr><td><b>Prefill，2,048 tokens</b></td><td>16 GB</td><td>33 TFLOP</td><td>3.3 ms</td><td><strong>33 ms</strong></td><td>33 ms，compute-bound</td></tr>
-                </tbody>
-              </table></div>
+              <p>下圖是兩種情境：decode 是一次產生一個 token，batch 1 表示一次只服務一個請求；prefill 是一次讀完整段輸入，這裡是 2,048 個 token 一起算。Memory-bound 是卡在搬資料，compute-bound 是卡在運算：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 236" role="img" aria-label="兩組橫條，比例尺 0 到 35 毫秒，較長的那一條（深紅）決定時間。上組是 decode、batch 1，weights 讀一次只算 1 個 token：bytes 除以頻寬是 3.3 毫秒，深紅；FLOPs 除以 peak 只有 0.016 毫秒，短到幾乎看不見。所以時間是 3.3 毫秒，memory-bound。下組是 prefill，weights 讀一次算 2,048 個 token：bytes 除以頻寬一樣是 3.3 毫秒，灰色，早就讀完；FLOPs 除以 peak 是 33 毫秒，深紅。所以時間是 33 毫秒，compute-bound。">
+                <svg viewBox="0 0 720 270" role="img" aria-label="兩組橫條，比例尺 0 到 35 毫秒，較長的那一條（深紅）決定時間。上組是 decode、batch 1，weights 讀一次只算 1 個 token：讀是 16 GB 除以 4.8 TB/s，3.3 毫秒，深紅；算是 16 GFLOP 除以 989 TFLOP/s，只有 0.016 毫秒，短到看不見。所以時間是 3.3 毫秒，memory-bound。下組是 prefill，weights 讀一次算 2,048 個 token：讀一樣是 16 GB 除以 4.8 TB/s，3.3 毫秒，灰色，早就讀完；算是 33 TFLOP 除以 989 TFLOP/s，33 毫秒，深紅。所以時間是 33 毫秒，compute-bound。">
                   <defs><marker id="l10v-mx-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-mx-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="12" y="28" class="dg-h">Decode，batch 1：weights 讀一次，只算 1 個 token</text>
-                  <text x="12" y="56" class="dg-mn-ink">讀：bytes ÷ bandwidth</text>
-                  <text x="12" y="88" class="dg-mn-ink">算：FLOPs ÷ peak</text>
-                  <rect x="196" y="40" width="41.48571428571428" height="24" rx="2" class="dg-n-focus"/>
-                  <rect x="196" y="72" width="2" height="24" rx="2" class="dg-n-n"/>
-                  <text x="245.48571428571427" y="57" class="dg-k">3.3 ms：較長的那一條決定時間</text>
-                  <text x="206" y="89" class="dg-mn">0.016 ms：短到看不見</text>
                   <text x="706" y="28" text-anchor="end" class="dg-cb">→ 3.3 ms，memory-bound</text>
-                  <text x="12" y="132" class="dg-h">Prefill：weights 讀一次，算 2,048 個 token</text>
-                  <text x="12" y="160" class="dg-mn-ink">讀：bytes ÷ bandwidth</text>
-                  <text x="12" y="192" class="dg-mn-ink">算：FLOPs ÷ peak</text>
-                  <rect x="196" y="144" width="41.48571428571428" height="24" rx="2" class="dg-n-n"/>
-                  <rect x="196" y="176" width="414.85714285714283" height="24" rx="2" class="dg-n-focus"/>
-                  <text x="245.48571428571427" y="161" class="dg-mn">3.3 ms：早就讀完</text>
-                  <text x="618.8571428571429" y="193" class="dg-k">33.0 ms</text>
-                  <text x="706" y="132" text-anchor="end" class="dg-cb">→ 33 ms，compute-bound</text>
-                  <path d="M196,224 L636,224" class="dg-soft-link"/>
-                  <text x="196.0" y="220" text-anchor="middle" class="dg-mn">0</text>
-                  <text x="321.7142857142857" y="220" text-anchor="middle" class="dg-mn">10</text>
-                  <text x="447.42857142857144" y="220" text-anchor="middle" class="dg-mn">20</text>
-                  <text x="573.1428571428571" y="220" text-anchor="middle" class="dg-mn">30</text>
-                  <text x="636" y="220" text-anchor="end" class="dg-mn">ms</text>
+                  <text x="12" y="59" class="dg-cb">讀</text>
+                  <text x="32" y="59" class="dg-mn-ink">16 GB ÷ 4.8 TB/s</text>
+                  <rect x="210" y="42" width="41.5" height="24" rx="2" class="dg-n-focus"/>
+                  <text x="259.5" y="59" class="dg-k">3.3 ms：較長的那一條決定時間</text>
+                  <text x="12" y="91" class="dg-cb">算</text>
+                  <text x="32" y="91" class="dg-mn-ink">16 GFLOP ÷ 989 TFLOP/s</text>
+                  <rect x="210" y="74" width="2" height="24" rx="2" class="dg-n-n"/>
+                  <text x="220" y="91" class="dg-c">0.016 ms：短到看不見</text>
+                  <text x="12" y="146" class="dg-h">Prefill：weights 讀一次，算 2,048 個 token</text>
+                  <text x="706" y="146" text-anchor="end" class="dg-cb">→ 33 ms，compute-bound</text>
+                  <text x="12" y="177" class="dg-cb">讀</text>
+                  <text x="32" y="177" class="dg-mn-ink">16 GB ÷ 4.8 TB/s</text>
+                  <rect x="210" y="160" width="41.5" height="24" rx="2" class="dg-n-n"/>
+                  <text x="259.5" y="177" class="dg-c">3.3 ms：早就讀完</text>
+                  <text x="12" y="209" class="dg-cb">算</text>
+                  <text x="32" y="209" class="dg-mn-ink">33 TFLOP ÷ 989 TFLOP/s</text>
+                  <rect x="210" y="192" width="414.9" height="24" rx="2" class="dg-n-focus"/>
+                  <text x="632.9" y="209" class="dg-k">33 ms</text>
+                  <path d="M210,236 L650,236" class="dg-soft-link"/>
+                  <text x="210.0" y="254" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="335.7" y="254" text-anchor="middle" class="dg-mn">10</text>
+                  <text x="461.4" y="254" text-anchor="middle" class="dg-mn">20</text>
+                  <text x="587.1" y="254" text-anchor="middle" class="dg-mn">30</text>
+                  <text x="650" y="254" text-anchor="end" class="dg-mn">ms</text>
                 </svg>
               </div>
               <figcaption>同一份 16 GB 的 weights（Llama 3 8B、H200），decode 卡在讀，prefill 卡在算。</figcaption>
@@ -684,7 +684,50 @@
               <p>四列的差別在 reuse：GEMM 讀進來的每個數字會用上 N 次，GEMV 的每個 weight 只用 1 次。Decode attention 也一樣：每個請求的 KV cache 只有自己的那一個 query 會讀，而且只讀一次；GQA 讓一份 K、V 給 g 個 head 的 query 用，intensity 才變成 g 倍（Llama 3 70B 約 8）。</p>
               <p><strong>但 batch 1 時，一步要讀的 bytes 幾乎全是 weights</strong>：Llama 3 8B 的 weights 是 16 GB，1K 個 token 的 KV cache 只有約 0.13 GB。乘 weights 的每一步都是一個 token 的向量乘一個 weights 矩陣，也就是 GEMV，所以 <strong>decode 整步的 intensity 約 1，離 206 很遠</strong>。</p>
               <p id="i2-6"><b>Ridge 的趨勢：精度越低 ridge 越大，kernel 越容易 memory-bound。</b>精度指每個數字用幾個位元存：FP32 是 32 位元，BF16 是 16，FP8、FP4 是 8 和 4。同一顆 GPU 的 Tensor Core（專做矩陣乘法的電路，第 4 章），從 BF16 往下，精度每減半，peak 算力約加倍，頻寬不變，ridge 就加倍（FP32 不在 Tensor Core 上算，不照這個比例）。常見的說法是：新的 GPU 上，kernel 越來越容易 memory-bound。本文的判斷是，這 <strong>主要來自新一代才支援的低精度</strong>（FP8、FP4），不是來自換代本身：只看 BF16，各代的 ridge 有大有小，沒有一路變大（下面的查閱）。</p>
-              <p>低精度會不會讓 kernel 變成 memory-bound，要看哪些資料跟著變小。如果每個數字都變小，b 減半，kernel 的 intensity（上表的公式分母都有 b）和 ridge 一起加倍，相對位置不變。實際上常只有 weights 改成 FP8、FP4，每一層算出來的中間結果、KV cache 和輸出還是 BF16。Bytes 以這些資料為主的 kernel，<strong>bytes 幾乎沒有減少</strong>，intensity 不變，ridge 卻照低精度的算力加倍：它離 ridge 近了一半，原本剛好在 ridge 右邊的就掉到左邊，變成 memory-bound。</p>
+              <p>低精度會不會讓 kernel 變成 memory-bound，要看哪些資料跟著變小。只把 weights 改成 FP8 時不會：運算還是用 BF16 的速度做（Quantization〈<a href="l14.html#i1-3">Tensor Core 的 peak</a>〉），ridge 不動；要搬的 bytes 變少，intensity 反而變大。兩個輸入都改成 FP8，才用得到 FP8 的 peak，ridge 加倍，這時就看輸出有沒有跟著變小：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 304" role="img" aria-label="三列共用同一條對數橫軸，單位是 FLOP/B，每列有一條 ridge 直線和一個代表 kernel 的圓點；ridge 左邊是灰色的 memory-bound，右邊是青色的 compute-bound。第一列，全部是 BF16：ridge 在 206，kernel 剛好在它右邊，是 compute-bound。第二列，每個數字都改成 FP8：ridge 移到 412，kernel 的 intensity 也加倍，跟著右移，還在 ridge 右邊。第三列，兩個輸入改成 FP8，輸出還是 BF16：ridge 一樣移到 412，搬的 bytes 卻只剩三分之二，kernel 的 intensity 只變 1.5 倍，追不上 ridge，掉到左邊，深紅色，變成 memory-bound。">
+                  <defs><marker id="l10v-prec-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-prec-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">輸出沒有跟著變小時，kernel 追不上 ridge</text>
+                  <text x="14" y="77" class="dg-cb">全部是 BF16</text>
+                  <rect x="206" y="62" width="150" height="34" class="dg-n-n"/>
+                  <rect x="356" y="62" width="350" height="34" class="dg-n-a"/>
+                  <text x="216" y="84" class="dg-c">memory-bound</text>
+                  <text x="696" y="84" text-anchor="end" class="dg-c">compute-bound</text>
+                  <path d="M356,56 L356,102" class="dg-now"/>
+                  <text x="356" y="51" text-anchor="middle" class="dg-cb">ridge 206</text>
+                  <circle cx="382" cy="79" r="7" class="dg-now-dot"/>
+                  <text x="395" y="84" class="dg-cb">kernel</text>
+                  <text x="14" y="151" class="dg-cb">每個數字都改 FP8</text>
+                  <text x="14" y="170" class="dg-c">kernel 和 ridge 一起右移</text>
+                  <rect x="206" y="136" width="320" height="34" class="dg-n-n"/>
+                  <rect x="526" y="136" width="180" height="34" class="dg-n-a"/>
+                  <text x="216" y="158" class="dg-c">memory-bound</text>
+                  <text x="696" y="158" text-anchor="end" class="dg-c">compute-bound</text>
+                  <path d="M526,130 L526,176" class="dg-now"/>
+                  <text x="526" y="125" text-anchor="middle" class="dg-cb">ridge 412</text>
+                  <path d="M356,120 L484,120" class="dg-link dg-dash" marker-end="url(#l10v-prec-ah)"/>
+                  <path d="M382,153 L542,153" class="dg-link dg-dash" marker-end="url(#l10v-prec-ah)"/>
+                  <circle cx="552" cy="153" r="7" class="dg-now-dot"/>
+                  <text x="14" y="225" class="dg-cb">輸入改 FP8，輸出 BF16</text>
+                  <text x="14" y="244" class="dg-c">ridge × 2，kernel 只 × 1.5</text>
+                  <rect x="206" y="210" width="320" height="34" class="dg-n-n"/>
+                  <rect x="526" y="210" width="180" height="34" class="dg-n-a"/>
+                  <text x="216" y="232" class="dg-c">memory-bound</text>
+                  <text x="696" y="232" text-anchor="end" class="dg-c">compute-bound</text>
+                  <path d="M526,204 L526,250" class="dg-now"/>
+                  <text x="526" y="199" text-anchor="middle" class="dg-cb">ridge 412</text>
+                  <path d="M356,194 L484,194" class="dg-link dg-dash" marker-end="url(#l10v-prec-ah)"/>
+                  <path d="M382,227 L471,227" class="dg-link dg-dash" marker-end="url(#l10v-prec-ah)"/>
+                  <circle cx="481" cy="227" r="7" class="dg-fill-key"/>
+                  <text x="481" y="268" text-anchor="middle" class="dg-k">掉到左邊，變成 memory-bound</text>
+                  <text x="206" y="290" class="dg-c">intensity 小</text>
+                  <text x="706" y="290" text-anchor="end" class="dg-c">intensity 大（FLOP/B）</text>
+                </svg>
+              </div>
+              <figcaption>Ridge 是 H200 的值，橫軸是對數刻度，kernel 的起點是示意。第三列照上表的 GEMM 算：三個一樣大的矩陣，兩個減半。</figcaption>
+            </figure>
               <details class="gloss" id="n-ridge">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">各 GPU 在各精度的 ridge（peak 算力 ÷ HBM 頻寬）</span></summary>
                 <div class="gloss-body prose">
@@ -777,7 +820,28 @@
               <figcaption>GQA 那條線用 Llama 3 70B 算（8B 是 4）；H200、BF16。</figcaption>
             </figure>
               <p>所以 <strong>batch 加大之後，一步 decode 的時間會越來越由 KV cache 的讀取決定</strong>。</p>
-              <p>Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉的例子是 Llama 3 8B、每個請求的前文有 4K 個 token，batch 從 1 加到 32：weights 還是只讀一份，KV cache 卻從可以忽略變成和 weights 差不多大，一步要讀的量和時間都變成 2 倍。<strong>所以整張 GPU 每秒產出的 token 只多 16 倍，不是 32 倍</strong>。</p>
+              <p>用 Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉的例子來看：Llama 3 8B，每個請求的前文有 4K 個 token，batch 從 1 加到 32。Weights 還是只讀一份，每個請求的 KV cache 卻各要讀一份：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 164" role="img" aria-label="兩條照比例的橫條，一步 decode 要從 HBM 讀多少。Batch 1：weights 16.1 GB，藍色，加 KV cache 0.5 GB，粉色，合計 16.6 GB，產出 1 個 token。Batch 32：weights 還是 16.1 GB，KV cache 變成 17.2 GB，深紅色，合計 33.3 GB，時間 2 倍，產出 32 個 token。所以每秒產出的 token 變成 16 倍，不是 32 倍。">
+                  <defs><marker id="l10v-b32-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-b32-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">Batch 加到 32 倍，時間變 2 倍，每秒產出的 token 變成 16 倍</text>
+                  <text x="14" y="48" class="dg-c">一步 decode 要讀多少</text>
+                  <text x="14" y="85" class="dg-cb">batch 1</text>
+                  <rect x="100" y="62" width="183.5" height="36" rx="4" class="dg-n-c"/>
+                  <text x="191.75" y="85.0" text-anchor="middle" class="dg-ls">weights 16.1 GB</text>
+                  <rect x="283.5" y="62" width="6.2" height="36" class="dg-n-d"/>
+                  <text x="299.7" y="85" class="dg-cb">16.6 GB，產出 1 個 token（KV cache 只有 0.5 GB）</text>
+                  <text x="14" y="135" class="dg-cb">batch 32</text>
+                  <rect x="100" y="112" width="183.5" height="36" rx="4" class="dg-n-c"/>
+                  <text x="191.75" y="135.0" text-anchor="middle" class="dg-ls">weights 16.1 GB</text>
+                  <rect x="283.5" y="112" width="196.1" height="36" class="dg-n-focus"/>
+                  <text x="381.5" y="135" text-anchor="middle" class="dg-c-on">KV cache 17.2 GB</text>
+                  <text x="489.6" y="135" class="dg-cb">33.3 GB，產出 32 個 token</text>
+                </svg>
+              </div>
+              <figcaption>KV cache = batch × 4K × 每個 token 128 KiB；Llama 3 8B、BF16，長條照比例。</figcaption>
+            </figure>
               <p id="i3-4"><b>Context 長度對 decode 的影響：KV cache 越大，每一步越慢。</b>Context 長度是前文有幾個 token，也就是 KV cache 存的 token 數 n。例子是 Llama 3 8B、batch 16、BF16。Weights 16.1 GB 每一步讀一次，和長度無關；KV cache 每個 token 128 KiB，隨 batch × 長度成長。一步的時間約等於讀的總量 ÷ 4.8 TB/s：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -890,9 +954,131 @@
               <figcaption>DeepSeek-V3 的設定，畫出 256 個 expert 裡的 8 個；假設 token 平均分給各個 expert。</figcaption>
             </figure>
               <p>要讀的 weights 卻沒有跟著變少：batch 64 時，64 個 token 各挑 8 個 expert，大多數 expert 都至少被挑到一次，weights 大半要讀進來，每個 expert 平均卻只算 2 個 token。</p>
-              <p>要讓每個 expert 也分到約 206 個 token（碰到 ridge），一步要 206 × 32 ≈ 6,600 個 token。</p>
-              <p>DeepSeek 2025-02 公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>寫了同一個理由：每個 token 只用到很少的 expert，所以需要很大的總 batch（所有 GPU 上的請求加起來），每個 expert 才分得到足夠的 token。他們 decode 時把 expert 分到 144 張 GPU 上：每個 token 送到放著它所選 expert 的 GPU，所以一個 expert 收到的是 144 張 GPU 合起來的 token。<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">Wang 等 2025-12 在 A100 上的量測</a>也看得到同一個方向：decode 時把 batch 加大，dense model 的 FFN intensity 隨 batch 一路往上，MoE model 的幾乎不動。</p>
-              <p>本文的判斷：MoE 每個 token 只算幾個 expert，省下的是 FLOP；decode 的瓶頸卻在 bytes，所以 <strong>MoE 要很大的總 batch 才吃得到 batching 的好處</strong>。<strong>同時請求不多時，總 batch 小，每個 expert 分到的 token 更少</strong>，intensity 停在很低的地方。GPU 少也一樣：每張 GPU 的 batch 有上限（KV cache 要放得下，每個請求的延遲也不能太長），一個 expert 收到的是所有送 token 給它的 GPU 合起來的量，GPU 越少，湊得到的總 batch 越小。這也是 expert parallelism（把 expert 分到很多張 GPU 上，上面 DeepSeek 的做法就是一例）的動機，parallelism 是後面的講次。</p>
+              <p>每個 expert 都要分到夠多的 token，靠的是很大的總 batch，也就是所有 GPU 上的請求加起來：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 344" role="img" aria-label="左右兩個面板，都是 token 從 GPU 送到一個 expert。一個 expert 收到的，是所有 GPU 送來的 token 加起來。左邊 GPU 少：3 張 GPU 各有自己的 batch，每張的 batch 有上限，因為 KV cache 要放得下、延遲不能太長；送到同一個 expert 的 token 很少，離碰到 ridge 要的約 206 個還很遠。右邊是 DeepSeek 的做法，144 張 GPU：每張都把選到這個 expert 的 token 送過來，expert 用深紅標出，收到的 token 多得多，一份 weights 讀一次就給很多 token 用。最下面：每個 expert 要約 206 個 token，總 batch 就要 206 乘 32，約 6,600 個 token。">
+                  <defs><marker id="l10v-pool-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-pool-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">一個 expert 收到的，是所有 GPU 送來的 token 加起來</text>
+                  <rect x="4" y="38" width="348" height="262" rx="6" class="dg-panel"/>
+                  <text x="18" y="62" class="dg-cb">GPU 少</text>
+                  <rect x="368" y="38" width="348" height="262" rx="6" class="dg-panel"/>
+                  <text x="382" y="62" class="dg-cb">DeepSeek：144 張 GPU</text>
+                  <path d="M68,122 L68,146 L288,146 L288,122" class="dg-link"/>
+                  <path d="M178,122 L178,184" class="dg-link" marker-end="url(#l10v-pool-ah)"/>
+                  <rect x="24" y="78" width="88" height="44" rx="4" class="dg-n-n"/>
+                  <text x="68" y="105.0" text-anchor="middle" class="dg-ls">GPU 1</text>
+                  <rect x="134" y="78" width="88" height="44" rx="4" class="dg-n-n"/>
+                  <text x="178" y="105.0" text-anchor="middle" class="dg-ls">GPU 2</text>
+                  <rect x="244" y="78" width="88" height="44" rx="4" class="dg-n-n"/>
+                  <text x="288" y="105.0" text-anchor="middle" class="dg-ls">GPU 3</text>
+                  <text x="190" y="168" class="dg-c">選到它的 token</text>
+                  <rect x="388.0" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="407.4" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="426.8" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="446.2" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="465.6" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="485.0" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="504.4" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="523.8" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="543.2" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="562.6" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="582.0" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="601.4" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="620.8" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="640.2" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="659.5999999999999" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="679.0" y="76" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="388.0" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="407.4" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="426.8" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="446.2" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="465.6" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="485.0" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="504.4" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="523.8" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="543.2" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="562.6" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="582.0" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="601.4" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="620.8" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="640.2" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="659.5999999999999" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="679.0" y="93" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="388.0" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="407.4" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="426.8" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="446.2" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="465.6" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="485.0" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="504.4" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="523.8" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="543.2" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="562.6" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="582.0" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="601.4" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="620.8" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="640.2" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="659.5999999999999" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="679.0" y="110" width="16" height="13" rx="2" class="dg-n-n"/>
+                  <path d="M396,128 L396,146 L688,146 L688,128" class="dg-link"/>
+                  <path d="M542,146 L542,184" class="dg-link-key" marker-end="url(#l10v-pool-ak)"/>
+                  <text x="554" y="168" class="dg-c">選到它的 token</text>
+                  <rect x="98" y="184" width="160" height="40" rx="4" class="dg-n-c"/>
+                  <text x="178" y="209.0" text-anchor="middle" class="dg-l">一個 expert</text>
+                  <rect x="462" y="184" width="160" height="40" rx="4" class="dg-n-focus"/>
+                  <text x="542" y="209.0" text-anchor="middle" class="dg-l-on">一個 expert</text>
+                  <rect x="28" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="43" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="58" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="73" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="88" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="103" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="118" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="133" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="148" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="163" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="178" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="193" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="208" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="223" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="238" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="253" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="268" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="283" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="298" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="313" y="236" width="13" height="13" rx="2" class="dg-n-n"/>
+                  <rect x="392" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="407" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="422" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="437" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="452" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="467" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="482" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="497" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="512" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="527" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="542" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="557" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="572" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="587" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="602" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="617" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="632" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="647" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="662" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <rect x="677" y="236" width="13" height="13" rx="2" class="dg-n-b"/>
+                  <text x="28" y="270" class="dg-c">收到的 token 很少，weights 讀一次用幾次</text>
+                  <text x="392" y="270" class="dg-c">收到的 token 夠多，weights 讀一次用很多次</text>
+                  <text x="28" y="288" class="dg-c">batch 有上限：KV cache 要放得下、延遲不能太長</text>
+                  <text x="392" y="288" class="dg-c">黃色：這個 expert 收到的 token</text>
+                  <text x="14" y="326" class="dg-cb">每個 expert 要約 206 個 token 才碰到 ridge，所以總 batch 要 206 × 32 ≈ 6,600 個 token</text>
+                </svg>
+              </div>
+              <figcaption>示意，黃色的格數不是實際的 token 數。</figcaption>
+            </figure>
+              <p>DeepSeek 2025-02 公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>寫了同一個理由，他們 decode 時把 expert 分到 144 張 GPU 上，每個 token 送到放著它所選 expert 的 GPU。<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">Wang 等 2025-12 在 A100 上的量測</a>也看得到同一個方向：decode 時把 batch 加大，dense model 的 FFN intensity 隨 batch 一路往上，MoE model 的幾乎不動。</p>
+              <p>本文的判斷：<strong>MoE 要很大的總 batch 才吃得到 batching 的好處</strong>。它省下的是 FLOP，decode 卡住的卻是 bytes；bytes 要靠一份 weights 讀一次給很多 token 用，而 batch 分到各個 expert 之後，每個只剩一小部分。同時請求不多，或 GPU 少，總 batch 就湊不大。把 expert 分到很多張 GPU 上叫 expert parallelism，就是為了湊大總 batch。</p>
             </div>
           </div>
 
@@ -1282,17 +1468,55 @@
               <p>所以 <strong>roofline 的屋頂只屬於矩陣乘法</strong>，softmax、normalization 這類運算跑在 FP32 core 上，屋頂只有 Tensor Core 的 1/15。實際差得還更多，因為這些運算每讀一個數字只做幾次運算，intensity 遠低於 ridge，被頻寬卡住（memory-bound，第 2 章）。</p>
               <p>Horace He 的〈Making Deep Learning Go Brrrr〉量過一個 model：非矩陣乘法的運算只占 0.2% 的 FLOP，但 <strong>normalization 達到的 FLOP/s 比矩陣乘法低 250 倍</strong>，pointwise 運算（每個數字各自算一次，例如每個數都加上同一個常數）低 700 倍，所以它們占的時間遠多於 FLOP 的比例。</p>
               <p id="i4-4"><b>記憶體階層：register、shared memory、L2、HBM，越近越快也越小。</b>資料從 HBM 到運算單元，中間經過好幾層。依 Hopper 的量測（Luo 等，2024）：</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>層</th><th>容量</th><th>Latency</th><th>頻寬</th></tr></thead>
-                <tbody>
-                  <tr><td><b>Registers</b></td><td>每個 SM 256 KB</td><td>幾乎不用等：指令執行時直接讀出</td><td>每個 core 每個 cycle 3 個 operand</td></tr>
-                  <tr><td><b>Shared memory／L1</b></td><td>每個 SM 256 KB</td><td>當 shared memory 用：約 30 cycles<br><small>同一塊也能當 L1 cache 用（硬體自動把讀過的資料留一份；shared memory 則由程式自己放）：資料剛好在裡面約 40，多了先查資料在不在的一步</small></td><td>每個 SM 每 cycle 128 B<br><small>132 個 SM 合計約 33 TB/s</small></td></tr>
-                  <tr><td><b>L2</b></td><td>50 MB</td><td>約 250 cycles</td><td>約 12 TB/s</td></tr>
-                  <tr><td><b>HBM3e</b></td><td>141 GB<br><small>6 個 stack</small></td><td>約 500 cycles</td><td>4.8 TB/s</td></tr>
-                  <tr><td><b>CPU 記憶體、其他 GPU</b></td><td>CPU 的 DRAM，大小看 server 的配置；其他 GPU 的 HBM，同一台 8 張 H200 合計 1,128 GB</td><td>微秒級</td><td>到其他 GPU：NVLink 4 每個方向 450 GB/s<br><small>到 CPU：PCIe 5.0（CPU 和 GPU 之間的標準連線）每個方向約 64 GB/s</small></td></tr>
-                </tbody>
-              </table></div>
-              <p>Kernel 最佳化大多是在這張表上搬家：把會重複用的資料放到上面幾層，<strong>讓 HBM 只讀一次</strong>（Kernel Optimization〈<a href="l10b.html#i2">Kernel 之內的最佳化</a>〉）。</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 352" role="img" aria-label="記憶體階層，由上往下五層，越往下離運算單元越遠。左邊的方塊越往下越寬，表示容量越大；中間是 latency，右邊是頻寬，長條是對數刻度。越靠近運算單元，越快也越小。Registers：每個 SM 256 KB，幾乎不用等，每個 core 每個 cycle 讀 3 個 operand。Shared memory：每個 SM 256 KB，約 30 cycles，每個 SM 每個 cycle 128 B，132 個 SM 合計約 33 TB/s。L2：50 MB，約 250 cycles，約 12 TB/s。HBM3e，深紅色：141 GB，6 個 stack，約 500 cycles，4.8 TB/s。CPU 記憶體與其他 GPU：同一台 8 張 H200 的 HBM 合計 1,128 GB，latency 是微秒級；到其他 GPU 走 NVLink 4，每個方向 450 GB/s，到 CPU 走 PCIe 5.0，每個方向約 64 GB/s。">
+                  <defs><marker id="l10v-hier-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-hier-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">越靠近運算單元，越快也越小</text>
+                  <text x="134" y="48" text-anchor="middle" class="dg-cb">容量</text>
+                  <text x="276" y="48" class="dg-cb">latency</text>
+                  <text x="430" y="48" class="dg-cb">頻寬</text>
+                  <rect x="74.0" y="60" width="120" height="46" rx="4" class="dg-n-c"/>
+                  <text x="134" y="80.0" text-anchor="middle" class="dg-ls">Registers</text>
+                  <text x="134" y="97.0" text-anchor="middle" class="dg-c">每個 SM 256 KB</text>
+                  <text x="276" y="88" class="dg-cb">幾乎不用等</text>
+                  <rect x="64.0" y="116" width="140" height="46" rx="4" class="dg-n-c"/>
+                  <text x="134" y="136.0" text-anchor="middle" class="dg-ls">Shared memory</text>
+                  <text x="134" y="153.0" text-anchor="middle" class="dg-c">每個 SM 256 KB</text>
+                  <rect x="276" y="128" width="12.4" height="22" rx="2" class="dg-n-n"/>
+                  <text x="295.4" y="144" class="dg-cb">約 30 cycles</text>
+                  <rect x="430" y="128" width="81.7" height="22" rx="2" class="dg-n-n"/>
+                  <text x="518.7" y="135" class="dg-cb">約 33 TB/s（132 個 SM 合計）</text>
+                  <text x="518.7" y="153" class="dg-c">每個 SM 每 cycle 128 B</text>
+                  <rect x="49.0" y="172" width="170" height="46" rx="4" class="dg-n-c"/>
+                  <text x="134" y="192.0" text-anchor="middle" class="dg-ls">L2</text>
+                  <text x="134" y="209.0" text-anchor="middle" class="dg-c">50 MB</text>
+                  <rect x="276" y="184" width="36.3" height="22" rx="2" class="dg-n-n"/>
+                  <text x="319.3" y="200" class="dg-cb">約 250 cycles</text>
+                  <rect x="430" y="184" width="69.4" height="22" rx="2" class="dg-n-n"/>
+                  <text x="506.4" y="200" class="dg-cb">約 12 TB/s</text>
+                  <rect x="31.5" y="228" width="205" height="46" rx="4" class="dg-n-focus"/>
+                  <text x="134" y="248.0" text-anchor="middle" class="dg-l-on">HBM3e</text>
+                  <text x="134" y="265.0" text-anchor="middle" class="dg-c-on">141 GB，6 個 stack</text>
+                  <rect x="276" y="240" width="44.2" height="22" rx="2" class="dg-n-n"/>
+                  <text x="327.2" y="256" class="dg-k">約 500 cycles</text>
+                  <rect x="430" y="240" width="58.3" height="22" rx="2" class="dg-n-n"/>
+                  <text x="495.3" y="256" class="dg-k">4.8 TB/s</text>
+                  <rect x="12.0" y="284" width="244" height="46" rx="4" class="dg-n-c"/>
+                  <text x="134" y="304.0" text-anchor="middle" class="dg-ls">CPU 記憶體、其他 GPU</text>
+                  <text x="134" y="321.0" text-anchor="middle" class="dg-c">8 張 H200 的 HBM 合計 1,128 GB</text>
+                  <text x="276" y="312" class="dg-cb">微秒級</text>
+                  <text x="430" y="88" class="dg-cb">每個 core 每個 cycle 3 個 operand</text>
+                  <rect x="430" y="285" width="29.5" height="18" rx="2" class="dg-n-n"/>
+                  <text x="466.5" y="299" class="dg-cb">NVLink 4，450 GB/s（到其他 GPU）</text>
+                  <rect x="430" y="311" width="5.8" height="18" rx="2" class="dg-n-n"/>
+                  <text x="442.8" y="325" class="dg-cb">PCIe 5.0，約 64 GB/s（到 CPU）</text>
+                </svg>
+              </div>
+              <figcaption>長條是對數刻度，方塊的寬度只表示大小順序。NVLink 和 PCIe（CPU 和 GPU 之間的標準連線）是每個方向的頻寬。</figcaption>
+            </figure>
+              <p>Shared memory 由程式自己放資料；同一塊也能當 L1 cache 用，由硬體自動把讀過的資料留一份；這時 latency 從約 30 cycles 變成約 40，多的是先查資料在不在的那一步。</p>
+              <p>Kernel 最佳化大多是在這張圖上搬家：把會重複用的資料放到上面幾層，<strong>讓 HBM 只讀一次</strong>（Kernel Optimization〈<a href="l10b.html#i2">Kernel 之內的最佳化</a>〉）。</p>
               <p id="i4-5"><b>Little's law：頻寬 = 在路上的 bytes ÷ latency，要夠多讀取同時在路上才拿得滿。</b>HBM 的頻寬不是自動拿到的。Little's law 是排隊理論的一條定律：系統裡平均有多少東西，等於到達率乘以每件停留的時間。套到記憶體上，系統是 HBM 到 SM 的這條路，東西是 bytes：到達率是頻寬，停留時間是一次讀取的 latency，系統裡的東西就是路上的 bytes。所以路上的 bytes = 頻寬 × latency，移項就是：</p>
               <figure class="file"><figcaption>Little's law，用在記憶體上</figcaption><pre><code class="lang-text">頻寬 = 路上的 bytes ÷ latency
 H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每個約 9 KB
@@ -1535,7 +1759,51 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
 $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 vec_add 的 kernel
                                      # --set full 收全部的 section：speed of light、記憶體流量、warp stall
                                      # 每個 kernel 會重跑好幾次來收 counter，所以它量到的時間只能拿來互相比較</code></pre></figure>
-              <p>流程是：nsys 找出慢的區段，ncu 解釋其中一個 kernel，一次只改一件事，再量一次。還有一個不用工具的檢查來自 Horace He：把 batch 加倍，時間只多 10% 左右，就可能是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上，這部分每一步差不多是固定的，不隨 batch 變大，所以 batch 加倍時間也幾乎不變。這條檢查分不出另一種情況：小 batch 的 decode 卡在讀 weights，batch 加倍時要讀的 bytes 幾乎不變（第 3 章），時間也只多一點。<strong>兩者要用 nsys 的 timeline 分開</strong>：kernel 之間有大段空檔是 overhead-bound；kernel 一個接一個、DRAM activity 高，是 memory-bound。</p>
+              <p>流程是：nsys 找出慢的區段，ncu 解釋其中一個 kernel，一次只改一件事，再量一次。</p>
+              <p>打開 profiler 之前，可以先做一個檢查，來自 Horace He：把 batch 加倍，看時間多多少。時間也接近加倍，表示時間花在隨 batch 變多的運算或搬資料上，不是 overhead-bound。只多 10% 左右，表示大部分的時間不隨 batch 變，原因有兩種。一種是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上。另一種是小 batch 的 decode：時間花在讀 weights，batch 加倍時要讀的 bytes 幾乎不變（第 3 章）。<strong>兩者要用 nsys 的 timeline 分開</strong>：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 214" role="img" aria-label="左右兩格 timeline，都比較 batch 和 batch 加倍，兩邊的總時間都只多約 10%。左邊 overhead-bound：四個短的 kernel，中間隔著三段深紅色的空檔，CPU 在準備和送出下一個 kernel；batch 加倍時 kernel 稍微變長，空檔一樣長。右邊 memory-bound：四個 kernel 一個接一個，沒有空檔，時間花在讀 weights，DRAM activity 高；batch 加倍時每個 kernel 只長一點。">
+                  <defs><marker id="l10v-dbl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-dbl-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">總時間都只多約 10%，timeline 上的空檔才分得出是哪一種</text>
+                  <rect x="4" y="38" width="348" height="164" rx="6" class="dg-panel"/>
+                  <text x="18" y="62" class="dg-cb">overhead-bound</text>
+                  <text x="18" y="97" class="dg-mn-ink">batch</text>
+                  <rect x="90" y="78" width="16" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="106" y="87" width="30" height="10" class="dg-n-focus"/>
+                  <rect x="136" y="78" width="16" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="152" y="87" width="30" height="10" class="dg-n-focus"/>
+                  <rect x="182" y="78" width="16" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="198" y="87" width="30" height="10" class="dg-n-focus"/>
+                  <rect x="228" y="78" width="16" height="28" rx="2" class="dg-n-a"/>
+                  <text x="18" y="139" class="dg-mn-ink">batch × 2</text>
+                  <rect x="90" y="120" width="19.85" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="109.8" y="129" width="30" height="10" class="dg-n-focus"/>
+                  <rect x="139.8" y="120" width="19.85" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="159.7" y="129" width="30" height="10" class="dg-n-focus"/>
+                  <rect x="189.7" y="120" width="19.85" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="209.5" y="129" width="30" height="10" class="dg-n-focus"/>
+                  <rect x="239.5" y="120" width="19.85" height="28" rx="2" class="dg-n-a"/>
+                  <text x="267.4" y="139" class="dg-cb">多約 10%</text>
+                  <text x="18" y="182" class="dg-k">空檔一樣長：CPU 在準備、送出下一個 kernel</text>
+                  <rect x="368" y="38" width="348" height="164" rx="6" class="dg-panel"/>
+                  <text x="382" y="62" class="dg-cb">memory-bound</text>
+                  <text x="382" y="97" class="dg-mn-ink">batch</text>
+                  <rect x="454" y="78" width="37.0" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="492.5" y="78" width="37.0" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="531.0" y="78" width="37.0" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="569.5" y="78" width="37.0" height="28" rx="2" class="dg-n-a"/>
+                  <text x="382" y="139" class="dg-mn-ink">batch × 2</text>
+                  <rect x="454" y="120" width="40.85" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="496.4" y="120" width="40.85" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="538.7" y="120" width="40.85" height="28" rx="2" class="dg-n-a"/>
+                  <rect x="581.1" y="120" width="40.85" height="28" rx="2" class="dg-n-a"/>
+                  <text x="631.4" y="139" class="dg-cb">多約 10%</text>
+                  <text x="382" y="182" class="dg-c">沒有空檔：kernel 都在讀 weights，DRAM activity 高</text>
+                </svg>
+              </div>
+              <figcaption>示意，長度不是實測；青色是 kernel。</figcaption>
+            </figure>
               <p>瓶頸找到之後怎麼改，在〈<a href="l10b.html">Kernel Optimization</a>〉。</p>
             </div>
           </div>
@@ -1858,17 +2126,21 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k6.2",
      "type": "limit",
-     "t": "GPU 放棄單一 thread 的速度：不先猜分支、不重排指令，循序的程式慢很多；換到的是面積和電力都給了上萬個 FP32 core。",
+     "t": "GPU 放棄單一 thread 的速度：不先猜分支、不重排指令，循序的程式慢很多；換到的是不做大 cache、不猜分支、不重排指令，省下的面積給了上萬個 FP32 core。",
      "at": [
-      "#i1 ¶12"
+      "#i1 表2 列1 ‹放棄什麼›",
+      "#i1 表2 列1 ‹後果›",
+      "#i1 表2 列1 ‹換到什麼›"
      ]
     },
     {
      "id": "k6.3",
      "type": "limit",
-     "t": "GPU 放棄自動的平行：CPU 會在一個 thread 裡自己找出能同時做的指令（靠 out-of-order execution），GPU 要你自己給它夠多的 thread 才填得滿，工作小的時候晶片大半閒著；換到的是不必把面積花在大 cache 和 out-of-order 上，記憶體的等待改用切換 warp 藏住。",
+     "t": "GPU 放棄自動的平行：CPU 會在一個 thread 裡自己找出能同時做的指令，GPU 要你自己給它夠多的 thread 才填得滿，工作小的時候晶片大半閒著；換到的是 thread 夠多時，一個 warp 在等記憶體就換另一個上去算，等待藏得住。",
      "at": [
-      "#i1 ¶13"
+      "#i1 表2 列2 ‹放棄什麼›",
+      "#i1 表2 列2 ‹後果›",
+      "#i1 表2 列2 ‹換到什麼›"
      ]
     },
     {
@@ -1876,7 +2148,9 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "GPU 放棄各自的控制流程：32 個 thread 共用一條指令流，分支不同就要輪流跑；換到的是取一次指令、解碼一次，就能驅動 32 個 core。",
      "at": [
-      "#i1 ¶14"
+      "#i1 表2 列3 ‹放棄什麼›",
+      "#i1 表2 列3 ‹後果›",
+      "#i1 表2 列3 ‹換到什麼›"
      ]
     },
     {
@@ -1884,7 +2158,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "GPU 放棄每個 thread 的大記憶體：滿載時每個 thread 平均只分到很小的晶片內記憶體（registers 加 shared memory，約 240 bytes）。",
      "at": [
-      "#i1 ¶15"
+      "#i1 表2 列4 ‹放棄什麼›",
+      "#i1 表2 列4 ‹後果›"
      ]
     },
     {
@@ -1892,7 +2167,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "每個 thread 只給很小的記憶體，換到的是所有 thread 的狀態都留在晶片上，切換 warp 才不花時間。",
      "at": [
-      "#i1 ¶15"
+      "#i1 表2 列4 ‹換到什麼›"
      ]
     },
     {
@@ -1900,7 +2175,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "GPU 的四個取捨裡，讀者最常撞到的是第二個的後果：工作小的時候晶片大半閒著。",
      "at": [
-      "#i1 ¶16"
+      "#i1 ¶12"
      ]
     },
     {
@@ -1908,7 +2183,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "LLM 適合 GPU，因為 model 處理的每個 token 都用同一組 weights 做同樣的矩陣乘法，可以大量平行。",
      "at": [
-      "#i1 ¶16"
+      "#i1 ¶12"
      ]
     },
     {
@@ -1916,7 +2191,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "misconception",
      "t": "Decode 每一步工作量太小的第一層問題和 thread 的數量無關，缺的是每個 byte 上的運算：讀進來的每個 weight 只做一次乘加，而 HBM 每秒送得來的資料有上限，warp 再多，送來的資料也只夠運算單元忙一小段時間。",
      "at": [
-      "#i1 ¶16"
+      "#i1 ¶12"
      ]
     },
     {
@@ -1924,7 +2199,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "Decode 工作不夠多的第二層問題才是缺 thread：有些運算本身能拆開平行的部分不多，切不出上百個 thread block，多出來的 SM 沒有工作。",
      "at": [
-      "#i1 ¶16"
+      "#i1 ¶12"
      ]
     },
     {
@@ -1932,9 +2207,9 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "約 27 萬個 thread 才填得滿 132 個 SM；滿載時 registers 加 shared memory 平均每個 thread 只有約 240 bytes；「讀者最常撞到第二個取捨」是本文的判斷。",
      "at": [
-      "#i1 ¶13",
-      "#i1 ¶15",
-      "#i1 ¶16"
+      "#i1 表2 列2 ‹後果›",
+      "#i1 表2 列4 ‹後果›",
+      "#i1 ¶12"
      ]
     }
    ]
@@ -2076,11 +2351,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Batch 1 的 decode 是 memory-bound（卡在搬資料）：一步讀一次全部 weights 卻只算 1 個 token，計算短到看不見，時間由 bytes ÷ 頻寬決定。",
      "at": [
       "#i2 ¶8",
-      "#i2 表2 列1 ‹搬的 bytes›",
-      "#i2 表2 列1 ‹算的 FLOPs›",
-      "#i2 表2 列1 ‹bytes ÷ 頻寬›",
-      "#i2 表2 列1 ‹FLOPs ÷ peak›",
-      "#i2 表2 列1 ‹時間›",
       "#i2 圖2 內容"
      ]
     },
@@ -2090,11 +2360,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "一次讀完 2,048 個 token 的 prefill 是 compute-bound（卡在運算）：搬的 bytes 和 decode 一樣是一份 weights，但讀一次要算 2,048 個 token，讀取早就結束，時間由 FLOPs ÷ peak 決定。",
      "at": [
       "#i2 ¶8",
-      "#i2 表2 列2 ‹搬的 bytes›",
-      "#i2 表2 列2 ‹算的 FLOPs›",
-      "#i2 表2 列2 ‹bytes ÷ 頻寬›",
-      "#i2 表2 列2 ‹FLOPs ÷ peak›",
-      "#i2 表2 列2 ‹時間›",
       "#i2 圖2 內容"
      ]
     },
@@ -2103,7 +2368,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "Prefill 要變快，要的是更快的算力或更少的 FLOP。",
      "at": [
-      "#i2 ¶9"
+      "#i2 ¶10"
      ]
     },
     {
@@ -2111,7 +2376,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "Decode 要變快，要的是更少的 bytes，和 prefill 要的改法完全相反。",
      "at": [
-      "#i2 ¶9"
+      "#i2 ¶10"
      ]
     },
     {
@@ -2120,16 +2385,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Llama 3 8B 在 H200 上：BF16 的 weights 約 16 GB，每個 token 約 16 GFLOP（2 × 參數量）。Decode、batch 1：搬 16 GB、算 16 GFLOP，bytes ÷ 頻寬 3.3 ms、FLOPs ÷ peak 0.016 ms，時間 3.3 ms。Prefill、2,048 tokens：搬 16 GB、算 33 TFLOP，bytes ÷ 頻寬 3.3 ms、FLOPs ÷ peak 33 ms，時間 33 ms。",
      "at": [
       "#i2 ¶8",
-      "#i2 表2 列1 ‹搬的 bytes›",
-      "#i2 表2 列1 ‹算的 FLOPs›",
-      "#i2 表2 列1 ‹bytes ÷ 頻寬›",
-      "#i2 表2 列1 ‹FLOPs ÷ peak›",
-      "#i2 表2 列1 ‹時間›",
-      "#i2 表2 列2 ‹搬的 bytes›",
-      "#i2 表2 列2 ‹算的 FLOPs›",
-      "#i2 表2 列2 ‹bytes ÷ 頻寬›",
-      "#i2 表2 列2 ‹FLOPs ÷ peak›",
-      "#i2 表2 列2 ‹時間›",
       "#i2 圖2 內容"
      ]
     }
@@ -2146,8 +2401,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Arithmetic intensity 是屬於 kernel 的數字，等於 FLOPs ÷ 搬的 bytes，也就是每從 HBM 搬 1 byte 做幾個 FLOP。",
      "at": [
-      "#i2 ¶10",
-      "#i2 ¶11"
+      "#i2 ¶11",
+      "#i2 ¶12"
      ]
     },
     {
@@ -2155,7 +2410,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "一個 kernel 的 arithmetic intensity 不是固定值，要看 kernel 的寫法和輸入的大小（矩陣幾乘幾、batch 多大）。",
      "at": [
-      "#i2 ¶11"
+      "#i2 ¶12"
      ]
     },
     {
@@ -2163,8 +2418,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Ridge point 是屬於硬體的數字，等於 peak 算力 ÷ 頻寬，也就是每搬 1 byte 要配幾個 FLOP，運算單元才不會閒著。",
      "at": [
-      "#i2 ¶10",
-      "#i2 ¶12"
+      "#i2 ¶11",
+      "#i2 ¶13"
      ]
     },
     {
@@ -2172,7 +2427,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "Intensity 低於 ridge 的 kernel 受頻寬限制（memory-bound），每秒做到的 FLOP 等於頻寬 × intensity；在 roofline 圖上它碰到的是 ridge 左邊的斜線。",
      "at": [
-      "#i2 ¶13",
+      "#i2 ¶14",
       "#i2 圖3 內容"
      ]
     },
@@ -2181,7 +2436,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "Intensity 高於 ridge 的 kernel 受算力限制（compute-bound），每秒做到的 FLOP 等於 peak；在 roofline 圖上它碰到的是 ridge 右邊的平頂。",
      "at": [
-      "#i2 ¶13",
+      "#i2 ¶14",
       "#i2 圖3 內容"
      ]
     },
@@ -2198,7 +2453,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "misconception",
      "t": "Memory-bound 的 kernel，換更快的算力沒有用。",
      "at": [
-      "#i2 ¶14"
+      "#i2 ¶15"
      ]
     },
     {
@@ -2206,7 +2461,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "Memory-bound 的 kernel 要變快，只能少搬 bytes，或讓每個 byte 多用幾次。",
      "at": [
-      "#i2 ¶14"
+      "#i2 ¶15"
      ]
     },
     {
@@ -2214,9 +2469,9 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "H200 的 ridge 是 989 ÷ 4.8 ≈ 206 FLOP/B；roofline 出自 Williams、Waterman、Patterson，2009。圖上五個點（H200、BF16，位置是本文算的）：vector add 在 0.17、0.8 TFLOP/s；batch 1 的 GEMV 在 1、4.8 TFLOP/s，約 peak 的 0.5%；decode attention 在 8、38 TFLOP/s；batch 32 的 GEMV 在 32、154 TFLOP/s；N 等於 4096 的 GEMM 在 1,365、989 TFLOP/s。",
      "at": [
-      "#i2 ¶12",
       "#i2 ¶13",
       "#i2 ¶14",
+      "#i2 ¶15",
       "#i2 圖3 內容",
       "#i2 圖3 說明"
      ]
@@ -2254,7 +2509,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "一個運算的 intensity 不必實際跑，從輸入的大小就能算出來。",
      "at": [
-      "#i2 ¶15"
+      "#i2 ¶16"
      ]
     },
     {
@@ -2262,16 +2517,13 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "GEMV（N×N 矩陣乘一個向量）做 2N² 個 FLOP、搬約 N²·b bytes（以 weights 為主）；decode attention（新 token 的 1 個 query 對前文 n 組 K、V）做 4nd 個 FLOP、搬約 2nd·b bytes；兩者的 intensity 都是 2 ÷ b，BF16 時是 1。",
      "at": [
-      "#i2 表3 列2 ‹運算›",
-      "#i2 表3 列2 ‹FLOPs›",
-      "#i2 表3 列2 ‹搬的 bytes›",
-      "#i2 表3 列2 ‹Intensity›",
-      "#i2 表3 列2 ‹BF16 時›",
-      "#i2 表3 列3 ‹運算›",
-      "#i2 表3 列3 ‹FLOPs›",
-      "#i2 表3 列3 ‹搬的 bytes›",
-      "#i2 表3 列3 ‹Intensity›",
-      "#i2 表3 列3 ‹BF16 時›"
+      "#i2 表2 列2 ‹運算›",
+      "#i2 表2 列2 ‹FLOPs›",
+      "#i2 表2 列2 ‹搬的 bytes›",
+      "#i2 表2 列2 ‹Intensity›",
+      "#i2 表2 列2 ‹BF16 時›",
+      "#i2 表2 列3 ‹運算›",
+      "#i2 表2 列3 ‹FLOPs›"
      ]
     },
     {
@@ -2279,11 +2531,11 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Square GEMM（N×N 乘 N×N）做 2N³ 個 FLOP、搬 3N²·b bytes，intensity 是 2N ÷ 3b，跟著 N 變大。",
      "at": [
-      "#i2 表3 列4 ‹運算›",
-      "#i2 表3 列4 ‹FLOPs›",
-      "#i2 表3 列4 ‹搬的 bytes›",
-      "#i2 表3 列4 ‹Intensity›",
-      "#i2 表3 列4 ‹BF16 時›"
+      "#i2 表2 列4 ‹運算›",
+      "#i2 表2 列4 ‹FLOPs›",
+      "#i2 表2 列4 ‹搬的 bytes›",
+      "#i2 表2 列4 ‹Intensity›",
+      "#i2 表2 列4 ‹BF16 時›"
      ]
     },
     {
@@ -2291,14 +2543,14 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "在 H200 上，vector add（N 個 FLOP、讀兩個寫一個共搬 3N·b bytes，intensity 是 1 ÷ 3b）、GEMV、decode attention 都是 memory-bound，四種運算裡只有 GEMM 是 compute-bound。",
      "at": [
-      "#i2 表3 列1 ‹運算›",
-      "#i2 表3 列1 ‹FLOPs›",
-      "#i2 表3 列1 ‹搬的 bytes›",
-      "#i2 表3 列1 ‹Intensity›",
-      "#i2 表3 列1 ‹H200 上›",
-      "#i2 表3 列2 ‹H200 上›",
-      "#i2 表3 列3 ‹H200 上›",
-      "#i2 表3 列4 ‹H200 上›"
+      "#i2 表2 列1 ‹運算›",
+      "#i2 表2 列1 ‹FLOPs›",
+      "#i2 表2 列1 ‹搬的 bytes›",
+      "#i2 表2 列1 ‹Intensity›",
+      "#i2 表2 列1 ‹H200 上›",
+      "#i2 表2 列2 ‹H200 上›",
+      "#i2 表2 列3 ‹FLOPs›",
+      "#i2 表2 列4 ‹H200 上›"
      ]
     },
     {
@@ -2306,7 +2558,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "四種運算的 intensity 差在 reuse（讀進來的每個數字用幾次）：GEMM 的每個數字會用上 N 次，GEMV 的每個 weight 只用 1 次，decode attention 的 KV cache 也只有自己那個請求的一個 query 會讀，而且只讀一次。",
      "at": [
-      "#i2 ¶16"
+      "#i2 ¶17"
      ]
     },
     {
@@ -2314,7 +2566,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "Decode attention 的 intensity 要變大，得靠 GQA 讓一份 K、V 給 g 個 head 的 query 用，intensity 才變成 g 倍。",
      "at": [
-      "#i2 ¶16"
+      "#i2 ¶17"
      ]
     },
     {
@@ -2322,7 +2574,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "「decode 整步的 intensity 由 weights 決定」的前提是 batch 1：這時一步要讀的 bytes 幾乎全是 weights，KV cache 相對很小。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶18"
      ]
     },
     {
@@ -2330,7 +2582,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "Batch 1 的 decode 整步的 intensity 約 1，離 ridge 很遠，因為乘 weights 的每一步都是一個 token 的向量乘一個 weights 矩陣，也就是 GEMV。",
      "at": [
-      "#i2 ¶17"
+      "#i2 ¶18"
      ]
     },
     {
@@ -2338,12 +2590,12 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "BF16 時的 intensity：vector add 0.17、GEMV 1、decode attention 1、square GEMM 在 N = 4096 時 1,365；GQA 之後 Llama 3 70B 約 8；Llama 3 8B 的 weights 是 16 GB，1K 個 token 的 KV cache 只有約 0.13 GB；decode 整步的 intensity 約 1，H200 的 ridge 是 206。",
      "at": [
-      "#i2 表3 列1 ‹BF16 時›",
-      "#i2 表3 列2 ‹BF16 時›",
-      "#i2 表3 列3 ‹BF16 時›",
-      "#i2 表3 列4 ‹BF16 時›",
-      "#i2 ¶16",
-      "#i2 ¶17"
+      "#i2 表2 列1 ‹BF16 時›",
+      "#i2 表2 列2 ‹BF16 時›",
+      "#i2 表2 列3 ‹FLOPs›",
+      "#i2 表2 列4 ‹BF16 時›",
+      "#i2 ¶17",
+      "#i2 ¶18"
      ]
     }
    ]
@@ -2359,7 +2611,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "精度越低 ridge 越大、kernel 越容易 memory-bound：同一顆 GPU 的 Tensor Core 從 BF16 往下，精度每減半，peak 算力約加倍，頻寬不變，ridge 就加倍。",
      "at": [
-      "#i2 ¶18"
+      "#i2 ¶19"
      ]
     },
     {
@@ -2367,7 +2619,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "「精度減半、peak 算力加倍」的比例不適用於 FP32：FP32 不在 Tensor Core 上算。",
      "at": [
-      "#i2 ¶18"
+      "#i2 ¶19"
      ]
     },
     {
@@ -2375,7 +2627,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "misconception",
      "t": "「新的 GPU 上 kernel 越來越容易 memory-bound」主要來自新一代才支援的低精度（FP8、FP4），不是來自換代本身：ridge 是 peak 算力 ÷ 頻寬，換代時兩個一起變大，同精度的 ridge 不一定變大，要拿新舊兩張同精度的值各算一次（到 Rubin 為止，BF16 的 ridge 各代有大有小，沒有一路變大）。",
      "at": [
-      "#i2 ¶18",
+      "#i2 ¶19",
       "#i2 註 n-ridge 表1 列1 ‹BF16›",
       "#i2 註 n-ridge 表1 列2 ‹BF16›",
       "#i2 註 n-ridge 表1 列3 ‹BF16›",
@@ -2388,15 +2640,18 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "低精度會不會讓 kernel 變成 memory-bound，要看哪些資料跟著變小：如果每個數字都變小，b 減半，kernel 的 intensity 和 ridge 一起加倍，相對位置不變。",
      "at": [
-      "#i2 ¶19"
+      "#i2 ¶20",
+      "#i2 圖4 內容"
      ]
     },
     {
      "id": "k13.5",
      "type": "mechanism",
-     "t": "實際上常只有 weights 改成 FP8、FP4，每一層的中間結果、KV cache 和輸出還是 BF16，bytes 沒有跟著減半，ridge 卻照低精度的算力加倍，原本 compute-bound 的 kernel 才會變成 memory-bound。",
+     "t": "矩陣乘法的兩個輸入都改成 FP8、輸出還是 BF16 時，ridge 加倍，搬的 bytes 卻沒有減半（GEMM 剩三分之二，intensity 只變 1.5 倍），原本剛好在 ridge 右邊的 kernel 會掉到左邊，變成 memory-bound。只把 weights 改成 FP8 時不會：運算還是用 BF16 的速度做，ridge 不動，要搬的 bytes 變少，intensity 反而變大。",
      "at": [
-      "#i2 ¶19"
+      "#i2 ¶20",
+      "#i2 圖4 內容",
+      "#i2 圖4 說明"
      ]
     },
     {
@@ -2420,7 +2675,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "各 GPU 的 ridge（FLOP/B，peak 用 dense 的值 ÷ HBM 頻寬）：A100 SXM（2.04 TB/s）FP32 9.6、BF16 153，FP8、FP4 不支援；H100 SXM5（3.35）FP32 20、BF16 295、FP8 591，FP4 不支援；H200（4.8）FP32 14、BF16 206、FP8 412，FP4 不支援；B200 HGX（8）FP32 9.4、BF16 281、FP8 563、FP4 1,125；MI355X（AMD，8）FP32 未列、BF16 315、FP8 629、FP4 1,259；Rubin（19.2）FP32 未列、BF16 208、FP8 911、FP4 1,823。Rubin 的頻寬用 2026-10 的出貨規格 19.2 TB/s（發表時的初步規格是 22）；NVIDIA 公布的 Rubin 是 BF16 約 4 PFLOP/s、FP8 約 17.5 PFLOP/s（依 Tom's Hardware 的整理）。精度：FP32 是 32 位元，BF16 是 16，FP8、FP4 是 8 和 4；「memory-bound 的趨勢主要來自低精度」是本文的判斷。",
      "at": [
-      "#i2 ¶18",
+      "#i2 ¶19",
       "#i2 註 n-ridge 標題",
       "#i2 註 n-ridge ¶1",
       "#i2 註 n-ridge 表1 列1 ‹HBM / TB/s›",
@@ -2606,9 +2861,10 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k17.5",
      "type": "misconception",
-     "t": "Batch 加到 32 倍，整張 GPU 每秒產出的 token 不會跟著變 32 倍：在每個請求前文 4K 個 token 的例子裡只多 16 倍。",
+     "t": "Batch 加到 32 倍，整張 GPU 每秒產出的 token 不會跟著變 32 倍：在每個請求前文 4K 個 token 的例子裡只變成 16 倍。",
      "at": [
-      "#i3 ¶9"
+      "#i3 ¶9",
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -2616,17 +2872,19 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Throughput 沒有跟著 batch 等比例成長的原因：weights 還是只讀一份，KV cache 卻從可以忽略變成和 weights 差不多大，一步要讀的量和時間都變成 2 倍。",
      "at": [
-      "#i3 ¶9"
+      "#i3 ¶9",
+      "#i3 圖2 內容"
      ]
     },
     {
      "id": "k17.7",
      "type": "evidence",
-     "t": "圖（H200、BF16）：weights 的線從 batch 1 的 1 升到 batch 256 的 256，在 batch 約 206 時碰到 ridge；decode attention 的 GQA 線約 8（以 Llama 3 70B 為例，8 個 query head 共用一份 K、V；8B 是 4），MHA 線約 1。Systems Overview 的例子：Llama 3 8B、每個請求的前文 4K 個 token、batch 從 1 加到 32，一步要讀的量和時間變成 2 倍，每秒產出的 token 只多 16 倍，不是 32 倍。",
+     "t": "圖（H200、BF16）：weights 的線從 batch 1 的 1 升到 batch 256 的 256，在 batch 約 206 時碰到 ridge；decode attention 的 GQA 線約 8（以 Llama 3 70B 為例，8 個 query head 共用一份 K、V；8B 是 4），MHA 線約 1。Systems Overview 的例子：Llama 3 8B、每個請求的前文 4K 個 token、batch 從 1 加到 32，一步要讀的量和時間變成 2 倍，每秒產出的 token 變成 16 倍，不是 32 倍。",
      "at": [
       "#i3 圖1 內容",
       "#i3 圖1 說明",
-      "#i3 ¶9"
+      "#i3 ¶9",
+      "#i3 圖2 內容"
      ]
     }
    ]
@@ -2643,7 +2901,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Context 越長，decode 每一步越慢：context 長度就是 KV cache 存的 token 數 n，KV cache 越大，每一步要讀的越多。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 內容"
+      "#i3 圖3 內容"
      ]
     },
     {
@@ -2652,8 +2910,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "一步 decode 要讀的 bytes 有兩部分：weights 每一步讀一次，和 context 長度無關；KV cache 隨 batch × 長度成長。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 內容",
-      "#i3 圖2 說明"
+      "#i3 圖3 內容",
+      "#i3 圖3 說明"
      ]
     },
     {
@@ -2662,8 +2920,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "一步 decode 的時間約等於這一步讀的總 bytes（weights 加 KV cache）÷ 頻寬。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 內容",
-      "#i3 圖2 說明"
+      "#i3 圖3 內容",
+      "#i3 圖3 說明"
      ]
     },
     {
@@ -2696,7 +2954,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "例子是 Llama 3 8B、batch 16、BF16：weights 16.1 GB，KV cache 每個 token 128 KiB，頻寬 4.8 TB/s。Context 1K、4K、8K、16K、32K 時，一步要讀 18.2、24.7、33.3、50.5、84.8 GB，一步的時間是 3.8、5.1、6.9、10.5、17.7 毫秒；32K 時 KV cache 是 weights 的 4 倍多，一步的時間是 1K 的 4.7 倍，要讀的 bytes 有八成是 KV cache。每個請求的速度上限（本文用同一組數字算的）：1K 時每秒 263 個 token，32K 時只剩 57 個。",
      "at": [
       "#i3 ¶10",
-      "#i3 圖2 內容",
+      "#i3 圖3 內容",
       "#i3 ¶11"
      ]
     }
@@ -2714,7 +2972,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "MoE 的 batch 會被分給各個 expert：一步 batch B 個 token，每個 expert 平均只分到 B × 每個 token 用幾個 expert ÷ expert 總數個 token，所以同樣的 batch，MoE 每個 weight 讀一次被用到的次數比 dense model 少得多，又回到 memory-bound 的那一側。",
      "at": [
       "#i3 ¶12",
-      "#i3 圖3 內容"
+      "#i3 ¶13",
+      "#i3 圖4 內容"
      ]
     },
     {
@@ -2738,7 +2997,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "MoE 在 decode 時沒有少讀多少 weights：batch 64 時每一層絕大多數的 expert 都至少分到一個 token，weights 幾乎都要讀進來，每個 expert 平均卻只算很少的 token。",
      "at": [
-      "#i3 ¶13"
+      "#i3 ¶14"
      ]
     },
     {
@@ -2746,8 +3005,9 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "每個 expert 分到幾個 token 的估算，前提是 routing 把 token 平均分配給各個 expert。",
      "at": [
-      "#i3 圖3 內容",
-      "#i3 ¶13"
+      "#i3 ¶13",
+      "#i3 圖4 內容",
+      "#i3 圖4 說明"
      ]
     },
     {
@@ -2755,9 +3015,11 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "condition",
      "t": "MoE 要很大的總 batch（所有 GPU 上的請求加起來）才吃得到 batching 的好處：每個 expert 都要分到約等於 ridge 的 token 數，weights 才碰到 ridge。",
      "at": [
-      "#i3 ¶13",
       "#i3 ¶14",
-      "#i3 ¶15"
+      "#i3 ¶15",
+      "#i3 圖5 內容",
+      "#i3 ¶16",
+      "#i3 ¶17"
      ]
     },
     {
@@ -2765,7 +3027,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "misconception",
      "t": "MoE 每個 token 只算幾個 expert，省下的是 FLOP，不是 decode 卡住的 bytes。",
      "at": [
-      "#i3 ¶15"
+      "#i3 ¶17"
      ]
     },
     {
@@ -2773,7 +3035,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "總 batch 湊不大時，MoE 每個 expert 分到的 token 更少，intensity 停在很低的地方；有兩種情況：同時請求不多，或 GPU 少（每張 GPU 的 batch 有上限，因為 KV cache 要放得下、每個請求的延遲也不能太長）。",
      "at": [
-      "#i3 ¶15"
+      "#i3 ¶17",
+      "#i3 圖5 內容"
      ]
     },
     {
@@ -2781,8 +3044,9 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Expert parallelism 把 expert 分到很多張 GPU 上，每個 token 送到放著它所選 expert 的 GPU，一個 expert 收到的是所有 GPU 合起來的 token；它的動機就是替每個 expert 湊出夠大的總 batch。",
      "at": [
-      "#i3 ¶14",
-      "#i3 ¶15"
+      "#i3 ¶16",
+      "#i3 ¶17",
+      "#i3 圖5 內容"
      ]
     },
     {
@@ -2791,10 +3055,13 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "DeepSeek-V3 每層有 256 個 expert、每個 token 用 8 個，每個 expert 平均分到 B × 8 ÷ 256 = B ÷ 32 個 token：batch 256 時約 8 個，batch 64 時 2 個；要讓每個 expert 分到約 206 個 token，一步要約 6,600 個 token。DeepSeek 2025-02 公開的推論系統說明寫了同一個理由，decode 時把 expert 分到 144 張 GPU 上。Wang 等 2025-12 在 A100 上的量測：decode 時把 batch 加大，dense model 的 FFN intensity 隨 batch 一路往上，MoE model 的幾乎不動。「MoE 要很大的總 batch 才吃得到 batching 的好處」是本文的判斷。",
      "at": [
       "#i3 ¶12",
-      "#i3 圖3 內容",
       "#i3 ¶13",
+      "#i3 圖4 內容",
       "#i3 ¶14",
-      "#i3 ¶15"
+      "#i3 ¶15",
+      "#i3 圖5 內容",
+      "#i3 ¶16",
+      "#i3 ¶17"
      ]
     }
    ]
@@ -2904,7 +3171,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "Tensor Core 是專門做 D = A × B + C 的電路，一條 mma 指令做一整塊矩陣乘加，等於 64 條一般的 warp 指令（一般的 warp 指令是 32 個 thread 各做一次 multiply-add，2,048 ÷ 32 = 64），所以每個 FLOP 分攤到的取指令、解碼、排程少很多。",
      "at": [
       "#i4 ¶4",
-      "#i4 ¶7",
+      "#i4 ¶6",
       "#i4 圖3 說明",
       "#i4 圖3 內容"
      ]
@@ -2914,8 +3181,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Tensor Core 快的原因之一是專用的電路：乘法器和加法器直接排成整塊 tile 的形狀，一塊的資料流過整片電路就算完，累加到一半的值不必寫回 register 再讀出來。",
      "at": [
-      "#i4 ¶5",
-      "#i4 ¶6"
+      "#i4 ¶5"
      ]
     },
     {
@@ -2923,7 +3189,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Tensor Core 快的原因之一是 operand 重用：A、B 的每個值在單元裡重複用好幾次，例如 A 的每個值重複用在 B 的 8 欄上。",
      "at": [
-      "#i4 ¶8",
+      "#i4 ¶7",
       "#i4 圖3 說明"
      ]
     },
@@ -2932,7 +3198,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "mechanism",
      "t": "Tensor Core 快的原因之一是低精度：FP16、BF16、FP8 讓 operand 變小、吞吐變大，累加時再改用較高的精度。",
      "at": [
-      "#i4 ¶9"
+      "#i4 ¶8"
      ]
     },
     {
@@ -2940,8 +3206,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "Tensor Core 的代價是只有矩陣乘法拿得到 peak：roofline 的屋頂只屬於矩陣乘法，softmax、normalization 這類運算跑在 FP32 core 上，屋頂只有 BF16 Tensor Core 的約 1/15（TF32 Tensor Core 是一半，FP16 純量約 1/7）。",
      "at": [
+      "#i4 ¶9",
       "#i4 ¶10",
-      "#i4 ¶11",
       "#i4 表1 列1",
       "#i4 表1 列2",
       "#i4 表1 列3 ‹和 BF16 Tensor Core 比›",
@@ -2954,8 +3220,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "misconception",
      "t": "非矩陣乘法的運算占的 FLOP 很少，不代表占的時間很少：它們每讀一個數字只做幾次運算，intensity 遠低於 ridge、被頻寬卡住（memory-bound），和矩陣乘法的實際差距比 1/15 還大，所以占的時間遠多於 FLOP 的比例。",
      "at": [
-      "#i4 ¶11",
-      "#i4 ¶12"
+      "#i4 ¶10",
+      "#i4 ¶11"
      ]
     },
     {
@@ -2980,7 +3246,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "Horace He 的〈Making Deep Learning Go Brrrr〉量過一個 model：非矩陣乘法的運算只占 0.2% 的 FLOP，但 normalization 達到的 FLOP/s 比矩陣乘法低 250 倍，pointwise 運算低 700 倍。",
      "at": [
-      "#i4 ¶12"
+      "#i4 ¶11"
      ]
     }
    ]
@@ -2996,13 +3262,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "claim",
      "t": "資料從 HBM 到運算單元要經過好幾層（HBM、L2、shared memory／L1、register），越靠近運算單元的層 latency 越短、頻寬越大；再往外的 CPU 記憶體和其他 GPU 最慢，latency 是微秒級。",
      "at": [
-      "#i4 ¶13",
-      "#i4 表2 列1 ‹Latency›",
-      "#i4 表2 列2 ‹Latency›",
-      "#i4 表2 列3 ‹Latency›",
-      "#i4 表2 列4 ‹Latency›",
-      "#i4 表2 列5 ‹Latency›",
-      "#i4 表2 列5 ‹頻寬›"
+      "#i4 ¶12",
+      "#i4 圖4 內容"
      ]
     },
     {
@@ -3010,11 +3271,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "記憶體階層裡越快的層容量也越小：register 和 shared memory 是每個 SM 256 KB，L2 是 50 MB，HBM 才有 141 GB。",
      "at": [
-      "#i4 ¶13",
-      "#i4 表2 列1 ‹容量›",
-      "#i4 表2 列2 ‹容量›",
-      "#i4 表2 列3 ‹容量›",
-      "#i4 表2 列4 ‹容量›"
+      "#i4 ¶12",
+      "#i4 圖4 內容"
      ]
     },
     {
@@ -3022,7 +3280,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "同一塊每個 SM 的 SRAM 當 L1 cache 用，比當 shared memory 用慢，因為 cache 多了先查資料在不在的一步。",
      "at": [
-      "#i4 表2 列2 ‹Latency›"
+      "#i4 ¶13"
      ]
     },
     {
@@ -3036,24 +3294,12 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k24.5",
      "type": "evidence",
-     "t": "依 Hopper 的量測（Luo 等，2024）：Registers 每個 SM 256 KB、指令執行時直接讀出、每個 core 每個 cycle 3 個 operand；Shared memory／L1 每個 SM 256 KB、當 shared memory 用約 30 cycles、當 L1 cache 用約 40、每個 SM 每 cycle 128 B、132 個 SM 合計約 33 TB/s；L2 50 MB、約 250 cycles、約 12 TB/s；HBM3e 141 GB（6 個 stack）、約 500 cycles、4.8 TB/s；CPU 記憶體與其他 GPU：同一台 8 張 H200 合計 1,128 GB、微秒級、NVLink 4 每個方向 450 GB/s、PCIe 5.0 每個方向約 64 GB/s。",
+     "t": "依 Hopper 的量測（Luo 等，2024）：Registers 每個 SM 256 KB、幾乎不用等、每個 core 每個 cycle 3 個 operand；Shared memory／L1 每個 SM 256 KB、當 shared memory 用約 30 cycles、當 L1 cache 用約 40、每個 SM 每 cycle 128 B、132 個 SM 合計約 33 TB/s；L2 50 MB、約 250 cycles、約 12 TB/s；HBM3e 141 GB（6 個 stack）、約 500 cycles、4.8 TB/s；CPU 記憶體與其他 GPU：同一台 8 張 H200 合計 1,128 GB、微秒級、NVLink 4 每個方向 450 GB/s、PCIe 5.0 每個方向約 64 GB/s。",
      "at": [
-      "#i4 ¶13",
-      "#i4 表2 列1 ‹容量›",
-      "#i4 表2 列1 ‹Latency›",
-      "#i4 表2 列1 ‹頻寬›",
-      "#i4 表2 列2 ‹容量›",
-      "#i4 表2 列2 ‹Latency›",
-      "#i4 表2 列2 ‹頻寬›",
-      "#i4 表2 列3 ‹容量›",
-      "#i4 表2 列3 ‹Latency›",
-      "#i4 表2 列3 ‹頻寬›",
-      "#i4 表2 列4 ‹容量›",
-      "#i4 表2 列4 ‹Latency›",
-      "#i4 表2 列4 ‹頻寬›",
-      "#i4 表2 列5 ‹容量›",
-      "#i4 表2 列5 ‹Latency›",
-      "#i4 表2 列5 ‹頻寬›"
+      "#i4 ¶12",
+      "#i4 圖4 內容",
+      "#i4 圖4 說明",
+      "#i4 ¶13"
      ]
     }
    ]
@@ -3079,7 +3325,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "at": [
       "#i4 ¶15",
       "#i4 code1 內容",
-      "#i4 圖5 內容"
+      "#i4 圖6 內容"
      ]
     },
     {
@@ -3088,7 +3334,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "寫法直接的 kernel（每個 thread 一次讀一個 4-byte 的數字，一個 SM 上 32 個 warp 在讀）在路上的 bytes 不到跑滿所需的一半，照 Little's law 算只拿到 peak 頻寬的四成多。",
      "at": [
       "#i4 code1 內容",
-      "#i4 圖5 內容"
+      "#i4 圖6 內容"
      ]
     },
     {
@@ -3121,7 +3367,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "要有夠多的 warp 不只是為了藏延遲：頻寬要靠平行，很多 warp 同時發讀取，才有夠多的 bytes 同時在路上。",
      "at": [
       "#i4 ¶16",
-      "#i4 圖5 內容"
+      "#i4 圖6 內容"
      ]
     },
     {
@@ -3130,8 +3376,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "t": "H200 跑滿需要 4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每個約 9 KB；寫法直接的 kernel 是 32 warps × 32 threads × 4 bytes = 4 KB／SM，4 KB × 132 = 541 KB，541 KB ÷ 250 ns ≈ 2.2 TB/s，peak 的 45%；數字由本文重算。",
      "at": [
       "#i4 code1 內容",
-      "#i4 圖5 內容",
-      "#i4 圖5 說明"
+      "#i4 圖6 內容",
+      "#i4 圖6 說明"
      ]
     },
     {
@@ -3604,9 +3850,10 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k32.5",
      "type": "claim",
-     "t": "不用工具也能做一個檢查：把 batch 加倍，時間只多一成左右，就可能是 overhead-bound，因為時間花在 CPU 準備和送出 kernel（launch）上，這部分每一步差不多固定、不隨 batch 變大。",
+     "t": "打開 profiler 之前可以先做一個檢查：把 batch 加倍，時間也接近加倍，表示時間花在運算或搬資料上，不是 overhead-bound；時間只多一成左右，就可能是 overhead-bound，因為時間花在 CPU 準備和送出 kernel（launch）上，這部分每一步差不多固定、不隨 batch 變大。",
      "at": [
-      "#i5 ¶18"
+      "#i5 ¶19",
+      "#i5 圖6 內容"
      ]
     },
     {
@@ -3614,7 +3861,8 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "limit",
      "t": "batch 加倍的檢查分不出 overhead-bound 和小 batch decode 的 memory-bound（batch 加倍時要讀的 bytes 幾乎不變，時間也只多一點）；兩者要用 nsys 的 timeline 分開：kernel 之間有大段空檔是 overhead-bound，kernel 一個接一個、DRAM activity 高是 memory-bound。",
      "at": [
-      "#i5 ¶18"
+      "#i5 ¶19",
+      "#i5 圖6 內容"
      ]
     },
     {
@@ -3622,7 +3870,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
      "type": "evidence",
      "t": "指令：nsys profile -o run ./app 輸出 run.nsys-rep，看 CPU thread、CUDA API、copy、kernel 在時間軸上的位置；ncu --set full -k vec_add ./app 只分析名字符合 vec_add 的 kernel，--set full 收全部的 section（speed of light、記憶體流量、warp stall）；本文沒有實際跑過，選項依 Nsight 文件。batch 加倍的檢查來自 Horace He，門檻是時間只多 10% 左右。",
      "at": [
-      "#i5 ¶18",
+      "#i5 ¶19",
       "#i5 code3 說明",
       "#i5 code3 內容"
      ]
@@ -3919,27 +4167,27 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "q": "同事提議：替 GPU 的每個 core 加上 branch prediction 和 out-of-order，再讓每個 thread 自己取指令，循序的程式和分支多的程式就都快了。這樣改要付什麼代價？",
    "choices": [
     {
-     "t": "每個 core 變大，同樣的面積和電力放不下上萬個 core",
+     "t": "每個 core 變大，同樣的面積放不下上萬個 core",
      "ok": true
     },
     {
      "t": "每個 warp 變慢，thread 更常走不同分支而要輪流跑",
-     "why": "每個 thread 自己取指令之後，分支不同也不必輪流跑，這正是提議想換到的。代價在面積和電力：GPU 就是省下這些電路，才放得下上萬個 FP32 core。"
+     "why": "每個 thread 自己取指令之後，分支不同也不必輪流跑，這正是提議想換到的。代價在面積：GPU 就是省下這些電路，才放得下上萬個 FP32 core。"
     },
     {
      "t": "HBM 的頻寬變小，一部分要分給新加的控制邏輯使用",
-     "why": "頻寬是記憶體的規格，控制邏輯不會分走它。代價在晶片的面積和電力：GPU 省下這些電路，取一次指令就驅動 32 個 core，才放得下上萬個 core。"
+     "why": "頻寬是記憶體的規格，控制邏輯不會分走它。代價在晶片的面積：GPU 省下這些電路，取一次指令就驅動 32 個 core，才放得下上萬個 core。"
     }
    ],
    "key": [
-    "GPU 放棄的每一樣都換到一樣。不猜分支、不重排指令，換到面積和電力都給了上萬個 FP32 core；32 個 thread 共用一條指令流，換到取一次指令、解碼一次就能驅動 32 個 core。把這些加回來，就放不下這麼多 core。"
+    "GPU 放棄的每一樣都換到一樣。不猜分支、不重排指令，換到省下的面積給了上萬個 FP32 core；32 個 thread 共用一條指令流，換到取一次指令、解碼一次就能驅動 32 個 core。把這些加回來，就放不下這麼多 core。"
    ],
    "covers": [
     "k6.1",
     "k6.2",
     "k6.4"
    ],
-   "closed_ok": "常識：控制邏輯占面積和電力、core 變大就放不了那麼多個，是 CPU 與 GPU 設計取捨的常識。"
+   "closed_ok": "常識：控制邏輯占面積、core 變大就放不了那麼多個，是 CPU 與 GPU 設計取捨的常識。"
   },
   {
    "id": "k6c",
@@ -4479,23 +4727,23 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "id": "k13b",
    "ks": "k13",
    "kind": "choice",
-   "q": "同一張 GPU，model 從 BF16 改成 FP8 來跑。一個原本 compute-bound 的 kernel 會不會變成 memory-bound？",
+   "q": "同一張 GPU，矩陣乘法從 BF16 改用 FP8 的 peak 來算。一個原本剛好 compute-bound 的 kernel 會不會變成 memory-bound？",
    "choices": [
     {
      "t": "會：ridge 跟著算力加倍，而 kernel 的 intensity 沒有變",
-     "why": "只說對一種情況。如果每個數字都變小，b 減半，kernel 的 intensity 和 ridge 一起加倍，相對位置不變。只有 weights 變小、其他資料還是 BF16 時，bytes 沒有跟著減半，才會掉到 ridge 之下。"
+     "why": "Ridge 確實加倍，但 kernel 的 intensity 也會變大，因為要搬的 bytes 變少了。每個數字都變小時，兩個一起加倍，相對位置不變；有資料還留在 BF16 時，intensity 才追不上 ridge。"
     },
     {
      "t": "不會：每個數字的 bytes 減半，intensity 和 ridge 一起加倍",
-     "why": "這是每個數字都變小時的情況。實際上常只有 weights 改成 FP8，中間結果、KV cache 和輸出還是 BF16，bytes 沒有跟著減半，ridge 卻加倍，kernel 就可能變成 memory-bound。"
+     "why": "這是每個數字都變小時的情況。只要有一部分還是 BF16，例如輸出，bytes 就沒有減半，intensity 變大的倍數比 ridge 小，kernel 就可能變成 memory-bound。"
     },
     {
-     "t": "看情況：只有 weights 變小、中間結果和 KV cache 沒變小時才會",
+     "t": "看情況：有一部分資料（例如輸出）還是 BF16、沒有變小時才會",
      "ok": true
     }
    ],
    "key": [
-    "要看哪些資料跟著變小。每個數字都變小時，intensity 和 ridge 一起加倍，相對位置不變。實際上常只有 weights 改成 FP8、FP4，中間結果、KV cache 和輸出還是 BF16，bytes 沒有跟著減半，ridge 卻照低精度的算力加倍，原本 compute-bound 的 kernel 才會變成 memory-bound。"
+    "要看哪些資料跟著變小。每個數字都變小時，intensity 和 ridge 一起加倍，相對位置不變。兩個輸入改成 FP8、輸出還是 BF16 時，ridge 加倍，GEMM 搬的 bytes 卻只剩三分之二，intensity 只變 1.5 倍，原本剛好在 ridge 右邊的 kernel 就掉到左邊。"
    ],
    "covers": [
     "k13.4",
@@ -4717,7 +4965,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     }
    ],
    "key": [
-    "Weights 還是只讀一份，KV cache 卻隨 batch 成長。一步要讀 weights 加 KV cache：1 + 3 = 4 倍，時間也約 4 倍；每一步產出 64 個 token，64 ÷ 4 = 16 倍，不是 64 倍。Systems Overview 的例子是同一個算法：Llama 3 8B、前文 4K、batch 32 時 KV cache 和 weights 差不多大，一步變 2 倍，所以只多 16 倍，不是 32 倍。"
+    "Weights 還是只讀一份，KV cache 卻隨 batch 成長。一步要讀 weights 加 KV cache：1 + 3 = 4 倍，時間也約 4 倍；每一步產出 64 個 token，64 ÷ 4 = 16 倍，不是 64 倍。Systems Overview 的例子是同一個算法：Llama 3 8B、前文 4K、batch 32 時 KV cache 和 weights 差不多大，一步變 2 倍，所以是 16 倍，不是 32 倍。"
    ],
    "covers": [
     "k17.5",
@@ -5167,7 +5415,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     }
    ],
    "key": [
-    "越靠近運算單元的層 latency 越短、頻寬越大：shared memory 約 30 cycles，HBM 約 500 cycles。Kernel 最佳化大多是在這張表上搬家：把會重複用的資料放到上面幾層，讓 HBM 只讀一次。"
+    "越靠近運算單元的層 latency 越短、頻寬越大：shared memory 約 30 cycles，HBM 約 500 cycles。Kernel 最佳化大多是在這張圖上搬家：把會重複用的資料放到上面幾層，讓 HBM 只讀一次。"
    ],
    "covers": [
     "k24.1",

@@ -96,7 +96,7 @@
     <p class="eyebrow">第 14 堂 · 每一步重送都要付錢</p>
     <h1>Cost Levers &amp; Latency</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 20 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 15 分鐘</span></li>
       <li><span class="k">註與查閱</span><span class="deep-time">約 4 分鐘</span>，收合</li>
       <li><span class="k">全部展開</span><span class="full-time">約 20 分鐘</span></li>
     </ul>
@@ -145,7 +145,7 @@
                       <tr><td>Context 重送</td><td>Model 沒有記憶，所以 agent 每一步都把整個 context 重送一次。長任務的成本因此由 model call 的次數決定，重送的總量隨 turn 數的平方成長，換成 step 數也一樣</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉</td></tr>
                       <tr><td>三種 token、base input</td><td>Token 是 model 計費的單位，英文大約 4 個字母一個。Input 是送給 model 的內容，output 是 model 產生的內容。帳單上的 token 有三種，倍數以 base input（沒有 cache 時 input 的原價）為 1：cache read 是讀 cache 裡的舊內容，約 0.1 倍；cache write 是內容第一次寫進 cache，1.25 倍；output 是 5 倍，量最少，約佔花費的一成。較新的 model 把 cache read 收得更低，第 2 章用的 Opus 5.5 是 0.05 倍</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉</td></tr>
                       <tr><td>Prefix cache、cache hit、TTL</td><td>Provider（提供 model 的廠商）把你送過的開頭存起來。下一步送出的開頭和上一次一字不差，這一段就是 cache hit，照 cache read 收。Cache 有壽命，叫 TTL，預設 5 分鐘；過期之後整段要照 cache write 重算。每個 model 各有一份 cache</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉</td></tr>
-                      <tr><td>Prefill、request 的結構</td><td>送給 model 的 request 依序是 system prompt、tool 定義、messages（對話紀錄）。Model 讀進這些 input 的計算叫 prefill，讀完才開始產生 output。Prefix cache 從開頭比對，所以改了排在前面的設定，後面的 messages 全部要重新 prefill</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i3-1">比對規則</a>〉、〈<a href="l08.html#i3-7">單價的來源</a>〉</td></tr>
+                      <tr><td>Prefill、request 的結構</td><td>送給 model 的 request 依序是 tool 定義、system prompt、messages（對話紀錄）。Model 讀進這些 input 的計算叫 prefill，讀完才開始產生 output。Prefix cache 從開頭比對，所以改了排在前面的設定，後面的 messages 全部要重新 prefill</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i3-1">比對規則</a>〉、〈<a href="l08.html#i3-7">單價的來源</a>〉</td></tr>
                       <tr><td>Net savings</td><td>一個省法省下的那一筆（gross savings），扣掉它之後多付的那一筆（added cost）。比兩個設定要用同一組任務、每題跑多次</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i4">Net savings</a>〉</td></tr>
                       <tr><td>TraceLab</td><td>華盛頓大學的一份研究，量真實 coding agent 的 session：錢花在哪種 token、一個 turn 走幾步、時間花在 model 還是 tool</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-3">Cache 過期</a>〉</td></tr>
                       <tr><td>Uber 的文章、Anthropic 的文章</td><td>這堂引了好幾次的兩篇。Uber 的工程團隊寫他們內部大量跑 coding agent 時怎麼控制花費；Anthropic 的文章講在 Claude API 上降低成本的做法，附 effort 各級的分數與花費</td><td><a href="#wrap">原文出處</a></td></tr>
@@ -260,12 +260,34 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
   {"type": "tool_result", "tool_use_id": "call_03", "content": "src/auth/retry.ts:12: ..."}
 ]}</code></pre></figure>
 <p>條件是這些 tool call 互相獨立：一個的結果不影響另一個的參數。檔案也是同樣的道理：<strong>任務一定會用到的檔案，在第一步一起讀進來</strong>，不要做到一半才一個一個補。</p>
-<p>為什麼提早讀比較省？舉個例子：context 已經有 200K，有一個 5K 的檔案要到第 10 步才會用到。下面的費用都換算成 base input 的價格；cache read 每個 token 的價格是 base input 的 0.1 倍（Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉）。</p>
-<ul>
-<li>第 10 步才補讀：讀檔要多一次 model call，這次 call 把 200K 的 context 整個 cache read 一遍，費用等於 200K × 0.1 = 20K 個 base input token。</li>
-<li>第 1 步就一起讀：不多 call，但這 5K 在 context 裡多待 10 步，每一步被 cache read 一次，費用等於 5K × 0.1 × 10 = 5K 個 base input token。</li>
-</ul>
-<p>提早讀多付 5K，晚讀多付 20K。差別在重讀的對象：晚讀多出的那次 call 重讀整個 context，早讀多付的只有這個檔案本身。context 越大，晚讀越貴。檔案第一次寫進 cache 的錢兩種讀法都要付，所以不算進來。前提是這個檔案確定會用到；用不到的檔案留在 context 裡，每一步都白付 cache read（Cost &amp; Prefix Cache〈<a href="l08.html#i2-5">Context 大小</a>〉）。</p>
+<p>為什麼提早讀比較省？舉個例子：context 已經有 200K，有一個 5K 的檔案，再走 10 步才會用到。下面的費用都換算成 base input 的價格；cache read 每個 token 的價格是 base input 的 0.1 倍（Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉）。</p>
+<figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 196" role="img" aria-label="兩列照比例的橫條，比較同一個 5K 的檔案兩種讀法各多重讀多少 token，檔案再走 10 步才會用到。用到時才補讀：多一次 model call，把 200K 的 context 整個重讀一遍，200K × 0.1 = 20K 個 base input token。現在就一起讀：檔案在 context 裡多待 10 步，每一步多重讀它的 5K，5K × 10 × 0.1 = 5K 個 base input token。">
+                  <defs><marker id="l8ev-early-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8ev-early-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">晚讀多重讀整個 context，早讀只多重讀那個檔案</text>
+                  <text x="16" y="54" class="dg-c"><tspan class="dg-cb">用到時才補讀</tspan>　多一次 model call，整個 context 重讀一遍</text>
+                  <rect x="16" y="64" width="480" height="32" class="dg-n-d"/>
+                  <text x="256" y="85" text-anchor="middle" class="dg-ls">200K</text>
+                  <text x="508" y="85" class="dg-l-key">200K × 0.1 = 20K</text>
+                  <text x="16" y="130" class="dg-c"><tspan class="dg-cb">現在就一起讀</tspan>　檔案在 context 裡多待 10 步，每一步多重讀它一次</text>
+                  <rect x="16" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="28" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="40" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="52" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="64" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="76" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="88" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="100" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="112" y="140" width="11" height="32" class="dg-n-a"/>
+                  <rect x="124" y="140" width="11" height="32" class="dg-n-a"/>
+                  <text x="146" y="161" class="dg-c">5K × 10 步</text>
+                  <text x="508" y="161" class="dg-l">5K × 10 × 0.1 = 5K</text>
+                </svg>
+              </div>
+              <figcaption>長條是多重讀的 token，照比例畫；右邊乘上 cache read 的 0.1 倍，換算成 base input token。</figcaption>
+            </figure>
+<p>這個例子裡，早讀多付的只有晚讀的四分之一；context 越大，晚讀越貴。檔案第一次寫進 cache 的錢兩種讀法都要付，所以不算進來。前提是這個檔案確定會用到；用不到的檔案留在 context 裡，每一步都白付 cache read（Cost &amp; Prefix Cache〈<a href="l08.html#i2-5">Context 大小</a>〉）。</p>
             </div>
           </div>
 
@@ -343,11 +365,54 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                 </tbody>
               </table></div>
 <p>兩個 benchmark 都是平均看 low 划算，但 <strong>max 多解的那些題每題要多花 $24 到 $70</strong>，值不值得看那一題值多少。文章也說 Humanity's Last Exam 最後一級只多半分、多花 46%，落在雜訊範圍內。這些是廠商自己的數字，當方向看。實務上的折衷可以看 Uber：預設 effort 是 medium，理由是 thinking 算在最貴的 output 裡，而 medium 對大多數任務的成本和品質已經平衡。</p>
-<p class="h-minor"><b>Per-turn effort：換 effort 不要改 request 最上層的值。</b>Request 最上層的 effort 設定寫在 messages 前面，一改，cache 就斷（Cost &amp; Prefix Cache〈<a href="l08.html#n-breakers">七種會打斷 cache 的動作</a>〉）。Claude API 有兩種換法，都只在 messages 尾端加東西，前面不動，所以 cache 保留。兩種都以 turn 為單位（你送一則訊息，到 agent 回覆為止），<strong>同一個 turn 裡的 tool 步驟不能各用一種 effort</strong>。原因是 API 的規則：turn 中間每一步的最後一則訊息只裝 tool 結果，API 不把它算成新的輸入，effort 訊息接在它後面，要等到你送下一則訊息才生效。要讓某一類步驟固定用 low，就交給一個 subagent，它自己的 request 設 low（本章開頭的 routing）。</p>
+<p class="h-minor"><b>Per-turn effort：換 effort 不要改 request 最上層的值。</b>Request 最上層的 effort 設定寫在 messages 前面，一改，cache 就斷（Cost &amp; Prefix Cache〈<a href="l08.html#n-breakers">七種會打斷 cache 的動作</a>〉）。Claude API 有兩種換法，都只在 messages 尾端加東西：</p>
 <ul>
-                <li><b>Per-message effort（beta）。</b>你送出的訊息後面，緊接一則只帶 effort 設定、沒有文字的訊息。它在 API 上的 role 寫 <code>system</code>，但它在 messages 尾端，不是排在最前面的 system prompt，所以前面的 cache 不動。<strong>這個 turn 的回覆就用新的等級</strong>，之後的 turn 沿用，直到下一則這種訊息。</li>
+                <li><b>Per-message effort（beta，下圖）。</b>你送出的訊息後面，緊接一則只帶 effort 設定、沒有文字的訊息。它在 API 上的 role 寫 <code>system</code>，和排在前面的 system prompt 是兩回事。<strong>這個 turn 的回覆就用新的等級</strong>，之後的 turn 沿用，直到下一則這種訊息。</li>
                 <li><b>Prompt 引導。</b>在你這則訊息的文字最後加一句：要多想就加「Please think hard before responding.」，要少想就加「Answer directly without deliberating.」。<strong>這只是請求</strong>：Haiku 5.5 和 Fable 5.2 對「少想」那句不太照做，要少想就用前一種。</li>
               </ul>
+<figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 204" role="img" aria-label="兩列 request，都照 tools、system、effort、messages、新內容的順序排。第一列改了最上層的 effort：tools 和 system 仍是 cache hit，effort 是第一個不同的地方，後面的 messages 沒變也要重算，尾端是新訊息。第二列最上層的 effort 不動，在你的新訊息後面接一則只帶 effort 等於 low 的訊息：前面的 tools、system、effort、messages 全部 cache hit，只有尾端兩段是新內容，這個 turn 就用 low。">
+                  <defs><marker id="l8ev-effort-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8ev-effort-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">Effort 改在 messages 尾端，前面的 cache 就保留</text>
+                  <text x="16" y="73" class="dg-cb">改最上層</text>
+                  <text x="16" y="90" class="dg-cb">的 effort</text>
+                  <rect x="110" y="58" width="62" height="38" rx="4" class="dg-n-a"/>
+                  <text x="141" y="82.0" text-anchor="middle" class="dg-ls">tools</text>
+                  <rect x="174" y="58" width="72" height="38" rx="4" class="dg-n-a"/>
+                  <text x="210" y="82.0" text-anchor="middle" class="dg-ls">system</text>
+                  <rect x="248" y="58" width="92" height="38" rx="4" class="dg-n-focus"/>
+                  <text x="294" y="82.0" text-anchor="middle" class="dg-l-on">effort: low</text>
+                  <rect x="342" y="58" width="190" height="38" rx="4" class="dg-n-d"/>
+                  <text x="437" y="82.0" text-anchor="middle" class="dg-ls">messages</text>
+                  <rect x="534" y="58" width="76" height="38" rx="4" class="dg-n-b"/>
+                  <text x="572" y="82.0" text-anchor="middle" class="dg-ls">你的訊息</text>
+                  <text x="16" y="137" class="dg-cb">尾端加一則</text>
+                  <text x="16" y="154" class="dg-cb">effort 訊息</text>
+                  <rect x="110" y="122" width="62" height="38" rx="4" class="dg-n-a"/>
+                  <text x="141" y="146.0" text-anchor="middle" class="dg-ls">tools</text>
+                  <rect x="174" y="122" width="72" height="38" rx="4" class="dg-n-a"/>
+                  <text x="210" y="146.0" text-anchor="middle" class="dg-ls">system</text>
+                  <rect x="248" y="122" width="92" height="38" rx="4" class="dg-n-a"/>
+                  <text x="294" y="146.0" text-anchor="middle" class="dg-ls">effort: high</text>
+                  <rect x="342" y="122" width="190" height="38" rx="4" class="dg-n-a"/>
+                  <text x="437" y="146.0" text-anchor="middle" class="dg-ls">messages</text>
+                  <rect x="534" y="122" width="76" height="38" rx="4" class="dg-n-b"/>
+                  <text x="572" y="146.0" text-anchor="middle" class="dg-ls">你的訊息</text>
+                  <rect x="612" y="122" width="92" height="38" rx="4" class="dg-n-b"/>
+                  <text x="658" y="146.0" text-anchor="middle" class="dg-ls">effort: low</text>
+                  <text x="248" y="50" class="dg-k">第一個不同：後面沒變也要重算</text>
+                  <text x="704" y="176" text-anchor="end" class="dg-c">這個 turn 起用 low</text>
+                  <rect x="110" y="184" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="128" y="195" class="dg-c">讀 cache</text>
+                  <rect x="200" y="184" width="12" height="12" rx="2" class="dg-n-d"/>
+                  <text x="218" y="195" class="dg-c">要重算</text>
+                  <rect x="280" y="184" width="12" height="12" rx="2" class="dg-n-b"/>
+                  <text x="298" y="195" class="dg-c">新內容</text>
+                </svg>
+              </div>
+              <figcaption>畫的是一般的寫法；有的 model 把 effort 寫在 tools 和 system 前面，一改就全部重算。</figcaption>
+            </figure>
 <figure class="file"><figcaption>Per-message effort：turn 1 規劃用 high，turn 2 摘要換成 low</figcaption><pre><code class="lang-py">client.beta.messages.create(
     model="claude-opus-5-5",
     output_config={"effort": "high"},        # 最上層：整段對話都不改
@@ -360,6 +425,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
     betas=["mid-conversation-output-config-2026-07-01"],
     max_tokens=4096,
 )</code></pre></figure>
+<p>兩種換法都要跟著你的訊息送出，所以都以 turn 為單位（你送一則訊息，到 agent 回覆為止），<strong>同一個 turn 裡的 tool 步驟不能各用一種 effort</strong>。在 turn 中間插一則 effort 訊息也沒用，API 要等到你送下一則訊息才讓它生效。要讓某一類步驟固定用 low，就交給一個 subagent，它自己的 request 設 low。</p>
 <details class="gloss" id="n-effort">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Reasoning model 與 effort：thinking token 也是 output</span></summary>
                 <div class="gloss-body prose">
@@ -386,18 +452,50 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <p>每個成功任務的成本是每次花費除以成功率（Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉）。成功率這個分母還有另一面：失敗的 run 常常最貴，因為它們走到上限才停，那一節引的 benchmark 裡，gemini-3.5-flash 這個 model 的失敗有 91% 是把規定的 token 預算用完才停。重送總量隨 step 數的平方成長，又讓這筆錢長得很快：同一個錯誤重試幾十步，每一步都重讀越來越大的 context。</p>
 <p id="i3-1"><b>task 失敗的錢比你想的多。</b>定義 c<sub>s</sub> 是成功 run 的平均花費，c<sub>f</sub> 是失敗 run 的平均花費，p 是成功率。每成功一次，平均伴隨 (1 − p) ÷ p 次失敗：</p>
 <figure class="file"><figcaption>每個成功任務的成本，拆成兩筆</figcaption><pre><code class="lang-text">每個成功任務的成本 = c_s + c_f × (1 − p) ÷ p</code></pre></figure>
-<div class="table-wrap"><table>
-                <thead><tr><th>改法（假設的數字）</th><th>c<sub>s</sub></th><th>c<sub>f</sub></th><th>p</th><th>每個成功任務</th><th>變化</th></tr></thead>
-                <tbody>
-                  <tr><td>現況</td><td>$1</td><td>$8</td><td>80%</td><td>$3.00</td><td></td></tr>
-                  <tr><td>成功的 run 省 20%</td><td>$0.80</td><td>$8</td><td>80%</td><td>$2.80</td><td>−7%</td></tr>
-                  <tr><td>失敗的 run 早點停，只花 $3</td><td>$1</td><td>$3</td><td>80%</td><td><b>$1.75</b></td><td><strong>−42%</strong></td></tr>
-                  <tr><td>成功率提高到 90%</td><td>$1</td><td>$8</td><td>90%</td><td>$1.89</td><td>−37%</td></tr>
-                </tbody>
-              </table></div>
-<p>現況裡失敗就佔了三分之二的花費，所以<strong>把失敗早點停，比把成功的任務再省 20% 有效得多</strong>。第三列假設上限只切掉本來就會失敗的 run；訂太低會切到會成功的任務，反而把成功率壓下去，<strong>所以數字要從 trace 訂</strong>。</p>
-<p id="i3-2"><b>Price, model calls, time, retry: </b>先把成功任務依花費排序，取第 95 百分位的值，也就是 p95：95% 的成功任務花得比它少。上限訂在成功任務 p95 的 2 倍，留一點餘裕給難一點的任務，再多就是失控。換 model 或每個 sprint 重算一次。</p>
-<p data-num-own>為什麼是 2 倍：這是經驗值，背後的假設是成功任務的花費呈右偏分布（long tail）：大部分很便宜，少數很貴。這種分布常用 log-normal 來描述：花費取 log 之後是 normal distribution（常態分布），所以「翻倍」在 log scale 上是固定的一格。它的離散程度叫 σ（sigma），就是取 log 之後的 standard deviation（標準差）。σ 不好直接想像，換成「p95 是中位數的幾倍」就好懂：σ = 0.5 時約 2.3 倍，σ = 1 時約 5.2 倍，σ = 2 時約 27 倍。橫軸每一格花費翻倍，上限 2 × p95 就在 p95 右邊一格。σ = 1 時，這一格就從 p95 推到 p99，只有 1% 的成功任務會被誤殺。上面那些會失敗的 run 不一樣：它們走不到終點，會一直花到上限才停，所以超過 2 × p95 還在跑的 run，多半已經卡住了。</p>
+<figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 262" role="img" aria-label="四根照比例的堆疊長條，是每個成功任務的成本，青色是成功的 run、粉色是攤進來的失敗的 run。現況，c_s 1 美元、c_f 8 美元、p 80%：1 加 2，共 3.00 美元，失敗佔三分之二。成功的 run 省 20%，c_s 變成 0.80 美元：0.80 加 2，共 2.80 美元，比現況少 7%。失敗的 run 早點停，c_f 變成 3 美元：1 加 0.75，共 1.75 美元，比現況少 42%，省最多。成功率提高到 90%：1 加 0.89，共 1.89 美元，比現況少 37%。">
+                  <defs><marker id="l8ev-fail-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8ev-fail-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">失敗的 run 早點停，每個成功任務的成本降最多</text>
+                  <text x="16" y="54" class="dg-l">現況</text>
+                  <text x="16" y="71" class="dg-c">每次成功 $1、失敗 $8，成功率 80%</text>
+                  <rect x="250" y="40" width="110" height="32" class="dg-n-a"/>
+                  <rect x="360" y="40" width="220" height="32" class="dg-n-d"/>
+                  <text x="305.0" y="61" text-anchor="middle" class="dg-ls">$1</text>
+                  <text x="470.0" y="61" text-anchor="middle" class="dg-ls">$2</text>
+                  <text x="590" y="61" class="dg-l">$3.00</text>
+                  <text x="16" y="102" class="dg-l">成功的 run 省 20%</text>
+                  <text x="16" y="119" class="dg-c">每次成功 $0.80，其餘不變</text>
+                  <rect x="250" y="88" width="88.0" height="32" class="dg-n-a"/>
+                  <rect x="338.0" y="88" width="220" height="32" class="dg-n-d"/>
+                  <text x="294.0" y="109" text-anchor="middle" class="dg-ls">$0.80</text>
+                  <text x="448.0" y="109" text-anchor="middle" class="dg-ls">$2</text>
+                  <text x="568.0" y="109" class="dg-l">$2.80（−7%）</text>
+                  <text x="16" y="150" class="dg-l">失敗的 run 早點停</text>
+                  <text x="16" y="167" class="dg-c">每次失敗 $3，其餘不變</text>
+                  <rect x="250" y="136" width="110" height="32" class="dg-n-a"/>
+                  <rect x="360" y="136" width="82.5" height="32" class="dg-n-d"/>
+                  <text x="305.0" y="157" text-anchor="middle" class="dg-ls">$1</text>
+                  <text x="401.2" y="157" text-anchor="middle" class="dg-ls">$0.75</text>
+                  <text x="452.5" y="157" class="dg-l-key">$1.75（−42%）</text>
+                  <text x="16" y="198" class="dg-l">成功率提高到 90%</text>
+                  <text x="16" y="215" class="dg-c">其餘不變</text>
+                  <rect x="250" y="184" width="110" height="32" class="dg-n-a"/>
+                  <rect x="360" y="184" width="97.8" height="32" class="dg-n-d"/>
+                  <text x="305.0" y="205" text-anchor="middle" class="dg-ls">$1</text>
+                  <text x="408.9" y="205" text-anchor="middle" class="dg-ls">$0.89</text>
+                  <text x="467.8" y="205" class="dg-l">$1.89（−37%）</text>
+                  <rect x="250" y="240" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="268" y="251" class="dg-c">成功的 run</text>
+                  <rect x="390" y="240" width="12" height="12" rx="2" class="dg-n-d"/>
+                  <text x="408" y="251" class="dg-c">每成功一次，平均伴隨的失敗的 run</text>
+                </svg>
+              </div>
+              <figcaption>花費和成功率都是假設的數字；括號裡是和現況比，長條照比例畫。</figcaption>
+            </figure>
+<p>所以<strong>把失敗早點停，比把成功的任務再省 20% 有效得多</strong>：圖上前者少 42%，後者只少 7%。這裡假設上限把失敗的 run 從 $8 切到 $3，而且只切掉本來就會失敗的 run；訂太低會切到會成功的任務，反而把成功率壓下去，<strong>所以數字要從 trace 訂</strong>。</p>
+<p id="i3-2"><b>Price, model calls, time, retry: </b>每個任務設四個上限：price 是整個任務花的錢，model calls 是呼叫 model 的次數，time 是 tool 執行的時間加總，retry 是同一個 tool call 重試幾次。先看 price 怎麼訂：把成功任務依花費排序，取第 95 百分位的值，也就是 p95：95% 的成功任務花得比它少。上限訂在成功任務 p95 的 2 倍，留一點餘裕給難一點的任務，再多就是失控。換 model 或每個 sprint 重算一次。</p>
+<p data-num-own>2 倍是經驗值，目的是分開兩種 run。會成功的 run 很少花到 2 × p95，下圖的例子只有 1.0%；會失敗的 run 走不到終點，會一直花到上限才停。所以超過 2 × p95 還在跑的 run，多半已經卡住了。</p>
 <figure class="diagram" data-calc="tail">
               <div class="scroll">
                 <svg viewBox="0 0 720 296" role="img" aria-label="成功任務花費的分布，離散程度 σ = 1.0，p95 是中位數的 5.2 倍。橫軸是 log scale，每一格花費翻倍。大部分任務擠在左邊，右邊拖一條長尾。p95 是虛線，上限 2 × p95 是紅線，就在 p95 右邊一格。上限內有 99.0% 的成功任務；超過上限的紅色尾巴是 1.0%，這些會被誤殺。">
@@ -448,16 +546,24 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <button type="button" class="calc-reset" disabled>回到本文的假設：σ = 1</button>
                 </div>
               </div>
-              <figcaption>上限訂在 p95 的 2 倍，會切掉多少成功任務？曲線是 log-normal 分布，滑桿換離散程度 σ，σ 越大尾巴越長。預設 σ = 1：上限落在 p99，切掉 1%。σ = 2：切掉 2.3%。（本文的整理）</figcaption>
+              <figcaption>大部分任務便宜、少數很貴，σ 越大差得越多。曲線是 log-normal 分布，σ 是花費取 log 之後的標準差。</figcaption>
             </figure>
-<p data-num-own>實際的分布不一定是這個形狀，所以 2 倍要用自己的 trace 驗證。想知道自己的分布像圖上哪一條，先估 σ：σ ≈ ln(p95 ÷ 中位數) ÷ 1.645，其中 1.645 是 normal distribution 的 p95 離平均幾個 standard deviation。接著算出成功任務裡花費超過上限的比例，也就是會被誤殺的比例。能接受多少要自己決定，本文用 2% 當門檻：超過 2%，表示尾巴和圖上 σ = 2 差不多長或更長，放寬到 3 倍：σ = 2 時，3 倍把誤殺從 2.3% 壓回 1.4%。反過來，收緊到 1.5 倍能讓失敗的 run 早點停、省更多錢，但會多切掉成功任務：σ = 1 時，誤殺從 1% 變成 2%。兩邊要一起算。</p>
+<p data-num-own>實際的分布不一定是這個形狀，所以 2 倍要用自己的 trace 驗證。成功任務有幾百個以上，就直接數有多少花得比 2 × p95 多，不必假設形狀。任務太少，1% 這麼小的比例數不出來，才照圖上的曲線估：把 p95 除以中位數，到下表找最接近的倍數，看會誤殺多少（花費超過上限而被切掉的成功任務）：</p>
+<div class="table-wrap"><table data-no-figure>
+                <thead><tr><th>離散程度 σ</th><th>上限訂 p95 的 1.5 倍</th><th>上限訂 p95 的 2 倍</th><th>上限訂 p95 的 3 倍</th></tr></thead>
+                <tbody>
+                  <tr><td>σ = 1，p95 約是中位數的 5.2 倍</td><td>誤殺 2.0%</td><td>誤殺 1.0%</td><td>誤殺 0.3%</td></tr>
+                  <tr><td>σ = 2，p95 約是中位數的 27 倍</td><td>誤殺 3.2%</td><td>誤殺 2.3%</td><td>誤殺 1.4%</td></tr>
+                </tbody>
+              </table></div>
+<p>能接受多少誤殺要自己決定，本文用 2% 當門檻，超過就放寬到 3 倍：σ = 2 時，2 倍會誤殺 2.3%，放寬到 3 倍剩 1.4%。反過來，收緊到 1.5 倍能讓失敗的 run 早點停、省更多錢，但會多切掉成功任務，兩邊要一起算。Price 訂好，再訂另外三個。下表是四個上限的示意值，和 Claude Code 裡這四個數字從哪裡拿：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>上限</th><th>示意值</th><th>Claude Code 從哪裡拿到數字</th></tr></thead>
                 <tbody>
-                  <tr><td>金額</td><td>$10</td><td><code>-p --output-format json</code> 結果裡的 <code>total_cost_usd</code></td></tr>
-                  <tr><td>Model call 次數</td><td>80</td><td>同一份結果裡的 <code>num_turns</code>：Claude Code 的 turn 是一次 model call 加上它要的 tool call，<strong>等於前面提到的 step</strong></td></tr>
-                  <tr><td>Tool 時間</td><td>15 分鐘</td><td>這份結果沒有。要開 OpenTelemetry（Claude Code 內建的監控資料輸出），每次 tool call 的 event 帶 <code>duration_ms</code>，加總（設定見第 4 章）</td></tr>
-                  <tr><td>每步重試</td><td>2 次</td><td>自己數：同一個 tool call 連續失敗幾次</td></tr>
+                  <tr><td>Price</td><td>$10</td><td><code>-p --output-format json</code> 結果裡的 <code>total_cost_usd</code></td></tr>
+                  <tr><td>Model calls</td><td>80</td><td>同一份結果裡的 <code>num_turns</code>：Claude Code 的 turn 是一次 model call 加上它要的 tool call，<strong>等於前面提到的 step</strong></td></tr>
+                  <tr><td>Time（tool 執行）</td><td>15 分鐘</td><td>這份結果沒有。要開 OpenTelemetry（Claude Code 內建的監控資料輸出），每次 tool call 的 event 帶 <code>duration_ms</code>，加總（設定見第 4 章）</td></tr>
+                  <tr><td>Retry</td><td>2 次</td><td>自己數：同一個 tool call 連續失敗幾次</td></tr>
                 </tbody>
               </table></div>
 <p id="i3-3"><b>到上限之前也要有進度檢查。</b><strong>上限是最後一道防線，前面還要能發現沒有進展</strong>。<strong>停下來交摘要的任務，比失控的任務便宜</strong>。可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉，這裡只談數字怎麼訂。</p>
@@ -590,7 +696,33 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
               <figcaption>平行之後，總時間由誰決定？由最長的那條相依鏈決定，也就是深紅色的 plan → B → merge。A 不在這條鏈上，它做完還要等 10 秒，所以加速 A 不會讓任務提早完成。</figcaption>
             </figure>
 <p><strong>所以優化前先找最長的鏈</strong>。拆成幾份最划算要連派工的成本一起算，見 Multi-agent Architecture〈<a href="l05.html#i4-1">拆多細</a>〉；加 agent 的上限見 Multi-agent Workflows〈<a href="l03.html#i2">Amdahl's law</a>〉。</p>
-<p id="i4-2"><b>Tool 時間：先量每一次 tool call 花多久。</b>大家習慣先想換快一點的 model，但 build、測試、載入網頁可能比 model call 還慢。TraceLab 量到一次 model 生成平均約 13 秒，一次 tool call 平均約 18 秒；而且 tool 時間集中在少數幾次很長的 call：<strong>超過 1 分鐘的 call 只佔 4%，卻用掉 85% 的 tool 時間</strong>，1 秒內的 call 佔 61%，只用掉 1%。所以調 model 之前，<strong>先把每一次 tool call 的時間記下來</strong>，找出那幾次長的 call 是哪個 tool、在做什麼：</p>
+<p id="i4-2"><b>Tool 時間：先量每一次 tool call 花多久。</b>大家習慣先想換快一點的 model，但 build、測試、載入網頁可能比 model call 還慢。TraceLab 量到一次 model 生成平均約 13 秒，一次 tool call 平均約 18 秒；而且 tool 時間集中在少數幾次很長的 call：</p>
+<figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 166" role="img" aria-label="兩根水平長條，上下對照，都分成超過 1 分鐘、1 秒到 1 分鐘、1 秒內三種 tool call。上面一根是 call 的次數：超過 1 分鐘的佔 4%，只有最左邊窄窄一段，1 秒到 1 分鐘 35%，1 秒內 61%。下面一根是用掉的 tool 時間：超過 1 分鐘的佔 85%，1 秒到 1 分鐘 14%，1 秒內 1%。兩條虛線把上面的 4% 連到下面的 85%。">
+                  <defs><marker id="l8ev-tooltime-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8ev-tooltime-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">4% 的 tool call 用掉 85% 的 tool 時間</text>
+                  <text x="16" y="75" class="dg-cb">Tool call 的次數</text>
+                  <text x="16" y="143" class="dg-cb">用掉的 tool 時間</text>
+                  <text x="150" y="50" class="dg-cb">超過 1 分鐘 4%</text>
+                  <path d="M150,84 L150,126" class="dg-soft-link dg-dash"/>
+                  <path d="M171.6,84 L609.0,126" class="dg-soft-link dg-dash"/>
+                  <rect x="150" y="58" width="21.6" height="26" class="dg-n-d"/>
+                  <rect x="171.6" y="58" width="189.0" height="26" class="dg-n-b"/>
+                  <rect x="360.6" y="58" width="329.4" height="26" class="dg-n-n"/>
+                  <rect x="150" y="126" width="459.0" height="26" class="dg-n-d"/>
+                  <rect x="609.0" y="126" width="75.6" height="26" class="dg-n-b"/>
+                  <rect x="684.6" y="126" width="5.4" height="26" class="dg-n-n"/>
+                  <text x="266.1" y="76" text-anchor="middle" class="dg-ls">1 秒到 1 分鐘 35%</text>
+                  <text x="525.3" y="76" text-anchor="middle" class="dg-ls">1 秒內 61%</text>
+                  <text x="379.5" y="144" text-anchor="middle" class="dg-ls">超過 1 分鐘 85%</text>
+                  <text x="646.8" y="144" text-anchor="middle" class="dg-ls">14%</text>
+                  <text x="690.0" y="118" text-anchor="end" class="dg-c">1 秒內 1%</text>
+                </svg>
+              </div>
+              <figcaption>TraceLab 的數字；1 秒到 1 分鐘的 35% 和 14% 是本文用 100% 減出來的，長條照比例畫。</figcaption>
+            </figure>
+<p>所以調 model 之前，<strong>先把每一次 tool call 的時間記下來</strong>，找出那幾次長的 call 是哪個 tool、在做什麼：</p>
 <figure class="file"><figcaption>terminal：把 Claude Code 每個 tool 的時間記下來（依 2026-11 的監控文件）</figcaption><pre><code>$ export CLAUDE_CODE_ENABLE_TELEMETRY=1      # 打開 OpenTelemetry
 $ export OTEL_LOGS_EXPORTER=console          # event 走 logs exporter；正式環境換成 otlp
 $ claude -p "跑測試並修好失敗的那一個"
@@ -975,7 +1107,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "中途每補一個檔案就多一次 model call，要重讀整個 context；提早讀進來的檔案只是在之後每一步多付它自己那一小段的 cache read，所以提早讀比較便宜。",
      "at": [
-      "#i1 ¶6"
+      "#i1 圖5 內容"
      ]
     },
     {
@@ -983,7 +1115,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "本文的算例（單位 base input token，r = 0.1）：每補一個檔案多一次 model call 是 200K × 0.1 = 20K；一個 5K 的檔案提早 10 步讀進來只多付 5K × 0.1 × 10 = 5K。",
      "at": [
-      "#i1 ¶6"
+      "#i1 圖5 內容"
      ]
     },
     {
@@ -991,7 +1123,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "condition",
      "t": "提早一起讀的前提是只讀確定會用到的檔案；不會用到的內容留在 context 裡，每一步都白付。",
      "at": [
-      "#i1 ¶6"
+      "#i1 ¶8"
      ]
     }
    ]
@@ -1118,7 +1250,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "t": "換走太久、原 model 的 cache 已經過期才換回來，整段 context 又要全部重算，比換走那一步還貴。",
      "at": [
       "#i2 ¶4",
-      "#i2 ¶9",
+      "#i2 ¶8",
       "#i2 表1 列3 ‹做法›",
       "#i2 表1 列3 ‹這一步的 input 花費›"
      ]
@@ -1128,7 +1260,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "misconception",
      "t": "以為把同一段對話換到便宜的小 model，這一步就會變便宜；其實大 model 的 cache read 可能比小 model 的 cache write 還便宜，留在大 model 讀 cache 反而省。",
      "at": [
-      "#i2 ¶9",
+      "#i2 ¶8",
       "#i2 表1 列1 ‹做法›",
       "#i2 表1 列1 ‹這一步的 input 花費›",
       "#i2 表1 列2 ‹做法›",
@@ -1141,10 +1273,10 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "t": "代入 2026-11-03 的單價、context 200K：留在 Opus 5.5 讀 cache 是 200K × $0.20 / M = $0.04；同一段對話換到 Haiku 5.5（prompt 超過 100K）是 200K × $0.625 / M = $0.125；在 Haiku 做了幾步、對話多了 5K，超過 5 分鐘才換回 Opus 5.5 是 205K × $5 / M = $1.025，5 分鐘內換回是 200K × $0.20 / M + 5K × $5 / M = $0.065；開一個 context 20K 的 Haiku 5.5 subagent 是 20K × $0.125 / M = $0.0025。單價會變，算法不變；這是本文的判斷。",
      "at": [
       "#i2 ¶4",
-      "#i2 ¶9",
+      "#i2 ¶8",
       "#i2 表1 列1 ‹這一步的 input 花費›",
       "#i2 表1 列2 ‹這一步的 input 花費›",
-      "#i2 ¶8",
+      "#i2 ¶7",
       "#i2 表1 列3 ‹這一步的 input 花費›",
       "#i2 表1 列4 ‹這一步的 input 花費›",
       "#i2 表1 列5 ‹這一步的 input 花費›"
@@ -1155,7 +1287,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "便宜的工作交給一個乾淨 context 的 subagent 最划算：subagent 的 context 小，要寫的 cache 少，主對話的 cache 也不動。",
      "at": [
-      "#i2 ¶9",
+      "#i2 ¶8",
       "#i2 表1 列5 ‹做法›",
       "#i2 表1 列5 ‹這一步的 input 花費›"
      ]
@@ -1165,7 +1297,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "Subagent 用便宜 model 的帳，解釋了 Uber「subagent 預設用便宜的 model」這個槓桿為什麼有效。",
      "at": [
-      "#i2 ¶9"
+      "#i2 ¶3",
+      "#i2 ¶8"
      ]
     },
     {
@@ -1173,7 +1306,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "condition",
      "t": "「每一步重選」這種 routing 要算得過才用，因為每換一次都要付換 model 的 cache 重算。",
      "at": [
-      "#i2 ¶9"
+      "#i2 ¶8"
      ]
     },
     {
@@ -1181,7 +1314,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "limit",
      "t": "Claude Code 的 opusplan（規劃用 Opus、執行用 Sonnet）每切一次也是一次 model switch，同樣要付這筆錢，官方文件有寫。",
      "at": [
-      "#i2 ¶9"
+      "#i2 ¶8"
      ]
     }
    ]
@@ -1197,7 +1330,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "Effort 依工作的性質調：查找、整理格式用 low，規劃、除錯用 high。",
      "at": [
-      "#i2 ¶10"
+      "#i2 ¶9"
      ]
     },
     {
@@ -1205,7 +1338,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "Reasoning model 回答前先產生一段 thinking token，在裡面推理再寫答案；thinking token 以 output 的價格計費，所以想得越久越貴。",
      "at": [
-      "#i2 ¶10",
+      "#i2 ¶9",
       "#i2 註 n-effort 標題",
       "#i2 註 n-effort ¶1"
      ]
@@ -1231,12 +1364,12 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "分數的最後幾個百分點最貴：兩個 benchmark 平均看都是 low 划算，low 的每個成功成本比 max 低。",
      "at": [
+      "#i2 ¶9",
       "#i2 ¶10",
-      "#i2 ¶11",
       "#i2 表2 列1",
       "#i2 表2 列2",
       "#i2 表2 列3 ‹每個成功›",
-      "#i2 表2 列4 ‹每個成功›"
+      "#i2 表2 列4 ‹每題花費›"
      ]
     },
     {
@@ -1244,9 +1377,9 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "max 比 low 多解出來的那些題，每多成功一次要多花的錢遠高於平均，值不值得要看那一題值多少。",
      "at": [
-      "#i2 ¶11",
+      "#i2 ¶10",
       "#i2 表2 列2",
-      "#i2 表2 列4 ‹多成功一次›"
+      "#i2 表2 列3 ‹多成功一次›"
      ]
     },
     {
@@ -1254,7 +1387,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "limit",
      "t": "最高一級 effort 多拿到的分數可能落在雜訊範圍內，卻要多花不少錢。",
      "at": [
-      "#i2 ¶11"
+      "#i2 ¶10"
      ]
     },
     {
@@ -1262,8 +1395,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "Anthropic 文章的數字、本文用第 1 章的算法算（分數當成功率的近似，文章沒有明說）：FrontierCode Diamond / Fable 5，low 分數 11.5%、每題 $5.35、每個成功 $46.5，max 分數 30.9%、每題 $19.00、每個成功 $61.5、多成功一次 $70；Humanity's Last Exam / Fable 5.1 無 tool，low 約 53%、約 $0.30、每個成功 $0.57，max 約 61%、約 $2.23、每個成功 $3.66、多成功一次 $24；Humanity's Last Exam 最後一級只多半分、多花 46%，落在雜訊範圍內。這些是廠商自己的數字，當方向看。",
      "at": [
+      "#i2 ¶9",
       "#i2 ¶10",
-      "#i2 ¶11",
       "#i2 表2 列1",
       "#i2 表2 列2",
       "#i2 表2 列3 ‹Benchmark›",
@@ -1274,8 +1407,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
       "#i2 表2 列4 ‹Effort›",
       "#i2 表2 列4 ‹分數›",
       "#i2 表2 列4 ‹每題花費›",
-      "#i2 表2 列4 ‹每個成功›",
-      "#i2 表2 列4 ‹多成功一次›"
+      "#i2 表2 列3 ‹多成功一次›"
      ]
     },
     {
@@ -1283,7 +1415,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "實務上的折衷是把預設 effort 訂在 medium（Uber 的做法）：理由是 thinking 算在最貴的 output 裡，而 medium 對大多數任務的成本和品質已經平衡。",
      "at": [
-      "#i2 ¶11"
+      "#i2 ¶10"
      ]
     }
    ]
@@ -1299,7 +1431,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "misconception",
      "t": "以為 output 單價最高就該先從它省；其實 output 的量最少、只佔花費的一小部分，就算少一半，總花費也只少一點，所以不要從這裡開始。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶15"
      ]
     },
     {
@@ -1307,7 +1439,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "第 2 章的帳：output 只佔花費的一成上下，就算少一半，總花費也只少 5% 左右。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶15"
      ]
     },
     {
@@ -1315,7 +1447,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "縮短 output 有四層手段：prompt、上限、schema、effort；前三層裡 schema 這一層對 agent 最有用。",
      "at": [
-      "#i2 ¶12",
+      "#i2 ¶15",
       "#i2 表3 列1 ‹層›",
       "#i2 表3 列2 ‹層›",
       "#i2 表3 列3 ‹層›",
@@ -1327,7 +1459,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "Schema 由 API 的 structured output 強制 model 照著輸出（只留需要的欄位、用 enum、不准多加欄位）；在 prompt 裡講清楚長度、格式、略過什麼只是請求，沒有保證。",
      "at": [
-      "#i2 ¶12",
+      "#i2 ¶15",
       "#i2 表3 列1 ‹手段›",
       "#i2 表3 列1 ‹省在哪裡›",
       "#i2 表3 列1 ‹陷阱›",
@@ -1339,7 +1471,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "Schema 省掉的是 tool call 周圍的散文，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。",
      "at": [
-      "#i2 ¶12",
+      "#i2 ¶15",
       "#i2 表3 列3 ‹省在哪裡›"
      ]
     },
@@ -1376,7 +1508,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "直接呼叫 API 時，回應裡的 stop_reason 說明 model 為什麼停下來：正常寫完是 end_turn，撞到上限是 max_tokens，表示回覆在中途斷掉了。",
      "at": [
-      "#i2 ¶13"
+      "#i2 ¶16"
      ]
     },
     {
@@ -1384,7 +1516,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "condition",
      "t": "設了 output 上限，程式就要檢查 stop_reason，不能把半截的回覆當成答案。",
      "at": [
-      "#i2 ¶13"
+      "#i2 ¶16"
      ]
     }
    ]
@@ -1445,7 +1577,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "at": [
       "#i3 ¶2",
       "#i3 ¶3",
-      "#i3 表1 列1"
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -1454,10 +1586,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "t": "把失敗的 run 早點停，比把成功的任務再省一截有效得多。",
      "at": [
       "#i3 ¶3",
-      "#i3 表1 列2 ‹改法（假設的數字）›",
-      "#i3 表1 列2 ‹變化›",
-      "#i3 表1 列3 ‹改法（假設的數字）›",
-      "#i3 表1 列3 ‹變化›"
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -1465,11 +1594,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "提高成功率同樣能大幅降低每個成功任務的成本，幅度也遠大於省成功的 run。",
      "at": [
-      "#i3 表1 列4 ‹改法（假設的數字）›",
-      "#i3 表1 列4 ‹p›",
-      "#i3 表1 列4 ‹每個成功任務›",
-      "#i3 表1 列4 ‹變化›",
-      "#i3 表1 列2 ‹變化›"
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -1478,22 +1603,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "t": "本文假設的數字：現況 c_s $1、c_f $8、p 80%，每個成功任務 $3.00，失敗佔三分之二；成功的 run 省 20%（c_s $0.80）變成 $2.80，−7%；失敗的 run 早點停只花 $3 變成 $1.75，−42%；成功率提高到 90% 變成 $1.89，−37%。",
      "at": [
       "#i3 ¶3",
-      "#i3 表1 列1",
-      "#i3 表1 列2 ‹c_s›",
-      "#i3 表1 列2 ‹c_f›",
-      "#i3 表1 列2 ‹p›",
-      "#i3 表1 列2 ‹每個成功任務›",
-      "#i3 表1 列2 ‹變化›",
-      "#i3 表1 列3 ‹c_s›",
-      "#i3 表1 列3 ‹c_f›",
-      "#i3 表1 列3 ‹p›",
-      "#i3 表1 列3 ‹每個成功任務›",
-      "#i3 表1 列3 ‹變化›",
-      "#i3 表1 列4 ‹c_s›",
-      "#i3 表1 列4 ‹c_f›",
-      "#i3 表1 列4 ‹p›",
-      "#i3 表1 列4 ‹每個成功任務›",
-      "#i3 表1 列4 ‹變化›"
+      "#i3 圖2 內容",
+      "#i3 圖2 說明"
      ]
     },
     {
@@ -1523,7 +1634,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
     {
      "id": "k38.1",
      "type": "claim",
-     "t": "每個任務設四個上限：金額、model call 次數、tool 時間、每步重試，數字都從 trace 來。",
+     "t": "每個任務設四個上限：price、model calls、time（tool 執行）、retry，數字都從 trace 來。",
      "at": [
       "#i3 ¶4",
       "#i3 表2 列1 ‹上限›",
@@ -1559,7 +1670,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
     {
      "id": "k38.5",
      "type": "mechanism",
-     "t": "在 Claude Code，金額和 model call 次數從 -p --output-format json 的結果拿：金額是 total_cost_usd，model call 次數是 num_turns。",
+     "t": "在 Claude Code，price 和 model calls 從 -p --output-format json 的結果拿：price 是 total_cost_usd，model calls 是 num_turns。",
      "at": [
       "#i3 表2 列1 ‹Claude Code 從哪裡拿到數字›",
       "#i3 表2 列2 ‹Claude Code 從哪裡拿到數字›"
@@ -1576,7 +1687,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
     {
      "id": "k38.7",
      "type": "limit",
-     "t": "Tool 時間在那份 JSON 結果裡沒有，要開 OpenTelemetry，把每次 tool call 的 event 帶的 duration_ms 加總；每步重試也沒有現成的數字，要自己數同一個 tool call 連續失敗幾次。",
+     "t": "Time（tool 執行的時間）在那份 JSON 結果裡沒有，要開 OpenTelemetry，把每次 tool call 的 event 帶的 duration_ms 加總；retry 也沒有現成的數字，要自己數同一個 tool call 連續失敗幾次。",
      "at": [
       "#i3 表2 列3 ‹Claude Code 從哪裡拿到數字›",
       "#i3 表2 列4 ‹Claude Code 從哪裡拿到數字›"
@@ -1585,7 +1696,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
     {
      "id": "k38.8",
      "type": "evidence",
-     "t": "四個上限的示意值：金額 $10、model call 次數 80、tool 時間 15 分鐘、每步重試 2 次。",
+     "t": "四個上限的示意值：price $10、model calls 80、time（tool 執行）15 分鐘、retry 2 次。",
      "at": [
       "#i3 表2 列1 ‹示意值›",
       "#i3 表2 列2 ‹示意值›",
@@ -1606,8 +1717,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "上限是最後一道防線，在它之前還要有進展檢查，能發現任務沒有進展。",
      "at": [
-      "#i3 ¶5",
-      "#i3 圖2 說明"
+      "#i3 ¶8",
+      "#i3 圖4 說明"
      ]
     },
     {
@@ -1615,8 +1726,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "停止規則是 model 每跑完一步依序問四件事：verifier 通過嗎（是就完成）、連續 N 步沒有新的測試通過嗎、同一個錯誤重複出現嗎、碰到任一上限嗎；後三個只要有一個是就停下，四個都否才跑下一步。",
      "at": [
-      "#i3 圖2 說明",
-      "#i3 圖2 內容"
+      "#i3 圖4 說明",
+      "#i3 圖4 內容"
      ]
     },
     {
@@ -1624,7 +1735,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "停下來交摘要的任務，比失控的任務便宜。",
      "at": [
-      "#i3 ¶5"
+      "#i3 ¶8"
      ]
     },
     {
@@ -1632,8 +1743,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "condition",
      "t": "停下來時要交摘要（做了什麼、卡在哪裡、建議下一步），接手的人才不用從頭來。",
      "at": [
-      "#i3 圖2 說明",
-      "#i3 圖2 內容"
+      "#i3 圖4 說明",
+      "#i3 圖4 內容"
      ]
     }
    ]
@@ -1649,7 +1760,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "硬上限給沒人看的任務，互動 session 給的是可見度。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶9"
      ]
     },
     {
@@ -1657,7 +1768,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "互動 session 有人在看，硬上限只會打斷工作，所以不必設嚴格的上限。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶9"
      ]
     },
     {
@@ -1665,7 +1776,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "沒人看的批次和排程任務才會失控到天亮，所以一定要有硬上限。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶9"
      ]
     },
     {
@@ -1673,7 +1784,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "Uber 給可見度的做法是不設嚴格的上限，改用 statusline 即時顯示花費、花費到預期的幾個門檻時發 Slack 提醒、dashboard 自動標出浪費的模式。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶9"
      ]
     },
     {
@@ -1681,7 +1792,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "misconception",
      "t": "每個任務的硬上限和 Uber 的可見度不是二選一，兩者不衝突，各用在不同的情境。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶9"
      ]
     },
     {
@@ -1689,7 +1800,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "Uber 在預期花費的 50%、80%、100% 發 Slack 提醒，dashboard 自動標出 16 種浪費的模式；這個分法是本文的整理，Uber 的做法也只是一家公司的經驗。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶9"
      ]
     }
    ]
@@ -1797,7 +1908,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "Tool 時間集中在少數幾次很長的 call 上，大多數很短的 call 加起來只佔一點點。",
      "at": [
-      "#i4 ¶4"
+      "#i4 ¶4",
+      "#i4 圖2 內容"
      ]
     },
     {
@@ -1805,7 +1917,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "TraceLab 量到一次 model 生成平均約 13 秒，一次 tool call 平均約 18 秒；超過 1 分鐘的 call 只佔 4%，卻用掉 85% 的 tool 時間，1 秒內的 call 佔 61%，只用掉 1%。",
      "at": [
-      "#i4 ¶4"
+      "#i4 ¶4",
+      "#i4 圖2 內容"
      ]
     },
     {
@@ -1813,7 +1926,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "調 model 之前，先把每一次 tool call 的時間記下來，找出那幾次長的 call 是哪個 tool、在做什麼。",
      "at": [
-      "#i4 ¶4"
+      "#i4 ¶5"
      ]
     },
     {
@@ -1830,7 +1943,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "把 duration_ms 依 tool_name 加總，就知道該先動哪一個 tool。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶6"
      ]
     },
     {
@@ -1838,7 +1951,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "Tool 太慢時常見的三個做法：快取重複的 read 和 search；重的計算（build、跑整套測試）從筆電搬到更快的遠端機器上跑；卡住的呼叫設 timeout（fail fast）。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶6"
      ]
     }
    ]
@@ -1854,8 +1967,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "加速的手段要同時看「時間」和「錢」兩欄，才分得出哪些是白賺、哪些是用錢買時間；fast mode、平行 subagent、speculation 三個是用錢買時間。",
      "at": [
-      "#i4 ¶6",
       "#i4 ¶7",
+      "#i4 ¶8",
       "#i4 表1 列7 ‹手段›",
       "#i4 表1 列7 ‹錢›",
       "#i4 表1 列9 ‹手段›",
@@ -1962,7 +2075,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
       "#i4 表1 列9 ‹時間›",
       "#i4 表1 列9 ‹錢›",
       "#i4 表1 列9 ‹條件或代價›",
-      "#i4 ¶7"
+      "#i4 ¶8"
      ]
     },
     {
@@ -1970,7 +2083,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "Fast mode 的 output 最多快 2.5 倍、單價 2 倍；cache hit 對第一個 token 的對照實驗從快 31% 到慢 9% 都有；Claude Code 的 agent team 在隊友都在 plan mode 時約用一般 session 的 7 倍 token（官方文件）；Anthropic 研究系統讓幾個 agent 平行查資料，token 約是一般聊天的 15 倍。",
      "at": [
-      "#i4 ¶7",
+      "#i4 ¶8",
       "#i4 表1 列1 ‹條件或代價›",
       "#i4 表1 列7 ‹時間›",
       "#i4 表1 列7 ‹錢›"
@@ -1981,7 +2094,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "claim",
      "t": "優化時間時花費要一起量，優化花費時時間也要一起量。",
      "at": [
-      "#i4 ¶7"
+      "#i4 ¶8"
      ]
     }
    ]
@@ -1997,8 +2110,8 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "平行只能用在已知獨立的工作上；speculative action 再往前一步，連 model 還沒決定的下一個動作也先猜、先跑，等 model 真的發出動作再比對。",
      "at": [
-      "#i4 ¶8",
-      "#i4 圖3 內容"
+      "#i4 ¶9",
+      "#i4 圖4 內容"
      ]
     },
     {
@@ -2006,7 +2119,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "mechanism",
      "t": "猜中時，便宜的 model 猜的 tool call 在 main model 還在想的時候就先跑了，main model 發出同樣的 tool call 時結果已經好了，直接進下一步，省下等 tool 的時間。",
      "at": [
-      "#i4 圖3 內容"
+      "#i4 圖4 內容"
      ]
     },
     {
@@ -2014,7 +2127,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "limit",
      "t": "猜錯時完成時間沒有變差，但先跑的那次 tool call 白跑、結果要丟掉，真正的 tool 還要再跑一次。",
      "at": [
-      "#i4 圖3 內容"
+      "#i4 圖4 內容"
      ]
     },
     {
@@ -2022,7 +2135,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "limit",
      "t": "負責猜的那次便宜 model call，不管猜中猜錯都要付錢。",
      "at": [
-      "#i4 圖3 內容"
+      "#i4 圖4 內容"
      ]
     },
     {
@@ -2030,7 +2143,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "condition",
      "t": "Speculation 要猜中率高才划算，因為猜錯的都是白做的工。",
      "at": [
-      "#i4 圖3 內容",
+      "#i4 圖4 內容",
       "#i4 表1 列10 ‹條件或代價›"
      ]
     },
@@ -2039,7 +2152,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "condition",
      "t": "Speculation 只能用在沒有副作用的動作上：有副作用的動作（寫檔、送出付款）跑了就收不回來。",
      "at": [
-      "#i4 圖3 內容",
+      "#i4 圖4 內容",
       "#i4 表1 列10 ‹條件或代價›"
      ]
     },
@@ -2048,7 +2161,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "limit",
      "t": "GPU、CPU、API 的預算有限時，怎麼排程投機的呼叫讓省下的 critical path 時間大於白做的工，還沒有定論；所以 speculation 目前是研究方向，要先做完加速手段表的前幾列。",
      "at": [
-      "#i4 ¶9"
+      "#i4 ¶10"
      ]
     },
     {
@@ -2056,7 +2169,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
      "type": "evidence",
      "t": "Speculative 這個名字來自 CPU 的 speculative execution（遇到分支先猜一邊執行，猜錯就丟掉結果）；speculative decoding 把它搬到 LLM serving（小的 draft model 先猜後面幾個 token，大 model 一次驗證整串）；speculative action 再往上一層，猜的對象從 token 變成 agent 的下一個動作。",
      "at": [
-      "#i4 ¶8",
+      "#i4 ¶9",
       "#i4 註 n-specdec 標題",
       "#i4 註 n-specdec ¶1",
       "#i4 註 n-specdec ¶2"
@@ -3143,23 +3256,23 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
    "id": "k38b",
    "ks": "k38",
    "kind": "choice",
-   "q": "你要替每個任務設四個上限：金額、model call 次數、tool 時間、每步重試，數字都從 trace 來。只拿 Claude Code 的 -p --output-format json 結果來訂，哪兩個上限的數字拿不到，要另外想辦法？",
+   "q": "你要替每個任務設四個上限：price、model calls、time（tool 執行）、retry，數字都從 trace 來。只拿 Claude Code 的 -p --output-format json 結果來訂，哪兩個上限的數字拿不到，要另外想辦法？",
    "choices": [
     {
-     "t": "金額和 model call 次數：前者要查帳單，後者要從 log 自己數",
-     "why": "這兩個正好是那份結果裡有的：金額是 total_cost_usd，model call 次數是 num_turns。拿不到的是 tool 時間（要開 OpenTelemetry，把 duration_ms 加總）和每步重試（自己數）。"
+     "t": "Price 和 model calls：前者要查帳單，後者要從 log 自己數",
+     "why": "這兩個正好是那份結果裡有的：price 是 total_cost_usd，model calls 是 num_turns。拿不到的是 time（要開 OpenTelemetry，把 duration_ms 加總）和 retry（自己數）。"
     },
     {
-     "t": "Tool 時間和每步重試：前者要開 OpenTelemetry，後者自己數",
+     "t": "Time 和 retry：前者要開 OpenTelemetry，後者自己數",
      "ok": true
     },
     {
-     "t": "金額和 tool 時間：前者要查帳單，後者要開 OpenTelemetry",
-     "why": "金額在那份結果裡有（total_cost_usd）。拿不到的是 tool 時間（要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總）和每步重試（自己數同一個 tool call 連續失敗幾次）。"
+     "t": "Price 和 time：前者要查帳單，後者要開 OpenTelemetry",
+     "why": "Price 在那份結果裡有（total_cost_usd）。拿不到的是 time（要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總）和 retry（自己數同一個 tool call 連續失敗幾次）。"
     }
    ],
    "key": [
-    "四個上限是金額、model call 次數、tool 時間、每步重試。金額（total_cost_usd）和 model call 次數（num_turns）在 -p --output-format json 的結果裡；tool 時間要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總；每步重試要自己數同一個 tool call 連續失敗幾次。"
+    "四個上限是 price、model calls、time（tool 執行）、retry。Price（total_cost_usd）和 model calls（num_turns）在 -p --output-format json 的結果裡；time 要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總；retry 要自己數同一個 tool call 連續失敗幾次。"
    ],
    "covers": [
     "k38.1",
@@ -3224,7 +3337,7 @@ tool_call: search(q)                          ← 主 model 真的發出時，�
    "id": "k39a",
    "ks": "k39",
    "kind": "choice",
-   "q": "一個 agent 連續十幾步都在改同一個檔，同一個測試錯誤一直出現，但金額和次數都還沒碰到上限。它該不該停？",
+   "q": "一個 agent 連續十幾步都在改同一個檔，同一個測試錯誤一直出現，但 price 和 model calls 都還沒碰到上限。它該不該停？",
    "choices": [
     {
      "t": "不該停：還沒碰到上限，花費還在成功任務的正常範圍內",

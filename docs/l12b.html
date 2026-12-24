@@ -97,7 +97,7 @@
     <p class="eyebrow">選讀 · GPU 算得快、讀得慢</p>
     <h1>Multi-GPU Parallelism</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 25 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 20 分鐘</span></li>
       <li><span class="k">前情註</span><span class="deep-time">約 2 分鐘</span>，收合</li>
       <li><span class="k">全部展開</span><span class="full-time">約 25 分鐘</span></li>
     </ul>
@@ -385,7 +385,98 @@
               </details>
               <p id="i2-2"><b>All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果。</b>「每張 GPU 各有一塊同樣大小的資料，逐項加總，結果每張都留一份」是多 GPU 程式的標準動作，叫 all-reduce。這類由一組 GPU 一起完成的通訊統稱 collective，常見的有六種，TP 用的是這一種，其餘的收在〈查閱〉。它像 scatter-gather 最後的合併：每個 shard 交出部分結果，加起來才是答案。差別在<strong>合併後的結果要回到每一張 GPU</strong>，因為下一層每張都要用完整的輸入。</p>
               <p>All-reduce 要傳多少，看要加總的那塊資料多大，下面叫 M。一個 token 在層與層之間是一個 vector，長度叫 hidden size；一步只算一個 token 時，M 就是這個 vector，Llama 3 70B 約 16 KB（算法在〈<a href="#i2-4">TP 的通訊量</a>〉的表）。</p>
-              <p>每張 GPU 要送出的比 M 多。做法是把 M 切成 G 段，每張負責加總其中一段：先把不歸自己的幾段送給負責的那一張，加完再把自己那一段的結果送給其他每一張。4 張 GPU 時，<strong>這兩趟各送出 3/4 份 M，合計 1.5 份</strong>。</p>
+              <p>做法是把 M 切成 G 段，每張 GPU 負責一段，分兩趟送：第一趟把別人負責的段送給負責的那一張加總，第二趟把自己加總好的那一段送給其他每一張。4 張 GPU 時，每一趟都要送出 3 段，所以<strong>這兩趟各送出 3/4 份 M，合計 1.5 份</strong>：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 250" role="img" aria-label="標題：All-reduce 走兩趟，每張 GPU 送出 1.5 份 M。三個並排的格子圖，每個有 4 列 GPU 0 到 GPU 3、4 欄，是把 M 切成的 4 段。左：開始時 16 格都是灰色，每張 GPU 的 4 段都只是自己的部分和。第 1 趟叫 reduce-scatter：每張把不歸自己的 3 段送給負責的 GPU 加總，送出 3/4 份 M。中：只有對角線的 4 格是青色，每張 GPU 加總好自己負責的那一段。第 2 趟叫 all-gather：每張把加總好的那一段送給其他 3 張，又送出 3/4 份 M。右：16 格都是青色，每張 GPU 都有完整的結果。">
+                  <defs><marker id="l12bv-ar-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-ar-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">All-reduce 走兩趟，每張 GPU 送出 1.5 份 M</text>
+                  <text x="124" y="52" text-anchor="middle" class="dg-cb">每張都只有部分和</text>
+                  <text x="14" y="97" class="dg-c">GPU 0</text>
+                  <rect x="62" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="14" y="129" class="dg-c">GPU 1</text>
+                  <rect x="62" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="14" y="161" class="dg-c">GPU 2</text>
+                  <rect x="62" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="14" y="193" class="dg-c">GPU 3</text>
+                  <rect x="62" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="76.5" y="71" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="108.5" y="71" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="140.5" y="71" text-anchor="middle" class="dg-mn">2</text>
+                  <text x="172.5" y="71" text-anchor="middle" class="dg-mn">3</text>
+                  <text x="360" y="52" text-anchor="middle" class="dg-cb">各加總好一段</text>
+                  <rect x="298" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="330" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="362" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="394" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="298" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="330" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="362" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="394" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="298" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="330" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="362" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="394" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="298" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="330" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="362" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="394" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <text x="312.5" y="71" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="344.5" y="71" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="376.5" y="71" text-anchor="middle" class="dg-mn">2</text>
+                  <text x="408.5" y="71" text-anchor="middle" class="dg-mn">3</text>
+                  <text x="596" y="52" text-anchor="middle" class="dg-cb">每張都有完整結果</text>
+                  <rect x="534" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="534" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="534" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="534" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <text x="548.5" y="71" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="580.5" y="71" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="612.5" y="71" text-anchor="middle" class="dg-mn">2</text>
+                  <text x="644.5" y="71" text-anchor="middle" class="dg-mn">3</text>
+                  <text x="242" y="100" text-anchor="middle" class="dg-cb">第 1 趟</text>
+                  <text x="242" y="118" text-anchor="middle" class="dg-c">reduce-scatter</text>
+                  <path d="M194,132 L292,132" class="dg-link" marker-end="url(#l12bv-ar-ah)"/>
+                  <text x="242" y="156" text-anchor="middle" class="dg-c">送出別人的 3 段</text>
+                  <text x="242" y="175" text-anchor="middle" class="dg-k">= 3/4 份 M</text>
+                  <text x="478" y="100" text-anchor="middle" class="dg-cb">第 2 趟</text>
+                  <text x="478" y="118" text-anchor="middle" class="dg-c">all-gather</text>
+                  <path d="M430,132 L528,132" class="dg-link" marker-end="url(#l12bv-ar-ah)"/>
+                  <text x="478" y="156" text-anchor="middle" class="dg-c">送出自己那段 × 3</text>
+                  <text x="478" y="175" text-anchor="middle" class="dg-k">= 3/4 份 M</text>
+                  <rect x="62" y="224" width="14" height="14" rx="2" class="dg-n-n"/>
+                  <text x="82" y="236" class="dg-c">部分和</text>
+                  <rect x="148" y="224" width="14" height="14" rx="2" class="dg-n-a"/>
+                  <text x="168" y="236" class="dg-c">4 張加總好的</text>
+                  <text x="270" y="236" class="dg-c">欄 0 到 3 是 M 切成的 4 段；第 k 段歸 GPU k 加總</text>
+                </svg>
+              </div>
+              <figcaption>4 張 GPU 的情形；M 是要加總的那塊資料。</figcaption>
+            </figure>
               <p id="i2-3"><b>Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切。</b>Attention 本來就分成很多個 head 平行做，head 之間互不相干，算到最後才合起來。這和 FFN 的中間值是同一個結構，所以切法相同：<strong>每張 GPU 拿 1/G 的 head，各自算完，最後做一次 all-reduce</strong>。</p>
               <p>KV cache 是照 head 存的，所以它也跟著 head 分到各張 GPU。TP 因此<strong>同時把 weights 和 KV cache 都分成 G 份</strong>，這是它能解決「放不下」的原因。</p>
               <p id="i2-4"><b>TP 的通訊量：每層 2 次 all-reduce，每個 token 每張 GPU 送出 3.9 MB。</b>一層有 attention 和 FFN 兩個子層，各在結尾做一次 all-reduce，所以每層 2 次。Serving engine（把 model 跑成線上服務的軟體，例如 vLLM）每一步把 80 層從頭到尾跑一遍：decode 的一步替 batch 裡每個 request 各產生一個 token，prefill 的一步算完整段 prompt。先算一步只有一個 token 的情況：</p>
@@ -517,7 +608,40 @@
               </table></div>
               <p><strong>Micro-batch 越多，bubble 越小</strong>。最後一列是另一頭：只有一批時，任何時刻只有一個 stage 在算，四分之三的 GPU 時間是空的。</p>
               <p>搬到 serving，一個 micro-batch 就是一小批 request。Decode 還多一個限制：同一個 request 的下一個 token 要用到上一個 token 的輸出，所以一批 request 要走完最後一個 stage，才能回到 stage 0 算下一個 token。本文的推論是：同時在線上的 request 至少要分成 G 批輪流進，每個 stage 才都有事做；<strong>request 少的時候，PP 的 GPU 大半在閒置</strong>。</p>
-              <p id="i3-3"><b>PP 對每個 token 的時間：沒有變短，每一層仍然依序走完。</b>一個 token 還是要一層一層走完，<strong>每一層的 weights 還是要讀一遍</strong>。各個 stage 的讀取前後相接，加起來仍是第 1 章算的 29 ms，再加上幾次傳輸。PP 換到的是容量（放得下更大的 model、更多的 KV cache），以及各 stage 同時算不同批時的 throughput。</p>
+              <p id="i3-3"><b>PP 對每個 token 的時間：沒有變短，每一層仍然依序走完。</b>層分給 4 張 GPU 之後，<strong>每一層的 weights 還是要讀一遍</strong>：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 256" role="img" aria-label="標題：4 個 stage 一個接一個讀，一個 token 還是要 29 ms。橫軸是時間，照比例。第一列是 1 張 GPU：從 0 到 29 毫秒讀完 80 層的 weights。下面四列是 pipeline parallelism 的 4 個 stage，各讀 20 層，每段長度是上面的四分之一，排成階梯：stage 0 讀完 stage 1 才開始，stage 3 讀完時同樣是 29 毫秒，用深紅色標出，再加上 3 次傳輸。">
+                  <defs><marker id="l12bv-pp29-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-pp29-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">4 個 stage 一個接一個讀，一個 token 還是要 29 ms</text>
+                  <text x="14" y="63" class="dg-l">1 張 GPU</text>
+                  <rect x="100" y="44" width="480" height="28" rx="4" class="dg-n-c"/>
+                  <text x="340" y="63.0" text-anchor="middle" class="dg-ls">讀 80 層的 weights</text>
+                  <text x="590" y="63" class="dg-cb">29 ms</text>
+                  <path d="M580,38 L580,232" class="dg-soft-link dg-dash"/>
+                  <text x="14" y="114" class="dg-l">Stage 0</text>
+                  <rect x="100" y="96" width="118" height="26" rx="4" class="dg-n-a"/>
+                  <text x="159" y="114.0" text-anchor="middle" class="dg-ls">讀 20 層</text>
+                  <path d="M219,122 L219,128" class="dg-link"/>
+                  <text x="14" y="146" class="dg-l">Stage 1</text>
+                  <rect x="220" y="128" width="118" height="26" rx="4" class="dg-n-a"/>
+                  <text x="279" y="146.0" text-anchor="middle" class="dg-ls">讀 20 層</text>
+                  <path d="M339,154 L339,160" class="dg-link"/>
+                  <text x="14" y="178" class="dg-l">Stage 2</text>
+                  <rect x="340" y="160" width="118" height="26" rx="4" class="dg-n-a"/>
+                  <text x="399" y="178.0" text-anchor="middle" class="dg-ls">讀 20 層</text>
+                  <path d="M459,186 L459,192" class="dg-link"/>
+                  <text x="14" y="210" class="dg-l">Stage 3</text>
+                  <rect x="460" y="192" width="118" height="26" rx="4" class="dg-n-a"/>
+                  <text x="519" y="210.0" text-anchor="middle" class="dg-ls">讀 20 層</text>
+                  <text x="590" y="210" class="dg-k">29 ms，再加上</text>
+                  <text x="590" y="228" class="dg-k">3 次傳輸</text>
+                  <text x="100" y="246" class="dg-c">前一個 stage 算完，後一個才有東西可算</text>
+                </svg>
+              </div>
+              <figcaption>Decode 一個 token 讀 weights 的時間，照比例；29 ms 是第 1 章算的下限，傳輸的時間沒有畫進去。</figcaption>
+            </figure>
+              <p>PP 換到的是容量（放得下更大的 model、更多的 KV cache），以及各 stage 同時算不同批時的 throughput。</p>
               <p>TP 是並聯：每一層由 G 張同時算，每張只讀 1/G 的 weights，原理上每個 token 的時間能縮短，代價是層層通訊。PP 是串聯：<strong>通訊少到可以走慢的線，但每個 token 的時間不變</strong>。</p>
             </div>
           </div>
@@ -985,17 +1109,41 @@
                   <tr><td>傳輸時間</td><td class="eq">bytes ÷ 頻寬 + 次數 × 每次的固定延遲</td><td>3.9 MB ÷ 450 GB/s ≈ 9 µs，加上 160 次的固定延遲</td></tr>
                 </tbody>
               </table></div>
-              <p>第一項跟著一步裡的 token 數成長。把通訊量代進兩種線，只算第一項：</p>
+              <p>第一項跟著一步裡的 token 數成長。4 張 H200 做 TP 時，decode 一步要傳多久，可以和同一步讀 weights 的時間比（第 1 章的 29 ms，每張只讀 1/4）：</p>
               <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>一步在算什麼</th><th>每張 GPU 送出</th><th>走 NVLink</th><th>走 InfiniBand</th></tr></thead>
+                <thead><tr><th>Decode 一步</th><th>傳資料，NVLink</th><th>傳資料，InfiniBand</th><th>讀 weights，至少</th></tr></thead>
                 <tbody>
-                  <tr><td>TP：decode，1 個 request</td><td>3.9 MB</td><td>9 µs</td><td>79 µs</td></tr>
-                  <tr><td>TP：decode，batch 64 個 request</td><td>252 MB</td><td>0.56 ms</td><td>5.0 ms</td></tr>
-                  <tr><td>TP：prefill，32K token 的 prompt</td><td>129 GB</td><td>0.29 秒</td><td>2.6 秒</td></tr>
-                  <tr><td>PP：同一個 prefill，一個 stage 交界</td><td>0.54 GB</td><td>1.2 ms</td><td>11 ms</td></tr>
+                  <tr><td>1 個 request</td><td>0.009 ms</td><td>0.079 ms</td><td>7.3 ms</td></tr>
+                  <tr><td>64 個 request</td><td>0.56 ms</td><td>5.0 ms</td><td>7.3 ms</td></tr>
                 </tbody>
               </table></div>
-              <p>Decode 的兩列都很小：第一項不是 decode 的問題，它的問題在第二項。Prefill 的兩列才看得出線的差別。這個 prefill 光是運算，4 張 H200 至少要 1.5 秒（運算量 ÷ 4 張的算力，算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉）。TP 的通訊走 NVLink 是 0.29 秒，約多兩成；<strong>走 InfiniBand 是 2.6 秒，比運算本身還久</strong>。PP 的通訊走 InfiniBand 也只要 11 ms。所以常見的規則是：<strong>TP 放在同一台 server 的 NVLink 裡，要跨機器就用 PP</strong>。EP 的通訊量和 TP 一樣多，原則上也該留在 NVLink 裡。</p>
+              <p>只有 1 個 request 時，走哪條線都可以忽略。64 個 request 走 InfiniBand，光傳資料就是讀 weights 的七成。Prefill 一步的 token 又多得多：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 268" role="img" aria-label="標題：TP 走 InfiniBand，光傳資料就比運算還久。照比例的橫條，一段 32K token 的 prompt 做 prefill，4 張 GPU。灰色的運算本身至少 1.5 秒。Tensor parallelism 每張 GPU 送出 129 GB：走 NVLink 0.29 秒，走 InfiniBand 2.6 秒，用深紅標出，是最長的一條。Pipeline parallelism 一個 stage 交界送出 0.54 GB：走 NVLink 1.2 毫秒，走 InfiniBand 11 毫秒，兩條都短到幾乎看不見。">
+                  <defs><marker id="l12bv-xfer-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-xfer-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">TP 走 InfiniBand，光傳資料就比運算還久</text>
+                  <text x="14" y="61" class="dg-l">運算本身</text>
+                  <rect x="186" y="44" width="240" height="24" rx="4" class="dg-n-n"/>
+                  <text x="436" y="61" class="dg-cb">至少 1.5 秒</text>
+                  <text x="14" y="107" class="dg-l">TP 的通訊</text>
+                  <text x="14" y="125" class="dg-c">每張送出 129 GB</text>
+                  <text x="14" y="191" class="dg-l">PP 的通訊</text>
+                  <text x="14" y="209" class="dg-c">一個交界送出 0.54 GB</text>
+                  <rect x="186" y="90" width="46" height="24" rx="4" class="dg-n-c"/>
+                  <text x="242" y="107" class="dg-cb">NVLink：0.29 秒</text>
+                  <rect x="186" y="122" width="416" height="24" rx="4" class="dg-n-focus"/>
+                  <text x="590" y="139" text-anchor="end" class="dg-c-on">InfiniBand：2.6 秒</text>
+                  <rect x="186" y="174" width="2" height="24" class="dg-n-c"/>
+                  <text x="198" y="191" class="dg-cb">NVLink：1.2 ms</text>
+                  <rect x="186" y="206" width="2" height="24" class="dg-n-c"/>
+                  <text x="198" y="223" class="dg-cb">InfiniBand：11 ms</text>
+                  <text x="186" y="254" class="dg-c">一段 32K token 的 prompt 做 prefill，4 張 GPU</text>
+                </svg>
+              </div>
+              <figcaption>傳輸只算 bytes ÷ 頻寬；1.5 秒是運算量 ÷ 4 張 H200 的算力，算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉。</figcaption>
+            </figure>
+              <p>所以常見的規則是：<strong>TP 放在同一台 server 的 NVLink 裡，要跨機器就用 PP</strong>。EP 的通訊量和 TP 一樣多，原則上也該留在 NVLink 裡。</p>
               <p>第二項多大，規格表上查不到，要用量測倒推。</p>
               <p id="i5-4"><b>TP 對 decode 的實測：一張 GPU 放得下的 model，切了反而變慢。</b>TP 讓每張 GPU 只讀 1/G 的 weights，照第 1 章的式子，decode 每個 token 的時間下限也該變成 1/G。Wang 等 2025 年的<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">量測</a>可以拿來對：同一個 model 分別跑在 1 張、2 張、4 張 GPU 上，一次只跑一個 request。這個 model 一張就放得下，所以三種配置可以直接比。Prompt 短、時間大多花在 decode 時，結果如下：</p>
               <figure class="diagram">
@@ -1021,8 +1169,16 @@
               </div>
               <figcaption>Wang 等 2025-12 的量測，用 A100（NVIDIA 較舊的一代）和 vLLM；灰色細條是本文算的期望值。</figcaption>
             </figure>
-              <p>論文的時間分解裡，<strong>4 張那一組的 decode 有六成以上花在通訊</strong>，換算是每個 token 超過 32 ms。第一項解釋不了這個數字：一步只有一個 token，照上一節的表，bytes ÷ 頻寬就算走 InfiniBand 也不到 0.1 ms，這組硬體的線都比它快。所以這 32 ms 幾乎都是第二項，每次 collective 的固定時間；這一步是本文從論文的數字推的。讀 weights 的時間確實縮短了，但不夠付通訊。</p>
-              <p>這組硬體的 4 張 GPU 兩兩用 NVLink 相連，兩對之間走 PCIe，所以 4 張那一組有一段線比較慢。不過 <strong>2 張那一組全程走 NVLink，也沒有變快</strong>。</p>
+              <p>論文的時間分解裡，<strong>4 張那一組的 decode 有六成以上花在通訊</strong>。用圖上的時間換算：</p>
+              <div class="table-wrap"><table data-no-figure>
+                <thead><tr><th>Decode 每個 token</th><th>合計</th><th>通訊</th><th>通訊以外，主要是讀 weights</th></tr></thead>
+                <tbody>
+                  <tr><td>1 張 GPU</td><td>45.1 ms</td><td>沒有</td><td>45.1 ms</td></tr>
+                  <tr><td>4 張 GPU</td><td>53.9 ms</td><td>超過 32 ms</td><td>不到 22 ms</td></tr>
+                </tbody>
+              </table></div>
+              <p>通訊以外的時間省下 23 ms 以上，通訊卻多花 32 ms 以上，所以整體變慢。</p>
+              <p>這 32 ms 幾乎都不是在傳資料。這 4 張 GPU 之間最慢的線是 PCIe（每個方向 31.5 GB/s）；就算要傳的和更大的 70B 一樣多，又全部走這條線，也只要約 0.12 ms。所以本文推論，剩下的幾乎都是每次 collective 的固定時間。</p>
               <p>Prefill 則相反。同一份量測裡，<strong>prompt 長時切成 2 張把 prefill 的時間縮到一半左右</strong>。Prefill 一步要算整段 prompt 的 token，每張 GPU 的運算很重，層層的通訊攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。</p>
               <p>本文的判斷是：TP 換到的是「放得下」和 prefill 的速度；<strong>decode 每個 token 會不會變快，不要預設</strong>，要在自己的硬體上量（依據只有這一份量測，硬體和 model 都和案例不同）。Model 放得進一張 GPU 時，<strong>多出來的 GPU 拿去開 replica</strong>。通訊的固定時間怎麼再壓低，見 Kernel Optimization〈<a href="l10b.html#i3-4">GPU 之間的空等</a>〉。</p>
             </div>
@@ -1075,13 +1231,88 @@
                 </tbody>
               </table></div>
               <p>本文的判斷是看 context 的長度。Context 長（agent、長文件）時，<strong>先不夠的是 KV cache 的空間，選 TP4</strong>：少放一份 weights，KV cache 的空間是 1.5 倍。<strong>Context 短、request 多時選 DP2 × TP2</strong>：每次 all-reduce 只要 2 張 GPU 同步，第 5 章的量測裡切成 2 張只慢 8%、切成 4 張慢 20%；兩個 replica 也互不影響，一個出問題另一個還在。兩種配法的 throughput 差多少，要用自己的 workload 量。</p>
-              <p id="i6-3"><b>第二台 server 的配法：每台放得下整個 model 就用 DP，放不下才用 PP 跨機。</b>第二台到貨之後有 8 張 GPU，每台 4 張。有三種配法：</p>
+              <p id="i6-3"><b>第二台 server 的配法：每台放得下整個 model 就用 DP，放不下才用 PP 跨機。</b>第二台到貨之後有 8 張 GPU，每台 4 張。三種配法差在 model 怎麼分給兩台，跨 server 的那條線因此要送多少：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 304" role="img" aria-label="標題：放得下就不跨 server；放不下，才讓 PP 跨。三格並排，每格是兩台 server、各 4 張 GPU；虛線框是整份 model，高是層數、寬是每一層的矩陣，塗色的部分是這一台放的，直條是 4 張 GPU 各放的一份。第一格 DP，每台一個 TP4 的 replica：兩台都塗滿，各放整份 model，中間沒有線，不通訊；一台放得下時用它，例如 70B。第二格 TP4 × PP2：左邊那台塗上半的層，右邊那台塗下半的層，中間一條灰線，每個 token 傳 1 個 vector；一台放不下時用它，例如 405B。第三格 TP8：左邊那台塗每一層的左半，右邊那台塗每一層的右半，中間一束深紅的線，每層都要做 2 次 all-reduce，走網卡，比 NVLink 慢 9 倍；不要預設它會更快。">
+                  <defs><marker id="l12bv-two-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-two-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">放得下就不跨 server；放不下，才讓 PP 跨</text>
+                  <rect x="10" y="36" width="224" height="258" rx="6" class="dg-panel"/>
+                  <text x="122" y="58" text-anchor="middle" class="dg-l">DP：每台一個 TP4</text>
+                  <text x="62" y="80" text-anchor="middle" class="dg-c">Server 1</text>
+                  <rect x="22" y="88" width="19" height="84" class="dg-n-a"/>
+                  <rect x="42" y="88" width="19" height="84" class="dg-n-b"/>
+                  <rect x="62" y="88" width="19" height="84" class="dg-n-c"/>
+                  <rect x="82" y="88" width="19" height="84" class="dg-n-d"/>
+                  <rect x="21" y="87" width="81" height="86" rx="2" class="dg-ghost"/>
+                  <text x="62" y="192" text-anchor="middle" class="dg-ls">整份 model</text>
+                  <text x="182" y="80" text-anchor="middle" class="dg-c">Server 2</text>
+                  <rect x="142" y="88" width="19" height="84" class="dg-n-a"/>
+                  <rect x="162" y="88" width="19" height="84" class="dg-n-b"/>
+                  <rect x="182" y="88" width="19" height="84" class="dg-n-c"/>
+                  <rect x="202" y="88" width="19" height="84" class="dg-n-d"/>
+                  <rect x="141" y="87" width="81" height="86" rx="2" class="dg-ghost"/>
+                  <text x="182" y="192" text-anchor="middle" class="dg-ls">整份 model</text>
+                  <text x="122" y="220" text-anchor="middle" class="dg-c">不通訊</text>
+                  <text x="122" y="266" text-anchor="middle" class="dg-cb">一台放得下時用</text>
+                  <text x="122" y="284" text-anchor="middle" class="dg-c">例如 70B</text>
+                  <rect x="248" y="36" width="224" height="258" rx="6" class="dg-panel"/>
+                  <text x="360" y="58" text-anchor="middle" class="dg-l">TP4 × PP2</text>
+                  <text x="300" y="80" text-anchor="middle" class="dg-c">Server 1</text>
+                  <rect x="260" y="88" width="19" height="42" class="dg-n-a"/>
+                  <rect x="280" y="88" width="19" height="42" class="dg-n-b"/>
+                  <rect x="300" y="88" width="19" height="42" class="dg-n-c"/>
+                  <rect x="320" y="88" width="19" height="42" class="dg-n-d"/>
+                  <rect x="259" y="87" width="81" height="86" rx="2" class="dg-ghost"/>
+                  <text x="300" y="192" text-anchor="middle" class="dg-ls">上半的層</text>
+                  <text x="420" y="80" text-anchor="middle" class="dg-c">Server 2</text>
+                  <rect x="380" y="130" width="19" height="42" class="dg-n-a"/>
+                  <rect x="400" y="130" width="19" height="42" class="dg-n-b"/>
+                  <rect x="420" y="130" width="19" height="42" class="dg-n-c"/>
+                  <rect x="440" y="130" width="19" height="42" class="dg-n-d"/>
+                  <rect x="379" y="87" width="81" height="86" rx="2" class="dg-ghost"/>
+                  <text x="420" y="192" text-anchor="middle" class="dg-ls">下半的層</text>
+                  <path d="M343,130 L377,130" class="dg-link" marker-end="url(#l12bv-two-ah)"/>
+                  <text x="360" y="220" text-anchor="middle" class="dg-c">每個 token</text>
+                  <text x="360" y="238" text-anchor="middle" class="dg-c">傳 1 個 vector</text>
+                  <text x="360" y="266" text-anchor="middle" class="dg-cb">一台放不下時用</text>
+                  <text x="360" y="284" text-anchor="middle" class="dg-c">例如 405B</text>
+                  <rect x="486" y="36" width="224" height="258" rx="6" class="dg-panel"/>
+                  <text x="598" y="58" text-anchor="middle" class="dg-l">TP8</text>
+                  <text x="538" y="80" text-anchor="middle" class="dg-c">Server 1</text>
+                  <rect x="498" y="88" width="9" height="84" class="dg-n-a"/>
+                  <rect x="508" y="88" width="9" height="84" class="dg-n-b"/>
+                  <rect x="518" y="88" width="9" height="84" class="dg-n-c"/>
+                  <rect x="528" y="88" width="9" height="84" class="dg-n-d"/>
+                  <rect x="497" y="87" width="81" height="86" rx="2" class="dg-ghost"/>
+                  <text x="538" y="192" text-anchor="middle" class="dg-ls">每層的左半</text>
+                  <text x="658" y="80" text-anchor="middle" class="dg-c">Server 2</text>
+                  <rect x="658" y="88" width="9" height="84" class="dg-n-a"/>
+                  <rect x="668" y="88" width="9" height="84" class="dg-n-b"/>
+                  <rect x="678" y="88" width="9" height="84" class="dg-n-c"/>
+                  <rect x="688" y="88" width="9" height="84" class="dg-n-d"/>
+                  <rect x="617" y="87" width="81" height="86" rx="2" class="dg-ghost"/>
+                  <text x="658" y="192" text-anchor="middle" class="dg-ls">每層的右半</text>
+                  <path d="M581,94 L615,94" class="dg-link-key"/>
+                  <path d="M581,106 L615,106" class="dg-link-key"/>
+                  <path d="M581,118 L615,118" class="dg-link-key"/>
+                  <path d="M581,130 L615,130" class="dg-link-key"/>
+                  <path d="M581,142 L615,142" class="dg-link-key"/>
+                  <path d="M581,154 L615,154" class="dg-link-key"/>
+                  <path d="M581,166 L615,166" class="dg-link-key"/>
+                  <text x="598" y="220" text-anchor="middle" class="dg-k">每層 2 次 all-reduce</text>
+                  <text x="598" y="238" text-anchor="middle" class="dg-k">走網卡，比 NVLink 慢 9 倍</text>
+                  <text x="598" y="266" text-anchor="middle" class="dg-cb">不要預設它會更快</text>
+                </svg>
+              </div>
+              <figcaption>虛線框是整份 model：高是層數，寬是每一層的矩陣；四種顏色是一台裡的 4 張 GPU。</figcaption>
+            </figure>
               <ul>
-                <li><b>DP：每台一個 TP4 的 replica。</b>兩台之間不通訊。<strong>70B 一台放得下，所以這是它的答案</strong>：throughput 加倍，一台出問題另一台照常服務。</li>
-                <li><b>TP4 × PP2：一份 model 跨兩台。</b>每台放一半的層，機內 TP，兩台之間每個 token 只傳一個 vector。例如把 model 換成第 1 章提過的 405B：weights 810 GB，一台 4 張合計 564 GB 放不下，兩台合計 1,128 GB 才放得下。代價是第 3 章的 bubble，而且<strong>每個 token 不會變快</strong>。</li>
-                <li><b>TP8：一份 model 用 TP 跨兩台。</b>每一層的 2 次 all-reduce 都要走網卡，比 NVLink 慢 9 倍。「導讀」裡「8 張合成一份會更快」就是這個配法。第 5 章的量測裡，TP 在同一台裡都沒有讓 decode 變快，所以<strong>不能預設它跨了機反而會變快</strong>。</li>
+                <li><b>DP：每台一個 TP4 的 replica。</b><strong>70B 一台放得下，所以這是它的答案</strong>：throughput 加倍，一台出問題另一台照常服務。</li>
+                <li><b>TP4 × PP2：一份 model 跨兩台。</b>例如把 model 換成第 1 章提過的 405B：weights 810 GB，一台 4 張合計 564 GB 放不下，兩台合計 1,128 GB 才放得下。代價是第 3 章的 bubble，而且<strong>每個 token 不會變快</strong>。</li>
+                <li><b>TP8：一份 model 用 TP 跨兩台。</b>「導讀」裡「8 張合成一份會更快」就是這個配法。第 5 章的量測裡，TP 在同一台裡都沒有讓 decode 變快，所以<strong>不能預設它跨了機反而會變快</strong>。</li>
               </ul>
-              <p id="i6-4"><b>vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size。</b>在 serving engine 裡，TP 和 PP 各是一個參數。以 vLLM 為例，上面兩種用得到的配法這樣寫：</p>
+              <p id="i6-4"><b>vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size。</b>以 vLLM 為例，一台的 TP4 和跨兩台的 TP4 × PP2 這樣寫：</p>
               <figure class="file"><figcaption>啟動 vLLM 時指定切法（依 vLLM v0.34.0 的文件，2026-12 查；<code>&lt;model&gt;</code> 換成 model 的名稱或路徑。要多張 GPU，本文沒有實際跑過）</figcaption><pre><code># 一台 4 張 GPU，70B 一份跨 4 張：TP4
 vllm serve &lt;model&gt; --tensor-parallel-size 4
 

@@ -97,9 +97,9 @@
     <p class="eyebrow">第 17 堂 · KV cache 佔著 GPU 記憶體</p>
     <h1>Batching, Scheduling &amp; KV Memory</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 35 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 30 分鐘</span></li>
       <li><span class="k">前情註</span><span class="deep-time">約 1 分鐘</span>，收合</li>
-      <li><span class="k">全部展開</span><span class="full-time">約 35 分鐘</span></li>
+      <li><span class="k">全部展開</span><span class="full-time">約 30 分鐘</span></li>
     </ul>
   </header>
 
@@ -866,7 +866,51 @@ histogram_quantile(0.99,
               <p>搬的這段時間，加在第 1 個和第 2 個 token 之間：使用者看到第一個字之後，要等 KV 搬完才有第二個字。機器之間用 InfiniBand 這類快線路時，<strong>這一停不到 prefill 的 4%</strong>。拿它和 prefill 比，是因為使用者在第一個字之前已經等了整段 prefill，再多等那一段的 4%，感覺不出來。而且 KV cache 是一層一層算出來的，算完一層就可以先送，下一層在算的同時上一層在傳，實際多等的比圖上更少。線路只有 25 Gb/s 時，<strong>這一停是 prefill 的六成</strong>。拆開本來是為了不讓字停住，結果每個長 prompt 的 request 一開頭就自己停一次，多半不划算。表裡的第一、二列都和 token 數成正比，所以<strong>這個比例和 prompt 多長無關</strong>，只看 model、線路和算力（這是本文的推論）。</p>
               <p>什麼時候不該拆，也從代價推得出來。Prompt 都很短時，沒有長 prefill 會卡住別人，chunked prefill 就夠用。機器只有幾台時，兩個 pool 的比例調不細，總有一邊閒著。跨機器的線路慢時，搬 KV 的那一停太長。Agent（自己呼叫工具做事的程式，每呼叫一次 model 送一個 request）的流量要看命中 prefix cache 之後的長度：它的 prompt 很長，但大部分是上一個 request 算過的，<strong>真的要 prefill 的只有新增的一小段</strong>，所以算在「prompt 短」那一類，通常不必拆（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉）。多輪對話時下一輪該回哪一個 pool，在〈<a href="l15.html">Serving Systems for Agents</a>〉。</p>
               <p>這個架構出自 2024 年的論文 <a href="https://arxiv.org/abs/2401.09670" target="_blank" rel="noopener">DistServe</a>。它的作者群在 2025-11 寫的<a href="https://haoailab.com/blogs/distserve-retro/" target="_blank" rel="noopener">回顧</a>說，2024 年幾乎沒有人採用，因為要大改既有的 engine；到 2025 年，vLLM、SGLang 和主要的部署工具都支援了。本文的判斷是：一兩台機器、prompt 不長時，用預設的 chunked prefill，調 token budget 就好；<strong>機器多、prompt 長、TBT 的 SLO 又緊時，才值得拆</strong>。</p>
-              <p id="i4-5"><b>Request 的排隊順序：FCFS、head-of-line blocking、SJF。</b>前面講的是一步裡放什麼。另一個決定是：記憶體或 batch 滿了，等待中的 request 誰先進來。vLLM 和 SGLang 預設都是 FCFS（first-come, first-served，先到先做）。它簡單，也沒有人會永遠排不到。缺點是 head-of-line blocking：位置空出來時，<strong>進去的一定是排在最前面的那一個</strong>，就算它要產生 1,000 個 token，而排在它後面的幾個各只要 20 個。短的 request 等的時間，比它自己要做的時間長得多。作業系統課本的解法是 SJF（shortest job first，最短的先做），它讓所有 request 的平均完成時間最短（〈查閱〉有一個算例）。</p>
+              <p id="i4-5"><b>Request 的排隊順序：FCFS、head-of-line blocking、SJF。</b>前面講的是一步裡放什麼。另一個決定是：記憶體或 batch 滿了，等待中的 request 誰先進來。vLLM 和 SGLang 預設都是 FCFS（first-come, first-served，先到先做）。它簡單，也沒有人會永遠排不到。缺點是 head-of-line blocking。為了只看順序的影響，先假設 GPU 一次只做一個 request：位置空出來時，<strong>進去的一定是排在最前面的那一個</strong>，它很長的話，後面的短 request 都得等它做完。作業系統課本的解法是 SJF（shortest job first，最短的先做），它讓所有 request 的平均完成時間最短：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 234" role="img" aria-label="標題：短的先做，平均完成時間約少一半，最長的只晚 3 秒。兩條 0 到 13 秒的時間軸。簡化的設定：GPU 一次只做一個 request，每秒產生一個 token；三個 request 幾乎同時到，先後是 R0、R1、R2，R0 要 10 個 token，R1 要 2 個，R2 要 1 個。上面是 FCFS，照到達的順序：R0 在第 10 秒做完，R1 在第 12 秒，R2 在第 13 秒，兩個短的排在長的後面；平均完成時間 11.7 秒。下面是 SJF，最短的先做：R2 在第 1 秒做完，R1 在第 3 秒，R0 在第 13 秒，只晚 3 秒；平均完成時間 5.7 秒，用深紅標出，約是 FCFS 的一半。">
+                  <defs><marker id="l12v-sjf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-sjf-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="20" y="22" class="dg-h">短的先做，平均完成時間約少一半，最長的只晚 3 秒</text>
+                  <text x="20" y="72" class="dg-l">FCFS</text>
+                  <rect x="90" y="54" width="397" height="30" rx="4" class="dg-n-a"/>
+                  <text x="288.5" y="73.5" text-anchor="middle" class="dg-ls">R0：10 個 token</text>
+                  <rect x="490" y="54" width="77" height="30" rx="4" class="dg-n-b"/>
+                  <text x="528.5" y="73.5" text-anchor="middle" class="dg-ls">R1：2</text>
+                  <rect x="570" y="54" width="37" height="30" rx="4" class="dg-n-c"/>
+                  <text x="588.5" y="73.5" text-anchor="middle" class="dg-ls">R2</text>
+                  <text x="20" y="91" class="dg-c">先到先做</text>
+                  <text x="90" y="104" class="dg-c">做完的時刻：10、12、13 秒；兩個短的排在長的後面</text>
+                  <text x="700" y="44" text-anchor="end" class="dg-c">平均完成時間</text>
+                  <text x="700" y="73" text-anchor="end" class="dg-cb">11.7 s</text>
+                  <text x="20" y="150" class="dg-l">SJF</text>
+                  <rect x="90" y="132" width="37" height="30" rx="4" class="dg-n-c"/>
+                  <text x="108.5" y="151.5" text-anchor="middle" class="dg-ls">R2</text>
+                  <rect x="130" y="132" width="77" height="30" rx="4" class="dg-n-b"/>
+                  <text x="168.5" y="151.5" text-anchor="middle" class="dg-ls">R1：2</text>
+                  <rect x="210" y="132" width="397" height="30" rx="4" class="dg-n-a"/>
+                  <text x="408.5" y="151.5" text-anchor="middle" class="dg-ls">R0：10 個 token</text>
+                  <text x="20" y="169" class="dg-c">短的先做</text>
+                  <text x="90" y="182" class="dg-c">做完的時刻：1、3、13 秒</text>
+                  <text x="700" y="151" text-anchor="end" class="dg-k">5.7 s</text>
+                  <path d="M90,200 L610,200" class="dg-soft-link"/>
+                  <path d="M90,196 L90,204" class="dg-soft-link"/>
+                  <text x="90" y="222" text-anchor="middle" class="dg-mn">0 s</text>
+                  <path d="M130,196 L130,204" class="dg-soft-link"/>
+                  <text x="130" y="222" text-anchor="middle" class="dg-mn">1 s</text>
+                  <path d="M210,196 L210,204" class="dg-soft-link"/>
+                  <text x="210" y="222" text-anchor="middle" class="dg-mn">3 s</text>
+                  <path d="M490,196 L490,204" class="dg-soft-link"/>
+                  <text x="490" y="222" text-anchor="middle" class="dg-mn">10 s</text>
+                  <path d="M570,196 L570,204" class="dg-soft-link"/>
+                  <text x="570" y="222" text-anchor="middle" class="dg-mn">12 s</text>
+                  <path d="M610,196 L610,204" class="dg-soft-link"/>
+                  <text x="610" y="222" text-anchor="middle" class="dg-mn">13 s</text>
+                </svg>
+              </div>
+              <figcaption>簡化的算例。</figcaption>
+            </figure>
+              <p>實際的 batch 有好幾個位置，每一步都能換人，長的那一個只佔住其中一個。但滿了之後順序照樣有影響：空出來的位置先給最前面的，排在後面的短 request 還要再等下一個。</p>
               <p>難處又是第 1 章的第二個性質：<strong>SJF 要事先知道每個 job 多長</strong>，而 LLM 的 output 長度事先不知道。近似的做法有兩類，細節在〈查閱〉：</p>
               <ul>
                 <li><b>預測。</b>訓練一個小 model，看 prompt 猜回答的長短。不必猜中長度，猜對誰比誰長就夠排順序。</li>
@@ -1046,8 +1090,107 @@ histogram_quantile(0.99,
               <figcaption>一塊放 4 個 token，prompt 共 6 個 token，所以 block 1 有 2 格空位可以寫。</figcaption>
             </figure>
               <p>不同使用者的 request 共用同一段 system prompt（應用放在每個 request 最前面的固定指示）時，也是同一個機制。Engine 怎麼發現兩個 request 的開頭相同，是第 6 章的主題。</p>
-              <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b><strong>不預留就等於超收（overcommit）</strong>。Engine 照每個 request 現在的長度收人，但它們都還在變長。一起長到記憶體用完時，要有人讓出來。vLLM 的做法是<strong>暫停最晚到的那個 request</strong>，把它的 block 全部收回，等有空位再讓它回來。一個 request 的 block 只能全留或全收，因為 attention 每一步都要讀它全部的 KV。</p>
-              <p>暫停的 request 回來時，KV cache 怎麼還原，有兩條路。Swap 是先把 block 搬到 CPU 那一側的記憶體，回來時再搬回 GPU。Recompute 是直接丟掉；回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill 一次。Recompute 做得到，靠的是第 1 章的推論：<strong>token 是 KV cache 的 checkpoint</strong>。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.14.1/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute，發生時 log 裡會有這一行：</p>
+              <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b><strong>不預留就等於超收（overcommit）</strong>。Engine 照每個 request 現在的長度收人，但它們都還在變長，記憶體用完時要有人讓出來。vLLM 的做法是<strong>暫停最晚到的那個 request</strong>。它的 block 只能整份留著或整份收回，因為 attention 每一步都要讀一個 request 全部的 KV：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 330" role="img" aria-label="標題：記憶體用完時，最晚到的 request 讓出全部的 block。上半是同一塊 GPU 記憶體在三個時間點的樣子，畫成 12 個 block。收進來時：A 有 3 個、B 有 3 個、最晚到的 C 有 2 個，還空 4 個。都變長之後：A、B、C 各 4 個，全滿。暫停 C 之後：C 的 4 個 block 全部收回（深紅字標出），A 和 B 各長到 5 個，空 2 個。下半是等有空位、C 回來時還原 KV cache 的兩條路。Swap：暫停時把 block 搬到 CPU 那一側的記憶體，回來時搬回 GPU。Recompute，vLLM 的預設：暫停時直接丟掉，回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill。">
+                  <defs><marker id="l12v-preempt-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-preempt-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">記憶體用完時，最晚到的 request 讓出全部的 block</text>
+                  <text x="14" y="63" class="dg-l">收進來</text>
+                  <rect x="150" y="42" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="166.0" y="63" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="185" y="42" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="201.0" y="63" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="220" y="42" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="236.0" y="63" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="255" y="42" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="271.0" y="63" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="290" y="42" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="306.0" y="63" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="325" y="42" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="341.0" y="63" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="360" y="42" width="32" height="32" rx="4" class="dg-n-d"/>
+                  <text x="376.0" y="63" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="395" y="42" width="32" height="32" rx="4" class="dg-n-d"/>
+                  <text x="411.0" y="63" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="430" y="42" width="32" height="32" rx="4" class="dg-n-n"/>
+                  <rect x="465" y="42" width="32" height="32" rx="4" class="dg-n-n"/>
+                  <rect x="500" y="42" width="32" height="32" rx="4" class="dg-n-n"/>
+                  <rect x="535" y="42" width="32" height="32" rx="4" class="dg-n-n"/>
+                  <text x="580" y="63" class="dg-c">還有空位</text>
+                  <text x="14" y="105" class="dg-l">都變長了</text>
+                  <rect x="150" y="84" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="166.0" y="105" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="185" y="84" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="201.0" y="105" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="220" y="84" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="236.0" y="105" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="255" y="84" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="271.0" y="105" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="290" y="84" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="306.0" y="105" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="325" y="84" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="341.0" y="105" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="360" y="84" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="376.0" y="105" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="395" y="84" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="411.0" y="105" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="430" y="84" width="32" height="32" rx="4" class="dg-n-d"/>
+                  <text x="446.0" y="105" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="465" y="84" width="32" height="32" rx="4" class="dg-n-d"/>
+                  <text x="481.0" y="105" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="500" y="84" width="32" height="32" rx="4" class="dg-n-d"/>
+                  <text x="516.0" y="105" text-anchor="middle" class="dg-ls">C</text>
+                  <rect x="535" y="84" width="32" height="32" rx="4" class="dg-n-d"/>
+                  <text x="551.0" y="105" text-anchor="middle" class="dg-ls">C</text>
+                  <text x="580" y="105" class="dg-c">滿了</text>
+                  <text x="14" y="147" class="dg-l">暫停 C</text>
+                  <rect x="150" y="126" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="166.0" y="147" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="185" y="126" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="201.0" y="147" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="220" y="126" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="236.0" y="147" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="255" y="126" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="271.0" y="147" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="290" y="126" width="32" height="32" rx="4" class="dg-n-a"/>
+                  <text x="306.0" y="147" text-anchor="middle" class="dg-ls">A</text>
+                  <rect x="325" y="126" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="341.0" y="147" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="360" y="126" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="376.0" y="147" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="395" y="126" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="411.0" y="147" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="430" y="126" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="446.0" y="147" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="465" y="126" width="32" height="32" rx="4" class="dg-n-c"/>
+                  <text x="481.0" y="147" text-anchor="middle" class="dg-ls">B</text>
+                  <rect x="500" y="126" width="32" height="32" rx="4" class="dg-n-n"/>
+                  <rect x="535" y="126" width="32" height="32" rx="4" class="dg-n-n"/>
+                  <text x="580" y="147" class="dg-k">C 的 block 全部收回</text>
+                  <text x="150" y="180" class="dg-c">A、B 先到，C 最晚到；灰格是空的 block</text>
+                  <text x="14" y="216" class="dg-cb">C 回來時，KV cache 怎麼還原</text>
+                  <text x="265" y="216" text-anchor="middle" class="dg-c">暫停時</text>
+                  <text x="588" y="216" text-anchor="middle" class="dg-c">回來時</text>
+                  <path d="M380,246 L468,246" class="dg-link" marker-end="url(#l12v-preempt-ah)"/>
+                  <text x="14" y="251" class="dg-l">Swap</text>
+                  <rect x="150" y="226" width="230" height="40" rx="4" class="dg-n-n"/>
+                  <text x="265" y="251.0" text-anchor="middle" class="dg-ls">搬到 CPU 那一側的記憶體</text>
+                  <rect x="470" y="226" width="236" height="40" rx="4" class="dg-n-n"/>
+                  <text x="588" y="251.0" text-anchor="middle" class="dg-ls">搬回 GPU</text>
+                  <path d="M380,296 L468,296" class="dg-link" marker-end="url(#l12v-preempt-ah)"/>
+                  <text x="14" y="293" class="dg-l">Recompute</text>
+                  <text x="14" y="310" class="dg-c">vLLM 的預設</text>
+                  <rect x="150" y="276" width="230" height="40" rx="4" class="dg-n-n"/>
+                  <text x="265" y="301.0" text-anchor="middle" class="dg-ls">直接丟掉</text>
+                  <rect x="470" y="276" width="236" height="40" rx="4" class="dg-n-b"/>
+                  <text x="588" y="293" text-anchor="middle" class="dg-ls">prompt 加已產生的 token</text>
+                  <text x="588" y="309" text-anchor="middle" class="dg-c">重新 prefill 一次</text>
+                </svg>
+              </div>
+              <figcaption>示意圖，block 的數目是舉例。</figcaption>
+            </figure>
+              <p>Recompute 做得到，靠的是第 1 章的推論：<strong>token 是 KV cache 的 checkpoint</strong>。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.14.1/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute，發生時 log 裡會有這一行：</p>
               <figure class="file"><figcaption>vLLM 的 log：KV cache 放不下，engine 暫停一個 request（取自 vLLM 文件的範例，前後省略；log 裡的 sequence group 就是一個 request）</figcaption><pre><code class="lang-text">WARNING ... Sequence group 0 is preempted by PreemptionMode.RECOMPUTE mode
 because there is not enough KV cache space. ...</code></pre></figure>
               <p>暫停的 request 之前算好的 KV 等於白算，它的使用者也會看到一次長的 stall。偶爾發生沒有關係；常常發生，<strong>表示 engine 收的人超過記憶體放得下的量</strong>。觀察的指標是 <code>vllm:num_preemptions</code>（累計的暫停次數）。對策照 vLLM 文件有兩個方向：把 <code>--max-num-seqs</code> 調小，少收一點人；或把 <code>--gpu-memory-utilization</code> 調高，多給 KV cache 一點記憶體。</p>
@@ -1139,14 +1282,36 @@ because there is not enough KV cache space. ...</code></pre></figure>
               </div>
               <figcaption>沿用 vLLM 的做法；這個 prompt 的前兩塊以前算過，第三塊沒有。</figcaption>
             </figure>
-              <p>查、共用、丟、粒度，各是這樣（依 <a href="https://docs.vllm.ai/en/v0.8.5/design/v1/prefix_caching.html" target="_blank" rel="noopener">vLLM 的設計文件</a>）：</p>
-              <ul>
-                <li><b>查。</b>新的 prompt 每滿一個 block 算一個 hash，照順序查表，<strong>第一次查不到就停</strong>。</li>
-                <li><b>共用。</b>查到時，把那個 physical block 的 reference count 加一，不複製資料。</li>
-                <li><b>丟。</b>Request 結束後，沒有人在用的 block 不清空，掛在一條 free 清單上；之後有 prompt 查到同一個 hash，就把它拿回來用。要配新的 block 時，<strong>從清單上最久沒有人用的開始拿</strong>（LRU，least recently used）。同一個 request 的 block，尾巴的比開頭的先丟，因為越後面的 block 要越多 token 都相同才會命中。</li>
-                <li><b>粒度。</b><strong>只有填滿的 block 進表</strong>。一個 block 16 個 token，所以相同的開頭每次最多有 15 個 token 用不上。</li>
-              </ul>
-              <p>所以 prefix cache 不需要另外一塊記憶體。它就是 KV cache 那筆記憶體裡暫時沒有人用的 block，加上一張 hash table。<strong>Engine 越忙，空的 block 越少，留得住的 cache 也越少</strong>。</p>
+              <p>算過的 block 能留多久，看有沒有人在用、有沒有別人要這塊空間（依 <a href="https://docs.vllm.ai/en/v0.8.5/design/v1/prefix_caching.html" target="_blank" rel="noopener">vLLM 的設計文件</a>）：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 206" role="img" aria-label="標題：Request 結束後 KV cache 還留著，別人要這塊空間時才丟掉。一個 block 的三個狀態，由左到右。第一個是青色的「使用中」，reference count 至少是 1；這時有別的 prompt 查到它也算命中，兩個 request 一起用。Request 結束、沒有人在用時，走到第二個深紅色的「沒有人用，還留著」：它掛在 free 清單上，KV 和 hash 都還在。有 prompt 查到同一個 hash 時，從第二個回到第一個：直接拿回來用，不複製，reference count 加一。Engine 要配新的 block 時，從清單上最久沒有人用的開始拿，走到第三個灰色的「換裝別的 token」：舊的 KV 沒了。">
+                  <defs><marker id="l12v-blk-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-blk-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">Request 結束後 KV cache 還留著，別人要這塊空間時才丟掉</text>
+                  <path d="M184,95.0 L273,95.0" class="dg-link" marker-end="url(#l12v-blk-ah)"/>
+                  <path d="M447,95.0 L534,95.0" class="dg-link" marker-end="url(#l12v-blk-ah)"/>
+                  <rect x="14" y="66" width="170" height="58" rx="4" class="dg-n-a"/>
+                  <text x="99" y="92.0" text-anchor="middle" class="dg-l">使用中</text>
+                  <text x="99" y="109.0" text-anchor="middle" class="dg-c">reference count ≥ 1</text>
+                  <rect x="275" y="66" width="172" height="58" rx="4" class="dg-n-focus"/>
+                  <text x="361" y="92.0" text-anchor="middle" class="dg-l-on">沒有人用，還留著</text>
+                  <text x="361" y="109.0" text-anchor="middle" class="dg-c-on">KV 和 hash 都還在</text>
+                  <rect x="536" y="66" width="170" height="58" rx="4" class="dg-n-n"/>
+                  <text x="621" y="92.0" text-anchor="middle" class="dg-l">換裝別的 token</text>
+                  <text x="621" y="109.0" text-anchor="middle" class="dg-c">舊的 KV 沒了</text>
+                  <text x="229" y="87" text-anchor="middle" class="dg-c">request 結束</text>
+                  <text x="490" y="87" text-anchor="middle" class="dg-c">要配新 block</text>
+                  <text x="99" y="57" text-anchor="middle" class="dg-c">別的 prompt 查到：一起用</text>
+                  <text x="361" y="57" text-anchor="middle" class="dg-cb">Free 清單</text>
+                  <path d="M361,124 L361,154 L99,154 L99,126" class="dg-link" marker-end="url(#l12v-blk-ah)"/>
+                  <text x="230" y="174" text-anchor="middle" class="dg-c">有 prompt 查到同一個 hash：直接拿回來用</text>
+                  <text x="230" y="192" text-anchor="middle" class="dg-c">不複製，reference count 加一</text>
+                  <text x="621" y="144" text-anchor="middle" class="dg-c">最久沒有人用的先被拿走</text>
+                </svg>
+              </div>
+              <figcaption>一個 block 從算好到被覆寫，經過的三個狀態；前兩個狀態查到都算命中。</figcaption>
+            </figure>
+              <p>「最久沒有人用的先拿」叫 LRU（least recently used）。同一個 request 的 block 在它結束時同時變成沒有人用，分不出先後，這時從尾巴的先丟：越後面的 block，要越多 token 都相同才會命中。<strong>Engine 越忙，沒有人用的 block 越少，留得住的 cache 也越少</strong>。</p>
               <p id="i6-4"><b>Radix tree：以 token 為單位比對最長的 prefix（SGLang 的 RadixAttention）。</b>Radix tree 是把共同開頭合併成同一條路徑的樹；後端工程師在 HTTP router 比對網址路徑、IP routing 找 longest prefix match 時用的就是它。<a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">SGLang</a> 把每個 request 的 token 序列和它的 KV 存進一棵 radix tree：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1215,7 +1380,7 @@ because there is not enough KV cache space. ...</code></pre></figure>
             </div>
           </div>
           <div class="idea" id="i7">
-            <h3>查閱：論文與系統、SJF 的算例與兩種近似、vLLM 與 SGLang 的參數</h3>
+            <h3>查閱：論文與系統、SJF 的兩種近似、vLLM 與 SGLang 的參數</h3>
             <div class="prose">
               <p id="i7-1"><b>論文與系統：各自在解哪一個取捨。</b>正文提到的系統，和頁尾〈<a href="#wrap">原文出處</a>〉列的論文，照正文的章序列出。</p>
               <div class="table-wrap"><table>
@@ -1235,49 +1400,7 @@ because there is not enough KV cache space. ...</code></pre></figure>
                   <tr><td><a href="https://arxiv.org/abs/2501.14312" target="_blank" rel="noopener">DLPM</a><br><small>2025</small></td><td>只照公平輪流，開頭相同的 request 排不到一起，cache 還沒用到就丟了；只照 cache 命中排，又不公平。</td><td>每個 client 一次能用的服務量有上限；在上限之內，優先做 prefix 重疊最長的 request。</td><td><a href="#i6-6">第 6 章</a></td></tr>
                 </tbody>
               </table></div>
-              <p id="i7-2"><b>SJF 的算例與兩種近似：learning to rank、skip-join multi-level feedback queue。</b>第 4 章說 SJF 讓平均完成時間最短。下面的算例把 batch 簡化成一次只做一個 request，只看順序的影響：</p>
-              <figure class="diagram">
-              <div class="scroll">
-                <svg viewBox="0 0 720 206" role="img" aria-label="兩條 0 到 13 秒的時間軸。簡化的設定：GPU 一次只做一個 request，每秒產生一個 token；三個 request 幾乎同時到，先後是 R0、R1、R2，R0 要 10 個 token，R1 要 2 個，R2 要 1 個。上面是 FCFS，照到達的順序：R0 在第 10 秒做完，R1 在第 12 秒，R2 在第 13 秒，兩個短的排在長的後面；平均完成時間 11.7 秒。下面是 SJF，最短的先做：R2 在第 1 秒做完，R1 在第 3 秒，R0 在第 13 秒，只晚 3 秒；平均完成時間 5.7 秒，用深紅標出，約是 FCFS 的一半。">
-                  <defs><marker id="l12v-sjf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-sjf-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="20" y="44" class="dg-l">FCFS</text>
-                  <rect x="90" y="26" width="397" height="30" rx="4" class="dg-n-a"/>
-                  <text x="288.5" y="45.5" text-anchor="middle" class="dg-ls">R0：10 個 token</text>
-                  <rect x="490" y="26" width="77" height="30" rx="4" class="dg-n-b"/>
-                  <text x="528.5" y="45.5" text-anchor="middle" class="dg-ls">R1：2</text>
-                  <rect x="570" y="26" width="37" height="30" rx="4" class="dg-n-c"/>
-                  <text x="588.5" y="45.5" text-anchor="middle" class="dg-ls">R2</text>
-                  <text x="20" y="63" class="dg-c">先到先做</text>
-                  <text x="90" y="76" class="dg-c">做完的時刻：10、12、13 秒；兩個短的排在長的後面</text>
-                  <text x="700" y="16" text-anchor="end" class="dg-c">平均完成時間</text>
-                  <text x="700" y="45" text-anchor="end" class="dg-cb">11.7 s</text>
-                  <text x="20" y="122" class="dg-l">SJF</text>
-                  <rect x="90" y="104" width="37" height="30" rx="4" class="dg-n-c"/>
-                  <text x="108.5" y="123.5" text-anchor="middle" class="dg-ls">R2</text>
-                  <rect x="130" y="104" width="77" height="30" rx="4" class="dg-n-b"/>
-                  <text x="168.5" y="123.5" text-anchor="middle" class="dg-ls">R1：2</text>
-                  <rect x="210" y="104" width="397" height="30" rx="4" class="dg-n-a"/>
-                  <text x="408.5" y="123.5" text-anchor="middle" class="dg-ls">R0：10 個 token</text>
-                  <text x="20" y="141" class="dg-c">短的先做</text>
-                  <text x="90" y="154" class="dg-c">做完的時刻：1、3、13 秒；最長的 R0 只晚 3 秒</text>
-                  <text x="700" y="123" text-anchor="end" class="dg-k">5.7 s，約一半</text>
-                  <path d="M90,172 L610,172" class="dg-soft-link"/>
-                  <path d="M90,168 L90,176" class="dg-soft-link"/>
-                  <text x="90" y="194" text-anchor="middle" class="dg-mn">0 s</text>
-                  <path d="M130,168 L130,176" class="dg-soft-link"/>
-                  <text x="130" y="194" text-anchor="middle" class="dg-mn">1 s</text>
-                  <path d="M210,168 L210,176" class="dg-soft-link"/>
-                  <text x="210" y="194" text-anchor="middle" class="dg-mn">3 s</text>
-                  <path d="M490,168 L490,176" class="dg-soft-link"/>
-                  <text x="490" y="194" text-anchor="middle" class="dg-mn">10 s</text>
-                  <path d="M570,168 L570,176" class="dg-soft-link"/>
-                  <text x="570" y="194" text-anchor="middle" class="dg-mn">12 s</text>
-                  <path d="M610,168 L610,176" class="dg-soft-link"/>
-                  <text x="610" y="194" text-anchor="middle" class="dg-mn">13 s</text>
-                </svg>
-              </div>
-              <figcaption>簡化的算例：GPU 一次只做一個 request、每秒產生 1 個 token，三個 request 幾乎同時到。</figcaption>
-            </figure>
+              <p id="i7-2"><b>SJF 的兩種近似：learning to rank、skip-join multi-level feedback queue。</b>第 4 章說 SJF 要事先知道每個 request 多長，但 output 有多長，做完才知道。</p>
               <p class="h-minor"><b>Learning to rank：預測相對順序。</b>準確預測一個回答有幾個 token 做不到，但只是排順序的話，不需要長度，<strong>只需要知道誰比誰長</strong>。做法是訓練一個小 model，看 prompt 替等待中的 request 排出回答長短的順序；scheduler 每一步照這個順序挑 request 進 batch。</p>
               <p class="h-minor"><b>Skip-join multi-level feedback queue：邊做邊觀察。</b>Multi-level feedback queue（MLFQ）是作業系統的老辦法：幾個優先權不同的 queue，每一層讓 job 一次連續做的時間由上往下加倍，例如 q、2q、4q、8q。新的 job 從最上層開始，時間用完還沒做完就降一層。長的 job 自己沉到下面，短的在上層很快做完，<strong>不必事先知道誰長誰短</strong>。FastServe 改了一處。Prompt 越長，第一步的 prefill 越久，進了上層也一定用完時間、馬上降級。Prompt 的長度一到就知道，所以它直接把新的 request 放進時間夠它做完 prefill 的那一層，<strong>省掉一層一層降下去的過程</strong>，這叫 skip-join。這個做法會暫停做到一半的 request，它們的 KV cache 還佔著 GPU 記憶體，所以還要配一套把閒置的 KV 搬到 CPU 那一側記憶體的機制。</p>
               <p>Agent 的流量多一個線索：回答通常短、prompt 很長，一個 request 要做多久主要看 prefill，而要 prefill 幾個 token 一到就知道，就是 prompt 裡沒有命中 prefix cache 的那一段。</p>

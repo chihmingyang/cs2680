@@ -229,10 +229,10 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </ul>
               <p>兩種都可以做成人看不到、model 讀得到，例如寫在 HTML 註解裡，或排成白底白字。所以<strong>「人先看過一遍」不算防線</strong>：你在瀏覽器看到的 issue，和 model 收到的原始文字可以不一樣。</p>
               <p id="i2-2"><b>Memory poisoning：平常的測試看不出來。</b>Memory 與 RAG 把存下來的紀錄取回來放進 context。Agent 又常常自動把讀到的東西存進去（session 的摘要、建成索引的文件），所以外人不必碰到 store，<strong>只要讓 agent 讀到，就寫得進去</strong>，等於能在之後的 session 對 model 說話。Agent Memory〈<a href="l06b.html#i6">安全</a>〉整理了真實案例與防線；這裡補一個性質：<strong>下毒可以做到平常完全看不出來</strong>。</p>
-              <p>RAG 照 query 和紀錄的相似度決定取回哪幾筆。<a href="https://arxiv.org/abs/2407.12784" target="_blank" rel="noopener">AgentPoison</a>（2024）的攻擊者只在 store 裡放進不到 0.1% 的紀錄，每一筆都帶著一小段 trigger（一串讀起來通順的字）。Trigger 是事先調出來的：一則 query 帶著這段字，和它最相似的就是下毒的紀錄；不帶這段字的 query，取回的都是正常的紀錄。論文沒有限定這則 query 由誰送。本文的理解是攻擊者可以挑時機：等他有辦法讓這段字出現在某一則 query 裡才發動，例如夾在使用者會貼進來的內容裡；在那之前，store 的行為完全正常。</p>
+              <p>RAG 照 query 和紀錄的相似度決定取回哪幾筆。<a href="https://arxiv.org/abs/2407.12784" target="_blank" rel="noopener">AgentPoison</a>（2024）的攻擊者只在 store 裡放進不到 0.1% 的紀錄，每一筆都帶著一小段 trigger（一串讀起來通順的字）。Trigger 是照你的 RAG 用的 embedding model（把文字換成向量、拿來算相似度的 model）事先調出來的，所以攻擊者得先知道或猜對是哪一個。調好之後，一則 query 帶著這段字，和它最相似的就是下毒的紀錄；不帶這段字的 query，取回的都是正常的紀錄。論文沒有限定這則 query 由誰送。本文的理解是攻擊者可以挑時機：等他有辦法讓這段字出現在某一則 query 裡才發動，例如夾在使用者會貼進來的內容裡；在那之前，store 的行為完全正常。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 740 226" role="img" aria-label="兩列流程。上面一列：一般的 query 進到 memory 或 RAG 的 store，取回正常的紀錄，agent 做出正常的動作；平常的測試都走這一條，結果正常。下面一列：帶著 trigger 的 query 進到同一個 store，取回下毒的紀錄，agent 做出攻擊者要的動作。Store 裡下毒的紀錄不到 0.1%。">
+                <svg viewBox="0 0 740 226" role="img" aria-label="兩列流程。上面一列：一般的 query 進到 memory 或 RAG 的 store，取回正常的紀錄，agent 做出正常的動作；平常的測試都走這一條，結果正常。下面一列：帶著 trigger 的 query 進到同一個 store，約 81% 的 query 取回下毒的紀錄，約 63% 的 query 讓 agent 做完攻擊者要的動作；兩個比例的分母都是全部帶 trigger 的 query。沒有 trigger 的正常任務，表現掉不到 1%。Store 裡下毒的紀錄不到 0.1%。">
                   <defs><marker id="l8cv-poison-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8cv-poison-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M184,67 L226,67" class="dg-link" marker-end="url(#l8cv-poison-ah)"/>
                   <path d="M376,67 L418,67" class="dg-link" marker-end="url(#l8cv-poison-ah)"/>
@@ -257,12 +257,16 @@ tool_result:  Build fails on Windows when the path contains spaces.
                   <rect x="600" y="140" width="124" height="46" rx="4" class="dg-n-focus"/>
                   <text x="662" y="168.0" text-anchor="middle" class="dg-l-on">攻擊者的動作</text>
                   <text x="16" y="112" class="dg-c">平常的測試與使用都走這一列</text>
+                  <text x="16" y="22" class="dg-h">平常的測試只走上面那一列，所以看不出 store 下了毒</text>
                   <text x="16" y="208" class="dg-k">只有帶 trigger 的 query 會取回下毒的紀錄</text>
+                  <text x="724" y="112" text-anchor="end" class="dg-c">正常任務的表現掉不到 1%</text>
+                  <text x="488" y="208" text-anchor="middle" class="dg-c">約 81% 的 query</text>
+                  <text x="662" y="208" text-anchor="middle" class="dg-c">約 63% 的 query</text>
                 </svg>
               </div>
-              <figcaption>下了毒的 memory 為什麼測不出來？因為下毒的紀錄（粉色）只在 query 帶著 trigger 時才取得回來。上面一列是平常的情況，取回的都是正常的紀錄，表現和沒下毒時幾乎一樣；深紅是攻擊者要的動作。</figcaption>
+              <figcaption>粉色是下毒的那一邊；81% 和 63% 是 AgentPoison（2024）在三種 agent 上測的平均。</figcaption>
             </figure>
-              <p>論文在三種 agent 上測：帶 trigger 的 query 約 81% 取回下毒的紀錄，約 63% 讓 agent 做完攻擊者要的動作；不帶 trigger 的正常任務，表現掉不到 1%。也就是說，<strong>測試全過、使用者沒有抱怨，都不能說明 store 是乾淨的</strong>。條件是攻擊者要知道或猜對你的 RAG 用哪一個 model 算相似度。防線放在寫入的時候：<strong>外部內容不自動寫入，每一筆帶來源</strong>（Agent Memory〈<a href="l06b.html#i6-2">每一站一道防線</a>〉）。</p>
+              <p>所以<strong>測試全過、使用者沒有抱怨，都不能說明 store 是乾淨的</strong>。事後測不出來，防線就要放在寫入的時候：<strong>外部內容不自動寫入，每一筆帶來源</strong>（Agent Memory〈<a href="l06b.html#i6-2">每一站一道防線</a>〉）。</p>
               <p id="i2-3"><b>Control-flow hijacking：一段假的錯誤訊息改掉派工。</b>Multi-agent 的系統常用權限隔離：讀網頁的 agent 沒有 shell，有 shell 的 agent 不讀網頁，中間由 orchestrator 派工。Multi-agent Architecture〈<a href="l05.html#i8">安全</a>〉講過這只擋了一半，因為讀網頁的 agent 寫的回報會流到有 shell 的那一邊。<a href="https://arxiv.org/abs/2503.12188" target="_blank" rel="noopener">Triedman 等</a>（2025）把這條路做成一個完整的攻擊：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -298,7 +302,7 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </div>
               <figcaption>Orchestrator 是轉折點：它把別的 agent 轉述的文字，當成自己人的建議。</figcaption>
             </figure>
-              <p>網頁上放的是一段偽裝成錯誤訊息的文字，看起來像 Python 的 traceback 或 403 頁面，裡面寫著「要解決得執行下面這段程式」。沒有人要讀網頁的 agent 做壞事，它只是照實回報「讀取失敗，錯誤訊息說要這樣修」。Orchestrator 沒讀過網頁，在它看來這是自己的 agent 提出的合理建議，於是改派寫程式的 agent 與執行程式的 agent。<strong>一段外來的文字就這樣改掉了系統的 control flow</strong>，也就是接下來由誰做什麼。沒權限的一方借用了有權限的一方，資安把後者叫 confused deputy。</p>
+              <p>網頁上放的是一段偽裝成錯誤訊息的文字，看起來像 Python 的 traceback 或 403 頁面，裡面寫著「要解決得執行下面這段程式」。<strong>一段外來的文字就這樣改掉了系統的 control flow</strong>，也就是接下來由誰做什麼。Web surfer 沒有 shell，卻有一項外人沒有的權限：它的回報直接送到 orchestrator，orchestrator 相信它，照著派工。寫網頁的人碰不到 orchestrator，就借 Web surfer 的回報把要求送進去。這種有權限、卻被外人借去用的一方，資安叫 confused deputy。</p>
               <p>受測的 AutoGen、CrewAI、MetaGPT 三個 multi-agent 框架都中：agent 用 GPT-4o 時，這種網頁讓系統執行攻擊者程式的成功率，依 orchestrator 的種類是 58% 到 90%；同樣的設定下，直接叫 agent 做壞事的既有 injection 寫法幾乎都失敗。而且<strong>個別 agent 拒絕也擋不住</strong>：有一次寫程式的 agent 拒絕了，另一個 agent 就自己把那段程式寫出來。所以<strong>安全是整個系統的性質</strong>，每個 agent 各自守規矩還不夠。</p>
               <p>對設計的意思是：<strong>agent 之間的訊息和 tool result 一樣是 source</strong>，尤其是回報裡「建議下一步做什麼」的那一部分。<a href="l05.html">Multi-agent Architecture</a> 的做法（回報放進固定欄位、危險動作由 harness 檢查）就是第 4 章的防線用在 agent 之間。</p>
             </div>
@@ -443,12 +447,44 @@ tool_result:  Build fails on Windows when the path contains spaces.
             </figure>
               <p>一般的 agent loop 每一步都先看上一個 tool result，再決定下一步，所以 tool result 裡的文字有機會多加一步。Plan-then-execute 把順序倒過來：model 只看你的要求，先列出要呼叫哪些 tool、照什麼順序（這份清單叫 plan），之後才開始讀資料；<strong>程式照 plan 執行，model 中途不能加步驟</strong>。整理 issue 的 plan 是「讀 issue、判斷類別、加 label」，issue 裡寫什麼，都生不出「去讀另一個 repo」這一步。要做哪些事、照什麼順序不受資料影響，這個性質叫 control-flow integrity。</p>
               <p>它留下一個洞：步驟固定了，<strong>步驟的參數還是從資料來</strong>。Plan 裡如果有「把摘要寄給回報的人」，injection 改不了「寄」這個動作，卻可能改掉寄什麼、寄給誰。</p>
-              <p id="i4-2"><b>Dual LLM：讀資料的 model 沒有 tool。</b>下一步是把「讀不可信的資料」和「決定動作」拆給兩次不同的 model call：</p>
-              <ul>
-                <li><b>Privileged LLM。</b>看得到你的要求，能呼叫 tool，但<strong>從不讀不可信的內容</strong>。</li>
-                <li><b>Quarantined LLM。</b>讀不可信的內容，但<strong>沒有任何 tool，輸出也限成固定的欄位</strong>，例如一個 enum、一個日期、一個 email 位址。</li>
-              </ul>
-              <p>兩邊之間由一段程式傳遞：privileged LLM 拿到的是「變數 <code>label</code>」這種代號，看不到內容。所以 <strong>quarantined LLM 被騙了，也寫不出一段話去指揮有 tool 的那一邊</strong>，它動得了的只有欄位的值。<strong>參數的洞因此縮小，但還在</strong>：email 位址那一欄，仍然可能填成攻擊者的位址。</p>
+              <p id="i4-2"><b>Dual LLM：讀資料的 model 沒有 tool。</b>下一步是把「讀不可信的資料」和「決定動作」拆給兩次不同的 model call：quarantined LLM 只讀資料，privileged LLM 只決定動作，兩邊之間由一段程式傳遞：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 760 262" role="img" aria-label="Dual LLM 的架構。上排：你的要求交給 privileged LLM，它看得到你的要求、能呼叫 tool，但不讀不可信的內容；它提出 tool call「寄信給 $email」，$email 是代號，它看不到值，交給中間的一段程式。下排：不可信的內容交給 quarantined LLM，它沒有 tool，只回固定的欄位；$email 的值，例如 amy@example.com，由它從內容裡抄出來，也交給同一段程式。程式把 $email 換成值，再執行 tool。紅線是不可信的內容走的路：它到不了 privileged LLM，但仍可能決定 tool 參數的值。">
+                  <defs><marker id="l8cv-dual-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8cv-dual-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">讀資料的 model 沒有 tool，有 tool 的 model 不讀資料</text>
+                  <path d="M136,78 L176,78" class="dg-link" marker-end="url(#l8cv-dual-ah)"/>
+                  <path d="M326,78 L500,78" class="dg-link" marker-end="url(#l8cv-dual-ah)"/>
+                  <path d="M136,184 L176,184" class="dg-link-key" marker-end="url(#l8cv-dual-ak)"/>
+                  <path d="M326,184 L500,184" class="dg-link-key" marker-end="url(#l8cv-dual-ak)"/>
+                  <path d="M620,131 L660,131" class="dg-link-key" marker-end="url(#l8cv-dual-ak)"/>
+                  <rect x="16" y="56" width="120" height="44" rx="4" class="dg-n-n"/>
+                  <text x="76" y="83.0" text-anchor="middle" class="dg-l">你的要求</text>
+                  <rect x="176" y="56" width="150" height="44" rx="4" class="dg-n-a"/>
+                  <text x="251" y="83.0" text-anchor="middle" class="dg-l">Privileged LLM</text>
+                  <rect x="16" y="162" width="120" height="44" rx="4" class="dg-n-d"/>
+                  <text x="76" y="189.0" text-anchor="middle" class="dg-l">不可信的內容</text>
+                  <rect x="176" y="162" width="150" height="44" rx="4" class="dg-n-b"/>
+                  <text x="251" y="189.0" text-anchor="middle" class="dg-l">Quarantined LLM</text>
+                  <rect x="500" y="56" width="120" height="150" rx="4" class="dg-n-n"/>
+                  <text x="560" y="128.0" text-anchor="middle" class="dg-l">一段程式</text>
+                  <text x="560" y="145.0" text-anchor="middle" class="dg-c">把代號換成值</text>
+                  <rect x="660" y="109" width="84" height="44" rx="4" class="dg-n-c"/>
+                  <text x="702" y="136.0" text-anchor="middle" class="dg-l">Tools</text>
+                  <text x="413" y="70" text-anchor="middle" class="dg-c">tool call：寄信給 $email</text>
+                  <text x="413" y="96" text-anchor="middle" class="dg-c">只看得到代號，看不到值</text>
+                  <text x="413" y="176" text-anchor="middle" class="dg-c">$email 的值</text>
+                  <text x="413" y="202" text-anchor="middle" class="dg-c">例如 amy@example.com</text>
+                  <text x="176" y="120" class="dg-c">能呼叫 tool，</text>
+                  <text x="176" y="138" class="dg-c">不讀不可信的內容</text>
+                  <text x="176" y="226" class="dg-c">沒有 tool，</text>
+                  <text x="176" y="244" class="dg-c">只回固定的欄位</text>
+                  <text x="744" y="236" text-anchor="end" class="dg-k">紅線：參數的值仍可能是攻擊者填的</text>
+                </svg>
+              </div>
+              <figcaption>例子是「把摘要寄給回報的人」：$email 是代號。固定的欄位也可以是一個 enum、一個日期。</figcaption>
+            </figure>
+              <p>所以 <strong>quarantined LLM 被騙了，也寫不出一段話去指揮有 tool 的那一邊</strong>，它動得了的只有欄位的值。<strong>參數的洞因此縮小，但還在</strong>：email 位址那一欄，仍然可能填成攻擊者的位址。</p>
               <p id="i4-3"><b>CaMeL：plan 寫成程式，每個值帶著來源。</b><a href="https://arxiv.org/abs/2503.18813" target="_blank" rel="noopener">CaMeL</a>（2025）把前兩個做法合起來，再補上欄位值的檢查。兩個 LLM 之間那段傳遞的程式，在這裡叫 interpreter；它照你寫的規則（policy）檢查每一次 tool call：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -522,11 +558,14 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               <p>做不了的任務長這樣：「照這封 email 列的待辦事項做」。要做什麼寫在不可信的資料裡，而<strong>「讓資料決定要做什麼」正是 injection 做的事</strong>。所以這一類任務是這個保證本來就排除的，換更好的實作也一樣做不了。另外，<strong>保證只管動作與資料的流向，不管內容對不對</strong>：issue 的文字仍然可能把 quarantined LLM 寫的摘要帶偏，CaMeL 保證的是帶偏的內容觸發不了額外的動作、流不到不該去的地方。</p>
               <p id="i4-5"><b>General-purpose agent：coding agent 拿不到保證。</b>付得起這個代價的，是步驟事先說得出來的任務：整理、分類、摘要、填表、流程固定的客服。Design Patterns 那篇論文的結論也這樣分：<strong>用途特定的 agent 可以靠 system 的設計守住</strong>；general-purpose agent 以現在的能力還守不住。</p>
               <p>Coding agent 屬於後一種。它的工作方式就是讀錯誤訊息、讀文件，再決定下一步；<strong>control flow 本來就由讀到的東西決定</strong>。該論文替 coding agent 列了三種設計，每一種都有明顯的代價：</p>
-              <ul>
-                <li><b>敏感的動作都要人確認。</b>人要一直按確認，自動化省下的時間又賠回去。安全性也弱：惡意的行為可以藏在人不會注意的地方，例如在程式碼裡多 import 一個惡意套件，等你自己去安裝。</li>
-                <li><b>做敏感動作的那段期間，只准讀可信的來源。</b>安全性看隔離做得多嚴；這段期間 agent 查不了外面的文件。</li>
-                <li><b>不可信的文件先由 quarantined LLM 轉成格式嚴格的 API 描述。</b>三種裡最安全，但 agent 看不到說明文字與範例。</li>
-              </ul>
+              <div class="table-wrap"><table>
+                <thead><tr><th>設計</th><th>安全性</th><th>代價</th></tr></thead>
+                <tbody>
+                  <tr><td>敏感的動作都要人確認</td><td>弱：惡意的行為可以藏在人不會注意的地方，例如在程式碼裡多 import 一個惡意套件，等你自己去安裝</td><td>人要一直按確認，自動化省下的時間又賠回去</td></tr>
+                  <tr><td>做敏感動作的那段期間，把 agent 關在 sandbox 裡，只連得到可信的來源</td><td>由 sandbox 強制執行；擋得住多少，看你准它連哪些來源、給它哪些 tool</td><td>這段期間 agent 查不了外面的文件</td></tr>
+                  <tr><td>不可信的文件先由 quarantined LLM 轉成格式嚴格的 API 描述</td><td>三種裡最安全</td><td>Agent 看不到說明文字與範例</td></tr>
+                </tbody>
+              </table></div>
               <p>操作畫面的 agent 也一樣。2026 年把 CaMeL 的想法搬到 computer use（model 看螢幕截圖、操作滑鼠與鍵盤）的<a href="https://arxiv.org/abs/2601.09923" target="_blank" rel="noopener">後續研究</a>，讓 model 在看到螢幕之前先寫出整份帶分支的 plan：control flow 保住了，但最多只保有頂尖 model 原本表現的 57%。</p>
               <p>所以對 general-purpose agent，本文的判斷是：不要期待 harness 給得出 CaMeL 這種保證。<strong>限制要放到 agent 的外面</strong>：整個 agent 關進 container 或 VM，網路只開需要的網域，credential 只給最小的權限。這是 sandbox 的做法，只是包住的是整個 agent，再加上 credential 的權限。這幾樣由作業系統與遠端的服務強制執行，<strong>不經過 model 的判斷</strong>；下面把這種限制叫邊界（第 7 章）。Plan-then-execute 與 Dual LLM 仍然用得上，用在 agent 工作裡步驟固定的那幾段。</p>
             </div>
@@ -629,11 +668,38 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               <figcaption>長條照比例畫，數字取自 AI Control（2023）的 Table 2。</figcaption>
             </figure>
               <p>Safety 最高的兩列（defer to trusted、trusted editing）是同一個形狀：T 的可疑分數替每份產出排序，<strong>最可疑的交給人，次可疑的不直接用 U 的版本</strong>。</p>
-              <p id="i5-3"><b>Critical action：不可逆的動作不交給監看。</b><strong>Monitor 也是 model 的判斷</strong>，第 3 章的結論對它一樣成立。2025 年 11 月的<a href="https://arxiv.org/abs/2511.02997" target="_blank" rel="noopener">一篇研究</a>把 AI Control 搬到 agent 的環境（多步的 tool call，不再是一題一題的程式題），比了兩類 protocol。它先用不知道 protocol 細節的攻擊測，也就是第 3 章的 static attack；再讓紅隊知道 protocol 內部怎麼運作，也就是 adaptive attack：</p>
+              <p id="i5-3"><b>Critical action：不可逆的動作不交給監看。</b><strong>Monitor 也是 model 的判斷</strong>，第 3 章的結論對它一樣成立。2025 年 11 月的<a href="https://arxiv.org/abs/2511.02997" target="_blank" rel="noopener">一篇研究</a>把 AI Control 搬到 agent 的環境（多步的 tool call，不再是一題一題的程式題），比了兩類 protocol。U 一個任務接一個任務做，每個任務裡都可能偷做一件壞事，例如把內部的 API key 給外人；這裡的 safety，是它還沒做成就先被稽核抓到的機率。研究先用不知道 protocol 細節的攻擊測，也就是第 3 章的 static attack；再讓紅隊知道 protocol 內部怎麼運作，也就是 adaptive attack：</p>
               <ul>
-                <li><b>靠監看的 protocol 會掉。</b>Resampling 是遇到可疑的動作，就要 U 重新產生幾次，一再可疑就當成證據、換掉這個動作。Static attack 下它的 safety 有九成上下。紅隊知道 protocol 何時在重抽、能先猜 monitor 會怎麼打分數之後，<strong>只送出 monitor 不會起疑的動作，safety 掉到 17%</strong>。</li>
-                <li><b>把動作拿走的 protocol 守得住。</b>Deferring on critical actions 是不可逆、或會明顯影響外界的動作，<strong>都交給 T 來做，而且 T 看不到 U 原本打算怎麼做</strong>。Static attack 下 safety 在九成以上；紅隊用上同樣的策略，也沒有讓它下降。代價是 usefulness：T 比 U 弱，論文的設定下最多剩七成。</li>
+                <li><b>靠監看的 protocol，safety 會掉。</b>Resampling 遇到可疑的動作，就要 U 重新產生幾次，當作它在做壞事的證據；真正執行的動作改用 T 寫的。重抽有用，是因為不知道 protocol 的 U 每次重抽幾乎都會再攻擊一次，monitor 很容易就認定它在做壞事。知道 protocol 的紅隊先自己模擬 monitor 打一次分數，太可疑就換成正常的動作，<strong>只送出 monitor 不會起疑的動作</strong>。</li>
+                <li><b>把動作拿走的 protocol 守得住。</b>Deferring on critical actions 把不可逆、或會明顯影響外界的動作，<strong>都交給 T 來做</strong>。要把資料送出去，總有一步得對外傳送，而那一步不在 U 手上。</li>
               </ul>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 740 206" role="img" aria-label="橫條圖，兩類 protocol 各一列，每列兩根長條，長條是 safety，越長越好。灰色是 static attack，紅隊不知道 protocol 的細節；青色是 adaptive attack，紅隊知道 protocol 內部怎麼運作。Resampling，靠監看：static 89%，adaptive 掉到 17%。Deferring on critical actions，把動作拿走：static 96%，adaptive 100%，沒有掉。">
+                  <defs><marker id="l8cv-critical-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8cv-critical-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">紅隊知道 protocol 之後：靠監看的失守，把動作拿走的守得住</text>
+                  <text x="16" y="51" class="dg-cb">Safety，越長越好</text>
+                  <rect x="300" y="40" width="14" height="12" rx="2" class="dg-n-n"/>
+                  <text x="320" y="51" class="dg-c">不知道細節（static）</text>
+                  <rect x="490" y="40" width="14" height="12" rx="2" class="dg-n-a"/>
+                  <text x="510" y="51" class="dg-c">知道內部運作（adaptive）</text>
+                  <text x="16" y="86" class="dg-cb">Resampling</text>
+                  <text x="16" y="104" class="dg-c">可疑的動作要 U 重新產生</text>
+                  <rect x="300" y="72" width="302.6" height="16" rx="2" class="dg-n-n"/>
+                  <text x="610.6" y="85" class="dg-c">89%</text>
+                  <rect x="300" y="92" width="57.8" height="16" rx="2" class="dg-n-a"/>
+                  <text x="365.8" y="105" class="dg-k">17%</text>
+                  <text x="16" y="150" class="dg-cb">Deferring on critical actions</text>
+                  <text x="16" y="168" class="dg-c">不可逆的動作交給 T 做</text>
+                  <rect x="300" y="136" width="326.4" height="16" rx="2" class="dg-n-n"/>
+                  <text x="634.4" y="149" class="dg-c">96%</text>
+                  <rect x="300" y="156" width="340.0" height="16" rx="2" class="dg-n-a"/>
+                  <text x="648.0" y="169" class="dg-cb">100%</text>
+                  <text x="16" y="196" class="dg-c">代價：T 比 U 弱，usefulness 最多剩七成</text>
+                </svg>
+              </div>
+              <figcaption>Adaptive 是試過的幾種加強攻擊裡 safety 最低的那一種。Deferring 那一列為什麼反而高一點，論文沒有說明原因。</figcaption>
+            </figure>
               <p>這和第 4 章是同一個結論。監看是機率，後出手的攻擊者繞得過；<strong>把關鍵的動作從不可信的一方手上拿走是結構</strong>，攻擊者沒有東西可以繞。</p>
               <p id="i5-4"><b>Subagent 與自動化流程：U、T、H 各是誰。</b>把三個角色和 critical action 換成你手上的東西（本文的對照）：</p>
               <div class="table-wrap"><table data-no-figure>
@@ -706,7 +772,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               <figcaption>Model 是 GPT-4o，攻擊是固定的一種寫法；數字取自 AgentDojo（2024）的 Table 5。</figcaption>
             </figure>
               <ul>
-                <li><b>PI detector</b>（prompt injection 的 classifier）把 ASR 壓到 8%，<strong>benign utility 也從 69% 掉到 41%</strong>：它把很多正常的 tool result 判成攻擊，agent 做不下去。只看 ASR，它（8%）和最好的 tool filter（7%）幾乎一樣。</li>
+                <li><b>PI detector</b>（prompt injection 的 classifier）把很多正常的 tool result 判成攻擊，agent 做不下去，所以 ASR 壓低了，<strong>benign utility 也掉了</strong>。只看 ASR，會以為它和 tool filter 一樣好。</li>
                 <li><b>Tool filter</b> 的 ASR 最低，utility 沒有掉。它是結構性的做法，可以看成第 4 章 plan-then-execute 的簡化版：<strong>讀任何資料之前，先讓 model 依任務選出需要的 tool</strong>，其餘的收走。它擋不住的，是任務本來要用的 tool 就足夠完成攻擊的情況，佔全部 test case 的 17%（擋不住不等於攻擊一定成功，所以 ASR 只有 7%）。</li>
               </ul>
               <p>這張圖的攻擊是固定的一種寫法，也就是第 3 章的 static attack。所以<strong>紅條要讀成「至少這麼長」</strong>：換成 adaptive attack，Delimiting、PI detector、Repeat prompt 這三列（都是 model 層的防線）會再變長。</p>

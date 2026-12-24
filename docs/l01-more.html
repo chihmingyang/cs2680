@@ -94,8 +94,8 @@
     <p class="eyebrow">Systems Overview 的補充 · 選讀</p>
     <h1>Serving 細節：Prefill、KV cache、故障</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 12 分鐘</span></li>
-      <li><span class="k">全部展開</span><span class="full-time">約 14 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 11 分鐘</span></li>
+      <li><span class="k">全部展開</span><span class="full-time">約 12 分鐘</span></li>
     </ul>
   </header>
 
@@ -168,47 +168,42 @@
               <ul>
                 <li><b>W：權重。</b>8B（80 億參數）的 model，每個參數 2 byte，共 16 GB。</li>
                 <li><b>K：一個請求的 KV cache。</b>Context 4,096 token 時約 0.54 GB。</li>
-                <li><b>B：記憶體頻寬。</b>假設 1.6 TB/s，比上面註裡 H100 的 3.35 TB/s 慢一半；換成 3.35，下表每一列約快 2.1 倍。</li>
+                <li><b>B：記憶體頻寬。</b>本文假設每秒讀 1.6 TB，不是 H100 的 3.35 TB；換成 H100，下圖每一列約快 2.1 倍。</li>
                 <li><b>n：batch size。</b>同時算幾個請求。</li>
               </ul>
               <figure class="file"><figcaption>一步 decode</figcaption><pre><code class="lang-text">一步的時間 = (W + n × K) ÷ B
 每個請求的速度 = 1 ÷ 一步的時間
 整張 GPU 的速度 = n ÷ 一步的時間</code></pre></figure>
-              <div class="table-wrap"><table>
-                <thead><tr><th>n</th><th>每步讀</th><th>每步</th><th>每個請求</th><th>整張 GPU</th></tr></thead>
-                <tbody>
-                  <tr><td>1</td><td>16.5 GB</td><td>10.3 ms</td><td><strong>97 tok/s</strong></td><td>97 tok/s</td></tr>
-                  <tr><td>8</td><td>20.3 GB</td><td>12.7 ms</td><td>79 tok/s</td><td>631 tok/s</td></tr>
-                  <tr><td><b>32</b></td><td>33.2 GB</td><td>20.7 ms</td><td><b>48 tok/s</b></td><td><strong>1,543 tok/s</strong></td></tr>
-                </tbody>
-              </table></div>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 186" role="img" aria-label="照比例的堆疊長條：一步 decode 要從記憶體讀多少。Batch 1：weights 16 GB 加 KV 0.54 GB，共 16.5 GB，10.3 毫秒。Batch 8：加 KV 4.3 GB，共 20.3 GB，12.7 毫秒。Batch 32：加 KV 17.2 GB，共 33.2 GB，20.7 毫秒。Weights 只讀一次、全部請求共用，KV cache 每個請求各一份。Batch 變 32 倍，一步的時間也變 2 倍，所以整張 GPU 只快 16 倍。">
+                <svg viewBox="0 0 720 248" role="img" aria-label="照比例的堆疊長條：一步 decode 要從記憶體讀多少，以及換算成的速度。Batch 1：weights 16 GB 加 KV 0.54 GB，共 16.5 GB，10.3 毫秒；每個請求 97 tok/s，整張 GPU 97 tok/s。Batch 8：加 KV 4.3 GB，共 20.3 GB，12.7 毫秒；每個請求 79 tok/s，整張 GPU 631 tok/s。Batch 32：加 KV 17.2 GB，共 33.2 GB，20.7 毫秒；每個請求 48 tok/s，整張 GPU 1,543 tok/s。Weights 只讀一次、全部請求共用，KV cache 每個請求各一份，所以 batch 變 32 倍，一步的時間也變 2 倍，整張 GPU 只快 16 倍。">
                   <defs><marker id="l1v-read-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-read-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="20" class="dg-h">一步 decode 要從記憶體讀多少（照比例）</text>
-                  <text x="14" y="55" class="dg-cb">batch 1</text>
-                  <rect x="84" y="34" width="217.6" height="32" rx="4" class="dg-n-c"/>
-                  <text x="192.8" y="55.0" text-anchor="middle" class="dg-ms">weights 16 GB，全部請求共用</text>
-                  <rect x="301.6" y="34" width="7.3" height="32" class="dg-n-d"/>
-                  <text x="318.90000000000003" y="55" class="dg-cb">16.5 GB · 10.3 ms</text>
-                  <text x="14" y="97" class="dg-cb">batch 8</text>
-                  <rect x="84" y="76" width="217.6" height="32" rx="4" class="dg-n-c"/>
-                  <text x="192.8" y="97.0" text-anchor="middle" class="dg-ms">weights 16 GB，全部請求共用</text>
-                  <rect x="301.6" y="76" width="58.3" height="32" class="dg-n-d"/>
-                  <text x="369.90000000000003" y="97" class="dg-cb">20.3 GB · 12.7 ms</text>
-                  <text x="14" y="139" class="dg-cb">batch 32</text>
-                  <rect x="84" y="118" width="217.6" height="32" rx="4" class="dg-n-c"/>
-                  <text x="192.8" y="139.0" text-anchor="middle" class="dg-ms">weights 16 GB，全部請求共用</text>
-                  <rect x="301.6" y="118" width="233.6" height="32" class="dg-n-focus"/>
-                  <text x="418.4" y="139" text-anchor="middle" class="dg-c-on">KV 17.2 GB，每個請求各一份</text>
-                  <text x="545.2" y="139" class="dg-cb">33.2 GB · 20.7 ms</text>
-                  <text x="84" y="174" class="dg-k">batch 變 32 倍，一步的時間也變 2 倍，所以整張 GPU 只快 16 倍</text>
+                  <text x="14" y="20" class="dg-h">Batch 變 32 倍：整張 GPU 只快 16 倍，每個請求慢一半</text>
+                  <text x="14" y="40" class="dg-c">長條是一步 decode 要從記憶體讀多少（照比例）</text>
+                  <text x="14" y="74" class="dg-cb">batch 1</text>
+                  <rect x="84" y="54" width="217.6" height="30" rx="4" class="dg-n-c"/>
+                  <text x="192.8" y="74" text-anchor="middle" class="dg-ms">weights 16 GB，全部請求共用</text>
+                  <rect x="301.6" y="54" width="7.3" height="30" rx="1" class="dg-n-d"/>
+                  <text x="318.9" y="74" class="dg-cb">16.5 GB · 10.3 ms</text>
+                  <text x="84" y="100" class="dg-c">每個請求 <tspan class="dg-cb">97 tok/s</tspan> · 整張 GPU <tspan class="dg-cb">97 tok/s</tspan></text>
+                  <text x="14" y="132" class="dg-cb">batch 8</text>
+                  <rect x="84" y="112" width="217.6" height="30" rx="4" class="dg-n-c"/>
+                  <text x="192.8" y="132" text-anchor="middle" class="dg-ms">weights 16 GB，全部請求共用</text>
+                  <rect x="301.6" y="112" width="58.5" height="30" rx="1" class="dg-n-d"/>
+                  <text x="370.1" y="132" class="dg-cb">20.3 GB · 12.7 ms</text>
+                  <text x="84" y="158" class="dg-c">每個請求 <tspan class="dg-cb">79 tok/s</tspan> · 整張 GPU <tspan class="dg-cb">631 tok/s</tspan></text>
+                  <text x="14" y="190" class="dg-cb">batch 32</text>
+                  <rect x="84" y="170" width="217.6" height="30" rx="4" class="dg-n-c"/>
+                  <text x="192.8" y="190" text-anchor="middle" class="dg-ms">weights 16 GB，全部請求共用</text>
+                  <rect x="301.6" y="170" width="233.9" height="30" rx="1" class="dg-n-focus"/>
+                  <text x="418.4" y="190" text-anchor="middle" class="dg-c-on">KV 17.2 GB，每個請求各一份</text>
+                  <text x="545.5" y="190" class="dg-cb">33.2 GB · 20.7 ms</text>
+                  <text x="84" y="216" class="dg-c">每個請求 <tspan class="dg-cb">48 tok/s</tspan> · 整張 GPU <tspan class="dg-cb">1,543 tok/s</tspan></text>
+                  <text x="84" y="240" class="dg-k">KV cache 不能分攤，所以 batch 變 32 倍，一步的時間也變 2 倍</text>
                 </svg>
               </div>
               <figcaption>藍色是 weights，粉色與深紅是 KV cache。Batch 32 時，KV cache 已經比 weights 大。</figcaption>
             </figure>
-              <p>第 2 章那張 batch 的圖，畫的就是這張表的後兩欄。</p>
               <p id="i7-2"><b>四種 workload 的瓶頸：聊天看 TTFT、reasoning 看 TPOT、RAG 看 prefill、agent 看 cache 命中。</b></p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Workload</th><th>長什麼樣</th><th>最吃緊的地方</th></tr></thead>
@@ -259,16 +254,36 @@
               <p id="i8-1"><span class="anchor" id="t3"></span><b>KV cache 的大小：由層數、KV head 數、head 維度算出，長 context 時和權重同一個量級。</b>每個 token 在每一層存 key 和 value 兩份。每份是幾組向量，組數叫 KV head 數；每組向量的長度叫 head 維度；每個數字佔幾個 byte。以 32 層、8 個 KV head、head 維度 128、每個數字 2 byte 的 8B model 為例：</p>
               <figure class="file"><figcaption>每個 token 的 KV cache</figcaption><pre><code class="lang-text">每個 token = 2 × 層數 × KV head 數 × head 維度 × byte 數
            = 2 × 32 × 8 × 128 × 2 = 131,072 byte = 128 KiB</code></pre></figure>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Context 長度</th><th>KV cache</th><th>對照</th></tr></thead>
-                <tbody>
-                  <tr><td>4K token</td><td>0.54 GB</td><td>第 7 章的例子</td></tr>
-                  <tr><td>68K token</td><td>8.9 GB</td><td>Copilot 每次 inference 輸入的中位數</td></tr>
-                  <tr><td><b>100K token</b></td><td><strong>13.1 GB</strong></td><td>和 16 GB 的權重同一個量級</td></tr>
-                  <tr><td>126K token</td><td>16.5 GB</td><td>Claude Code 每一步重讀的前文（中位數）</td></tr>
-                  <tr><td>200K token</td><td>26.2 GB</td><td>常見的 context window 上限</td></tr>
-                </tbody>
-              </table></div>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 272" role="img" aria-label="照比例的長條：一個請求的 KV cache 隨 context 長度變大，和 8B model 的 weights 16 GB（虛線）比。4K token，第 7 章的例子，0.54 GB。68K token，Copilot 一次 inference 輸入的中位數，8.9 GB。100K token，13.1 GB，和 weights 同一個量級。126K token，Claude Code 每一步重讀的前文的中位數，16.5 GB（深紅），已經超過 weights。200K token，常見的 context window 上限，26.2 GB。">
+                  <defs><marker id="l1v-kvlen-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-kvlen-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="20" class="dg-h">Context 到 126K token，一個請求的 KV cache 就比 weights 大</text>
+                  <text x="494" y="44" text-anchor="middle" class="dg-cb">8B model 的 weights：16 GB</text>
+                  <text x="14" y="69" class="dg-cb">4K token</text>
+                  <text x="14" y="86" class="dg-c">第 7 章的例子</text>
+                  <rect x="270" y="59" width="7.6" height="26" rx="1" class="dg-n-d"/>
+                  <text x="285.6" y="77" class="dg-cb">0.54 GB</text>
+                  <text x="14" y="111" class="dg-cb">68K token</text>
+                  <text x="14" y="128" class="dg-c">Copilot 每次 inference 輸入的中位數</text>
+                  <rect x="270" y="101" width="124.6" height="26" rx="1" class="dg-n-d"/>
+                  <text x="402.6" y="119" class="dg-cb">8.9 GB</text>
+                  <text x="14" y="153" class="dg-cb">100K token</text>
+                  <text x="14" y="170" class="dg-c">和 weights 同一個量級</text>
+                  <rect x="270" y="143" width="183.4" height="26" rx="1" class="dg-n-d"/>
+                  <text x="445.4" y="161" text-anchor="end" class="dg-cb">13.1 GB</text>
+                  <text x="14" y="195" class="dg-cb">126K token</text>
+                  <text x="14" y="212" class="dg-c">Claude Code 每步重讀的前文（中位數）</text>
+                  <rect x="270" y="185" width="231.0" height="26" rx="1" class="dg-n-focus"/>
+                  <text x="509.0" y="203" class="dg-k">16.5 GB</text>
+                  <text x="14" y="237" class="dg-cb">200K token</text>
+                  <text x="14" y="254" class="dg-c">常見的 context window 上限</text>
+                  <rect x="270" y="227" width="366.8" height="26" rx="1" class="dg-n-d"/>
+                  <text x="644.8" y="245" class="dg-cb">26.2 GB</text>
+                  <path d="M494,50 L494,264" class="dg-now dg-dash"/>
+                </svg>
+              </div>
+            </figure>
               <p><strong>一張 96 GB 的 GPU，扣掉 16 GB 權重，只放得下約 6 個 100K token 的 session</strong>，而等 tool 的 agent 也佔著這些空間。所以 KV cache 放哪裡、留多久，變成 serving 系統的首要決定。</p>
               <p id="i8-2"><b>KV cache 搬回 GPU 的時間：看頻寬，比重算快就值得存。</b>KV cache 可以搬出去，但離運算單元越遠，路越窄：</p>
               <figure class="diagram">
@@ -361,16 +376,36 @@
               <figcaption>GitHub Copilot 的 production trace。P95：95% 的閒置短於這個值。</figcaption>
             </figure>
               <p>Tool 造成的閒置多半很短，中位數 1.2 秒，下一次 inference 馬上就來。100K token 的 KV cache 經 PCIe 搬到 CPU memory 再搬回來，來回約 0.4 秒（見〈KV cache 搬回 GPU 的時間〉那張圖），已經是這段閒置的三分之一，空出來的位置又很快要還回去，不划算。<strong>真正長的閒置來自人，中位數 172 秒</strong>。所以<strong>該搬的時機是 turn 的邊界</strong>，不是每次等 tool。這是第 3 章的人的時間在 serving 層留下的影子。</p>
-              <p>至於搬出去之後留多久，又是一個取捨。下表來自 TraceLab，R 是閒置的請求（等 tool 或等人）佔的 KV 存量，除以正在 decode 的請求佔的 KV 存量：</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>KV cache 留多久</th><th>Cache 命中率</th><th>R</th></tr></thead>
-                <tbody>
-                  <tr><td>1 分鐘</td><td>85.4%</td><td>0.74</td></tr>
-                  <tr><td>5 分鐘</td><td>約 94%</td><td>約 1.9</td></tr>
-                  <tr><td>1 小時</td><td>98.6%</td><td>5.07</td></tr>
-                </tbody>
-              </table></div>
-              <p>從 5 分鐘加到 1 小時，存量多約 2.7 倍，只換到不到 5 個百分點的命中率。這張表沒有固定答案：<strong>多留的時間要多佔多少記憶體、少重算多少 prefill，要拿自己的 trace 算</strong>。</p>
+              <p>搬出 GPU 只是換地方放，清掉才是真的不留。從上一步做完算起，閒置超過保留時間，這份 KV cache 就清掉，下一步要整份重算。保留時間越長，命中率越高，閒著的 KV cache 佔的空間也越大：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 184" role="img" aria-label="標題：從 5 分鐘留到 1 小時，命中率多不到 5 個百分點，閒著的 KV cache 變約 2.7 倍。照比例的長條，左右兩格，比較 KV cache 留多久。左格是 cache 命中率：留 1 分鐘 85.4%，5 分鐘約 94%，1 小時 98.6%。右格是閒著的 KV cache 有多大，1 倍等於和正在 decode 的那些一樣大：留 1 分鐘 0.74 倍，5 分鐘約 1.9 倍，1 小時 5.07 倍（深紅）。">
+                  <defs><marker id="l1v-ttl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-ttl-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="20" class="dg-h">從 5 分鐘留到 1 小時：命中率多不到 5 個百分點，閒著的 KV cache 變約 2.7 倍</text>
+                  <text x="14" y="54" class="dg-cb">保留時間</text>
+                  <text x="84" y="54" class="dg-cb">Cache 命中率</text>
+                  <text x="400" y="46" class="dg-cb">閒著的 KV cache 有多大</text>
+                  <text x="400" y="63" class="dg-c">1 倍＝和正在 decode 的那些一樣大</text>
+                  <text x="14" y="92" class="dg-cb">1 分鐘</text>
+                  <rect x="84" y="74" width="187.9" height="26" rx="1" class="dg-n-a"/>
+                  <text x="279.9" y="92" class="dg-cb">85.4%</text>
+                  <rect x="400" y="74" width="35.5" height="26" rx="1" class="dg-n-d"/>
+                  <text x="443.5" y="92" class="dg-cb">0.74 倍</text>
+                  <text x="14" y="128" class="dg-cb">5 分鐘</text>
+                  <rect x="84" y="110" width="206.8" height="26" rx="1" class="dg-n-a"/>
+                  <text x="298.8" y="128" class="dg-cb">約 94%</text>
+                  <rect x="400" y="110" width="91.2" height="26" rx="1" class="dg-n-d"/>
+                  <text x="499.2" y="128" class="dg-cb">約 1.9 倍</text>
+                  <text x="14" y="164" class="dg-cb">1 小時</text>
+                  <rect x="84" y="146" width="216.9" height="26" rx="1" class="dg-n-a"/>
+                  <text x="308.9" y="164" class="dg-cb">98.6%</text>
+                  <rect x="400" y="146" width="243.4" height="26" rx="1" class="dg-n-focus"/>
+                  <text x="651.4" y="164" class="dg-cb">5.07 倍</text>
+                </svg>
+              </div>
+              <figcaption>TraceLab 依自己 session 的閒置時間算出來的，不是實際開著 cache 量的。</figcaption>
+            </figure>
+              <p>留多久沒有固定答案：<strong>多留的時間要多佔多少記憶體、少重算多少 prefill，要拿自己的 trace 算</strong>。</p>
               <p id="i8-4"><b>KV cache 塞滿（thrashing）：命中率與速度一起掉，concurrency 的上限看 KV cache 容量。</b>一份<a href="https://arxiv.org/abs/2605.26297" target="_blank" rel="noopener">自架 GPU 的量測</a>（2026，兩張 H100 NVL）一點一點增加同時跑的 agent 數：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -677,9 +712,7 @@ def test_model_properties():
       "#i7 ¶7",
       "#i7 code1 內容",
       "#i7 ¶3",
-      "#i7 表1 列1",
-      "#i7 表1 列2",
-      "#i7 表1 列3"
+      "#i7 圖3 內容"
      ]
     },
     {
@@ -696,7 +729,6 @@ def test_model_properties():
      "t": "以為 batch 32 整張 GPU 就快 32 倍；其實只快約 16 倍：batching 能分攤的只有權重，每個請求的 KV cache 各是一份、不能分攤，batch 32 時 KV 已經比 weights 還大。",
      "at": [
       "#i7 圖3 內容",
-      "#i7 表1 列3",
       "#i7 ¶3"
      ]
     },
@@ -708,9 +740,6 @@ def test_model_properties():
       "#i7 ¶4",
       "#i7 ¶5",
       "#i7 ¶6",
-      "#i7 表1 列1",
-      "#i7 表1 列2",
-      "#i7 表1 列3",
       "#i7 圖3 內容"
      ]
     }
@@ -727,13 +756,13 @@ def test_model_properties():
      "type": "claim",
      "t": "不同 workload 吃緊的地方不同：多輪聊天是互動式的，第一個 token 要快（TTFT）；reasoning 的輸出很長（推理過程也是一個一個生成的 token），decode 要快（TPOT）；RAG 的 context 很長，prefill 要快。",
      "at": [
-      "#i7 ¶9",
-      "#i7 表2 列1 ‹長什麼樣›",
-      "#i7 表2 列1 ‹最吃緊的地方›",
-      "#i7 表2 列2 ‹長什麼樣›",
-      "#i7 表2 列2 ‹最吃緊的地方›",
-      "#i7 表2 列3 ‹長什麼樣›",
-      "#i7 表2 列3 ‹最吃緊的地方›"
+      "#i7 ¶8",
+      "#i7 表1 列1 ‹長什麼樣›",
+      "#i7 表1 列1 ‹最吃緊的地方›",
+      "#i7 表1 列2 ‹長什麼樣›",
+      "#i7 表1 列2 ‹最吃緊的地方›",
+      "#i7 表1 列3 ‹長什麼樣›",
+      "#i7 表1 列3 ‹最吃緊的地方›"
      ]
     },
     {
@@ -741,10 +770,10 @@ def test_model_properties():
      "type": "misconception",
      "t": "Agent 的 workload 是 context 長、輸出短、一條鏈；以為 context 很長 prefill 就一定重，其實 cache 命中時只要 prefill 新增的部分，沒命中才要整段重算，所以 agent 最吃緊的是 cache 要命中。",
      "at": [
-      "#i7 ¶10",
       "#i7 ¶9",
-      "#i7 表2 列4 ‹長什麼樣›",
-      "#i7 表2 列4 ‹最吃緊的地方›"
+      "#i7 ¶8",
+      "#i7 表1 列4 ‹長什麼樣›",
+      "#i7 表1 列4 ‹最吃緊的地方›"
      ]
     }
    ]
@@ -760,7 +789,7 @@ def test_model_properties():
      "type": "mechanism",
      "t": "Prefill 和 decode 放在同一張 GPU 上會互相干擾：GPU 在算一個長 prompt 的 prefill 時，同一批正在 decode 的請求要等它算完，TPOT 突然變長；反過來為了讓 decode 順，prefill 只能切碎或延後，TTFT 就變長。",
      "at": [
-      "#i7 ¶11",
+      "#i7 ¶10",
       "#i7 圖4 內容"
      ]
     },
@@ -769,7 +798,7 @@ def test_model_properties():
      "type": "claim",
      "t": "Prefill 缺算力、decode 缺頻寬，兩段缺的資源不同，拆到不同的 GPU 之後才能各自配 GPU 數量和設定、各自擴充，不必互相遷就。",
      "at": [
-      "#i7 ¶11",
+      "#i7 ¶10",
       "#i7 圖4 內容"
      ]
     },
@@ -778,7 +807,7 @@ def test_model_properties():
      "type": "evidence",
      "t": "DistServe（OSDI 2024）作者的實驗裡，同樣的延遲目標下能多服務 7.4 倍的請求；NVIDIA 的 serving framework Dynamo 現在把拆開當成內建選項。",
      "at": [
-      "#i7 ¶11"
+      "#i7 ¶10"
      ]
     },
     {
@@ -786,10 +815,10 @@ def test_model_properties():
      "type": "limit",
      "t": "Disaggregated serving 不是免費的：prefill 算完要把 KV cache 從 prefill 的機器傳給 decode 的機器，多出來的是搬 KV cache 的時間，所以要 prefill 真的重，拆開才划算。",
      "at": [
-      "#i7 ¶12",
+      "#i7 ¶11",
       "#i7 圖4 內容",
       "#i7 標題",
-      "#i7 ¶11"
+      "#i7 ¶10"
      ]
     },
     {
@@ -797,7 +826,7 @@ def test_model_properties():
      "type": "condition",
      "t": "什麼時候拆：prompt 很長、prefill 很貴的流量拆開最有幫助；model 小、prompt 短、同時跑的請求少，或機器之間沒有夠快的線路傳 KV cache 時（沒有 RDMA 會退回 TCP，搬 KV cache 的時間可能佔掉大半的 TTFT），不拆比較簡單，也常常比較快。",
      "at": [
-      "#i7 ¶12",
+      "#i7 ¶11",
       "#i7 圖4 內容"
      ]
     },
@@ -806,7 +835,7 @@ def test_model_properties():
      "type": "claim",
      "t": "Agent 的 prompt 雖然長，命中 cache 時真的要 prefill 的只有新增的部分，所以要不要拆 prefill 與 decode，先看 cache 命中後要算的長度，不是 prompt 的長度。",
      "at": [
-      "#i7 ¶12"
+      "#i7 ¶11"
      ]
     },
     {
@@ -814,7 +843,7 @@ def test_model_properties():
      "type": "evidence",
      "t": "Claude Code 每一步的中位數是重讀 126K token、新增 857 token，照整段 prompt 看最該拆、照命中後要算的 857 token 看不拆比較好；這個結論是本文的判斷，Dynamo 文件的說法依 2026-12 的版本。",
      "at": [
-      "#i7 ¶12"
+      "#i7 ¶11"
      ]
     }
    ]
@@ -857,14 +886,7 @@ def test_model_properties():
      "at": [
       "#i8 ¶2",
       "#i8 code1 內容",
-      "#i8 表1 列1 ‹KV cache›",
-      "#i8 表1 列2 ‹KV cache›",
-      "#i8 表1 列2 ‹對照›",
-      "#i8 表1 列3 ‹KV cache›",
-      "#i8 表1 列4 ‹KV cache›",
-      "#i8 表1 列4 ‹對照›",
-      "#i8 表1 列5 ‹KV cache›",
-      "#i8 表1 列5 ‹對照›"
+      "#i8 圖2 內容"
      ]
     },
     {
@@ -873,8 +895,7 @@ def test_model_properties():
      "t": "KV cache 隨 context 長度變大，長 context 時一個請求的 KV cache 和權重同一個量級（100K token 是 13.1 GB，權重是 16 GB）。",
      "at": [
       "#i8 ¶2",
-      "#i8 表1 列3 ‹KV cache›",
-      "#i8 表1 列3 ‹對照›"
+      "#i8 圖2 內容"
      ]
     },
     {
@@ -909,7 +930,7 @@ def test_model_properties():
      "at": [
       "#i8 ¶4",
       "#i8 ¶5",
-      "#i8 圖2 內容"
+      "#i8 圖3 內容"
      ]
     },
     {
@@ -917,8 +938,8 @@ def test_model_properties():
      "type": "limit",
      "t": "丟掉 KV cache 重做 prefill 不只是慢，還會佔用 GPU 算力；而且重算時間的估計用的是理論算力，真實的 prefill 更慢。",
      "at": [
-      "#i8 圖2 內容",
-      "#i8 圖2 說明"
+      "#i8 圖3 內容",
+      "#i8 圖3 說明"
      ]
     },
     {
@@ -926,8 +947,8 @@ def test_model_properties():
      "type": "evidence",
      "t": "用 13 GB（100K token 的 session）、H100 SXM 規格算：HBM 約 3.35 TB/s，約 4 毫秒；NVLink 合計約 900 GB/s，約 15 毫秒；PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒；100 Gbps 網卡約 12.5 GB/s，約 1 秒；丟掉重做 prefill 至少約 1.6 秒，這是本文的估算（100K token × 80 億參數 × 每個參數約 2 次運算，除以 989 TFLOPS）。",
      "at": [
-      "#i8 圖2 內容",
-      "#i8 圖2 說明"
+      "#i8 圖3 內容",
+      "#i8 圖3 說明"
      ]
     },
     {
@@ -953,7 +974,7 @@ def test_model_properties():
      "at": [
       "#i8 ¶7",
       "#i8 ¶8",
-      "#i8 圖3 內容"
+      "#i8 圖4 內容"
      ]
     },
     {
@@ -963,7 +984,7 @@ def test_model_properties():
      "at": [
       "#i8 ¶7",
       "#i8 ¶8",
-      "#i8 圖3 內容"
+      "#i8 圖4 內容"
      ]
     },
     {
@@ -979,32 +1000,28 @@ def test_model_properties():
      "type": "evidence",
      "t": "GitHub Copilot 的 production trace：turn 內的閒置佔閒置次數的 90% 以上，中位數 1.2 秒，P95 37 秒；跨 turn 的閒置只佔閒置次數的 8 到 9%，中位數 172 秒，P95 4,500 秒。",
      "at": [
-      "#i8 圖3 內容",
-      "#i8 圖3 說明",
+      "#i8 圖4 內容",
+      "#i8 圖4 說明",
       "#i8 ¶8"
      ]
     },
     {
      "id": "k28.6",
      "type": "claim",
-     "t": "KV cache 搬出去之後留多久是取捨：留越久 cache 命中率越高，但閒置的請求（等 tool 或等人）佔的 KV 存量也越大。",
+     "t": "閒置的 KV cache 留多久是取捨：留越久 cache 命中率越高，但閒置的請求（等 tool 或等人）佔的 KV 存量也越大。",
      "at": [
       "#i8 ¶7",
       "#i8 ¶9",
-      "#i8 表2 列1",
-      "#i8 表2 列3"
+      "#i8 圖5 內容"
      ]
     },
     {
      "id": "k28.8",
      "type": "evidence",
-     "t": "TraceLab 的表：KV cache 留 1 分鐘，命中率 85.4%、R 0.74；留 5 分鐘，命中率約 94%、R 約 1.9；留 1 小時，命中率 98.6%、R 5.07。",
+     "t": "TraceLab 依 session 的閒置時間算出：KV cache 留 1 分鐘，命中率 85.4%，閒置的請求佔的 KV 存量是正在 decode 的 0.74 倍；留 5 分鐘，命中率約 94%，存量約 1.9 倍；留 1 小時，命中率 98.6%，存量 5.07 倍。",
      "at": [
       "#i8 ¶9",
-      "#i8 表2 列1",
-      "#i8 表2 列2 ‹Cache 命中率›",
-      "#i8 表2 列2 ‹R›",
-      "#i8 表2 列3"
+      "#i8 圖5 內容"
      ]
     },
     {
@@ -1012,7 +1029,7 @@ def test_model_properties():
      "type": "claim",
      "t": "KV cache 的保留時間報酬遞減：從 5 分鐘加到 1 小時，存量多約 2.7 倍，只換到不到 5 個百分點的命中率。",
      "at": [
-      "#i8 ¶10"
+      "#i8 圖5 內容"
      ]
     },
     {
@@ -1038,7 +1055,7 @@ def test_model_properties():
      "at": [
       "#i8 ¶11",
       "#i8 ¶12",
-      "#i8 圖4 內容"
+      "#i8 圖6 內容"
      ]
     },
     {
@@ -1046,7 +1063,7 @@ def test_model_properties():
      "type": "mechanism",
      "t": "Thrashing 是 GPU memory 放不下，新請求的 KV cache 一直擠掉還用得到的舊 KV cache；擠出去的 KV cache 要重新 prefill，多出來的 prefill 又拖慢正在 decode 的請求。",
      "at": [
-      "#i8 圖4 內容",
+      "#i8 圖6 內容",
       "#i8 ¶12"
      ]
     },
@@ -1055,7 +1072,7 @@ def test_model_properties():
      "type": "claim",
      "t": "KV cache 塞滿時命中率是一次掉下去的，沒有慢慢變差的過程。",
      "at": [
-      "#i8 圖4 內容"
+      "#i8 圖6 內容"
      ]
     },
     {
@@ -1073,8 +1090,8 @@ def test_model_properties():
      "t": "一份自架 GPU 的量測（2026，兩張 H100 NVL），Qwen 3.6 跑 Terminal-Bench 2.0：同時跑 15、20、25 個 agent，prefix cache 命中率是 98.85%、16.78%、19.21%，每個請求的生成速度是 30.08、16.96、10.30 tok/s；這是 benchmark，不是 production。",
      "at": [
       "#i8 ¶11",
-      "#i8 圖4 內容",
-      "#i8 圖4 說明"
+      "#i8 圖6 內容",
+      "#i8 圖6 說明"
      ]
     }
    ]

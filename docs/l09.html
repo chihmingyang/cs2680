@@ -692,67 +692,156 @@
               </div>
               <figcaption>Q、K、V 從哪裡來？同一個 X 乘上三個不同的 weight 矩陣。三個矩陣都是訓練出來的參數。</figcaption>
             </figure>
-              <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部，就是 S = QK<sup>T</sup> ÷ <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>（K<sup>T</sup> 是把 K 的列和欄對調，n × d<sub>k</sub> 才能乘 d<sub>k</sub> × n），S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接著有兩步：</p>
-              <ol>
-                <li><b>Causal mask。</b>Model 訓練時就是只看前文猜下一個 token，所以不論 prompt 還是 output，token i 都只能讀 j ≤ i 的 token，對角線右上方的分數設成 −∞（下一步的 softmax 會把 −∞ 變成 0，等於讀不到）。</li>
-                <li><b>Softmax。</b>把每一列的分數變成加總為 1 的比例，得到 A。</li>
-              </ol>
-              <p>最後 O = A × V：每個 token 的輸出，是前面各個 token 的 v 依權重加起來。</p>
+              <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部的 token，就是 S = QK<sup>T</sup> ÷ <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>。K<sup>T</sup> 是把 K 的列和欄對調，兩個矩陣才乘得起來；除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math> 是把分數縮小，下一步換成比例時才不會全部集中在一個 token。S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接下來三步是遮住後文、用 softmax 換成比例、照比例把各個 token 的 v 加起來：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 290" role="img" aria-label="一個 5 乘 5 的格子。列是誰在讀（query），欄是讀誰（key），token 依序是 The、cat、sat、on、the。對角線右上方的格子是灰色，代表 causal mask，看不到未來的 token。第 4 列，on 這個 token，讀前 4 個 token 的比例是 0.1、0.2、0.5、0.2，加總為 1，畫成黃色；其中 sat 的 0.5 是紅色。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="Attention 的三步，由左到右四個格子，例子是 5 個 token：The、cat、sat、on、the。列是誰在讀（query），欄是讀誰（key）。第一格 S，5 乘 5，每一格是一個內積分數。第一步遮住後文，得到第二格：對角線右上方是灰色，分數設成 −∞，看不到未來的 token，這就是 causal mask。第二步 softmax，得到第三格 A：每一列的比例加總為 1，−∞ 變成 0。第 4 列是 on 這個 token，讀前 4 個 token 的比例是 0.1、0.2、0.5、0.2，畫成黃色；其中 sat 的 0.5 是紅色。第三步乘上 V，得到最右邊的 O：每個 token 一列，是前面各個 token 的 v 依比例加起來。">
                   <defs><marker id="l9v-mask-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-mask-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="260.0" y="20" text-anchor="middle" class="dg-cb">讀誰（key）</text>
-                  <text x="20" y="40" class="dg-cb">誰在讀</text>
-                  <text x="20" y="56" class="dg-c">（query）</text>
-                  <text x="172.0" y="46" text-anchor="middle" class="dg-mn-ink">The</text>
-                  <text x="216.0" y="46" text-anchor="middle" class="dg-mn-ink">cat</text>
-                  <text x="260.0" y="46" text-anchor="middle" class="dg-mn-ink">sat</text>
-                  <text x="304.0" y="46" text-anchor="middle" class="dg-mn-ink">on</text>
-                  <text x="348.0" y="46" text-anchor="middle" class="dg-mn-ink">the</text>
-                  <text x="140" y="83.0" text-anchor="end" class="dg-mn-ink">The</text>
-                  <rect x="152" y="58" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="196" y="58" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <rect x="240" y="58" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <rect x="284" y="58" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <rect x="328" y="58" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <text x="140" y="127.0" text-anchor="end" class="dg-mn-ink">cat</text>
-                  <rect x="152" y="102" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="196" y="102" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="240" y="102" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <rect x="284" y="102" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <rect x="328" y="102" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <text x="140" y="171.0" text-anchor="end" class="dg-mn-ink">sat</text>
-                  <rect x="152" y="146" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="196" y="146" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="240" y="146" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="284" y="146" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <rect x="328" y="146" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <text x="140" y="215.0" text-anchor="end" class="dg-mn-ink">on</text>
-                  <rect x="152" y="190" width="40" height="40" rx="2" class="dg-n-b"/>
-                  <text x="172.0" y="215.0" text-anchor="middle" class="dg-ls">0.1</text>
-                  <rect x="196" y="190" width="40" height="40" rx="2" class="dg-n-b"/>
-                  <text x="216.0" y="215.0" text-anchor="middle" class="dg-ls">0.2</text>
-                  <rect x="240" y="190" width="40" height="40" rx="2" class="dg-n-focus"/>
-                  <text x="260.0" y="215.0" text-anchor="middle" class="dg-l-on">0.5</text>
-                  <rect x="284" y="190" width="40" height="40" rx="2" class="dg-n-b"/>
-                  <text x="304.0" y="215.0" text-anchor="middle" class="dg-ls">0.2</text>
-                  <rect x="328" y="190" width="40" height="40" rx="2" class="dg-n-n"/>
-                  <text x="140" y="259.0" text-anchor="end" class="dg-mn-ink">the</text>
-                  <rect x="152" y="234" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="196" y="234" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="240" y="234" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="284" y="234" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <rect x="328" y="234" width="40" height="40" rx="2" class="dg-n-a"/>
-                  <text x="400" y="80" class="dg-cb">灰色：causal mask</text>
-                  <text x="400" y="98" class="dg-c">分數設成 −∞，softmax 之後是 0，</text>
-                  <text x="400" y="116" class="dg-c">看不到未來的 token</text>
-                  <text x="400" y="206" class="dg-cb">第 4 列：on 讀前 4 個 token</text>
-                  <text x="400" y="224" class="dg-c">0.1 + 0.2 + 0.5 + 0.2 = 1</text>
+                  <text x="14" y="20" class="dg-h">三步把分數變成「讀誰、讀多少」</text>
+                  <text x="14" y="52" class="dg-c">欄：讀誰（key）　列：誰在讀（query）</text>
+                  <text x="60.5" y="76" text-anchor="middle" class="dg-mn-ink">The</text>
+                  <rect x="48" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="75" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="102" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="129" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="156" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="87.5" y="76" text-anchor="middle" class="dg-mn-ink">cat</text>
+                  <rect x="48" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="75" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="102" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="129" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="156" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="114.5" y="76" text-anchor="middle" class="dg-mn-ink">sat</text>
+                  <rect x="48" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="75" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="102" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="129" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="156" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="141.5" y="76" text-anchor="middle" class="dg-mn-ink">on</text>
+                  <rect x="48" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="75" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="102" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="129" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="156" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="168.5" y="76" text-anchor="middle" class="dg-mn-ink">the</text>
+                  <rect x="48" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="75" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="102" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="129" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="156" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="266.5" y="76" text-anchor="middle" class="dg-mn-ink">The</text>
+                  <rect x="254" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="281" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="293.5" y="101" text-anchor="middle" class="dg-ms">−∞</text>
+                  <rect x="308" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="320.5" y="101" text-anchor="middle" class="dg-ms">−∞</text>
+                  <rect x="335" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="347.5" y="101" text-anchor="middle" class="dg-ms">−∞</text>
+                  <rect x="362" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="374.5" y="101" text-anchor="middle" class="dg-ms">−∞</text>
+                  <text x="293.5" y="76" text-anchor="middle" class="dg-mn-ink">cat</text>
+                  <rect x="254" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="281" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="308" y="111" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="320.5" y="128" text-anchor="middle" class="dg-ms">−∞</text>
+                  <rect x="335" y="111" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="347.5" y="128" text-anchor="middle" class="dg-ms">−∞</text>
+                  <rect x="362" y="111" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="374.5" y="128" text-anchor="middle" class="dg-ms">−∞</text>
+                  <text x="320.5" y="76" text-anchor="middle" class="dg-mn-ink">sat</text>
+                  <rect x="254" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="281" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="308" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="335" y="138" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="347.5" y="155" text-anchor="middle" class="dg-ms">−∞</text>
+                  <rect x="362" y="138" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="374.5" y="155" text-anchor="middle" class="dg-ms">−∞</text>
+                  <text x="347.5" y="76" text-anchor="middle" class="dg-mn-ink">on</text>
+                  <rect x="254" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="281" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="308" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="335" y="165" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="362" y="165" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="374.5" y="182" text-anchor="middle" class="dg-ms">−∞</text>
+                  <text x="374.5" y="76" text-anchor="middle" class="dg-mn-ink">the</text>
+                  <rect x="254" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="281" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="308" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="335" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="362" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="472.5" y="76" text-anchor="middle" class="dg-mn-ink">The</text>
+                  <rect x="460" y="84" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="487" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="499.5" y="101" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="514" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="526.5" y="101" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="541" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="553.5" y="101" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="568" y="84" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="580.5" y="101" text-anchor="middle" class="dg-ms">0</text>
+                  <text x="499.5" y="76" text-anchor="middle" class="dg-mn-ink">cat</text>
+                  <rect x="460" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="487" y="111" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="514" y="111" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="526.5" y="128" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="541" y="111" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="553.5" y="128" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="568" y="111" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="580.5" y="128" text-anchor="middle" class="dg-ms">0</text>
+                  <text x="526.5" y="76" text-anchor="middle" class="dg-mn-ink">sat</text>
+                  <rect x="460" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="487" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="514" y="138" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="541" y="138" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="553.5" y="155" text-anchor="middle" class="dg-ms">0</text>
+                  <rect x="568" y="138" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="580.5" y="155" text-anchor="middle" class="dg-ms">0</text>
+                  <text x="553.5" y="76" text-anchor="middle" class="dg-mn-ink">on</text>
+                  <rect x="460" y="165" width="25" height="25" rx="2" class="dg-n-b"/>
+                  <text x="472.5" y="182" text-anchor="middle" class="dg-ms">0.1</text>
+                  <rect x="487" y="165" width="25" height="25" rx="2" class="dg-n-b"/>
+                  <text x="499.5" y="182" text-anchor="middle" class="dg-ms">0.2</text>
+                  <rect x="514" y="165" width="25" height="25" rx="2" class="dg-n-focus"/>
+                  <text x="526.5" y="182" text-anchor="middle" class="dg-c-on">0.5</text>
+                  <rect x="541" y="165" width="25" height="25" rx="2" class="dg-n-b"/>
+                  <text x="553.5" y="182" text-anchor="middle" class="dg-ms">0.2</text>
+                  <rect x="568" y="165" width="25" height="25" rx="2" class="dg-n-n"/>
+                  <text x="580.5" y="182" text-anchor="middle" class="dg-ms">0</text>
+                  <text x="580.5" y="76" text-anchor="middle" class="dg-mn-ink">the</text>
+                  <rect x="460" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="487" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="514" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="541" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="568" y="192" width="25" height="25" rx="2" class="dg-n-a"/>
+                  <text x="40" y="101" text-anchor="end" class="dg-mn-ink">The</text>
+                  <text x="40" y="128" text-anchor="end" class="dg-mn-ink">cat</text>
+                  <text x="40" y="155" text-anchor="end" class="dg-mn-ink">sat</text>
+                  <text x="40" y="182" text-anchor="end" class="dg-mn-ink">on</text>
+                  <text x="40" y="209" text-anchor="end" class="dg-mn-ink">the</text>
+                  <rect x="654" y="84" width="52" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="654" y="111" width="52" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="654" y="138" width="52" height="25" rx="2" class="dg-n-a"/>
+                  <rect x="654" y="165" width="52" height="25" rx="2" class="dg-n-b"/>
+                  <rect x="654" y="192" width="52" height="25" rx="2" class="dg-n-a"/>
+                  <path d="M184,150.5 L252,150.5" class="dg-link" marker-end="url(#l9v-mask-ah)"/>
+                  <text x="218.0" y="141.5" text-anchor="middle" class="dg-cb">遮住後文</text>
+                  <path d="M390,150.5 L458,150.5" class="dg-link" marker-end="url(#l9v-mask-ah)"/>
+                  <text x="424.0" y="141.5" text-anchor="middle" class="dg-cb">softmax</text>
+                  <path d="M596,150.5 L652,150.5" class="dg-link" marker-end="url(#l9v-mask-ah)"/>
+                  <text x="624.0" y="141.5" text-anchor="middle" class="dg-cb">× V</text>
+                  <text x="114" y="239" text-anchor="middle" class="dg-cb">S</text>
+                  <text x="114" y="257" text-anchor="middle" class="dg-c">內積分數</text>
+                  <text x="320" y="239" text-anchor="middle" class="dg-cb">causal mask</text>
+                  <text x="320" y="257" text-anchor="middle" class="dg-c">右上設成 −∞</text>
+                  <text x="526" y="239" text-anchor="middle" class="dg-cb">A</text>
+                  <text x="526" y="257" text-anchor="middle" class="dg-c">每列加總為 1</text>
+                  <text x="680" y="239" text-anchor="middle" class="dg-cb">O</text>
+                  <text x="708" y="257" text-anchor="end" class="dg-c">v 依比例相加</text>
                 </svg>
               </div>
-              <figcaption>每個 token 讀前面的誰、讀多少？每一列是一個 token 的讀法，softmax 讓每列加總為 1；右上的灰色是 causal mask。只標出第 4 列的數字。5 個 token 有 25 格，n 個 token 有 n² 格。</figcaption>
+              <figcaption>只標出 on 那一列的數字。5 個 token 有 25 格，n 個 token 有 n² 格。</figcaption>
             </figure>
+              <p>遮住後文這一步叫 causal mask：model 訓練時就是只看前文猜下一個 token，所以不論 prompt 還是 output，token i 都只能讀 j ≤ i 的 token。</p>
               <details class="gloss" id="n-sqrt">
   <summary><span class="gloss-k">名詞</span><span class="gloss-t">為什麼要除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math></span></summary>
   <div class="gloss-body prose">
@@ -994,28 +1083,49 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
     <p><strong>三個規格各對應一種除法</strong>：運算次數除以算力、要讀的 byte 除以頻寬、要放的 byte 和容量比大小。規格出自 NVIDIA H200 datasheet；算力用的是每張 989 TFLOP/s；datasheet 上每張印 1,979，那是矩陣大部分是 0 時才有的值（with sparsity），一般的運算是它的一半。GPU 本身怎麼運作，見 GPU Basics〈<a href="l10.html#i2-2">GPU 的三個規格</a>〉。</p>
   </div>
 </details>
-              <p id="i4-1"><b>FLOPs 決定 Prefill 的時間。</b>Prefill 要替 prompt 的每個 token 做一次完整的運算，再加上 attention 的分數。前一項是每個 token 約 2N 次運算乘上 n 個 token；後一項是第 3 章的 4n²d，causal mask 去掉一半，再乘上 80 層；兩項加起來除以算力（下表的 PFLOP 是 10<sup>15</sup> 次運算）：</p>
+              <p id="i4-1"><b>FLOPs 決定 Prefill 的時間。</b>Prefill 要替 prompt 的每個 token 做一次完整的運算，再加上 attention 的分數。前一項是每個 token 約 2N 次運算乘上 n 個 token；後一項是第 3 章的 4n²d，causal mask 去掉一半，再乘上 80 層；兩項加起來除以算力：</p>
               <figure class="file"><figcaption>prefill 的時間（算力用到 100% 的下限）</figcaption><pre><code>prefill 的時間 ≥ (2N × n + 2 × n² × d × L) ÷ 算力
 # 2N × n          每個 token 走過所有參數，約 2N 次運算，共 n 個 token
 # 2 × n² × d × L  attention 的分數與加權：每層 4n²d，causal mask 去掉一半，共 L 層
 # 算力            2 張 H200 合計 1,978 TFLOP/s</code></pre></figure>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Prompt 長度 n</th><th>2N × n</th><th>Attention</th><th>合計</th><th>時間</th><th>Attention 佔</th></tr></thead>
-                <tbody>
-                  <tr><td>1K</td><td>0.14 PFLOP</td><td>0.001</td><td>0.14</td><td>0.07 秒</td><td>1%</td></tr>
-                  <tr><td>8K</td><td>1.16</td><td>0.09</td><td>1.24</td><td>0.63 秒</td><td>7%</td></tr>
-                  <tr><td>32K</td><td>4.62</td><td>1.41</td><td>6.03</td><td>3.05 秒</td><td>23%</td></tr>
-                  <tr><td><b>80K</b></td><td>11.29</td><td>8.39</td><td>19.68</td><td><strong>9.95 秒</strong></td><td>43%</td></tr>
-                  <tr><td>128K</td><td>18.50</td><td>22.52</td><td>41.01</td><td>20.7 秒</td><td><strong>55%</strong></td></tr>
-                </tbody>
-              </table></div>
-              <p>80K token 的 prompt 至少要 <strong>9.95 秒</strong>才看得到第一個字。這是算力用到 100% 的下限，實際會更慢。表也顯示 attention 的份量：prompt 短時可以忽略，128K 時超過一半，因為它隨 n² 成長。</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 270" role="img" aria-label="照比例的橫條：prompt 越長，prefill 的時間越多花在 attention。每條分兩段，青色是每個 token 走過所有參數的運算（2N × n），深紅色是 attention 的分數與加權，隨 n² 成長。Prompt 1K 要 0.07 秒，attention 佔 1%；8K 要 0.63 秒，佔 7%；32K 要 3.05 秒，佔 23%；80K 要 9.95 秒，佔 43%；128K 要 20.7 秒，佔 55%，超過一半。">
+                  <defs><marker id="l9v-prefill-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-prefill-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">Prompt 越長，prefill 的時間越多花在 attention</text>
+                  <rect x="14" y="36" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="32" y="47" class="dg-c">每個 token 走過所有參數（2N × n）</text>
+                  <rect x="290" y="36" width="12" height="12" rx="2" class="dg-n-focus"/>
+                  <text x="308" y="47" class="dg-c">attention 的分數與加權（隨 n² 成長）</text>
+                  <text x="14" y="86" class="dg-cb">prompt 1K</text>
+                  <rect x="110" y="66" width="1.5" height="28" class="dg-n-a"/>
+                  <text x="120.4" y="85" class="dg-cb">0.07 秒，attention 佔 1%</text>
+                  <text x="14" y="126" class="dg-cb">prompt 8K</text>
+                  <rect x="110" y="106" width="11.3" height="28" class="dg-n-a"/>
+                  <rect x="121.3" y="106" width="0.9" height="28" class="dg-n-focus"/>
+                  <text x="131.2" y="125" class="dg-cb">0.63 秒，attention 佔 7%</text>
+                  <text x="14" y="166" class="dg-cb">prompt 32K</text>
+                  <rect x="110" y="146" width="45.1" height="28" class="dg-n-a"/>
+                  <rect x="155.1" y="146" width="13.7" height="28" class="dg-n-focus"/>
+                  <text x="177.8" y="165" class="dg-cb">3.05 秒，attention 佔 23%</text>
+                  <text x="14" y="206" class="dg-cb">prompt 80K</text>
+                  <rect x="110" y="186" width="110.1" height="28" class="dg-n-a"/>
+                  <rect x="220.1" y="186" width="81.8" height="28" class="dg-n-focus"/>
+                  <text x="310.9" y="205" class="dg-cb">9.95 秒，attention 佔 43%</text>
+                  <text x="14" y="246" class="dg-cb">prompt 128K</text>
+                  <rect x="110" y="226" width="180.4" height="28" class="dg-n-a"/>
+                  <rect x="290.4" y="226" width="219.6" height="28" class="dg-n-focus"/>
+                  <text x="519.0" y="245" class="dg-k">20.7 秒，attention 佔 55%</text>
+                </svg>
+              </div>
+              <figcaption>Llama 3 70B、BF16、2 張 H200，算力用到 100% 的下限。80K 是 80,000 個 token，其他的 K 以 1,024 計。</figcaption>
+            </figure>
               <p id="i4-2"><b>Weights 的大小決定 Decode 一步的時間：所以 Decode 要 batch。</b>Decode 每一步都要把 141 GB 的權重從記憶體讀一遍，才能替每個 request 算出 1 個 token。2 張 H200 每秒讀 9.6 TB，讀一遍要 14.7 毫秒，所以 batch 只有 1 個 request 時，<strong>一個 request 每秒最多約 68 個 token</strong>，算力再強也一樣。<strong>這就是 decode 必須 batch 的原因</strong>：<strong>同一份權重讀一次，batch 裡每個 request 都能用</strong>；但每個 request 的 KV cache 各是一份，要各讀各的，分攤不掉。為什麼 GPU 算得快、讀得慢，見 GPU Basics〈<a href="l10.html#i3">Decode</a>〉。</p>
               <p id="i4-3"><b>KV cache 決定 token 預算：人數 × 每人的 context 長度。</b>GPU 記憶體要放兩樣東西：權重一份，加上每個 request 自己的 KV cache。B 個 request、每個 n 個 token：</p>
               <figure class="file"><figcaption>需要的記憶體</figcaption><pre><code>需要的記憶體 = W + B × n × KV
 # W   權重，141 GB
 # B   同時服務幾個 request
-# n   每個 request 的 context 長度（token）
+# n   每個 request 的 context 長度（token），下表的 80K 是 80,000
 # KV  每個 token 的 KV cache，327,680 byte</code></pre></figure>
               <div class="table-wrap"><table>
                 <thead><tr><th>情境</th><th>KV cache</th><th>合計</th><th>2 張 H200（282 GB）</th></tr></thead>
@@ -1156,66 +1266,92 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               <figcaption>圖是 Mixtral（Mistral AI 的 MoE model）的設定：8 個 expert 裡挑 2 個。</figcaption>
             </figure>
               <p>Router 是一個小矩陣，替每個 token 給每個 expert 一個分數，挑分數最高的 2 個（top-2），兩個 expert 的輸出再依分數加權相加。同一個 token 在不同層、不同 token 在同一層，都可能挑到不同的 expert。</p>
-              <p id="i5-1"><b>Total 與 Active 參數：各管記憶體與運算。</b>第 4 章的三個數字，在 MoE 上分開看：權重的記憶體看總參數（total）；每個 token 的運算看 active 參數，也就是這個 token 實際用到的幾個 expert，加上每個 token 都要走的 attention 等部分；KV cache 不受影響，因為 MoE 只換掉 FFN，attention 照舊，第 3 章的公式照用。</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Model</th><th>Expert</th><th>Total</th><th>Active／token</th><th>權重（BF16）</th><th>GFLOP／token</th></tr></thead>
-                <tbody>
-                  <tr><td>Llama 2 70B</td><td>dense</td><td>69B</td><td>69B</td><td>138 GB</td><td>138</td></tr>
-                  <tr><td>Mixtral 8x7B</td><td>2 of 8</td><td>46.7B</td><td><strong>12.9B</strong></td><td>93 GB</td><td>26</td></tr>
-                  <tr><td>Llama 3.1 405B</td><td>dense</td><td>405B</td><td>405B</td><td>810 GB</td><td>810</td></tr>
-                  <tr><td>DeepSeek-V3</td><td>9 of 257</td><td>671B</td><td><strong>37B</strong></td><td>1,342 GB</td><td>74</td></tr>
-                </tbody>
-              </table></div>
+              <p id="i5-1"><b>Total 與 Active 參數：各管記憶體與運算。</b>第 4 章的三個數字，在 MoE 上分開看：權重的記憶體看總參數（total）；每個 token 的運算看 active 參數，也就是這個 token 實際用到的幾個 expert，加上每個 token 都要走的 attention 等部分；KV cache 不受影響，因為 MoE 只換掉 FFN，attention 照舊，第 3 章的公式照用。下圖把 MoE 和品質差不多的 dense model 放在一起比：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 346" role="img" aria-label="四個 model 各兩條照比例的橫條，上面是總參數，灰色，決定權重佔多少記憶體（BF16，每個參數 2 byte）；下面是每個 token 用到的 active 參數，青色，決定每個 token 要算多少（約 2 × active）。Llama 2 70B 兩條都是 69B。Mixtral 8x7B 總共 46.7B，active 12.9B。Llama 3.1 405B 兩條都是 405B。DeepSeek-V3 總共 671B，最長；active 只有 37B，總參數是它的約 18 倍，這一條改用深紅標出。">
+                <svg viewBox="0 0 720 372" role="img" aria-label="兩組品質差不多的 model，每個 model 兩條照比例的橫條：灰色是總參數，決定權重佔多少記憶體（BF16，每個參數 2 byte）；青色是每個 token 用到的 active 參數，決定每個 token 要算多少（約 2 × active）。第一組：Llama 2 70B（dense）總參數和 active 都是 69B，138 GB、每個 token 138 GFLOP；Mixtral 8x7B（2 of 8）總共 46.7B、93 GB，比 Llama 2 少三成，active 12.9B、26 GFLOP，約是 Llama 2 的五分之一。第二組：Llama 3.1 405B（dense）都是 405B，810 GB、810 GFLOP；DeepSeek-V3（9 of 257）總共 671B、1,342 GB，是 Llama 3.1 的 1.7 倍，用深紅標出，active 只有 37B、74 GFLOP，約是 Llama 3.1 的十一分之一。">
                   <defs><marker id="l9v-active-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-active-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">和品質差不多的 dense model 比，MoE 的運算少很多，記憶體有少有多</text>
                   <rect x="14" y="35" width="12" height="12" rx="2" class="dg-n-n"/>
-                  <text x="32" y="46" class="dg-c">總參數：權重佔多少記憶體（BF16，每個參數 2 byte）</text>
-                  <rect x="14" y="55" width="12" height="12" rx="2" class="dg-n-a"/>
-                  <text x="32" y="66" class="dg-c">active 參數：每個 token 要算多少（約 2 × active）</text>
-                  <text x="14" y="104" class="dg-cb">Llama 2 70B</text>
-                  <text x="14" y="122" class="dg-c">dense</text>
-                  <rect x="160" y="82" width="41.4" height="22" rx="2" class="dg-n-n"/>
-                  <text x="209.4" y="98" class="dg-cb">69B · 138 GB</text>
-                  <rect x="160" y="108" width="41.4" height="22" rx="2" class="dg-n-a"/>
-                  <text x="209.4" y="124" class="dg-cb">69B · 138 GFLOP／token</text>
-                  <text x="14" y="168" class="dg-cb">Mixtral 8x7B</text>
-                  <text x="14" y="186" class="dg-c">2 of 8</text>
-                  <rect x="160" y="146" width="28" height="22" rx="2" class="dg-n-n"/>
-                  <text x="196" y="162" class="dg-cb">46.7B · 93 GB</text>
-                  <rect x="160" y="172" width="7.7" height="22" rx="2" class="dg-n-a"/>
-                  <text x="175.7" y="188" class="dg-cb">12.9B · 26 GFLOP／token</text>
-                  <text x="14" y="232" class="dg-cb">Llama 3.1 405B</text>
-                  <text x="14" y="250" class="dg-c">dense</text>
-                  <rect x="160" y="210" width="243" height="22" rx="2" class="dg-n-n"/>
-                  <text x="411" y="226" class="dg-cb">405B · 810 GB</text>
-                  <rect x="160" y="236" width="243" height="22" rx="2" class="dg-n-a"/>
-                  <text x="411" y="252" class="dg-cb">405B · 810 GFLOP／token</text>
-                  <text x="14" y="296" class="dg-cb">DeepSeek-V3</text>
-                  <text x="14" y="314" class="dg-c">9 of 257</text>
-                  <rect x="160" y="274" width="402.6" height="22" rx="2" class="dg-n-n"/>
-                  <text x="570.6" y="290" class="dg-cb">671B · 1,342 GB</text>
-                  <rect x="160" y="300" width="22.2" height="22" rx="2" class="dg-n-focus"/>
-                  <text x="190.2" y="316" class="dg-k">37B · 74 GFLOP／token：總參數是它的約 18 倍</text>
-                  <text x="14" y="22" class="dg-h">記憶體看總參數，運算看 active 參數</text>
+                  <text x="32" y="46" class="dg-c">總參數：權重佔多少記憶體（每個參數 2 byte）</text>
+                  <rect x="360" y="35" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="378" y="46" class="dg-c">active 參數：每個 token 要算多少（約 2 × active）</text>
+                  <rect x="4" y="62" width="712" height="144" rx="6" class="dg-panel"/>
+                  <rect x="4" y="216" width="712" height="144" rx="6" class="dg-panel"/>
+                  <text x="14" y="90" class="dg-cb">Llama 2 70B</text>
+                  <text x="14" y="110" class="dg-c">dense</text>
+                  <rect x="150" y="72" width="29.0" height="24" rx="2" class="dg-n-n"/>
+                  <text x="187.0" y="89" class="dg-cb">69B · 138 GB</text>
+                  <rect x="150" y="100" width="29.0" height="24" rx="2" class="dg-n-a"/>
+                  <text x="187.0" y="117" class="dg-cb">69B · 138 GFLOP／token</text>
+                  <text x="14" y="156" class="dg-cb">Mixtral 8x7B</text>
+                  <text x="14" y="176" class="dg-c">2 of 8</text>
+                  <rect x="150" y="138" width="19.6" height="24" rx="2" class="dg-n-n"/>
+                  <text x="177.6" y="155" class="dg-cb">46.7B · 93 GB，比 Llama 2 少三成</text>
+                  <rect x="150" y="166" width="5.4" height="24" rx="2" class="dg-n-a"/>
+                  <text x="163.4" y="183" class="dg-cb">12.9B · 26 GFLOP／token，約 Llama 2 的五分之一</text>
+                  <text x="14" y="244" class="dg-cb">Llama 3.1 405B</text>
+                  <text x="14" y="264" class="dg-c">dense</text>
+                  <rect x="150" y="226" width="170.1" height="24" rx="2" class="dg-n-n"/>
+                  <text x="328.1" y="243" class="dg-cb">405B · 810 GB</text>
+                  <rect x="150" y="254" width="170.1" height="24" rx="2" class="dg-n-a"/>
+                  <text x="328.1" y="271" class="dg-cb">405B · 810 GFLOP／token</text>
+                  <text x="14" y="310" class="dg-cb">DeepSeek-V3</text>
+                  <text x="14" y="330" class="dg-c">9 of 257</text>
+                  <rect x="150" y="292" width="281.8" height="24" rx="2" class="dg-n-focus"/>
+                  <text x="439.8" y="309" class="dg-k">671B · 1,342 GB，是 Llama 3.1 的 1.7 倍</text>
+                  <rect x="150" y="320" width="15.5" height="24" rx="2" class="dg-n-a"/>
+                  <text x="173.5" y="337" class="dg-cb">37B · 74 GFLOP／token，約 Llama 3.1 的十一分之一</text>
                 </svg>
               </div>
-              <figcaption>數字取自上表，長條照比例；深紅是總參數和 active 參數差最多的 DeepSeek-V3。</figcaption>
+              <figcaption>品質差不多是依各自論文的 benchmark；長條照比例。9 of 257 是 1 個每次都跑的 shared expert，加上 256 選 8。</figcaption>
             </figure>
-              <p>依各自論文的 benchmark，Mixtral 的品質和 Llama 2 70B 差不多，<strong>運算只要約五分之一</strong>，記憶體也少三成；DeepSeek-V3 和 Llama 3.1 405B 不相上下，運算約十一分之一，<strong>記憶體卻是 1.7 倍</strong>。Mixtral 的論文也寫明這個分工：<strong>active 參數決定推論的運算，總參數決定記憶體</strong>。DeepSeek-V3 的 9 of 257 是 1 個每次都跑的 shared expert，加上從 256 個裡挑 8 個。</p>
-              <p id="i5-2"><b>MoE 的適用條件：記憶體夠、要每個 token 算得快。</b>MoE 常被說成拿記憶體換運算，那是和每個 token 運算量相同的 dense model 比：同樣的運算，MoE 要放的參數是它的 3.6 倍（Mixtral）到 18 倍（DeepSeek-V3）。和品質相近的 dense model 比，運算少很多，記憶體則有多有少，就是上一段的 Mixtral 和 DeepSeek-V3。所以記憶體夠、要的是每個 token 算得快，例如 prefill 很重、要高 throughput 時，它划算；<strong>GPU 記憶體有限、必須放進固定幾張卡時，總參數就是門檻</strong>，active 再小也幫不上。</p>
-              <p id="i5-3"><b>MoE 的 Decode：batch 越大，要讀的 expert 越多。</b>第 4 章說 decode 每一步都要讀權重。Batch 裡只有 1 個 request 時，這一步只有 1 個 token，每一層只讀它挑中的 expert；但 batch 裡的 token 各挑各的，挑中的 expert 加起來會變多。假設 router 平均分配，每一層至少有一個 token 挑中的 expert 比例如下（本文的推算）：</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>batch 裡的 token 數</th><th>Mixtral（8 選 2）</th><th>DeepSeek-V3（256 選 8）</th></tr></thead>
-                <tbody>
-                  <tr><td>1</td><td>25%</td><td>3%</td></tr>
-                  <tr><td>8</td><td><strong>90%</strong></td><td>22%</td></tr>
-                  <tr><td>32</td><td>100%</td><td>64%</td></tr>
-                  <tr><td>128</td><td>100%</td><td><strong>98%</strong></td></tr>
-                </tbody>
-              </table></div>
-              <p><strong>所以 MoE 在 decode 省下的讀取量，batch 一大就縮小</strong>，最後和 dense model 一樣要讀全部權重；運算的節省不受影響，因為每個 token 還是只算 2 個 expert。<strong>MoE 的好處要看你的 batch 多大</strong>，自架、同時只有幾個人用時，它在 decode 也快。另一面在 GPU Basics〈<a href="l10.html#i3-5">MoE 的 batching</a>〉：batch 被分給各個 expert，每個 expert 的權重讀一次，只給分到的那一小部分 token 用，<strong>要很大的總 batch，GPU 的算力才用得滿</strong>。</p>
+              <p id="i5-2"><b>MoE 的適用條件：記憶體夠、要每個 token 算得快。</b>和品質相近的 dense model 比，MoE 每個 token 的運算少很多，記憶體卻不一定少：上圖的 Mixtral 比較少，DeepSeek-V3 比較多。所以記憶體夠、卡在運算時它划算。例如第 4 章圖上 8K 的 prompt，prefill 有 93% 的時間花在每個 token 走過的參數，MoE 省的就是這一段；prompt 越長，attention 佔得越多，省到的比例就越小。反過來，<strong>GPU 記憶體有限、必須放進固定幾張卡時，總參數就是門檻</strong>，active 再小也幫不上。</p>
+              <p id="i5-3"><b>MoE 的 Decode：batch 越大，要讀的 expert 越多。</b>第 4 章說 decode 每一步都要讀權重。Batch 裡只有 1 個 request 時，這一步只有 1 個 token，每一層只讀它挑中的 expert；但 batch 裡的 token 各挑各的，挑中的 expert 加起來會變多。每一層至少有一個 token 挑中的 expert 比例如下：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 300" role="img" aria-label="折線圖：batch 越大，MoE 在 decode 省下的讀取越少。橫軸是 batch 裡的 token 數，1、8、32、128，對數刻度；縱軸是一層的 expert 有幾成要讀，0 到 100%。上方灰色虛線是 100%，和 dense model 一樣，權重全部要讀。青色線是 Mixtral（8 選 2）：25%、90%、100%、100%。深紅線是 DeepSeek-V3（256 選 8）：3%、22%、64%、98%。兩條線最後都貼近虛線。">
+                  <defs><marker id="l9v-moeread-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-moeread-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">Batch 越大，MoE 在 decode 省下的讀取越少</text>
+                  <text x="14" y="50" class="dg-cb">一層的 expert 有幾成要讀</text>
+                  <path d="M80,250.0 L560,250.0" class="dg-soft-link"/>
+                  <text x="72" y="254.0" text-anchor="end" class="dg-mn">0%</text>
+                  <path d="M80,165.0 L560,165.0" class="dg-soft-link dg-dash"/>
+                  <text x="72" y="169.0" text-anchor="end" class="dg-mn">50%</text>
+                  <path d="M80,80.0 L560,80.0" class="dg-soft-link dg-dash"/>
+                  <text x="72" y="84.0" text-anchor="end" class="dg-mn">100%</text>
+                  <text x="568" y="78.0" class="dg-cb">和 dense model</text>
+                  <text x="568" y="96.0" class="dg-cb">一樣，全部要讀</text>
+                  <text x="110" y="270" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="290" y="270" text-anchor="middle" class="dg-mn">8</text>
+                  <text x="410" y="270" text-anchor="middle" class="dg-mn">32</text>
+                  <text x="530" y="270" text-anchor="middle" class="dg-mn">128</text>
+                  <text x="320" y="291" text-anchor="middle" class="dg-c">batch 裡的 token 數（對數刻度）</text>
+                  <path d="M110,207.5 L290,97.0 L410,80.0 L530,80.0" class="dg-link"/>
+                  <path d="M110,244.9 L290,212.6 L410,141.2 L530,83.4" class="dg-link-key"/>
+                  <circle cx="110" cy="207.5" r="4.5" class="dg-fill-link"/>
+                  <circle cx="290" cy="97.0" r="4.5" class="dg-fill-link"/>
+                  <circle cx="410" cy="80.0" r="4.5" class="dg-fill-link"/>
+                  <circle cx="530" cy="80.0" r="4.5" class="dg-fill-link"/>
+                  <circle cx="110" cy="244.9" r="4.5" class="dg-fill-key"/>
+                  <circle cx="290" cy="212.6" r="4.5" class="dg-fill-key"/>
+                  <circle cx="410" cy="141.2" r="4.5" class="dg-fill-key"/>
+                  <circle cx="530" cy="83.4" r="4.5" class="dg-fill-key"/>
+                  <text x="110" y="195.5" text-anchor="middle" class="dg-cb">25%</text>
+                  <text x="296" y="119.0" text-anchor="start" class="dg-cb">90%</text>
+                  <text x="410" y="70.0" text-anchor="middle" class="dg-cb">100%</text>
+                  <text x="530" y="70.0" text-anchor="middle" class="dg-cb">100%</text>
+                  <text x="110" y="234.9" text-anchor="middle" class="dg-k">3%</text>
+                  <text x="290" y="200.6" text-anchor="middle" class="dg-k">22%</text>
+                  <text x="424" y="149.2" text-anchor="start" class="dg-k">64%</text>
+                  <text x="530" y="107.4" text-anchor="middle" class="dg-k">98%</text>
+                  <text x="200" y="108" text-anchor="end" class="dg-cb">Mixtral（8 選 2）</text>
+                  <text x="424" y="190" class="dg-k">DeepSeek-V3（256 選 8）</text>
+                </svg>
+              </div>
+              <figcaption>本文的推算，假設 router 平均分配。</figcaption>
+            </figure>
+              <p><strong>MoE 的好處要看你的 batch 多大</strong>。自架、同時只有兩三個人用時，每一步只讀一部分的 expert，decode 也快。Batch 大了，讀取省不到，剩下運算還省：每個 token 一樣只算它挑中的那幾個 expert。</p>
             </div>
           </div>
 <div class="idea" id="i6">
@@ -1708,15 +1844,72 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
             </figure>
               <p id="i7-2"><b>每 token KV cache 的公式沒算到的：sliding window 與 linear attention 的固定開銷、FP8 的存法。</b>表只算隨長度成長的部分。gpt-oss-120b 的 sliding 層和 Qwen3-Next 的 Gated DeltaNet state 各另佔一筆固定的記憶體（每個 request 分別約 4.5 MiB、36 MiB，後者相當於 Llama 3 70B 一百多個 token 的 KV cache），<strong>所以 context 只有幾百個 token 時，它們的優勢不明顯</strong>。DeepSeek-V3.2 在開源的 serving engine vLLM（把 model 跑成服務的軟體）上可以改用 FP8 存，依 <a href="https://vllm.ai/blog/2025-09-29-deepseek-v3-2" target="_blank" rel="noopener">vLLM 2025-09 的說明</a>每個 token 約 39 KiB，不到表中 68.6 KiB 的六成。</p>
               <p id="i7-3"><b>選 model：每個 token 的 KV cache 和參數量一樣重要。</b>本文的判斷是，這個差距會改變選擇：拿 Qwen3-32B 和 Qwen3-Next-80B-A3B 比，在 2 張 H200（282 GB）上放 128K 的 request：</p>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Model</th><th>權重（BF16）</th><th>一個 128K request 的 KV cache</th><th>扣掉權重後放得下</th></tr></thead>
-                <tbody>
-                  <tr><td><b>Qwen3-32B</b></td><td>65.6 GB</td><td>34.4 GB</td><td>6 個</td></tr>
-                  <tr><td><b>Qwen3-Next-80B-A3B</b></td><td>約 160 GB</td><td>3.2 GB</td><td>約 37 個</td></tr>
-                </tbody>
-              </table></div>
-              <p><strong>要同時跑很多長 context 的 agent，比較大的 model 反而放得下比較多人</strong>。</p>
-              <p>這張表只算記憶體，不是對照實驗：<strong>品質、serving engine 對新架構的支援、固定 state 的開銷，都要另外驗證</strong>。表格會過時，公式不會。</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 226" role="img" aria-label="兩條一樣長的橫條，總長都是 2 張 H200 的 282 GB，照比例切開。Qwen3-32B：權重 65.6 GB，藍色，剩下的放得下 6 個 request，每個 128K request 的 KV cache 是 34.4 GB，粉色。Qwen3-Next-80B-A3B：權重約 163 GB，藍色，比較大，但每個 128K request 的 KV cache 只有 3.2 GB，剩下的放得下約 37 個，深紅色。所以權重比較大的 model，反而放得下比較多長 context 的 request。">
+                  <defs><marker id="l9v-fit-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-fit-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">權重比較大的 model，反而放得下比較多長 context 的 request</text>
+                  <text x="14" y="56" class="dg-cb">Qwen3-32B</text>
+                  <rect x="14" y="64" width="570" height="34" rx="6" class="dg-panel"/>
+                  <rect x="14" y="64" width="132.6" height="34" rx="4" class="dg-n-c"/>
+                  <text x="80.3" y="86.0" text-anchor="middle" class="dg-ls">權重 65.6 GB</text>
+                  <rect x="147.6" y="64" width="68.1" height="34" class="dg-n-d"/>
+                  <rect x="217.1" y="64" width="68.1" height="34" class="dg-n-d"/>
+                  <rect x="286.7" y="64" width="68.1" height="34" class="dg-n-d"/>
+                  <rect x="356.2" y="64" width="68.1" height="34" class="dg-n-d"/>
+                  <rect x="425.7" y="64" width="68.1" height="34" class="dg-n-d"/>
+                  <rect x="495.3" y="64" width="68.1" height="34" class="dg-n-d"/>
+                  <text x="148.6" y="116" class="dg-c">一格是一個 128K request 的 KV cache，34.4 GB</text>
+                  <text x="14" y="146" class="dg-cb">Qwen3-Next-80B-A3B</text>
+                  <rect x="14" y="154" width="570" height="34" rx="6" class="dg-panel"/>
+                  <rect x="14" y="154" width="328.8" height="34" rx="4" class="dg-n-c"/>
+                  <text x="178.4" y="176.0" text-anchor="middle" class="dg-ls">權重約 163 GB</text>
+                  <rect x="342.8" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="349.3" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="355.8" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="362.3" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="368.8" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="375.3" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="381.8" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="388.3" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="394.8" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="401.4" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="407.9" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="414.4" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="420.9" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="427.4" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="433.9" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="440.4" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="446.9" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="453.4" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="460.0" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="466.5" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="473.0" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="479.5" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="486.0" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="492.5" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="499.0" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="505.5" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="512.0" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="518.6" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="525.1" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="531.6" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="538.1" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="544.6" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="551.1" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="557.6" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="564.1" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="570.6" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <rect x="577.2" y="154" width="5.1" height="34" class="dg-n-focus"/>
+                  <text x="342.8" y="206" class="dg-c">一格是一個 128K request 的 KV cache，3.2 GB</text>
+                  <text x="594" y="86" class="dg-cb">6 個 request</text>
+                  <text x="594" y="176" class="dg-k">約 37 個 request</text>
+                  <text x="584" y="56" text-anchor="end" class="dg-mn">282 GB</text>
+                </svg>
+              </div>
+              <figcaption>兩條的總長都是 2 張 H200 的 282 GB；權重以 BF16 計，長條照比例。</figcaption>
+            </figure>
+              <p>這張圖只算記憶體，不是對照實驗：<strong>品質、serving engine 對新架構的支援、固定 state 的開銷，都要另外驗證</strong>。表格會過時，公式不會。</p>
             </div>
           </div>
 <div class="idea" id="i8">
@@ -1860,60 +2053,62 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               <p id="i8-4"><b>繁體中文的 token 數：實測一個字約 0.7 到 0.9 個 token。</b>本文拿這個站前八份講義的正文，拿掉英文和數字後剩 50,315 個中文字，用六個 tokenizer 各切一次（0.7 到 0.9 是現在還在用的五個，2023 年的 cl100k_base 是 1.36）；同一段再用 OpenCC 轉成簡體，比較繁簡的差別：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 410" role="img" aria-label="照比例的橫條：每個中文字平均幾個 token，每個 tokenizer 兩條，上面是繁體，深紅；下面是同一段轉成簡體，青色。cl100k_base 繁體 1.36、簡體 1.10。o200k_base 0.91、0.79。Llama 3 0.89、0.81。Qwen3 0.77、0.69。Gemma 3 0.76、0.72。DeepSeek-V3 0.71、0.64。最下面一條是英文的參考值，每個字元約 0.3 個 token。">
+                <svg viewBox="0 0 720 408" role="img" aria-label="照比例的橫條：每個中文字平均幾個 token，每個 tokenizer 兩條，上面深紅是繁體，下面青色是同一段轉成簡體；六個 tokenizer 都是繁體比較多。cl100k_base（GPT-4，2023）繁體 1.36、簡體 1.10，繁體多 23%。o200k_base（GPT-4o，2024）0.91、0.79，多 16%。Llama 3 是 0.89、0.81，多 9%。Qwen3 是 0.77、0.69，多 12%。Gemma 3 是 0.76、0.72，多 6%。DeepSeek-V3 是 0.71、0.64，多 11%。最下面一條是英文的參考值，每個字元約 0.3 個 token。">
                   <defs><marker id="l9v-zhrate-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-zhrate-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="22" class="dg-cb">每個字幾個 token（50,315 個字，照比例）　深紅：繁體　青色：同一段轉簡體</text>
+                  <text x="14" y="22" class="dg-h">同一段文字，繁體切出的 token 都比簡體多</text>
+                  <rect x="330" y="11" width="12" height="12" rx="2" class="dg-n-focus"/>
+                  <text x="348" y="22" class="dg-c">繁體</text>
+                  <rect x="396" y="11" width="12" height="12" rx="2" class="dg-n-a"/>
+                  <text x="414" y="22" class="dg-c">同一段轉成簡體</text>
+                  <text x="706" y="22" text-anchor="end" class="dg-c">每個字幾個 token</text>
                   <text x="14" y="56" class="dg-cb">cl100k_base</text>
-                  <text x="14" y="74" class="dg-c">GPT-4</text>
-                  <rect x="150" y="38" width="447.2" height="20" rx="2" class="dg-n-focus"/>
-                  <text x="605.2" y="53" class="dg-k">1.36</text>
-                  <rect x="150" y="62" width="362.6" height="20" rx="2" class="dg-n-a"/>
-                  <text x="520.6" y="77" class="dg-cb">1.10</text>
+                  <text x="14" y="74" class="dg-c">GPT-4（2023）</text>
+                  <rect x="150" y="38" width="408.0" height="20" rx="2" class="dg-n-focus"/>
+                  <text x="566.0" y="53" class="dg-k">1.36，比簡體多 23%</text>
+                  <rect x="150" y="62" width="330.0" height="20" rx="2" class="dg-n-a"/>
+                  <text x="488.0" y="77" class="dg-cb">1.10</text>
                   <text x="14" y="112" class="dg-cb">o200k_base</text>
-                  <text x="14" y="130" class="dg-c">GPT-4o</text>
-                  <rect x="150" y="94" width="301" height="20" rx="2" class="dg-n-focus"/>
-                  <text x="459" y="109" class="dg-k">0.91</text>
-                  <rect x="150" y="118" width="260" height="20" rx="2" class="dg-n-a"/>
-                  <text x="418" y="133" class="dg-cb">0.79</text>
+                  <text x="14" y="130" class="dg-c">GPT-4o（2024）</text>
+                  <rect x="150" y="94" width="273.0" height="20" rx="2" class="dg-n-focus"/>
+                  <text x="431.0" y="109" class="dg-k">0.91，比簡體多 16%</text>
+                  <rect x="150" y="118" width="237.0" height="20" rx="2" class="dg-n-a"/>
+                  <text x="395.0" y="133" class="dg-cb">0.79</text>
                   <text x="14" y="168" class="dg-cb">Llama 3</text>
-                  <rect x="150" y="150" width="293" height="20" rx="2" class="dg-n-focus"/>
-                  <text x="451" y="165" class="dg-k">0.89</text>
-                  <rect x="150" y="174" width="268.7" height="20" rx="2" class="dg-n-a"/>
-                  <text x="426.7" y="189" class="dg-cb">0.81</text>
+                  <rect x="150" y="150" width="267.0" height="20" rx="2" class="dg-n-focus"/>
+                  <text x="425.0" y="165" class="dg-k">0.89，比簡體多 9%</text>
+                  <rect x="150" y="174" width="243.0" height="20" rx="2" class="dg-n-a"/>
+                  <text x="401.0" y="189" class="dg-cb">0.81</text>
                   <text x="14" y="224" class="dg-cb">Qwen3</text>
-                  <rect x="150" y="206" width="255.3" height="20" rx="2" class="dg-n-focus"/>
-                  <text x="413.3" y="221" class="dg-k">0.77</text>
-                  <rect x="150" y="230" width="228.3" height="20" rx="2" class="dg-n-a"/>
-                  <text x="386.3" y="245" class="dg-cb">0.69</text>
+                  <rect x="150" y="206" width="231.0" height="20" rx="2" class="dg-n-focus"/>
+                  <text x="389.0" y="221" class="dg-k">0.77，比簡體多 12%</text>
+                  <rect x="150" y="230" width="207.0" height="20" rx="2" class="dg-n-a"/>
+                  <text x="365.0" y="245" class="dg-cb">0.69</text>
                   <text x="14" y="280" class="dg-cb">Gemma 3</text>
-                  <rect x="150" y="262" width="250.8" height="20" rx="2" class="dg-n-focus"/>
-                  <text x="408.8" y="277" class="dg-k">0.76</text>
-                  <rect x="150" y="286" width="237.4" height="20" rx="2" class="dg-n-a"/>
-                  <text x="395.4" y="301" class="dg-cb">0.72</text>
+                  <rect x="150" y="262" width="228.0" height="20" rx="2" class="dg-n-focus"/>
+                  <text x="386.0" y="277" class="dg-k">0.76，比簡體多 6%</text>
+                  <rect x="150" y="286" width="216.0" height="20" rx="2" class="dg-n-a"/>
+                  <text x="374.0" y="301" class="dg-cb">0.72</text>
                   <text x="14" y="336" class="dg-cb">DeepSeek-V3</text>
-                  <rect x="150" y="318" width="234.6" height="20" rx="2" class="dg-n-focus"/>
-                  <text x="392.6" y="333" class="dg-k">0.71</text>
-                  <rect x="150" y="342" width="212.1" height="20" rx="2" class="dg-n-a"/>
-                  <text x="370.1" y="357" class="dg-cb">0.64</text>
-                  <text x="14" y="390" class="dg-cb">英文（參考）</text>
-                  <rect x="150" y="374" width="99" height="20" rx="2" class="dg-n-n"/>
-                  <text x="257" y="389" class="dg-cb">約 0.3（每個 token 3.7 到 4.0 個字元）</text>
+                  <rect x="150" y="318" width="213.0" height="20" rx="2" class="dg-n-focus"/>
+                  <text x="371.0" y="333" class="dg-k">0.71，比簡體多 11%</text>
+                  <rect x="150" y="342" width="192.0" height="20" rx="2" class="dg-n-a"/>
+                  <text x="350.0" y="357" class="dg-cb">0.64</text>
+                  <text x="14" y="389" class="dg-cb">英文（參考）</text>
+                  <rect x="150" y="374" width="90" height="20" rx="2" class="dg-n-n"/>
+                  <text x="248" y="389" class="dg-cb">約 0.3（每個 token 3.7 到 4.0 個字元）</text>
                 </svg>
               </div>
-              <figcaption>一個中文字要幾個 token？本文實測：語料是本站前八份講義的正文，拿掉英文與數字後剩 50,315 個字；簡體是同一段用 OpenCC 轉換。英文的參考值用一份英文筆記量。</figcaption>
+              <figcaption>本文實測；英文的參考值用一份英文筆記量。</figcaption>
             </figure>
+              <p>和別處查得到的數字比，量級一致。本文的語料是技術文章，拿掉英文術語後句子不完整，所以也只看量級：</p>
               <div class="table-wrap"><table>
-                <thead><tr><th>Tokenizer<br><small>用在</small></th><th>繁體<br>token／字</th><th>簡體</th><th>繁體多</th></tr></thead>
+                <thead><tr><th>來源</th><th>它說一個中文字幾個 token</th><th>本文量到的</th></tr></thead>
                 <tbody>
-                  <tr><td>cl100k_base<br><small>GPT-4（2023）</small></td><td>1.36</td><td>1.10</td><td>23%</td></tr>
-                  <tr><td>o200k_base<br><small>GPT-4o（2024）</small></td><td>0.91</td><td>0.79</td><td>16%</td></tr>
-                  <tr><td>Llama 3<br><small>Llama 3 系列</small></td><td><strong>0.89</strong></td><td>0.81</td><td>9%</td></tr>
-                  <tr><td>Qwen3<br><small>Qwen3 系列</small></td><td>0.77</td><td>0.69</td><td>12%</td></tr>
-                  <tr><td>Gemma 3<br><small>Gemma 3 系列</small></td><td>0.76</td><td>0.72</td><td>6%</td></tr>
-                  <tr><td>DeepSeek-V3<br><small>DeepSeek-V3 系列</small></td><td><strong>0.71</strong></td><td>0.64</td><td>11%</td></tr>
+                  <tr><td><a href="https://api-docs.deepseek.com/quick_start/token_usage" target="_blank" rel="noopener">DeepSeek 的官方文件</a></td><td>約 0.6</td><td>DeepSeek-V3：繁體 0.71、簡體 0.64</td></tr>
+                  <tr><td><a href="https://docs.platform.qianwenai.com/developer-guides/run-and-scale/token-counting" target="_blank" rel="noopener">Qwen 的官方文件</a></td><td>約 0.67</td><td>Qwen3：繁體 0.77、簡體 0.69</td></tr>
+                  <tr><td><a href="https://arxiv.org/abs/2404.00862" target="_blank" rel="noopener">Bailong 論文</a>（2024，另一份繁體語料）</td><td>約 1.4</td><td>cl100k_base（GPT-4）：繁體 1.36</td></tr>
                 </tbody>
               </table></div>
-              <p>這和查得到的經驗值對得上：<a href="https://api-docs.deepseek.com/quick_start/token_usage" target="_blank" rel="noopener">DeepSeek</a> 與 <a href="https://docs.platform.qianwenai.com/developer-guides/run-and-scale/token-counting" target="_blank" rel="noopener">Qwen</a> 的官方文件給的中文經驗值是每個字 0.6 到 0.67 個 token，和上表簡體那一欄相近；2024 年的 <a href="https://arxiv.org/abs/2404.00862" target="_blank" rel="noopener">Bailong 論文</a>用另一份繁體語料量 GPT-4 的 tokenizer，換算約 1.4，和 cl100k_base 那一列相近。本文的語料是技術文章，拿掉英文術語後句子不完整，數字當量級看。</p>
               <p id="i8-5"><b>Token 數的影響：估 context 用量、選 model、prompt 用哪種語言。</b></p>
               <ul>
                 <li><b>估算。</b>繁體中文在現在的 tokenizer 上，<strong>1,000 個 token 約 1,100 到 1,400 個字</strong>；一個 128K 的 context window 約放 14 萬到 18 萬字。</li>
@@ -2665,7 +2860,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "Prefix cache 省下的是算力和 TTFT。",
      "at": [
-      "#i1 ¶14",
+      "#i1 ¶13",
       "#i1 圖4 說明"
      ]
     },
@@ -2675,7 +2870,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "Prefix cache 省不下記憶體：命中的那一段 KV 仍要放在 GPU 記憶體裡，decode 時整條 context 的 KV cache 都在 GPU 上。",
      "at": [
       "#i1 ¶13",
-      "#i1 ¶14",
+      "#i1 ¶13",
       "#i1 圖4 說明",
       "#i1 圖4 內容"
      ]
@@ -3151,7 +3346,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "Causal mask 讓 token i 只能讀 j ≤ i 的 token，看不到未來的 token；做法是把分數矩陣對角線右上方設成 −∞。",
      "at": [
       "#i3 ¶4",
-      "#i3 圖2 說明",
       "#i3 圖2 內容"
      ]
     },
@@ -3176,8 +3370,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Softmax 把分數矩陣每一列的分數變成加總為 1 的權重，得到 A。",
      "at": [
-      "#i3 ¶5",
-      "#i3 圖2 說明"
+      "#i3 ¶3",
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -3185,7 +3379,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Attention 的輸出是 O = A × V：每個 token 的輸出，是前面各個 token 的 v 依權重加起來。",
      "at": [
-      "#i3 ¶6"
+      "#i3 ¶3",
+      "#i3 圖2 內容"
      ]
     },
     {
@@ -3230,7 +3425,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "Attention 在每一層、每個 head 都要替每一對 token 算一個分數，n 個 token 就是 n² 個，所以 context 加倍，分數變 4 倍。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶5"
      ]
     },
     {
@@ -3238,7 +3433,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "Attention 每一層約 4n²d 次運算：所有 head 合起來，算分數的 QKᵀ 是 2n²d 次，依權重加總 v 的 AV 也是 2n²d 次。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶5"
      ]
     },
     {
@@ -3246,7 +3441,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "每層 4n²d 是還沒扣 causal mask 的數；causal mask 讓實際要算的約少一半。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶5"
      ]
     },
     {
@@ -3254,7 +3449,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "Attention 的分數矩陣 S 本身有 n² 格，context 一長就存不下。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶5"
      ]
     },
     {
@@ -3262,7 +3457,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "因為完整的 S 存不下，實作上用 FlashAttention 一塊一塊算 softmax，從不存下完整的 S。",
      "at": [
-      "#i3 ¶7"
+      "#i3 ¶5"
      ]
     }
    ]
@@ -3278,7 +3473,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "前面 token 的 k、v 不會變，所以算過一次就存起來、不重算，這就是 KV cache 的由來。",
      "at": [
-      "#i3 ¶8",
+      "#i3 ¶6",
       "#i3 圖3 說明"
      ]
     },
@@ -3287,7 +3482,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "condition",
      "t": "前面 token 的 k、v 不會變，是因為 causal mask 讓 token j 只受 j 之前的 token 影響，後來的 token 改變不了它。",
      "at": [
-      "#i3 ¶8",
+      "#i3 ¶6",
       "#i3 圖3 內容"
      ]
     },
@@ -3296,7 +3491,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Decode 時新的 token 要讀前面全部的 token，需要的是它自己的 q，加上前面每個 token 的 k 和 v。",
      "at": [
-      "#i3 ¶8"
+      "#i3 ¶6"
      ]
     },
     {
@@ -3304,7 +3499,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "有 KV cache 時，每一步 decode 在每一層的 attention 只替 1 個新的 token 算 q、k、v，把新的 k、v 接到 cache 最後，再用 q 讀整份 cache。",
      "at": [
-      "#i3 ¶9",
+      "#i3 ¶7",
       "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
@@ -3314,7 +3509,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "KV cache 省掉的是重算，不是讀取：前面的格子不重算，但每一步 decode 仍要讀整份 cache。",
      "at": [
-      "#i3 ¶9",
+      "#i3 ¶7",
       "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
@@ -3324,7 +3519,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "沒有 KV cache 時，每一步 decode 都要把前面所有 token 重算一遍，生成 n 個 token 的總工作量隨 n² 成長。",
      "at": [
-      "#i3 ¶9"
+      "#i3 ¶7"
      ]
     },
     {
@@ -3332,7 +3527,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "KV cache 是用記憶體換掉重算，代價是每個 token 在每一層都留下一組 k 和 v，一直佔著記憶體到 request 結束。",
      "at": [
-      "#i3 ¶9",
+      "#i3 ¶7",
       "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
@@ -3350,7 +3545,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Multi-head attention（MHA）把 d 切成 H 個 head，每個 head 用自己的 q、k、v 各做一次 attention；所有 head 的輸出接起來，再乘上 WO 混回 d 維。",
      "at": [
-      "#i3 ¶10"
+      "#i3 ¶8"
      ]
     },
     {
@@ -3358,7 +3553,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "misconception",
      "t": "把 attention 切成很多個 head 不會增加運算量，因為 head 的數量乘上每個 head 的維度還是等於 d。",
      "at": [
-      "#i3 ¶10"
+      "#i3 ¶8"
      ]
     },
     {
@@ -3366,7 +3561,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "把 attention 切成 head，改變的是 model 學到什麼：不同的 head 學到不同的讀法，例如有的專看前一個 token，有的看第一個 token，有的看整段 context。",
      "at": [
-      "#i3 ¶10"
+      "#i3 ¶8"
      ]
     },
     {
@@ -3374,7 +3569,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "Llama 3 70B 把 d = 8,192 切成 H = 64 個 head，每個 head 的 q、k、v 是 128 維；64 × 128 = 8,192。",
      "at": [
-      "#i3 ¶10"
+      "#i3 ¶8"
      ]
     }
    ]
@@ -3390,7 +3585,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "KV cache 的大小和 KV head 的數量成正比。",
      "at": [
-      "#i3 ¶11"
+      "#i3 ¶9"
      ]
     },
     {
@@ -3398,7 +3593,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "GQA（grouped-query attention）讓一組 query head 共用一份 k 和 v：query head 的數量不變，要存的 k、v 變少。",
      "at": [
-      "#i3 ¶11",
+      "#i3 ¶9",
       "#i3 圖4 內容"
      ]
     },
@@ -3407,7 +3602,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "MQA（multi-query attention）是所有 query head 共用一份 k 和 v；共用一組 K、V 的 query head 越多，KV cache 越小。",
      "at": [
-      "#i3 ¶11",
+      "#i3 ¶9",
       "#i3 圖4 內容"
      ]
     },
@@ -3416,7 +3611,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "每個 token 的 KV cache = 2 × L × H_kv × d_k × b：K 和 V 兩份、每一層各存一份（L 層）、乘上 KV head 的數量、每個 head 的維度、每個數字的 byte 數。",
      "at": [
-      "#i3 ¶12",
+      "#i3 ¶10",
       "#i3 code1 說明",
       "#i3 code1 內容",
       "#i3 表1 列1 ‹符號›",
@@ -3436,7 +3631,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "misconception",
      "t": "GQA 省的是記憶體，不是運算：query head 的數量沒變，attention 的 n² 個分數一個也沒少。",
      "at": [
-      "#i3 ¶13",
+      "#i3 ¶11",
       "#i3 圖4 內容"
      ]
     },
@@ -3445,7 +3640,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "每個 token 的 KV cache 單看不多，但實際佔用要再乘上 context 的長度和同時服務的人數。",
      "at": [
-      "#i3 ¶13"
+      "#i3 ¶11"
      ]
     },
     {
@@ -3453,7 +3648,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "Llama 3 70B 是 64 個 query head 共用 8 個 KV head，屬於 GQA，KV cache 是每個 query head 各存一份（MHA）的 1/8；公式各項的值是 2、L = 80、H_kv = 8、d_k = 128、b = 2（BF16）。",
      "at": [
-      "#i3 ¶12",
+      "#i3 ¶10",
       "#i3 圖4 內容",
       "#i3 表1 列1 ‹Llama 3 70B›",
       "#i3 表1 列2 ‹Llama 3 70B›",
@@ -3469,7 +3664,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "at": [
       "#i3 code1 說明",
       "#i3 code1 內容",
-      "#i3 ¶13",
+      "#i3 ¶11",
       "#i3 圖4 內容"
      ]
     }
@@ -3593,9 +3788,9 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "用運算次數除以算力算出的 prefill 時間，是算力用到 100% 的下限，實際會更慢。",
      "at": [
-      "#i4 ¶4",
       "#i4 code1 說明",
-      "#i4 code1 內容"
+      "#i4 code1 內容",
+      "#i4 圖3 說明"
      ]
     },
     {
@@ -3603,17 +3798,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "Attention 佔 prefill 運算的比例隨 prompt 變長而上升，因為 attention 那一項隨 n² 成長。",
      "at": [
-      "#i4 ¶4",
-      "#i4 表1 列1 ‹Prompt 長度 n›",
-      "#i4 表1 列1 ‹Attention 佔›",
-      "#i4 表1 列2 ‹Prompt 長度 n›",
-      "#i4 表1 列2 ‹Attention 佔›",
-      "#i4 表1 列3 ‹Prompt 長度 n›",
-      "#i4 表1 列3 ‹Attention 佔›",
-      "#i4 表1 列4 ‹Prompt 長度 n›",
-      "#i4 表1 列4 ‹Attention 佔›",
-      "#i4 表1 列5 ‹Prompt 長度 n›",
-      "#i4 表1 列5 ‹Attention 佔›"
+      "#i4 圖3 內容"
      ]
     },
     {
@@ -3621,49 +3806,17 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "Prefill 裡 attention 那一項只有在 prompt 短的時候可以忽略；prompt 到 128K 時，它超過全部運算的一半。",
      "at": [
-      "#i4 ¶4",
-      "#i4 表1 列1 ‹Attention 佔›",
-      "#i4 表1 列5 ‹Attention 佔›"
+      "#i4 圖3 內容"
      ]
     },
     {
      "id": "k21.6",
      "type": "evidence",
-     "t": "Prefill 的運算與時間（2 張 H200 合計 1,978 TFLOP/s；PFLOP 是 10¹⁵ 次運算），依序是 2N × n、attention、合計、時間、attention 佔：1K 是 0.14 PFLOP、0.001、0.14、0.07 秒、1%；8K 是 1.16、0.09、1.24、0.63 秒、7%；32K 是 4.62、1.41、6.03、3.05 秒、23%；80K 是 11.29、8.39、19.68、9.95 秒、43%；128K 是 18.50、22.52、41.01、20.7 秒、55%。80K token 的 prompt 至少要 9.95 秒才看得到第一個字。",
+     "t": "Prefill 的時間（2 張 H200 合計 1,978 TFLOP/s），依序是時間、attention 佔：1K 是 0.07 秒、1%；8K 是 0.63 秒、7%；32K 是 3.05 秒、23%；80K（80,000 個）是 9.95 秒、43%；128K 是 20.7 秒、55%。80K token 的 prompt 至少要 9.95 秒才看得到第一個字。",
      "at": [
       "#i4 ¶3",
-      "#i4 ¶4",
       "#i4 code1 內容",
-      "#i4 表1 列1 ‹Prompt 長度 n›",
-      "#i4 表1 列1 ‹2N × n›",
-      "#i4 表1 列1 ‹Attention›",
-      "#i4 表1 列1 ‹合計›",
-      "#i4 表1 列1 ‹時間›",
-      "#i4 表1 列1 ‹Attention 佔›",
-      "#i4 表1 列2 ‹Prompt 長度 n›",
-      "#i4 表1 列2 ‹2N × n›",
-      "#i4 表1 列2 ‹Attention›",
-      "#i4 表1 列2 ‹合計›",
-      "#i4 表1 列2 ‹時間›",
-      "#i4 表1 列2 ‹Attention 佔›",
-      "#i4 表1 列3 ‹Prompt 長度 n›",
-      "#i4 表1 列3 ‹2N × n›",
-      "#i4 表1 列3 ‹Attention›",
-      "#i4 表1 列3 ‹合計›",
-      "#i4 表1 列3 ‹時間›",
-      "#i4 表1 列3 ‹Attention 佔›",
-      "#i4 表1 列4 ‹Prompt 長度 n›",
-      "#i4 表1 列4 ‹2N × n›",
-      "#i4 表1 列4 ‹Attention›",
-      "#i4 表1 列4 ‹合計›",
-      "#i4 表1 列4 ‹時間›",
-      "#i4 表1 列4 ‹Attention 佔›",
-      "#i4 表1 列5 ‹Prompt 長度 n›",
-      "#i4 表1 列5 ‹2N × n›",
-      "#i4 表1 列5 ‹Attention›",
-      "#i4 表1 列5 ‹合計›",
-      "#i4 表1 列5 ‹時間›",
-      "#i4 表1 列5 ‹Attention 佔›"
+      "#i4 圖3 內容"
      ]
     }
    ]
@@ -3679,7 +3832,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "Decode 一步的時間由 weights 的大小決定：每一步都要把整份權重從記憶體讀一遍，才能替每個 request 算出 1 個 token，時間是權重的大小除以記憶體頻寬。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶4"
      ]
     },
     {
@@ -3687,7 +3840,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "Batch 只有 1 個 request 時，一個 request 每秒能產生的 token 數有上限：讀一遍權重要多久，一個 token 就至少要多久。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶4"
      ]
     },
     {
@@ -3695,7 +3848,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "misconception",
      "t": "Decode 每秒幾個 token 的上限不是算力不夠造成的：算力再強，讀一遍權重的時間也一樣。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶4"
      ]
     },
     {
@@ -3703,7 +3856,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "Decode 必須 batch，因為同一份權重讀一次，batch 裡的每個 request 都能用。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶4"
      ]
     },
     {
@@ -3711,7 +3864,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "Batch 分攤不掉 KV cache 的讀取：每個 request 的 KV cache 各是一份，要各讀各的。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶4"
      ]
     },
     {
@@ -3719,7 +3872,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "2 張 H200 每秒讀 9.6 TB，把 141 GB 的權重讀一遍要 14.7 毫秒，所以 batch 只有 1 個 request 時，一個 request 每秒最多約 68 個 token。",
      "at": [
-      "#i4 ¶5"
+      "#i4 ¶4"
      ]
     }
    ]
@@ -3735,7 +3888,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "GPU 記憶體要放兩樣東西：權重一份，加上每個 request 自己的 KV cache。",
      "at": [
-      "#i4 ¶6"
+      "#i4 ¶5"
      ]
     },
     {
@@ -3743,7 +3896,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "需要的記憶體 = W + B × n × KV：權重，加上同時服務的 request 數乘每個 request 的 context 長度、再乘每個 token 的 KV cache。",
      "at": [
-      "#i4 ¶6",
+      "#i4 ¶5",
       "#i4 code2 說明",
       "#i4 code2 內容"
      ]
@@ -3753,8 +3906,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Token 預算的算法：GPU 記憶體扣掉權重，剩下的除以每個 token 的 KV cache，就是總共放得下幾個 token 的 KV cache。",
      "at": [
-      "#i4 ¶7",
-      "#i4 ¶8"
+      "#i4 ¶6",
+      "#i4 ¶7"
      ]
     },
     {
@@ -3762,8 +3915,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "同時服務的人數乘上每人的 context 長度，不能超過 token 預算。",
      "at": [
-      "#i4 ¶7",
-      "#i4 圖4 說明"
+      "#i4 ¶6",
+      "#i4 圖5 說明"
      ]
     },
     {
@@ -3771,8 +3924,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "同一筆記憶體下，人數和 context 長度是互換的：每人的 context 加倍，能同時服務的人數就減半。",
      "at": [
-      "#i4 圖4 說明",
-      "#i4 圖4 內容"
+      "#i4 圖5 說明",
+      "#i4 圖5 內容"
      ]
     },
     {
@@ -3780,7 +3933,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "用 token 預算算出的人數是上限，因為 serving 系統還要留記憶體給計算的暫存。",
      "at": [
-      "#i4 圖4 說明"
+      "#i4 圖5 說明"
      ]
     },
     {
@@ -3788,11 +3941,11 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "要支援更長的 context，槓桿只有四個方向：讓每個 token 的 KV 變小、讓每個數字變小、加 GPU、把用不到的 KV 搬出 GPU。",
      "at": [
+      "#i4 ¶7",
       "#i4 ¶8",
       "#i4 ¶9",
       "#i4 ¶10",
-      "#i4 ¶11",
-      "#i4 ¶12"
+      "#i4 ¶11"
      ]
     },
     {
@@ -3800,8 +3953,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "KV cache 改用 FP8 存，每個數字的 byte 數減半，token 預算就加倍；GQA 這類架構走的是另一個方向，讓每個 token 的 KV 變小。",
      "at": [
-      "#i4 ¶9",
-      "#i4 ¶10"
+      "#i4 ¶8",
+      "#i4 ¶9"
      ]
     },
     {
@@ -3809,27 +3962,27 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "加 GPU 讓容量變大，但權重也可能要切到多張卡上。",
      "at": [
-      "#i4 ¶11"
+      "#i4 ¶10"
      ]
     },
     {
      "id": "k23.10",
      "type": "evidence",
-     "t": "W 是 141 GB、每個 token 的 KV cache 是 327,680 byte、2 張 H200 共 282 GB：1 個 request、80K 時 KV cache 26.2 GB、合計 167 GB，放得下；5 個 request、80K 時 131 GB、272 GB，剛好放得下；64 個 request、80K 時 1,678 GB、1,819 GB，差 6 倍。",
+     "t": "W 是 141 GB、每個 token 的 KV cache 是 327,680 byte、2 張 H200 共 282 GB：1 個 request、80K（80,000 個 token）時 KV cache 26.2 GB、合計 167 GB，放得下；5 個 request、80K 時 131 GB、272 GB，剛好放得下；64 個 request、80K 時 1,678 GB、1,819 GB，差 6 倍。",
      "at": [
       "#i4 code2 內容",
-      "#i4 表2 列1 ‹情境›",
-      "#i4 表2 列1 ‹KV cache›",
-      "#i4 表2 列1 ‹合計›",
-      "#i4 表2 列1 ‹2 張 H200（282 GB）›",
-      "#i4 表2 列2 ‹情境›",
-      "#i4 表2 列2 ‹KV cache›",
-      "#i4 表2 列2 ‹合計›",
-      "#i4 表2 列2 ‹2 張 H200（282 GB）›",
-      "#i4 表2 列3 ‹情境›",
-      "#i4 表2 列3 ‹KV cache›",
-      "#i4 表2 列3 ‹合計›",
-      "#i4 表2 列3 ‹2 張 H200（282 GB）›"
+      "#i4 表1 列1 ‹情境›",
+      "#i4 表1 列1 ‹KV cache›",
+      "#i4 表1 列1 ‹合計›",
+      "#i4 表1 列1 ‹2 張 H200（282 GB）›",
+      "#i4 表1 列2 ‹情境›",
+      "#i4 表1 列2 ‹KV cache›",
+      "#i4 表1 列2 ‹合計›",
+      "#i4 表1 列2 ‹2 張 H200（282 GB）›",
+      "#i4 表1 列3 ‹情境›",
+      "#i4 表1 列3 ‹KV cache›",
+      "#i4 表1 列3 ‹合計›",
+      "#i4 表1 列3 ‹2 張 H200（282 GB）›"
      ]
     },
     {
@@ -3837,10 +3990,10 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "2 張 H200 扣掉權重還剩 140.9 GB，每個 token 要 320 KiB，總共放得下約 43 萬個 token 的 KV cache：每人 4K 時 104 個、8K 時 52 個、32K 時 13 個、80K 時 5 個、128K 時 3 個；KV 改存 FP8，預算加倍成約 86 萬個 token。",
      "at": [
-      "#i4 ¶7",
-      "#i4 圖4 說明",
-      "#i4 圖4 內容",
-      "#i4 ¶10"
+      "#i4 ¶6",
+      "#i4 圖5 說明",
+      "#i4 圖5 內容",
+      "#i4 ¶9"
      ]
     }
    ]
@@ -3856,10 +4009,10 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "Agent 這一圈命中 prefix cache 時，prefill 只算新加進來的 token，運算和時間比整段重算少很多。",
      "at": [
+      "#i4 ¶12",
       "#i4 ¶13",
-      "#i4 ¶14",
-      "#i4 圖5 說明",
-      "#i4 圖5 內容"
+      "#i4 圖6 說明",
+      "#i4 圖6 內容"
      ]
     },
     {
@@ -3867,7 +4020,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "命中 prefix cache 不是零成本：每個新 token 仍要走過所有參數，還要讀前面命中那一段 token 的 K、V。",
      "at": [
-      "#i4 ¶14"
+      "#i4 ¶13"
      ]
     },
     {
@@ -3875,10 +4028,10 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "misconception",
      "t": "命中 prefix cache 不會省記憶體：decode 時整段 context 的 KV cache 都要在 GPU 上，有沒有命中都一樣多。",
      "at": [
-      "#i4 ¶13",
-      "#i4 ¶15",
-      "#i4 圖5 說明",
-      "#i4 圖5 內容"
+      "#i4 ¶12",
+      "#i4 ¶14",
+      "#i4 圖6 說明",
+      "#i4 圖6 內容"
      ]
     },
     {
@@ -3886,7 +4039,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "同時在跑的 agent 各佔一份 KV cache，所以能同時跑幾個 agent，是扣掉權重剩下的記憶體除以一個 agent 的 KV cache。",
      "at": [
-      "#i4 ¶16"
+      "#i4 ¶15"
      ]
     },
     {
@@ -3894,7 +4047,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "服務 agent 時，能同時跑幾個，多半先卡在 KV cache。",
      "at": [
-      "#i4 ¶16"
+      "#i4 ¶15"
      ]
     },
     {
@@ -3902,7 +4055,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "KV cache 塞過頭的後果是 prefix cache 的命中率和速度一起掉。",
      "at": [
-      "#i4 ¶16"
+      "#i4 ¶15"
      ]
     },
     {
@@ -3910,11 +4063,11 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "假設 context 已有 100K token 命中 prefix cache、這一圈加進 3K 個新 token（依本章的設定算）：命中時 prefill 約 1.22 PFLOP、0.62 秒；沒有 cache 時整段 103K 重算是 28.4 PFLOP、14.4 秒，差 23 倍；103K 個 token 的 KV cache 是 33.8 GB，有沒有命中都一樣，約是權重的四分之一。",
      "at": [
+      "#i4 ¶12",
       "#i4 ¶13",
       "#i4 ¶14",
-      "#i4 ¶15",
-      "#i4 圖5 說明",
-      "#i4 圖5 內容"
+      "#i4 圖6 說明",
+      "#i4 圖6 內容"
      ]
     },
     {
@@ -3922,7 +4075,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "Systems Overview〈KV cache 的大小〉列過，Claude Code 每一圈重送的開頭（prefix）中位數約 126K token；換成這個 model，一個 agent 這一段佔 41.3 GB 的 KV cache，扣掉權重剩下的 140.9 GB 只放得下 3 個。「多半先卡在 KV cache」是本文的判斷。",
      "at": [
-      "#i4 ¶16"
+      "#i4 ¶15"
      ]
     }
    ]
@@ -4034,11 +4187,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "MoE 的兩本帳照原來的算法、代入不同的參數數：權重的大小是總參數乘每個參數的 byte 數（BF16 是 2 byte），每個 token 的運算約 2 × active 參數。",
      "at": [
-      "#i5 圖2 內容",
-      "#i5 表1 列1",
-      "#i5 表1 列2",
-      "#i5 表1 列3",
-      "#i5 表1 列4"
+      "#i5 圖2 內容"
      ]
     },
     {
@@ -4046,7 +4195,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "和品質相近的 dense model 比，MoE 每個 token 的運算少很多。",
      "at": [
-      "#i5 ¶4"
+      "#i5 圖2 內容"
      ]
     },
     {
@@ -4054,7 +4203,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "和品質相近的 dense model 比，MoE 的記憶體不一定比較少：Mixtral 比 Llama 2 70B 少，DeepSeek-V3 卻比 Llama 3.1 405B 多。",
      "at": [
-      "#i5 ¶4"
+      "#i5 圖2 內容"
      ]
     },
     {
@@ -4062,19 +4211,16 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "四個 model 的 total、active／token、權重（BF16）、GFLOP／token：Llama 2 70B（dense）是 69B、69B、138 GB、138；Mixtral 8x7B（2 of 8）是 46.7B、12.9B、93 GB、26；Llama 3.1 405B（dense）是 405B、405B、810 GB、810；DeepSeek-V3（9 of 257）是 671B、37B、1,342 GB、74。",
      "at": [
-      "#i5 表1 列1",
-      "#i5 表1 列2",
-      "#i5 表1 列3",
-      "#i5 表1 列4",
       "#i5 圖2 內容"
      ]
     },
     {
      "id": "k26.9",
      "type": "evidence",
-     "t": "依各自論文的 benchmark：Mixtral 的品質和 Llama 2 70B 差不多，運算約五分之一，記憶體少三成；DeepSeek-V3 和 Llama 3.1 405B 不相上下，運算約十一分之一，記憶體是 1.7 倍。Mixtral 的論文寫明 active 參數決定推論的運算、總參數決定記憶體。DeepSeek-V3 的 9 of 257 是 1 個每次都跑的 shared expert，加上從 256 個裡挑 8 個。",
+     "t": "依各自論文的 benchmark：Mixtral 的品質和 Llama 2 70B 差不多，運算約五分之一，記憶體少三成；DeepSeek-V3 和 Llama 3.1 405B 不相上下，運算約十一分之一，記憶體是 1.7 倍。DeepSeek-V3 的 9 of 257 是 1 個每次都跑的 shared expert，加上從 256 個裡挑 8 個。",
      "at": [
-      "#i5 ¶4"
+      "#i5 圖2 內容",
+      "#i5 圖2 說明"
      ]
     }
    ]
@@ -4086,35 +4232,19 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
    "core": false,
    "points": [
     {
-     "id": "k27.1",
-     "type": "misconception",
-     "t": "MoE 常被說成「拿記憶體換運算」，這句話只在和每個 token 運算量相同的 dense model 比的時候才成立。",
-     "at": [
-      "#i5 ¶5"
-     ]
-    },
-    {
-     "id": "k27.2",
-     "type": "claim",
-     "t": "和每個 token 運算量相同的 dense model 比，MoE 要放的參數是它的好幾倍。",
-     "at": [
-      "#i5 ¶5"
-     ]
-    },
-    {
      "id": "k27.3",
      "type": "claim",
      "t": "和品質相近的 dense model 比，MoE 的運算少很多，記憶體則有多有少。",
      "at": [
-      "#i5 ¶5"
+      "#i5 ¶4"
      ]
     },
     {
      "id": "k27.4",
      "type": "condition",
-     "t": "MoE 划算的條件是記憶體夠、要的是每個 token 算得快，例如 prefill 很重、要高 throughput 的時候。",
+     "t": "MoE 划算的條件是記憶體夠、卡在運算，例如 8K 的 prompt 做 prefill：93% 的時間花在每個 token 走過的參數，MoE 省的就是這一段；prompt 越長，attention 佔得越多，省到的比例就越小。",
      "at": [
-      "#i5 ¶5"
+      "#i5 ¶4"
      ]
     },
     {
@@ -4122,15 +4252,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "GPU 記憶體有限、必須放進固定幾張卡時，MoE 的總參數就是門檻，active 參數再小也幫不上。",
      "at": [
-      "#i5 ¶5"
-     ]
-    },
-    {
-     "id": "k27.6",
-     "type": "evidence",
-     "t": "同樣的每個 token 運算量，MoE 要放的參數是 dense model 的 3.6 倍（Mixtral）到 18 倍（DeepSeek-V3）。",
-     "at": [
-      "#i5 ¶5"
+      "#i5 ¶4"
      ]
     }
    ]
@@ -4146,11 +4268,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "MoE 在 decode 時，batch 越大，每一步要讀的 expert 越多。",
      "at": [
-      "#i5 ¶6",
-      "#i5 表2 列1",
-      "#i5 表2 列2",
-      "#i5 表2 列3",
-      "#i5 表2 列4"
+      "#i5 ¶5",
+      "#i5 圖3 內容"
      ]
     },
     {
@@ -4158,7 +4277,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Batch 裡只有 1 個 request 時，一步只有 1 個 token，每一層只讀它挑中的 expert；batch 變大後，裡面的 token 各挑各的，挑中的 expert 加起來變多。",
      "at": [
-      "#i5 ¶6"
+      "#i5 ¶5"
      ]
     },
     {
@@ -4166,11 +4285,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "limit",
      "t": "MoE 在 decode 省下的權重讀取量，batch 一大就縮小，最後和 dense model 一樣要讀全部權重。",
      "at": [
-      "#i5 ¶7",
-      "#i5 表2 列1",
-      "#i5 表2 列2",
-      "#i5 表2 列3",
-      "#i5 表2 列4"
+      "#i5 圖3 內容"
      ]
     },
     {
@@ -4178,23 +4293,15 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "misconception",
      "t": "Batch 變大縮掉的只是 MoE 讀取量的節省，不是運算的節省：每個 token 還是只算它挑中的那幾個 expert。",
      "at": [
-      "#i5 ¶7"
+      "#i5 ¶6"
      ]
     },
     {
      "id": "k28.5",
      "type": "condition",
-     "t": "MoE 在 decode 的好處要看 batch 多大：自架、同時只有幾個人用時，它在 decode 也快。",
+     "t": "MoE 在 decode 的好處要看 batch 多大：自架、同時只有兩三個人用時，它在 decode 也快。",
      "at": [
-      "#i5 ¶7"
-     ]
-    },
-    {
-     "id": "k28.6",
-     "type": "limit",
-     "t": "MoE 的 batch 再大，每個 expert 也只分到其中一小部分的 token，所以要很大的總 batch 才用得滿 GPU。",
-     "at": [
-      "#i5 ¶7"
+      "#i5 ¶6"
      ]
     },
     {
@@ -4202,11 +4309,9 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "evidence",
      "t": "假設 router 平均分配（本文的推算），每一層至少有一個 token 挑中的 expert 比例：batch 是 1 時，Mixtral（8 選 2）25%、DeepSeek-V3（256 選 8）3%；8 時 90%、22%；32 時 100%、64%；128 時 100%、98%。",
      "at": [
-      "#i5 ¶6",
-      "#i5 表2 列1",
-      "#i5 表2 列2",
-      "#i5 表2 列3",
-      "#i5 表2 列4"
+      "#i5 ¶5",
+      "#i5 圖3 內容",
+      "#i5 圖3 說明"
      ]
     }
    ]
@@ -4845,7 +4950,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "misconception",
      "t": "權重比較小的 model 不一定放得下比較多人：比較大的 model 如果每個 request 的 KV cache 小得多，同樣的 GPU 反而放得下比較多 request。",
      "at": [
-      "#i7 ¶5"
+      "#i7 圖3 內容"
      ]
     },
     {
@@ -4853,13 +4958,13 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "condition",
      "t": "大的 model 反而放得下比較多人，講的是要同時跑很多長 context 的 request（例如 agent）的情況。",
      "at": [
-      "#i7 ¶5"
+      "#i7 圖3 內容"
      ]
     },
     {
      "id": "k39.4",
      "type": "limit",
-     "t": "各 model 的 KV cache 表只算記憶體，不是對照實驗：品質、serving engine 對新架構的支援、固定 state 的開銷，都要另外驗證。",
+     "t": "兩個 model 放得下幾個 request 的圖只算記憶體，不是對照實驗：品質、serving engine 對新架構的支援、固定 state 的開銷，都要另外驗證。",
      "at": [
       "#i7 ¶6"
      ]
@@ -4875,9 +4980,11 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k39.6",
      "type": "evidence",
-     "t": "Qwen3-32B 的權重 65.6 GB（BF16），Qwen3-Next-80B-A3B 約 160 GB；一個 128K 的 request，Qwen3-32B 的 KV cache 要 34.4 GB，Qwen3-Next 只要 3.2 GB；同樣 2 張 H200，前者放得下 6 個這樣的 request，後者約 37 個。「差距會改變選擇」是本文的判斷。",
+     "t": "Qwen3-32B 的權重 65.6 GB（BF16），Qwen3-Next-80B-A3B 約 163 GB；一個 128K 的 request，Qwen3-32B 的 KV cache 要 34.4 GB，Qwen3-Next 只要 3.2 GB；同樣 2 張 H200，前者放得下 6 個這樣的 request，後者約 37 個。「差距會改變選擇」是本文的判斷。",
      "at": [
-      "#i7 ¶5"
+      "#i7 ¶5",
+      "#i7 圖3 內容",
+      "#i7 圖3 說明"
      ]
     }
    ]
@@ -5062,7 +5169,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "0.7 到 0.9 只涵蓋現在還在用的五個 tokenizer；2023 年的 cl100k_base 高得多，一個字超過 1 個 token。",
      "at": [
       "#i8 ¶5",
-      "#i8 表1 列1"
+      "#i8 圖3 內容"
      ]
     },
     {
@@ -5070,12 +5177,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "同一段文字，繁體切出的 token 比轉成簡體之後多，六個 tokenizer 都是這樣。",
      "at": [
-      "#i8 表1 列1",
-      "#i8 表1 列2",
-      "#i8 表1 列3",
-      "#i8 表1 列4",
-      "#i8 表1 列5",
-      "#i8 表1 列6",
       "#i8 圖3 內容"
      ]
     },
@@ -5094,21 +5195,21 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "at": [
       "#i8 ¶5",
       "#i8 圖3 說明",
-      "#i8 圖3 內容",
-      "#i8 表1 列1",
-      "#i8 表1 列2",
-      "#i8 表1 列3",
-      "#i8 表1 列4",
-      "#i8 表1 列5",
-      "#i8 表1 列6"
+      "#i8 圖3 內容"
      ]
     },
     {
      "id": "k44.6",
      "type": "evidence",
-     "t": "實測和查得到的經驗值對得上：DeepSeek 與 Qwen 的官方文件給的中文經驗值是每個字 0.6 到 0.67 個 token，和簡體那一欄相近；2024 年的 Bailong 論文用另一份繁體語料量 GPT-4 的 tokenizer，換算約 1.4，和 cl100k_base 那一列相近。",
+     "t": "實測的量級和別處查得到的數字一致：DeepSeek 的官方文件約 0.6，本文量 DeepSeek-V3 是繁體 0.71、簡體 0.64；Qwen 的官方文件約 0.67，本文量 Qwen3 是 0.77、0.69；2024 年的 Bailong 論文用另一份繁體語料量 GPT-4 的 tokenizer，換算約 1.4，本文量 cl100k_base 是 1.36。",
      "at": [
-      "#i8 ¶6"
+      "#i8 ¶6",
+      "#i8 表1 列1 ‹它說一個中文字幾個 token›",
+      "#i8 表1 列1 ‹本文量到的›",
+      "#i8 表1 列2 ‹它說一個中文字幾個 token›",
+      "#i8 表1 列2 ‹本文量到的›",
+      "#i8 表1 列3 ‹它說一個中文字幾個 token›",
+      "#i8 表1 列3 ‹本文量到的›"
      ]
     }
    ]
@@ -7030,7 +7131,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
    "choices": [
     {
      "t": "一樣準：attention 的參數不到兩成，它的運算在任何長度都是小頭",
-     "why": "參數佔多少和這一項無關。Attention 的分數是另外加的 2 × n² × d × L，隨 n² 成長：表上 1K 時佔 1%，80K 時佔 43%，128K 時超過一半。"
+     "why": "參數佔多少和這一項無關。Attention 的分數是另外加的 2 × n² × d × L，隨 n² 成長：圖上 1K 時佔 1%，80K 時佔 43%，128K 時超過一半。"
     },
     {
      "t": "高估很多：causal mask 讓長 prompt 有一半的運算可以不用做",
@@ -7518,7 +7619,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "why": "權重的記憶體看 total。必須放進固定幾張卡時，總參數就是門檻，active 再小也幫不上。"
     },
     {
-     "t": "記憶體還有餘裕，卡在長 prompt 的 prefill 太慢、throughput 不夠",
+     "t": "記憶體還有餘裕，prompt 多半是幾千個 token，卡在 prefill 太慢",
      "ok": true
     },
     {
@@ -7527,42 +7628,14 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     }
    ],
    "key": [
-    "記憶體夠、要的是每個 token 算得快（例如 prefill 很重、要高 throughput）時，MoE 划算；GPU 記憶體有限、必須放進固定幾張卡時，總參數就是門檻。"
+    "和品質相近的 dense model 比，MoE 的運算少很多，記憶體則有多有少。所以記憶體夠、卡在運算時划算：幾千個 token 的 prompt，prefill 九成以上的時間花在每個 token 走過的參數（8K 時 93%），MoE 省的就是這一段。GPU 記憶體有限、必須放進固定幾張卡時，總參數就是門檻。"
    ],
    "covers": [
+    "k27.3",
     "k27.4",
     "k27.5"
    ],
    "closed_ok": "第二輪閉卷：從定義推理：MoE 省的是每個 token 的運算，記憶體反而要放全部的 expert"
-  },
-  {
-   "id": "k27b",
-   "ks": "k27",
-   "kind": "choice",
-   "q": "拿 MoE model 和 dense model 比，結論會跟著選哪一種 dense model 當基準而變。下面三種比法，哪一種的結論說對了？",
-   "choices": [
-    {
-     "t": "和品質相近的比：MoE 的運算少很多，代價是要放好幾倍的參數",
-     "why": "運算少很多是對的，但記憶體有多有少：Mixtral 比 Llama 2 70B 少三成，DeepSeek-V3 是 Llama 3.1 405B 的 1.7 倍，都不是好幾倍。"
-    },
-    {
-     "t": "和總參數相同的比：記憶體一樣大，每個 token 的運算也一樣多",
-     "why": "運算不會一樣多。同樣的運算，MoE 要放的參數是 dense model 的 3.6 倍（Mixtral）到 18 倍（DeepSeek-V3）；反過來，總參數相同時，MoE 每個 token 的運算少很多。"
-    },
-    {
-     "t": "和每個 token 運算量相同的比：運算一樣多，要放的參數是好幾倍",
-     "ok": true
-    }
-   ],
-   "key": [
-    "MoE 常被說成拿記憶體換運算，那是和每個 token 運算量相同的 dense model 比：同樣的運算，MoE 要放的參數是它的 3.6 倍（Mixtral）到 18 倍（DeepSeek-V3）。和品質相近的 dense model 比，運算少很多，記憶體有多有少。"
-   ],
-   "covers": [
-    "k27.1",
-    "k27.2",
-    "k27.3"
-   ],
-   "closed_ok": "第二輪閉卷：從定義推理：運算量相同等於 active 相同，total 自然是好幾倍，C 一定成立"
   },
   {
    "id": "k28a",
@@ -7584,43 +7657,16 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     }
    ],
    "key": [
-    "MoE 在 decode 省下的讀取量，batch 一大就縮小，最後和 dense model 一樣要讀全部權重：假設 router 平均分配，batch 從 1 到 128，每層要讀的 expert 在 Mixtral 從 25% 到 100%，在 DeepSeek-V3 從 3% 到 98%。運算的節省不受影響。所以自架、同時只有幾個人用時，它在 decode 也快。"
+    "MoE 在 decode 省下的讀取量，batch 一大就縮小，最後和 dense model 一樣要讀全部權重：假設 router 平均分配，batch 從 1 到 128，每層要讀的 expert 在 Mixtral 從 25% 到 100%，在 DeepSeek-V3 從 3% 到 98%。運算的節省不受影響。所以自架、同時只有兩三個人用時，它在 decode 也快。"
    ],
    "covers": [
     "k28.1",
+    "k28.2",
     "k28.3",
     "k28.4",
     "k28.5"
    ],
    "closed_ok": "第二輪閉卷：從題幹推理：batch 裡上百個 token 各挑各的 expert，合起來幾乎每個 expert "
-  },
-  {
-   "id": "k28b",
-   "ks": "k28",
-   "kind": "choice",
-   "q": "一個 256 選 8 的 MoE model，decode 的 batch 已經開到 128 個 request，GPU 的利用率還是不高。要用滿 GPU，batch 該往哪個方向調？",
-   "choices": [
-    {
-     "t": "再開大：128 個 request 分下去，每個 expert 一次只湊到幾個 token",
-     "ok": true
-    },
-    {
-     "t": "調小：128 個 request 擠在一起，每個 expert 一次要算的 token 太多",
-     "why": "反了。128 個 token 各挑 8 個、分給 256 個 expert，平均每個 expert 只有 4 個，是太少不是太多；調小只會更少，GPU 更用不滿。"
-    },
-    {
-     "t": "不用調：每個 expert 一次湊到幾個 token 由 router 決定，和 batch 無關",
-     "why": "Router 決定的是每個 token 去哪幾個 expert；每個 expert 一次湊到幾個，還要看 batch 裡總共有多少 token。Batch 再大，每個 expert 也只分到其中一小部分，所以要很大的總 batch 才用得滿 GPU。"
-    }
-   ],
-   "key": [
-    "Batch 再大，每個 expert 也只分到其中一小部分的 token，要很大的總 batch 才用得滿 GPU。128 個 token 各挑 8 個、分給 256 個 expert，平均每個 expert 只有 4 個。"
-   ],
-   "covers": [
-    "k28.2",
-    "k28.6"
-   ],
-   "closed_ok": "第二輪閉卷：從題幹算：128 個 token × 8 個 expert ÷ 256 個 expert = 每個 "
   },
   {
    "id": "k29a",
@@ -8243,7 +8289,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     }
    ],
    "key": [
-    "每個 token 的 KV cache 和參數量一樣重要，權重小的不一定放得下比較多人。Qwen3-32B 的權重 65.6 GB，一個 128K 的 request 要 34.4 GB；Qwen3-Next-80B-A3B 的權重約 160 GB，同樣的 request 只要 3.2 GB。同樣 2 張 H200，前者放得下 6 個，後者約 37 個。"
+    "每個 token 的 KV cache 和參數量一樣重要，權重小的不一定放得下比較多人。Qwen3-32B 的權重 65.6 GB，一個 128K 的 request 要 34.4 GB；Qwen3-Next-80B-A3B 的權重約 163 GB，同樣的 request 只要 3.2 GB。同樣 2 張 H200，前者放得下 6 個，後者約 37 個。"
    ],
    "covers": [
     "k39.1",

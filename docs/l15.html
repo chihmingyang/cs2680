@@ -98,7 +98,7 @@
     <ul class="meta">
       <li><span class="k">閱讀</span><span class="read-time">約 35 分鐘</span></li>
       <li><span class="k">前情註</span><span class="deep-time">約 1 分鐘</span>，收合</li>
-      <li><span class="k">全部展開</span><span class="full-time">約 40 分鐘</span></li>
+      <li><span class="k">全部展開</span><span class="full-time">約 35 分鐘</span></li>
     </ul>
   </header>
 
@@ -332,7 +332,49 @@ schedulingProfiles:
                   <tr><td>Session</td><td>第一個 turn 還沒有自己的 KV cache，送到最閒的；之後的 turn 送回上一個 turn 跑的那一台</td><td>新 session 把 load 攤平；後續的 turn 回到 KV cache 所在的 replica，只要它還在就命中</td><td>那台 replica 變忙時 session 得搬家：搬過去要重算整份 context，或另外架一層各台都讀得到的 KV cache 儲存</td></tr>
                 </tbody>
               </table></div>
-              <p>以 session 為單位，router 要自己記「哪個 session 上次去了哪一台」。<strong>Request 帶了 session ID 就直接查</strong>。沒有 ID 時，router 用 context 的開頭來認：它估計每台 replica 的 KV cache 裡有這份 context 的多少，重疊最多的就是上次那一台；request 只帶一則訊息，就當成新 session 的第一個 turn。什麼時候該搬家，用的是 SLO（service level objective，對使用者承諾的延遲上限）：<strong>留在原本那一台會超過 SLO 才搬</strong>。<a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a> 是這個設計的例子；搬家後的 context 從叢集共用的 KV cache 儲存載回來（Systems Overview〈<a href="l01-more.html#i8-5">KV cache 當成一層儲存</a>〉），不重算。</p>
+              <p>以 session 為單位，router 要自己記「哪個 session 上次去了哪一台」。什麼時候該搬家，用的是 SLO（service level objective，對使用者承諾的延遲上限）：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 372" role="img" aria-label="標題：先找上次那一台，會超過 SLO 才搬走。流程圖。第一問：request 帶了 session ID 嗎？有，直接查表，得到上次跑的那一台 replica。沒有，往下到第二問：context 只有一則訊息嗎？不是，router 估計每台的 KV cache 裡有這份 context 的多少，開頭重疊最多的就是上次那一台。是，表示前面沒有別的 turn，就當成新的 session，送到最閒的一台。找到上次那一台之後，再問第三問：留在那裡會超過 SLO 嗎？不會，走到深紅色的「留在這一台」，KV cache 還在。會，搬到別台，KV cache 從共用的儲存載回來。">
+                  <defs><marker id="l15v-sess-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-sess-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">先找上次那一台，會超過 SLO 才搬走</text>
+                  <path d="M204,64 L468,64" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <path d="M109,86 L109,140" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <path d="M204,164 L468,164" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <path d="M109,186 L109,240" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <path d="M573,188 L573,214" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <path d="M573,258 L573,278 L435,278 L435,306" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <path d="M573,278 L623,278 L623,306" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
+                  <rect x="14" y="42" width="190" height="44" rx="4" class="dg-n-n"/>
+                  <text x="109" y="69.0" text-anchor="middle" class="dg-l">帶了 session ID 嗎？</text>
+                  <rect x="14" y="142" width="190" height="44" rx="4" class="dg-n-n"/>
+                  <text x="109" y="169.0" text-anchor="middle" class="dg-l">只有一則訊息嗎？</text>
+                  <rect x="470" y="42" width="206" height="146" rx="4" class="dg-n-a"/>
+                  <text x="573" y="112.0" text-anchor="middle" class="dg-l">上次跑的那一台</text>
+                  <text x="573" y="129.0" text-anchor="middle" class="dg-c">它有這個 session 的 KV cache</text>
+                  <rect x="14" y="242" width="190" height="52" rx="4" class="dg-n-c"/>
+                  <text x="109" y="265.0" text-anchor="middle" class="dg-l">新的 session</text>
+                  <text x="109" y="282.0" text-anchor="middle" class="dg-c">送到最閒的一台</text>
+                  <rect x="470" y="216" width="206" height="42" rx="4" class="dg-n-n"/>
+                  <text x="573" y="242.0" text-anchor="middle" class="dg-l">留下會超過 SLO 嗎？</text>
+                  <rect x="350" y="308" width="170" height="52" rx="4" class="dg-n-focus"/>
+                  <text x="435" y="331.0" text-anchor="middle" class="dg-l-on">留在這一台</text>
+                  <text x="435" y="348.0" text-anchor="middle" class="dg-c-on">接著用 KV cache</text>
+                  <rect x="536" y="308" width="174" height="52" rx="4" class="dg-n-b"/>
+                  <text x="623" y="331.0" text-anchor="middle" class="dg-l">搬到別台</text>
+                  <text x="623" y="348.0" text-anchor="middle" class="dg-c">從共用儲存載回 KV</text>
+                  <text x="336" y="56" text-anchor="middle" class="dg-cb">有：直接查</text>
+                  <text x="119" y="118" class="dg-cb">沒有</text>
+                  <text x="336" y="156" text-anchor="middle" class="dg-cb">不是：找開頭重疊最多的</text>
+                  <text x="336" y="184" text-anchor="middle" class="dg-c">估計各台的 KV cache 裡有多少</text>
+                  <text x="119" y="218" class="dg-cb">是：前面沒有別的 turn</text>
+                  <text x="425" y="298" text-anchor="end" class="dg-cb">不會</text>
+                  <text x="633" y="298" class="dg-cb">會</text>
+                </svg>
+              </div>
+              <figcaption>Router 以 session 為單位時，每個 request 走一次這個流程。</figcaption>
+            </figure>
+              <p><a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a> 是這個設計的例子。它的共用儲存是整個叢集都讀得到的一層 KV cache（Systems Overview〈<a href="l01-more.html#i8-5">KV cache 當成一層儲存</a>〉），所以搬家之後不必重算。</p>
               <p>本文的判斷是，服務 agent 的 router 至少要做到三件事：看得到 context 的開頭或 session，<strong>不能只看 load</strong>；黏住的那台 replica 太忙時有出口；每台的 prefix cache hit rate 和 queue 時間都要量，它們就是這一章取捨的兩邊。Prefill 與 decode 拆給兩組 replica 的部署還多一個問題，收在〈<a href="#i8-1">查閱</a>〉的 PPD。</p>
             </div>
           </div>
@@ -587,14 +629,49 @@ Content-Type: application/json
               </div>
               <figcaption>照比例畫。13.1 GB 是 40K token 的 context 的 KV cache。</figcaption>
             </figure>
-              <p>三種做法付的東西不同，所以比的時候看兩件事：<strong>這塊 GPU 記憶體現在有沒有別人要，以及 pause 有多長</strong>。</p>
-              <ul>
-                <li><b>沒有別的 request 在等記憶體：keep。</b><strong>閒置的記憶體沒有人要，留著就沒有成本</strong>。</li>
-                <li><b>有人在等，pause 只有一兩秒：keep。</b>搬出搬回的兩趟已經佔掉 pause 的一大段，空出來的記憶體也來不及給別人做完一件事。</li>
-                <li><b>有人在等，pause 是好幾秒以上：swap。</b>圖上的 8 秒就是這種：兩趟搬運共 0.4 秒，換到 13.1 GB 空出 7.6 秒，另外付 13.1 GB 的 CPU 記憶體。搬回要趕在 agent 回來之前；估晚了，agent 多等一趟 0.2 秒，<strong>仍比重算的 3.9 秒少得多</strong>。</li>
-                <li><b>Discard 留給兩種情況。</b>CPU 記憶體也放不下；或這個 session 多半不會回來，例如它等使用者已經等了很久。</li>
-              </ul>
-              <p>實際的 pause 多半落在哪一條？<a href="l01.html">Systems Overview</a> 引過一份 production trace：等 tool 的 pause 中位數約 1.2 秒，等使用者的約 172 秒（Systems Overview〈<a href="l01-more.html#i8-3">KV cache 何時搬出 GPU、留多久</a>〉）。所以<strong>多數 tool pause 屬於第二條，keep 就好</strong>；圖上的 8 秒是少數較長的 tool pause，才輪到 swap；等使用者的空檔一律 swap，等得夠久再 discard。Engine 把每一次 tool call 都當成 request 結束、回來整份重算的話，<a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">InferCept</a> 的作者量到重算佔了 model 全部運算時間的 37% 到 40%。</p>
+              <p>三種做法付的東西不同，所以比的時候看兩件事：<strong>這塊 GPU 記憶體現在有沒有別人要，以及 pause 有多長</strong>：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 318" role="img" aria-label="標題：多數 tool pause 只有一兩秒，留著就好。由上到下的決策圖。第一問：有別的 request 在等這塊 GPU 記憶體嗎？沒有，往右：Keep，閒置的記憶體沒有人要，留著沒有成本。有，往下到第二問：這次 pause 預期多久？三個出口。一兩秒：深紅色的 Keep，搬出搬回就佔掉一大段；tool pause 的中位數是 1.2 秒。好幾秒到幾分鐘：Swap，換到的空檔夠別人用；例如上圖的 8 秒，或等使用者的中位數 172 秒。久到多半不回來：Discard，留著多半用不到，例如使用者一直沒有回來。">
+                  <defs><marker id="l15v-rule-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-rule-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">多數 tool pause 只有一兩秒，留著就好</text>
+                  <path d="M330,66 L408,66" class="dg-link" marker-end="url(#l15v-rule-ah)"/>
+                  <path d="M172,88 L172,126" class="dg-link" marker-end="url(#l15v-rule-ah)"/>
+                  <path d="M172,170 L172,188 L603,188" class="dg-link"/>
+                  <path d="M117,188 L117,222" class="dg-link" marker-end="url(#l15v-rule-ah)"/>
+                  <path d="M360,188 L360,222" class="dg-link" marker-end="url(#l15v-rule-ah)"/>
+                  <path d="M603,188 L603,222" class="dg-link" marker-end="url(#l15v-rule-ah)"/>
+                  <path d="M117,188 L172,188" class="dg-link"/>
+                  <rect x="14" y="44" width="316" height="44" rx="4" class="dg-n-n"/>
+                  <text x="172" y="71.0" text-anchor="middle" class="dg-l">有別的 request 在等這塊 GPU 記憶體嗎？</text>
+                  <rect x="410" y="40" width="296" height="52" rx="4" class="dg-n-c"/>
+                  <text x="558" y="63.0" text-anchor="middle" class="dg-l">Keep</text>
+                  <text x="558" y="80.0" text-anchor="middle" class="dg-c">閒置的記憶體沒有人要，留著沒有成本</text>
+                  <text x="369" y="58" text-anchor="middle" class="dg-cb">沒有</text>
+                  <text x="182" y="112" class="dg-cb">有</text>
+                  <rect x="14" y="128" width="316" height="42" rx="4" class="dg-n-n"/>
+                  <text x="172" y="154.0" text-anchor="middle" class="dg-l">這次 pause 預期多久？</text>
+                  <rect x="14" y="224" width="206" height="80" rx="4" class="dg-n-focus"/>
+                  <text x="117" y="247" text-anchor="middle" class="dg-l-on">Keep</text>
+                  <text x="117" y="269" text-anchor="middle" class="dg-c-on">搬出搬回就佔掉一大段</text>
+                  <text x="117" y="289" text-anchor="middle" class="dg-c-on">tool pause 中位數 1.2 秒</text>
+                  <text x="127" y="210" class="dg-cb">一兩秒</text>
+                  <rect x="257" y="224" width="206" height="80" rx="4" class="dg-n-a"/>
+                  <text x="360" y="247" text-anchor="middle" class="dg-l">Swap</text>
+                  <text x="360" y="269" text-anchor="middle" class="dg-c">空檔夠別的 request 用</text>
+                  <text x="360" y="289" text-anchor="middle" class="dg-c">上圖 8 秒；等使用者 172 秒</text>
+                  <text x="370" y="210" class="dg-cb">好幾秒到幾分鐘</text>
+                  <rect x="500" y="224" width="206" height="80" rx="4" class="dg-n-b"/>
+                  <text x="603" y="247" text-anchor="middle" class="dg-l">Discard</text>
+                  <text x="603" y="269" text-anchor="middle" class="dg-c">留著也多半用不到</text>
+                  <text x="603" y="289" text-anchor="middle" class="dg-c">例如使用者一直沒有回來</text>
+                  <text x="613" y="210" class="dg-cb">久到多半不回來</text>
+                </svg>
+              </div>
+              <figcaption>1.2 秒與 172 秒是 production trace 的中位數（Systems Overview〈<a href="l01-more.html#i8-3">KV cache 何時搬出 GPU、留多久</a>〉）。</figcaption>
+            </figure>
+              <p>Swap 要另外付 13.1 GB 的 CPU 記憶體，那裡也放不下時只能 discard。搬回還要趕在 agent 回來之前：估晚了，agent 多等一趟 0.2 秒，<strong>仍比重算的 3.9 秒少得多</strong>。</p>
+              <p>Discard 不能當成預設。Engine 把每一次 tool call 都當成 request 結束，就等於每次都 discard、回來整份重算；<a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">InferCept</a> 的作者量到重算佔了 model 全部運算時間的 37% 到 40%。</p>
               <p id="i4-3"><b>Pause 長度的預測：tool 的歷史時間給 TTL，流程固定時用 next use。</b>上面的規則是一條分界線：pause 短就 keep，長就 swap 或 discard。Tool 開始跑的時候還不知道它會跑多久，engine 的做法是給這份 KV cache 一個 TTL（time to live，保留期限）：<strong>TTL 之內 keep，過了 TTL 還沒回來，就 swap 或 discard</strong>。TTL 設多長，看這次 pause 預期多久。不同種 tool 的時間差很多（讀檔幾十毫秒，跑整套測試幾分鐘），但同一種 tool 每次跑的時間相近，所以 engine 在 request 結束、看到 model 要求哪一種 tool 時，<strong>用這種 tool 過去的時間當 TTL</strong>。<a href="https://arxiv.org/abs/2511.02230" target="_blank" rel="noopener">Continuum</a> 是這個設計的例子。</p>
               <p>流程固定的 session 有另一種資訊可用，不必估 pause 多長。第 3 章那種四個角色接力的 session 裡，每個角色有自己的 context 與 KV cache，下一個輪到誰是已知的。這時 LRU 剛好相反：<strong>最久沒用的那個角色，就是下一個要跑的</strong>。Cache 理論裡最好的規則是丟掉「下一次使用離現在最遠」的那一份（Belady 的規則）。平常做不到，因為不知道未來；流程固定時就知道，還可以在背景把下一個角色的 KV cache 從 CPU 記憶體預先載回 GPU。<a href="https://papers.neurips.cc/paper_files/paper/2025/hash/b7971d31a7d5eb0f1eed2f8f6f368195-Abstract-Conference.html" target="_blank" rel="noopener">KVFlow</a>（NeurIPS 2025）是這個設計的例子。</p>
               <p>本文的判斷是，自己架 engine 服務 agent 時，<strong>先確認 engine 分得出「等 tool 的 session」與「結束的 session」</strong>。分不出來，它就只能用 LRU 一視同仁。</p>
@@ -749,16 +826,56 @@ Content-Type: application/json
                   <text x="170" y="130" text-anchor="end" class="dg-cb">working set 更大</text>
                 </svg>
               </div>
-              <figcaption>Working set 是所有還沒結束的 session 的 context 加起來；2 倍是量測到的門檻，過了就掉進這個迴路。</figcaption>
+              <figcaption>依 BASIN 論文；「2 倍」是 working set 對 cache 容量的倍數，在它自己的部署上量到。</figcaption>
             </figure>
-              <p>Working set 剛超過 cache 容量時，影響還小：同一份量測裡，hit rate 從 0.95 緩緩降到 0.80。Working set 長到容量的兩倍左右，<strong>hit rate 一口氣掉到約 0.3</strong>；論文把這個點叫 cache cliff。越過它之後，圖上的迴路自己維持。這種「觸發的原因消失了、壞狀態卻留著」的故障叫 metastable failure。</p>
-              <p>解法仍然是 admission，但線上服務不能像上一節那樣邊跑邊試：試過頭、越過 cliff 就回不來。所以預算訂得保守：<strong>working set 不超過 cache 容量</strong>，也就是離兩倍的 cliff 還有一倍的餘裕。做法有三個要素：</p>
+              <p>看同一份量測裡的 hit rate：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 318" role="img" aria-label="標題：超過容量還有餘地，到兩倍 hit rate 就垮了。一條曲線，橫軸是 working set 是 cache 容量的幾倍，從 0 到 2.5；縱軸是 prefix cache hit rate。三個圓點的高度是量測值：剛超過 1 倍時 0.95，接近 2 倍時緩緩降到 0.80，2 倍左右一口氣掉到約 0.3；最後這一掉用深紅標出，叫 cache cliff。點與點之間的虛線是示意。1 倍的地方有一條直線，標「預算訂在這裡：放得下才收」。1 倍到 2 倍之間是黃色的底，標「hit rate 剛往下走，這時拒收新的還來得及」。2 倍以上是粉色的底，標「流量降回平常，也恢復不回來」。">
+                  <defs><marker id="l15v-cliff-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-cliff-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">超過容量還有餘地，到兩倍 hit rate 就垮了</text>
+                  <rect x="320" y="84" width="250" height="178" class="dg-n-b"/>
+                  <rect x="570" y="84" width="125" height="178" class="dg-n-d"/>
+                  <text x="14" y="74" class="dg-c">Prefix cache hit rate</text>
+                  <path d="M70,262 L695,262" class="dg-soft-link"/>
+                  <text x="62" y="266" text-anchor="end" class="dg-mn">0</text>
+                  <text x="62" y="181" text-anchor="end" class="dg-mn">0.5</text>
+                  <text x="62" y="96" text-anchor="end" class="dg-mn">1</text>
+                  <text x="70" y="280" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="320" y="280" text-anchor="middle" class="dg-mn">1 倍</text>
+                  <text x="570" y="280" text-anchor="middle" class="dg-mn">2 倍</text>
+                  <text x="382" y="302" text-anchor="middle" class="dg-c">Working set 是 cache 容量的幾倍</text>
+                  <path d="M320,60 L320,262" class="dg-now"/>
+                  <text x="320" y="52" text-anchor="middle" class="dg-cb">預算訂在這裡：放得下才收</text>
+                  <path d="M95,100 L330,100 L550,126" class="dg-link dg-dash"/>
+                  <path d="M550,126 L575,211" class="dg-link-key"/>
+                  <path d="M575,211 L695,211" class="dg-link dg-dash"/>
+                  <circle cx="330" cy="100" r="4.5" class="dg-now-dot"/>
+                  <circle cx="550" cy="126" r="4.5" class="dg-now-dot"/>
+                  <circle cx="575" cy="211" r="4.5" class="dg-fill-key"/>
+                  <text x="338" y="122" class="dg-cb">0.95</text>
+                  <text x="540" y="148" text-anchor="end" class="dg-cb">0.80</text>
+                  <text x="585" y="201" class="dg-cb">約 0.3</text>
+                  <text x="544" y="174" text-anchor="end" class="dg-k">cache cliff</text>
+                  <text x="439" y="233" text-anchor="middle" class="dg-c">Hit rate 剛往下走：</text>
+                  <text x="439" y="251" text-anchor="middle" class="dg-c">這時拒收新的還來得及</text>
+                  <text x="633" y="233" text-anchor="middle" class="dg-c">流量降回平常</text>
+                  <text x="633" y="251" text-anchor="middle" class="dg-c">也恢復不回來</text>
+                  <text x="195" y="233" text-anchor="middle" class="dg-c">圓點的高度是量測值</text>
+                  <text x="195" y="251" text-anchor="middle" class="dg-c">虛線的形狀是示意</text>
+                </svg>
+              </div>
+              <figcaption>BASIN 的量測；點與點之間的形狀是示意。</figcaption>
+            </figure>
+              <p>論文把兩倍附近那一掉叫 cache cliff。越過它之後，前一張圖的迴路自己維持。這種「觸發的原因消失了、壞狀態卻留著」的故障叫 metastable failure。</p>
+              <p>解法仍然是 admission，差別在什麼時候動手。上一節的做法等 hit rate 掉了才縮小 window。離線時晚一點還來得及：任務都在自己手上，先不放新的，在場的做完就空出來（本文的推論）。線上的 session 卻一直進來。BASIN 的作者拿上一節的 CONCUR 來比，cache 只放在 GPU 上的那一組，hit rate 掉到 0.33 才開始縮 window，已經過了 cliff。</p>
+              <p>過了 cliff，大部分的 context 要重算，做完離開的 session 比平常流量進來的還少。這時才開始拒收，要連平常的流量也拒收一部分，在場的才會變少。所以要在 cliff 之前就拒收，標準在收之前先算好：<strong>working set 不超過 cache 容量</strong>。</p>
               <ul>
-                <li><b>用記憶體算預算，估計值寧可保守。</b>收一個 session 之前，用同類 session 過去的紀錄估它的 context 最長會到多少；已收的 session 的估計值加起來不超過 cache 容量，才收。估不準的部分由那一倍的餘裕吸收。</li>
+                <li><b>用記憶體算預算，估計值寧可估大。</b>收一個 session 之前，用同類 session 過去的紀錄估它的 context 最長會到多少。這個估計值加上已收的每個 session 的估計值，不超過 cache 容量才收。估不準的部分，由容量到 cliff 之間的餘裕吸收。</li>
                 <li><b>已經收進來的 session 之間，先收的先跑完。</b>Session 結束才釋出記憶體。大家輪流各跑一點，誰都不結束，記憶體就一直滿著；讓先收的不受後來的插隊，它才走得掉。這和第 3 章「用得少的先跑」方向相反：那裡記憶體夠，比的是誰等得久；這裡記憶體是瓶頸。</li>
-                <li><b>放不下的當場拒絕。</b>多出來的 session 直接拒絕（load shedding），讓 harness 晚一點再送。收進來讓它們慢慢跑，它們的 context 就算進 working set，把它推向 cliff。</li>
+                <li><b>放不下的當場拒收。</b>多出來的 session 直接拒收（load shedding），讓 harness 晚一點再送。收進來讓它們慢慢跑，它們的 context 就算進 working set，把它推向 cliff。</li>
               </ul>
-              <p>本文的判斷是，對固定幾張 GPU 的 on-prem 部署，這一節是整堂最該帶走的，有三件事可以直接做。第一，同時服務幾個 session 的上限，用 KV cache 的記憶體預算算（就是上面的 cache 容量；<a href="l09.html">Inference Basics</a> 的例子是 43 萬 token ÷ 每個 session 的 context 長度）；<strong>不能看 GPU 使用率</strong>，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的。第二，<strong>超過上限的 session 在 router 回 429</strong>（要求稍後重試），不收進來。第三，<strong>把 prefix cache hit rate 放上監控</strong>：它從平常的水準開始往下走，就表示 working set 已經超過容量，離 cliff 還有一段可以反應的距離。</p>
+              <p>本文的判斷是，對固定幾張 GPU 的 on-prem 部署，這一節是整堂最該帶走的，有三件事可以直接做。第一，同時服務幾個 session 的上限，用 KV cache 的記憶體預算算（就是上面的 cache 容量；<a href="l09.html">Inference Basics</a> 的例子是 43 萬 token ÷ 每個 session 的 context 長度）；<strong>不能看 GPU 使用率</strong>，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的。第二，<strong>超過上限的 session 在 router 回 429</strong>（要求稍後重試），不收進來。第三，<strong>把 prefix cache hit rate 放上監控</strong>，剛開始往下走就拒收新的 session，不要等到 cliff。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -931,9 +1048,9 @@ Content-Type: application/json
               </div>
               <figcaption>深紅是各自新增或改動的部分：每一步只多存這些，沒改的沿用舊的那份。</figcaption>
             </figure>
-              <p><b>Undo。</b>Coding agent 用使用者的檔案權限執行指令，可能刪掉或覆寫資料。<a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">YoloFS 這篇論文</a>整理了 290 份公開的事故報告，結論是使用者和 agent 都缺兩樣東西：一個指令會動到哪些檔案的資訊，以及事後撤銷的能力。對應的做法是讓 agent 的 write 先進一個暫存層（和 container 的 overlay filesystem、git 的 staging area 是同一個概念），每個指令之後留一個快照，<strong>使用者確認了才寫進真正的檔案</strong>。</p>
-              <p><b>Checkpoint 與 rollback。</b>機器壞了要能從最近的狀態接著跑（Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉）；有些工作還要反覆退回某一步、改試另一條路。兩件事都要常常存檔，而整份狀態複製一次要幾百毫秒到幾秒。省的方法有兩個。第一，只在需要時存：<a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">Crab</a> 的作者量到超過 75% 的 turn 只是讀檔、搜尋，沒有留下需要復原的狀態，所以它觀察每個 turn 實際動了哪些檔案與 process，<strong>有變動才存</strong>，並且趁等 model 輸出的時間存。第二，每次只存變動的部分，也就是圖中間的分層：<a href="https://arxiv.org/abs/2605.22781" target="_blank" rel="noopener">DeltaBox</a> 把存一次壓到約 11 毫秒，退回一次約 2 毫秒，比整份複製少一到兩個量級。</p>
-              <p><b>Fork。</b>同一個任務要同時試很多種做法時（例如拿 agent 做強化學習的訓練），每一份各開一個 sandbox，各佔幾 GB 記憶體，幾百份就放不下。改成從一個執行中的 sandbox 用 copy-on-write 分出來，<strong>沒改過的記憶體 page 大家共用</strong>。<a href="https://arxiv.org/abs/2611.10453" target="_blank" rel="noopener">BunshinRL</a> 用這個做法，作者量到記憶體的最高用量最多少 43%。</p>
+              <p><b>Undo。</b>Coding agent 用使用者的檔案權限執行指令，可能刪掉或覆寫資料。<a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">YoloFS 這篇論文</a>整理了 290 份公開的事故報告，結論是使用者和 agent 都缺兩樣東西：一個指令會動到哪些檔案的資訊，以及事後撤銷的能力。對應的做法是圖左的 staging layer，和 container 的 overlay filesystem、git 的 staging area 是同一個概念：<strong>使用者確認了才寫進真正的檔案</strong>。</p>
+              <p><b>Checkpoint 與 rollback。</b>機器壞了要能從最近的狀態接著跑（Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉）；有些工作還要反覆退回某一步、改試另一條路。兩件事都要常常存檔，而整份狀態複製一次要幾百毫秒到幾秒。省的方法有兩個。第一，只在需要時存：<a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">Crab</a> 的作者量到超過 75% 的 turn 只是讀檔、搜尋，沒有留下需要復原的狀態，所以它觀察每個 turn 實際動了哪些檔案與 process，<strong>有變動才存</strong>，並且趁等 model 輸出的時間存。第二，照圖中間那樣分層，每次只存變動：<a href="https://arxiv.org/abs/2605.22781" target="_blank" rel="noopener">DeltaBox</a> 把存一次壓到約 11 毫秒，退回一次約 2 毫秒，比整份複製少一到兩個量級。</p>
+              <p><b>Fork。</b>同一個任務要同時試很多種做法時（例如拿 agent 做強化學習的訓練），每一份各開一個 sandbox，各佔幾 GB 記憶體，幾百份就放不下。<a href="https://arxiv.org/abs/2611.10453" target="_blank" rel="noopener">BunshinRL</a> 用圖右的 copy-on-write fork，作者量到記憶體的最高用量最多少 43%。</p>
               <p>本文的判斷是，服務企業內部的 agent 時，<strong>先做 undo 與 checkpoint</strong>：它們關係到資料會不會丟、任務能不能接著跑。</p>
             </div>
           </div>

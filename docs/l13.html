@@ -99,7 +99,7 @@
     <ul class="meta">
       <li><span class="k">閱讀</span><span class="read-time">約 30 分鐘</span></li>
       <li><span class="k">註</span><span class="deep-time">約 2 分鐘</span>，收合</li>
-      <li><span class="k">全部展開</span><span class="full-time">約 35 分鐘</span></li>
+      <li><span class="k">全部展開</span><span class="full-time">約 30 分鐘</span></li>
     </ul>
   </header>
 
@@ -608,8 +608,59 @@
               <p>Drafter 不一定是一個小 model。下面四類由貴到便宜排，每一類拿一樣東西換比較便宜的 draft；四類講完，有一張總覽和選法。</p>
               <p id="i5-1"><b>Separate draft model：設定最簡單，代價是第二份 weights 與 KV cache。</b>拿同一個家族的小 model 當 drafter，例如 8B 配 1B。好處是不必訓練，engine 加一行設定就能開。代價有三個。GPU 記憶體要多放一份 weights。Drafter 也是 transformer，<strong>每個 request 要多維護一份它自己的 KV cache</strong>。兩個 model 的 tokenizer（把文字切成 token 的程式）要相同，否則 token 對不上。</p>
               <p>α 也沒有保證：現成的小 model 是為了自己答得好而訓練的，<strong>不是為了和某個 target 一致</strong>。補救的辦法是 distillation，拿 target 的輸出當教材再訓練一次 drafter，把它的機率表往 target 拉近（DistillSpec）。</p>
-              <p id="i5-2"><b>重用 target 的 hidden state：drafter 縮成一層，要針對 target 訓練。</b>Target 每算完一個位置，會得到一個 hidden state：最後一層輸出的向量，LM head（model 的最後一步，把向量轉成每個 token 的機率）就是讀它選出下一個 token。這個向量裡已經有「接下來大概要講什麼」的資訊，而且 target 每一步本來就要算，不用另外花錢。</p>
-              <p>所以可以不用另一個完整的 model，改成在 target 上面多接一個很小的 draft head（通常只有一層 transformer）。它和 LM head 是兩個東西，LM head 照舊。它<strong>讀 target 的 hidden state 猜下一個 token</strong>，再接著自己上一步的輸出往下猜。c 小，因為跑的是一層而不是幾十層。α 高，因為它讀得到 target 內部的狀態，小 model 只讀得到文字。代價是 <strong>draft head 要對著這一個 target 訓練</strong>；target 換版本，或拿自己的資料再訓練過（fine-tune），就要重訓。</p>
+              <p id="i5-2"><b>重用 target 的 hidden state：drafter 縮成一層，要針對 target 訓練。</b>Target 每算完一個位置，會得到一個 hidden state，也就是最後一層輸出的向量，下一個 token 就是從它選出來的。這個向量裡已經有「接下來大概要講什麼」的資訊，而且 target 每一步本來就要算，不用另外花錢。</p>
+              <p>所以可以不用另一個完整的 model，改成在 target 上面多接一個很小的 draft head（通常只有一層 transformer），讀同一個 hidden state 來猜：</p>
+            <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 340" role="img" aria-label="標題是 draft head 讀得到 target 內部的狀態，小 model 只讀得到文字。上下兩塊，各畫 draft token 從哪裡來。上面是 separate draft model：文字送進小 model，它是一個完整的 model，輸出 draft token；它和 target 之間沒有連線，只讀得到文字。下面是重用 target 的 hidden state：文字送進 target 的幾十層，算出 hidden state，也就是最後一層輸出的向量。Hidden state 分成兩條線。一條往上到 LM head，它把向量轉成每個 token 的機率，選出 target 自己的下一個 token，和原本一樣。另一條是深紅色，往下到 draft head，通常只有一層，輸出 draft token；draft token 再繞回 draft head，接著往下猜下一個。">
+                  <defs><marker id="l13v-head-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l13v-head-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">Draft head 讀得到 target 內部的狀態，小 model 只讀得到文字</text>
+                  <rect x="12" y="38" width="696" height="92" rx="6" class="dg-panel"/>
+                  <text x="26" y="58" class="dg-cb">Separate draft model</text>
+                  <path d="M116,94 L156,94" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <path d="M316,94 L560,94" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <rect x="26" y="72" width="90" height="44" rx="4" class="dg-n-n"/>
+                  <text x="71" y="99.0" text-anchor="middle" class="dg-l">文字</text>
+                  <rect x="156" y="72" width="160" height="44" rx="4" class="dg-n-b"/>
+                  <text x="236" y="91.0" text-anchor="middle" class="dg-l">小 model</text>
+                  <text x="236" y="108.0" text-anchor="middle" class="dg-c">一個完整的 model</text>
+                  <rect x="560" y="72" width="134" height="44" rx="4" class="dg-n-b"/>
+                  <text x="627" y="99.0" text-anchor="middle" class="dg-l">Draft token</text>
+                  <text x="438" y="84" text-anchor="middle" class="dg-c">和 target 之間沒有連線</text>
+                  <rect x="12" y="142" width="696" height="186" rx="6" class="dg-panel"/>
+                  <text x="26" y="162" class="dg-cb">重用 target 的 hidden state</text>
+                  <path d="M116,238 L134,238" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <path d="M234,238 L252,238" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <path d="M307,214 L307,192 L386,192" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <path d="M536,192 L560,192" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <path d="M307,262 L307,290 L386,290" class="dg-link-key" marker-end="url(#l13v-head-ak)"/>
+                  <path d="M536,290 L560,290" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <path d="M627,268 L627,246 L461,246 L461,268" class="dg-link" marker-end="url(#l13v-head-ah)"/>
+                  <rect x="26" y="216" width="90" height="44" rx="4" class="dg-n-n"/>
+                  <text x="71" y="243.0" text-anchor="middle" class="dg-l">文字</text>
+                  <rect x="134" y="216" width="100" height="44" rx="4" class="dg-n-c"/>
+                  <text x="184" y="235.0" text-anchor="middle" class="dg-l">Target</text>
+                  <text x="184" y="252.0" text-anchor="middle" class="dg-c">幾十層</text>
+                  <rect x="252" y="214" width="110" height="48" rx="4" class="dg-n-c"/>
+                  <text x="307" y="235.0" text-anchor="middle" class="dg-ls">Hidden state</text>
+                  <text x="307" y="252.0" text-anchor="middle" class="dg-c">最後一層的輸出</text>
+                  <rect x="386" y="170" width="150" height="44" rx="4" class="dg-n-n"/>
+                  <text x="461" y="189.0" text-anchor="middle" class="dg-l">LM head</text>
+                  <text x="461" y="206.0" text-anchor="middle" class="dg-c">轉成 token 的機率</text>
+                  <rect x="560" y="170" width="134" height="44" rx="4" class="dg-n-n"/>
+                  <text x="627" y="197.0" text-anchor="middle" class="dg-ls">Target 的 token</text>
+                  <rect x="386" y="268" width="150" height="44" rx="4" class="dg-n-b"/>
+                  <text x="461" y="287.0" text-anchor="middle" class="dg-l">Draft head</text>
+                  <text x="461" y="304.0" text-anchor="middle" class="dg-c">通常只有一層</text>
+                  <rect x="560" y="268" width="134" height="44" rx="4" class="dg-n-b"/>
+                  <text x="627" y="295.0" text-anchor="middle" class="dg-l">Draft token</text>
+                  <text x="298" y="295" text-anchor="end" class="dg-k">多接的這一條</text>
+                  <text x="544" y="238" text-anchor="middle" class="dg-c">接著往下猜</text>
+                </svg>
+              </div>
+              <figcaption>示意：一步猜一個 token。</figcaption>
+            </figure>
+              <p>c 小，因為跑的是一層而不是幾十層。α 高，因為它讀得到 target 內部的狀態。代價是 <strong>draft head 要對著這一個 target 訓練</strong>；target 換版本，或拿自己的資料再訓練過（fine-tune），就要重訓。</p>
               <p>Draft head 有兩種加法：</p>
               <ul>
                 <li><b>事後加。</b>Target 的 weights 不動，只訓練 draft head（Medusa、EAGLE）。做 serving 的人可以替已經上線的 model 補一個。</li>
@@ -632,37 +683,40 @@
               <p id="i5-4"><b>Retrieval draft：從看過的文字抄，沒有 model、成本約 0。</b>很多輸出是看過的文字的重複：改一個檔案，九成以上的行不變；agent 反覆用同樣格式的 JSON 呼叫 tool；回答整段引用 prompt 裡的文件。這時拿最後幾個 token 去看過的文字裡找相同的片段，<strong>把它後面接的字當成 draft</strong> 就好。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 232" role="img" aria-label="三列，由左到右是原檔的一段、怎麼處理、輸出。第一列：原檔第 1 到 40 行沒有要改，整段當 draft 送去 verify，一個 pass 收下。第二列：第 41 行要改，draft 在這裡被拒，target 自己逐 token decode 新的第 41 行，用深紅標出。第三列：第 42 到 120 行沒有要改，重新對上原檔之後又整段當 draft，一個 pass 收下。">
+                <svg viewBox="0 0 720 260" role="img" aria-label="標題是只有改到的那一行要逐 token 算。三列，由左到右是原檔的一段、怎麼處理、輸出。第一列：原檔第 1 到 40 行沒有要改，整段當 draft 送去 verify，一個 pass 收下。第二列：第 41 行要改，draft 在這裡被拒，target 自己逐 token decode 新的第 41 行，用深紅標出。第三列：第 42 到 120 行沒有要改，重新對上原檔之後又整段當 draft，一個 pass 收下。">
                   <defs><marker id="l13v-edit-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l13v-edit-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="16" y="24" class="dg-cb">原檔（當成 draft）</text>
-                  <text x="236" y="24" class="dg-cb">Target 怎麼處理</text>
-                  <text x="492" y="24" class="dg-cb">輸出</text>
-                  <path d="M190,62 L488,62" class="dg-link" marker-end="url(#l13v-edit-ah)"/>
-                  <rect x="16" y="40" width="170" height="44" rx="4" class="dg-n-b"/>
-                  <text x="101" y="67.0" text-anchor="middle" class="dg-ls">line 1–40</text>
-                  <rect x="236" y="48" width="206" height="28" rx="4" class="dg-n-n"/>
-                  <text x="339" y="67" text-anchor="middle" class="dg-c">整段送去 verify，全部一致</text>
-                  <rect x="492" y="40" width="220" height="44" rx="4" class="dg-n-a"/>
-                  <text x="602" y="67.0" text-anchor="middle" class="dg-ls">line 1–40：一個 pass 收下</text>
-                  <path d="M190,124 L488,124" class="dg-link" marker-end="url(#l13v-edit-ah)"/>
-                  <rect x="16" y="102" width="170" height="44" rx="4" class="dg-n-b"/>
-                  <text x="101" y="129.0" text-anchor="middle" class="dg-ls">line 41：wait = 500</text>
-                  <rect x="236" y="110" width="206" height="28" rx="4" class="dg-n-n"/>
-                  <text x="339" y="129" text-anchor="middle" class="dg-c">不一致，draft 在這裡被拒</text>
-                  <rect x="492" y="102" width="220" height="44" rx="4" class="dg-n-focus"/>
-                  <text x="602" y="129.0" text-anchor="middle" class="dg-c-on">新的 line 41：逐 token decode</text>
-                  <path d="M190,186 L488,186" class="dg-link" marker-end="url(#l13v-edit-ah)"/>
-                  <rect x="16" y="164" width="170" height="44" rx="4" class="dg-n-b"/>
-                  <text x="101" y="191.0" text-anchor="middle" class="dg-ls">line 42–120</text>
-                  <rect x="236" y="172" width="206" height="28" rx="4" class="dg-n-n"/>
-                  <text x="339" y="191" text-anchor="middle" class="dg-c">對回原檔，再整段 verify</text>
-                  <rect x="492" y="164" width="220" height="44" rx="4" class="dg-n-a"/>
-                  <text x="602" y="191.0" text-anchor="middle" class="dg-ls">line 42–120：一個 pass 收下</text>
+                  <text x="16" y="22" class="dg-h">只有改到的那一行要逐 token 算</text>
+                  <text x="16" y="52" class="dg-cb">原檔（當成 draft）</text>
+                  <text x="236" y="52" class="dg-cb">Target 怎麼處理</text>
+                  <text x="492" y="52" class="dg-cb">輸出</text>
+                  <path d="M190,90 L488,90" class="dg-link" marker-end="url(#l13v-edit-ah)"/>
+                  <rect x="16" y="68" width="170" height="44" rx="4" class="dg-n-b"/>
+                  <text x="101" y="95" text-anchor="middle" class="dg-ls">line 1–40</text>
+                  <rect x="236" y="76" width="206" height="28" rx="4" class="dg-n-n"/>
+                  <text x="339" y="95" text-anchor="middle" class="dg-c">整段送去 verify，全部一致</text>
+                  <rect x="492" y="68" width="220" height="44" rx="4" class="dg-n-a"/>
+                  <text x="602" y="95" text-anchor="middle" class="dg-ls">line 1–40：一個 pass 收下</text>
+                  <path d="M190,152 L488,152" class="dg-link" marker-end="url(#l13v-edit-ah)"/>
+                  <rect x="16" y="130" width="170" height="44" rx="4" class="dg-n-b"/>
+                  <text x="101" y="157" text-anchor="middle" class="dg-ls">line 41：wait = 500</text>
+                  <rect x="236" y="138" width="206" height="28" rx="4" class="dg-n-n"/>
+                  <text x="339" y="157" text-anchor="middle" class="dg-c">不一致，draft 在這裡被拒</text>
+                  <rect x="492" y="130" width="220" height="44" rx="4" class="dg-n-focus"/>
+                  <text x="602" y="157" text-anchor="middle" class="dg-c-on">新的 line 41：逐 token decode</text>
+                  <path d="M190,214 L488,214" class="dg-link" marker-end="url(#l13v-edit-ah)"/>
+                  <rect x="16" y="192" width="170" height="44" rx="4" class="dg-n-b"/>
+                  <text x="101" y="219" text-anchor="middle" class="dg-ls">line 42–120</text>
+                  <rect x="236" y="200" width="206" height="28" rx="4" class="dg-n-n"/>
+                  <text x="339" y="219" text-anchor="middle" class="dg-c">對回原檔，再整段 verify</text>
+                  <rect x="492" y="192" width="220" height="44" rx="4" class="dg-n-a"/>
+                  <text x="602" y="219" text-anchor="middle" class="dg-ls">line 42–120：一個 pass 收下</text>
                 </svg>
               </div>
-              <figcaption>改一個 120 行的檔案，哪些行要逐 token 算？只有改到的那一行（深紅）。其餘 119 行直接拿原檔當 draft，target 一個 pass 驗一長段。改得越少，賺得越多；整個重寫就退回一般的 decode。</figcaption>
+              <figcaption>例子：改一個 120 行的檔案，只動 line 41。</figcaption>
             </figure>
-              <p>比對在 CPU 上做，c 約等於 0，也沒有第二個 model。<strong>α 完全看 workload 有多少重複</strong>。<strong>沒有比對到就不 draft</strong>，照常 decode，所以它幾乎不會幫倒忙，尖峰時也不會多一個 model 來搶 GPU。「看過的文字」有三種範圍，越後面猜得越長：</p>
+              <p>比對在 CPU 上做，c 約等於 0，也沒有第二個 model 來搶 GPU。<strong>α 完全看 workload 有多少重複</strong>：改得越少，賺得越多；整個重寫就退回一般的 decode。</p>
+              <p><strong>沒有比對到就不 draft</strong>，照常 decode。比對到卻猜錯，代價和其他 drafter 一樣：猜的 token 佔了 verify 的位置，尖峰時要多花時間（第 7 章）。</p>
+              <p>「看過的文字」有三種範圍，越後面猜得越長：</p>
               <ul>
                 <li><b>這個 request 的 prompt。</b>叫 n-gram lookup 或 prompt lookup：拿最後 n 個 token 在 prompt 裡找。</li>
                 <li><b>以前的 request 的輸出。</b>把歷史輸出建成 suffix tree（一種可以快速找「以這幾個 token 開頭的後續」的索引），比對得越長，draft 就給得越長。<a href="https://arxiv.org/abs/2411.04975" target="_blank" rel="noopener">SuffixDecoding</a> 的論文在 agent 的 benchmark 上，速度最高是不開的 5.3 倍。</li>
@@ -1052,17 +1106,53 @@ vllm serve &lt;target-model&gt; \
               <p id="i7-4"><b>長 context：KV cache 的讀取讓大 batch 也有閒置算力。</b>前面的 ridge point 只算了 weights。Decode 每一步還要讀每個 request 自己的 KV cache，context 長了之後，這一項比 weights 還大。<a href="l10.html">GPU Basics</a> 的例子是 batch 16 的 Llama 3 8B：context 從 1K 加到 32K，一步的時間變成 4.7 倍，多出來的都花在讀 KV cache（GPU Basics〈<a href="l10.html#i3-4">Context 長度對 decode 的影響</a>〉）。</p>
               <p>讀 KV cache 的時間也和 k 無關：<strong>同一個 request 的 k + 1 個 token 讀的是同一份 KV cache</strong>。所以 context 越長，一步裡「不隨 token 數變的時間」越多，可以白塞的 token 也越多。大 batch 加長 context 時，GPU 還是 memory-bound，speculation 又划算了。</p>
               <p>Context 長了，drafter 自己要讀的 KV cache 也變大，c 會跟著漲。<a href="https://arxiv.org/abs/2408.11049" target="_blank" rel="noopener">MagicDec</a>（2024）的做法是讓 drafter 只讀固定大小的一份 KV cache（論文用 512 個 token 的份量），不讀完整的，draft 的成本就不隨 context 變。論文甚至直接拿 target 當 drafter：draft 時只讀那一小份 KV cache，verify 時才讀完整的。</p>
-              <p>論文的實測給了「長」的尺度。下表是 Llama-3.1-8B 跑在 8 張 A100 上、drafter 用 target 自己的結果；格子是開了之後的速度相對於不開的倍數，大於 1 才是賺：</p>
-              <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>Context 長度（token）</th><th>Batch 32</th><th>Batch 64</th><th>Batch 128</th></tr></thead>
-                <tbody>
-                  <tr><td>4K</td><td>0.90 倍</td><td>0.81 倍</td><td>0.76 倍</td></tr>
-                  <tr><td>8K</td><td>0.95 倍</td><td>1.03 倍</td><td>0.93 倍</td></tr>
-                  <tr><td>16K</td><td>0.99 倍</td><td>1.05 倍</td><td>1.10 倍</td></tr>
-                  <tr><td>32K</td><td>1.22 倍</td><td>1.28 倍</td><td><strong>1.35 倍</strong></td></tr>
-                </tbody>
-              </table></div>
-              <p>4K 時開了反而慢，而且 batch 越大越慢；8K、16K 大致打平；32K 才明顯賺，而且 batch 越大賺越多，方向和短 context 相反。所以<strong>「長」指的是幾萬個 token</strong>，這正是 agent 的 context 會到的長度。</p>
+              <p>大 batch 配長 context，要多長才划算？論文在 batch 32、64、128 各量了四種長度：</p>
+            <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 346" role="img" aria-label="折線圖，標題是 context 到幾萬個 token，三種 batch 才都明顯賺。橫軸是 context 長度，4K、8K、16K、32K 個 token，每一格翻倍；縱軸是開了之後的速度相對於不開的倍數，灰色水平線標出 1 倍，在它上面才是賺。三條線。Batch 32 是灰色虛線：0.90、0.95、0.99、1.22 倍。Batch 64 是灰色實線：0.81、1.03、1.05、1.28 倍。Batch 128 是深紅色：0.76、0.93、1.10、1.35 倍。4K 時三條線都在 1 倍以下，而且 batch 越大越慢；8K 和 16K 大致在 1 倍上下；32K 時三條線都在 1 倍以上，而且 batch 越大賺越多。">
+                  <defs><marker id="l13v-long-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l13v-long-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="16" y="22" class="dg-h">Context 到幾萬個 token，三種 batch 才都明顯賺</text>
+                  <text x="16" y="50" class="dg-c">速度（不開 = 1×）</text>
+                  <path d="M80,290 L540,290" class="dg-link"/>
+                  <path d="M80,290 L80,62" class="dg-link"/>
+                  <text x="72" y="262.6" text-anchor="end" class="dg-mn">0.8×</text>
+                  <text x="72" y="199.7" text-anchor="end" class="dg-mn">1.0×</text>
+                  <text x="72" y="136.9" text-anchor="end" class="dg-mn">1.2×</text>
+                  <text x="72" y="74.0" text-anchor="end" class="dg-mn">1.4×</text>
+                  <path d="M80,195.7 L540,195.7" class="dg-soft-link"/>
+                  <text x="204" y="308" text-anchor="middle" class="dg-mn">4K</text>
+                  <text x="308" y="308" text-anchor="middle" class="dg-mn">8K</text>
+                  <text x="412" y="308" text-anchor="middle" class="dg-mn">16K</text>
+                  <text x="516" y="308" text-anchor="middle" class="dg-mn">32K</text>
+                  <text x="310" y="332" text-anchor="middle" class="dg-c">Context 長度（token，每一格翻倍）</text>
+                  <path d="M204,227.1 L308,211.4 L412,198.9 L516,126.6" class="dg-link dg-dash"/>
+                  <circle cx="204" cy="227.1" r="4" class="dg-fill-link"/>
+                  <circle cx="308" cy="211.4" r="4" class="dg-fill-link"/>
+                  <circle cx="412" cy="198.9" r="4" class="dg-fill-link"/>
+                  <circle cx="516" cy="126.6" r="4" class="dg-fill-link"/>
+                  <text x="194" y="232.1" text-anchor="end" class="dg-cb">batch 32：0.90×</text>
+                  <text x="528" y="131.6" class="dg-cb">batch 32：1.22×</text>
+                  <path d="M204,255.4 L308,186.3 L412,180 L516,107.7" class="dg-link"/>
+                  <circle cx="204" cy="255.4" r="4" class="dg-fill-link"/>
+                  <circle cx="308" cy="186.3" r="4" class="dg-fill-link"/>
+                  <circle cx="412" cy="180" r="4" class="dg-fill-link"/>
+                  <circle cx="516" cy="107.7" r="4" class="dg-fill-link"/>
+                  <text x="194" y="260.4" text-anchor="end" class="dg-cb">batch 64：0.81×</text>
+                  <text x="528" y="112.7" class="dg-cb">batch 64：1.28×</text>
+                  <path d="M204,271.1 L308,217.7 L412,164.3 L516,85.7" class="dg-link-key"/>
+                  <circle cx="204" cy="271.1" r="4" class="dg-fill-key"/>
+                  <circle cx="308" cy="217.7" r="4" class="dg-fill-key"/>
+                  <circle cx="412" cy="164.3" r="4" class="dg-fill-key"/>
+                  <circle cx="516" cy="85.7" r="4" class="dg-fill-key"/>
+                  <text x="194" y="276.1" text-anchor="end" class="dg-k">batch 128：0.76×</text>
+                  <text x="528" y="90.7" class="dg-k">batch 128：1.35×</text>
+                  <text x="250" y="276" class="dg-c">短 context：batch 越大越慢</text>
+                  <text x="502" y="74" text-anchor="end" class="dg-c">長 context：batch 越大賺越多</text>
+                  <text x="548" y="199.7" class="dg-c">1×：和不開一樣快</text>
+                </svg>
+              </div>
+              <figcaption>MagicDec 論文在 8 張 A100 上的實測。Drafter 是 target 自己，4K 時猜 2 個 token 比驗一次還久；7.2 的 1.6 倍是估算，用的是便宜的小 model。</figcaption>
+            </figure>
               <p id="i7-5"><b>MoE：verify 的 token 各自挑 expert，要讀的 weights 變多。</b>MoE model 每一層有很多組 weights（expert），每個 token 只用其中幾組（Inference Basics〈<a href="l09.html#i5">MoE</a>〉）。Batch 1 的 decode 因此只讀一小部分 weights，這是 MoE 在小 batch 時快的原因。Verify 會破壞這一點：<strong>k + 1 個 token 各挑各的 expert，要讀的 weights 變多</strong>，分母的 1 就變大。</p>
               <figure class="diagram">
               <div class="scroll">
