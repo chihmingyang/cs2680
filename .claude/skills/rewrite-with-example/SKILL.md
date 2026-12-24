@@ -83,7 +83,7 @@ HTML 格式（STYLE_ARTICLE 第 6 節）：
       <line class="dg-line" marker-end="url(#l3c-hf-ah)" …/><text class="dg-ts" …>① 合併進</text>
     </svg>
   </div>
-  <figcaption>這張圖回答的問題。結論一句。（本文的整理）</figcaption>
+  <figcaption>一行：來源、假設或哪一把尺（本文的整理）。結論寫在圖裡的標題。</figcaption>
 </figure>
 ```
 
