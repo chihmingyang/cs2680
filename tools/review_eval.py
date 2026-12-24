@@ -67,7 +67,7 @@ def load(path):
 
 
 def cases(ids=()):
-    out = [load(p) for p in sorted(CASES.glob("*.md")) if p.name != "README.md"]
+    out = [load(p) for p in sorted(CASES.glob("*.md")) if p.name not in ("README.md", "RESULTS.md")]
     if ids:
         out = [c for c in out if c["id"] in ids]
         missing = set(ids) - {c["id"] for c in out}
