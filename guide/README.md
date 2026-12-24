@@ -27,6 +27,7 @@
 | 撰寫規範 | `guide/STYLE_ARTICLE.md`、`guide/STYLE_DIGEST.md` | 寫新講次或改內容前先讀。DIGEST 是延伸閱讀摘要的規範，2026-11-13 停用。`STYLE_BASIC.md`（基礎題）2026-11-09 停用。 |
 | 可讀性審查 | `guide/REVIEW_READABILITY.md` | 改正文後、push 前，另一個 agent 讀一遍的 checklist 與報告格式。James 說看不懂就先回來改這份。 |
 | v7 的決定與來源 | `guide/V7_DECISIONS.md`、`guide/sources/lXX.md` | 每堂怎麼排、補、刪；外部事實的來源與查證紀錄。 |
+| 還沒寫出重點的小標 | `guide/red_missing.md` | 標紅字時發現正文缺一句重點的小標，一行一個，附建議的句子；改到那一章時補。 |
 | 工作流程 | `guide/WORKFLOW.md` | 開工、新講次、修改、發布。 |
 | 更新紀錄 | `guide/CHANGELOG.md` | `guide/` 各文件的更新紀錄，依文件分節，新的在最上面、一則一行。開工不必讀；要查某堂的來龍去脈就 `grep L3 guide/CHANGELOG.md`。設了 `merge=union`，不會衝突（2026-11-06 以前寫在各檔第 3 行）。 |
 | Skill | `.claude/skills/` | `rewrite-with-example`：James 說看不懂、不順、要案例或圖。`idea-first-lecture`：把一堂改成 v7 依想法重組，或寫一堂新講次（`new-lecture-brief.md`；沒有 slides、只有 readings 的講次再加 `readings-lecture-brief.md`）。`fact-check-extension`：查證他轉來的評論，寫成本文延伸。`readability-review`：改正文後、push 前的可讀性審查。`build-quiz`：替一堂建題庫，先列觀念再出題，開卷閉卷都過才 push。`learn-from-edit`：James 親手改稿後，把 diff 當 review comment，回頭改流程（2026-11-16）。`answer-comments`：回答他在頁面上的留言，看不懂的答案寫回文件（2026-11-16）。開工時呼叫 `register_repo_root` 後會自動進 skill 清單（WORKFLOW A2；本機 Claude Code 會自動載入）。 |

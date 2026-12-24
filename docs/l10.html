@@ -130,7 +130,7 @@
             <h3><span class="idea-no">1</span>GPU 的設計：用上萬個簡單的核心換 throughput</h3>
             <div class="prose">
               <p><a href="l01.html">Systems Overview</a> 說過，LLM 的 decode（一次產生一個 token、逐字輸出的那一段）卡在記憶體頻寬，GPU 做運算的電路（下面叫運算單元）大多在等資料（Systems Overview〈<a href="l01-more.html#i7">Prefill 與 decode</a>〉）。這一堂解釋為什麼，以及怎麼量；怎麼改在〈<a href="l10b.html">Kernel Optimization</a>〉。這一章先看 GPU 為什麼做成上萬個簡單的 core。</p>
-              <p id="i1-1"><b>Latency 與 throughput：CPU 為前者設計，GPU 為後者設計。</b>Latency（延遲）是一件工作從開始到結束要多久，throughput（吞吐量）是單位時間做完多少件。打個比方：跑車一次載 2 個人，到得最快；一隊巴士每台都比較慢，一次卻能載幾千人。CPU 是跑車，為 latency 設計；GPU 是巴士車隊，<strong>為整顆晶片的 throughput 設計</strong>。</p>
+              <p id="i1-1"><b>Latency 與 throughput：CPU 為前者設計，GPU 為後者設計。</b>Latency（延遲）是一件工作從開始到結束要多久，throughput（吞吐量）是單位時間做完多少件。打個比方：跑車一次載 2 個人，到得最快；一隊巴士每台都比較慢，一次卻能載幾千人。CPU 是跑車，為 latency 設計；GPU 是巴士車隊，為整顆晶片的 throughput 設計。</p>
               <p>Core（核心）是執行指令的電路；thread 是一串依序執行的指令，帶著自己的 register（暫存器，core 裡最快、最小的儲存位置）。</p>
               <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。GPU 反過來，把面積給了運算單元（做加減乘除的電路，圖上 CPU 那邊標 ALU）：</p>
               <figure class="diagram">
@@ -230,7 +230,7 @@
               </div>
               <figcaption>同樣一顆晶片，CPU 大半是控制邏輯和 cache，GPU 大半是運算單元。</figcaption>
             </figure>
-              <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯（32 個 core 共用一份，下面 SIMT 一段會講），所以同樣大小的晶片放得下上萬個。拿來和 CPU 的 core 比的是 SM：一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
+              <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯（32 個 core 共用一份，下面 SIMT 一段會講），所以同樣大小的晶片放得下上萬個。<strong>拿來和 CPU 的 core 比的是 SM</strong>：一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th></th><th>64 核 server CPU</th><th>NVIDIA H200 SXM</th></tr></thead>
                 <tbody>
@@ -241,7 +241,7 @@
                   <tr><td><b>怎麼藏住記憶體延遲</b></td><td>cache 和 out-of-order execution</td><td><strong>換一組資料已經到的 thread 來跑</strong>（一組 32 個，叫 warp，下一段細講）</td></tr>
                 </tbody>
               </table></div>
-              <p id="i1-2"><b>Warp（32 個 thread 一組）的切換：GPU 藏住記憶體延遲的方法。</b>從 HBM（high bandwidth memory，GPU 的主記憶體）讀一筆資料約要 500 個 cycle（時脈的一拍；H200 每秒約 20 億拍，所以約 250 ns）。<strong>CPU 靠 cache 和 out-of-order 撐過這段等待，GPU 則是換一批工作來做</strong>。GPU 的 thread 以 32 個為一組，叫 warp。每個 SM 有 4 個 warp scheduler，每個最多管 16 個 warp，所以一個 SM 上同時有 64 個 warp。一個 warp 在等記憶體時，scheduler 下一個 cycle 就改發另一個 warp 的指令：</p>
+              <p id="i1-2"><b>Warp（32 個 thread 一組）的切換：GPU 藏住記憶體延遲的方法。</b>從 HBM（high bandwidth memory，GPU 的主記憶體）讀一筆資料約要 500 個 cycle（時脈的一拍；H200 每秒約 20 億拍，所以約 250 ns）。CPU 靠 cache 和 out-of-order 撐過這段等待，GPU 則是換一批工作來做。GPU 的 thread 以 32 個為一組，叫 warp。每個 SM 有 4 個 warp scheduler，每個最多管 16 個 warp，所以一個 SM 上同時有 64 個 warp。一個 warp 在等記憶體時，scheduler 下一個 cycle 就改發另一個 warp 的指令：</p>
               <figure class="diagram" data-calc="sweep">
               <div class="scroll">
                 <svg viewBox="0 0 720 264" role="img" aria-label="時間由左往右，四列是 W0 到 W3 四個 warp。一個 warp 發出 load 之後就去等，scheduler 下一個 cycle 改發別的 warp 的指令。每個 warp 發一格指令（青色），接著等記憶體三格（灰色；只畫三格，實際約 500 個 cycle，所以要更多 warp），再發下一格。四個 warp 錯開一格，所以每一格都有某個 warp 在發指令。最下面一列是運算單元，只要夠多 warp 的資料到了，每一格都在忙，畫成一條深紅色的長條。">
@@ -317,8 +317,8 @@
               </div>
               <figcaption>實際的等待比圖上長得多，4 個 warp 填不滿，所以一個 SM 同時放著 64 個來輪流。</figcaption>
             </figure>
-              <p><strong>切換不花時間，因為每個 warp 的 register 一直留在 SM 上</strong>，不必像 CPU 換 thread 時把狀態存回記憶體。<strong>代價是要有足夠多的 warp 可以換</strong>：工作太少時，所有 warp 都在等，運算單元就空轉。所以 <strong>GPU 要有幾十萬個 thread 的工作才填得滿</strong>。</p>
-              <p id="i1-3"><b>SIMT：程式為一個 thread 寫，同一個 warp 的 thread 共用一條指令流。</b>CPU 有 SIMD（single instruction, multiple data）：一條指令同時處理 8 或 16 個數字，但程式要明確寫成一次處理一排數字。GPU 的 SIMT（single instruction, multiple threads）把這件事藏起來：你寫的是一個 thread 一次處理一個數字的程式，硬體把 32 個 thread 綁成一個 warp，共用同一串指令（指令流）：一條指令只讀進來一次，32 個 thread 一起執行。Warp 裡的 32 個位置各叫一個 lane，一個 lane 跑一個 thread。每個 thread 拿到的編號不同，程式拿編號當索引去取資料，所以 <strong>同一行程式在 32 個 lane 上算到 32 個不同的元素</strong>：</p>
+              <p>切換不花時間，因為每個 warp 的 register 一直留在 SM 上，不必像 CPU 換 thread 時把狀態存回記憶體。代價是要有足夠多的 warp 可以換：工作太少時，所有 warp 都在等，運算單元就空轉。所以 <strong>GPU 要有幾十萬個 thread 的工作才填得滿</strong>。</p>
+              <p id="i1-3"><b>SIMT：程式為一個 thread 寫，同一個 warp 的 thread 共用一條指令流。</b>CPU 有 SIMD（single instruction, multiple data）：一條指令同時處理 8 或 16 個數字，但程式要明確寫成一次處理一排數字。GPU 的 SIMT（single instruction, multiple threads）把這件事藏起來：你寫的是一個 thread 一次處理一個數字的程式，硬體把 32 個 thread 綁成一個 warp，共用同一串指令（指令流）：一條指令只讀進來一次，32 個 thread 一起執行。Warp 裡的 32 個位置各叫一個 lane，一個 lane 跑一個 thread。<strong>每個 thread 拿到的編號不同，程式拿編號當索引去取資料</strong>，所以 同一行程式在 32 個 lane 上算到 32 個不同的元素：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 214" role="img" aria-label="左邊是一個 thread 的程式碼：i = threadIdx.x，y[i] = a * x[i] + b。箭頭指向右邊一條深紅色的 warp 指令，標示 fetch、decode、schedule 只做一次。下面是 32 個 lane 排成一列，每個 lane 用自己的 registers 算自己的 i，從 0 到 31。">
@@ -529,21 +529,21 @@
                   <tr><td><b>每個 thread 的大記憶體</b></td><td>滿載時 registers 加 shared memory，平均每個 thread 只有約 240 bytes；CPU 的每個 thread 光是 core 自己的 cache 就分得到幾百 KB，是它的上千倍</td><td>所有 thread 的狀態都留在晶片上，切換 warp 才不花時間</td></tr>
                 </tbody>
               </table></div>
-              <p>本文的判斷：<strong>讀者最常撞到的是工作量太小、晶片大半閒著</strong>。LLM 適合 GPU，因為 model 處理的每個 token（文字切成的小段）都用同一組 weights（model 的參數）做同樣的矩陣乘法，可以大量平行。但 decode 一次只產生一個 token，<strong>每一步的工作量太小</strong>，缺的東西有兩層。第一層缺的是每個 byte 上的運算，和 thread 的數量無關：讀進來的每個 weight 只做一次乘法和一次加法，而 HBM 每秒送得來的資料有上限，warp 再多，送來的資料也只夠運算單元忙一小段時間（下一章把它算成數字）。第二層缺的才是 thread，也就是上面第二個取捨的後果：有些運算能拆開平行的部分不多，切不出上百個 thread block；一個 block 交給一個 SM，多出來的 SM 沒有工作。怎麼把這類運算切得更細，在 Kernel Optimization〈<a href="l10b.html#i3-1">SM 之間的空等</a>〉。</p>
+              <p>本文的判斷：<strong>讀者最常撞到的是工作量太小、晶片大半閒著</strong>。LLM 適合 GPU，因為 model 處理的每個 token（文字切成的小段）都用同一組 weights（model 的參數）做同樣的矩陣乘法，可以大量平行。但 decode 一次只產生一個 token，每一步的工作量太小，缺的東西有兩層。第一層缺的是每個 byte 上的運算，和 thread 的數量無關：讀進來的每個 weight 只做一次乘法和一次加法，而 HBM 每秒送得來的資料有上限，warp 再多，送來的資料也只夠運算單元忙一小段時間（下一章把它算成數字）。第二層缺的才是 thread，也就是上面第二個取捨的後果：有些運算能拆開平行的部分不多，切不出上百個 thread block；一個 block 交給一個 SM，多出來的 SM 沒有工作。怎麼把這類運算切得更細，在 Kernel Optimization〈<a href="l10b.html#i3-1">SM 之間的空等</a>〉。</p>
             </div>
           </div>
 
           <div class="idea" id="i2">
             <h3><span class="idea-no">2</span>Roofline：GPU kernel 的時間由搬資料與運算較慢的一邊決定</h3>
             <div class="prose">
-              <p>上一章說 GPU 要大量平行才填得滿。<strong>但填滿了也不一定快</strong>：資料供不上時，運算單元一樣在等。這一章給一個判斷工具，叫 roofline（屋頂線，畫成圖時形狀像屋頂）：先算一個 kernel（在 GPU 上跑的一個函式，CPU 每發一次 launch 它就跑一次）要搬多少 byte、要算多少 FLOP，就能估出它最快能多快，以及卡在哪一邊。之後每一種最佳化，都在移動這兩個數字的其中一個。</p>
+              <p>上一章說 GPU 要大量平行才填得滿。但填滿了也不一定快：資料供不上時，運算單元一樣在等。這一章給一個判斷工具，叫 roofline（屋頂線，畫成圖時形狀像屋頂）：先算一個 kernel（在 GPU 上跑的一個函式，CPU 每發一次 launch 它就跑一次）要搬多少 byte、要算多少 FLOP，就能估出它最快能多快，以及卡在哪一邊。之後每一種最佳化，都在移動這兩個數字的其中一個。</p>
               <p id="i2-1"><b>FLOP、byte、bandwidth：roofline 用的三個單位。</b></p>
               <ul>
                 <li><b>FLOP。</b>Floating-point operation，一次浮點加法或乘法。矩陣乘法裡最常見的是 multiply-add（先乘再加），算 2 個 FLOP。FLOP/s 是每秒做幾個，1 TFLOP/s 是每秒一兆個。</li>
                 <li><b>Byte。</b>資料量。BF16（一種 16 位元的浮點格式，LLM 推論最常用）每個數字 2 bytes，FP32 每個 4 bytes。下面用 b 代表每個數字幾個 bytes。</li>
-                <li><b>Bandwidth。</b>頻寬，每秒能從記憶體搬多少 bytes，例如 4.8 TB/s。它和 latency 是兩回事：latency 是一筆資料要等多久才到，頻寬是持續搬的時候每秒到多少。</li>
+                <li><b>Bandwidth。</b>頻寬，每秒能從記憶體搬多少 bytes，例如 4.8 TB/s。它和 latency 是兩回事：<strong>latency 是一筆資料要等多久才到，頻寬是持續搬的時候每秒到多少</strong>。</li>
               </ul>
-              <p id="i2-2"><b>GPU 的三個規格：算力、記憶體頻寬、記憶體容量。</b>用汽車比喻：算力是引擎，頻寬是油管，容量是油箱。算力限制算得多快；容量限制放得下多少 weights 和 KV cache（每個請求存下的前文中間結果，下面的前情細講）；頻寬限制讀 weights 和 KV cache 讀得多快：</p>
+              <p id="i2-2"><b>GPU 的三個規格：算力、記憶體頻寬、記憶體容量。</b>用汽車比喻：<strong>算力是引擎，頻寬是油管，容量是油箱</strong>。算力限制算得多快；容量限制放得下多少 weights 和 KV cache（每個請求存下的前文中間結果，下面的前情細講）；頻寬限制讀 weights 和 KV cache 讀得多快：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>GPU</th><th>Peak BF16<br><small>TFLOP/s</small></th><th>容量<br><small>HBM</small></th><th>頻寬<br><small>TB/s</small></th></tr></thead>
                 <tbody>
@@ -553,7 +553,7 @@
                   <tr><td>Rubin</td><td>約 4,000</td><td>288 GB HBM4</td><td>19.2</td></tr>
                 </tbody>
               </table></div>
-              <p id="i2-3"><b>Kernel 時間的公式：max(bytes ÷ 頻寬, FLOPs ÷ peak 算力)。</b><strong>搬資料和算數字可以同時進行，所以 kernel 的時間取兩者較慢的那一個</strong>：</p>
+              <p id="i2-3"><b>Kernel 時間的公式：max(bytes ÷ 頻寬, FLOPs ÷ peak 算力)。</b>搬資料和算數字可以同時進行，所以 kernel 的時間取兩者較慢的那一個：</p>
               <figure class="file"><figcaption>kernel 的時間（下限）</figcaption><pre><code class="lang-text">kernel 時間 ≈ max( 搬的 bytes ÷ 頻寬 , 算的 FLOPs ÷ peak 算力 )</code></pre></figure>
               <p>用 <a href="l09.html">Inference Basics</a> 算過的 Llama 3 8B（Meta 的開放 model，8B 是 80 億個參數）代進去：BF16 的 weights 約 16 GB，每個 token 約 16 GFLOP（1 GFLOP 是十億個 FLOP；每個參數做一次乘法和一次加法，所以是 2 × 參數量，見 Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉），GPU 用上表的 H200。</p>
               <p>下圖是兩種情境：decode 是一次產生一個 token，batch 1 表示一次只服務一個請求；prefill 是一次讀完整段輸入，這裡是 2,048 個 token 一起算。Memory-bound 是卡在搬資料，compute-bound 是卡在運算：</p>
@@ -594,10 +594,10 @@
               <p>Decode 和 prefill 要的改法完全相反：<strong>prefill 要更快的算力或更少的 FLOP，decode 要更少的 bytes</strong>。</p>
               <p id="i2-4"><b>Arithmetic intensity 與 ridge point：判斷 memory-bound 還是 compute-bound。</b>比較公式的兩項誰大，移項之後是比兩個數字，一個屬於 kernel，一個屬於硬體：</p>
               <ul>
-                <li><b>Arithmetic intensity。</b>運算強度，等於 FLOPs ÷ 搬的 bytes：每從 HBM 搬 1 byte，做幾個 FLOP。<strong>它由 kernel 的寫法和輸入的大小（矩陣幾乘幾、batch 多大）決定</strong>。</li>
-                <li><b>Ridge point。</b>等於 peak 算力 ÷ 頻寬：<strong>每搬 1 byte 要配幾個 FLOP，運算單元才不會閒著</strong>。H200 是 989 ÷ 4.8 ≈ 206 FLOP/B。</li>
+                <li><b>Arithmetic intensity。</b>運算強度，等於 FLOPs ÷ 搬的 bytes：每從 HBM 搬 1 byte，做幾個 FLOP。它由 kernel 的寫法和輸入的大小（矩陣幾乘幾、batch 多大）決定。</li>
+                <li><b>Ridge point。</b>等於 peak 算力 ÷ 頻寬：每搬 1 byte 要配幾個 FLOP，運算單元才不會閒著。H200 是 989 ÷ 4.8 ≈ 206 FLOP/B。</li>
               </ul>
-              <p>Intensity 低於 ridge，kernel 受頻寬限制（memory-bound），每秒做到的 FLOP 等於頻寬 × intensity；高於 ridge，受算力限制（compute-bound），每秒做到的 FLOP 等於 peak。把這條規則畫在 log-log 圖上，形狀像屋頂，所以叫 roofline（Williams、Waterman、Patterson，2009）：</p>
+              <p><strong>Intensity 低於 ridge，kernel 受頻寬限制（memory-bound）</strong>，每秒做到的 FLOP 等於頻寬 × intensity；高於 ridge，受算力限制（compute-bound），每秒做到的 FLOP 等於 peak。把這條規則畫在 log-log 圖上，形狀像屋頂，所以叫 roofline（Williams、Waterman、Patterson，2009）：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 344" role="img" aria-label="Log-log 的 roofline 圖。橫軸是 arithmetic intensity，從 0.01 到 10,000 FLOP/B；縱軸是 TFLOP/s，從 0.1 到 10,000。讀法：在橫軸找到 kernel 的 intensity，往上碰到屋頂就是它的速度上限。左邊是斜線，代表頻寬 4.8 TB/s 乘以 intensity；右邊是水平線，在 989 TFLOP/s。兩條線在 206 FLOP/B 相交，標為 ridge：左邊碰到斜線，速度由頻寬決定（memory-bound）；右邊碰到平頂，速度由算力決定（compute-bound）。五個點：vector add（兩個向量逐項相加）在 0.17，0.8 TFLOP/s；batch 1 的 GEMV（矩陣乘一個向量）在 1，4.8 TFLOP/s，只到 peak 的 0.5%，深紅色；decode 時 model 回頭讀前文的那一步（attention，下一節），在 8，38 TFLOP/s；batch 32 的 GEMV 同一份 weights 讀一次、給 32 個請求各算一次，在 32，154 TFLOP/s；N 等於 4096 的 GEMM（矩陣乘矩陣）在 1,365，貼在屋頂上 989 TFLOP/s。">
@@ -671,7 +671,7 @@
                   <p>原本每個 head 各存一份 K、V（叫 MHA，multi-head attention）。GQA（grouped-query attention）讓 <strong>g 個 head 的 query 共用一份 K、V，KV cache 小 g 倍</strong>：Llama 3 8B 有 32 個 head、存 8 份 K、V（g = 4），70B 有 64 個 head、存 8 份（g = 8）。見 Inference Basics〈<a href="l09.html#i3-6">GQA</a>〉。</p>
                 </div>
               </details>
-              <p id="i2-5"><b>四種運算的 intensity：vector add、GEMV、decode attention、GEMM。</b><strong>Intensity 不必跑就能從輸入的大小算出來</strong>。表裡 b 是每個數字的 bytes，n 是 KV cache 存了幾個 token，d 是每個 head 的向量長度（attention、head 和 KV cache 見上面的前情）：</p>
+              <p id="i2-5"><b>四種運算的 intensity：vector add、GEMV、decode attention、GEMM。</b>Intensity 不必跑就能從輸入的大小算出來。表裡 b 是每個數字的 bytes，n 是 KV cache 存了幾個 token，d 是每個 head 的向量長度（attention、head 和 KV cache 見上面的前情）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>運算</th><th>FLOPs</th><th>搬的 bytes</th><th>Intensity</th><th>BF16 時</th><th>H200 上</th></tr></thead>
                 <tbody>
@@ -681,10 +681,10 @@
                   <tr><td><b>Square GEMM</b><br><small>N×N 乘 N×N</small></td><td>2N³</td><td>3N²·b</td><td>2N ÷ 3b</td><td>1,365<br><small>N = 4096</small></td><td><strong>compute-bound</strong></td></tr>
                 </tbody>
               </table></div>
-              <p>四列的差別在 reuse：GEMM 讀進來的每個數字會用上 N 次，GEMV 的每個 weight 只用 1 次。Decode attention 也一樣：每個請求的 KV cache 只有自己的那一個 query 會讀，而且只讀一次；GQA 讓一份 K、V 給 g 個 head 的 query 用，intensity 才變成 g 倍（Llama 3 70B 約 8）。</p>
-              <p><strong>但 batch 1 時，一步要讀的 bytes 幾乎全是 weights</strong>：Llama 3 8B 的 weights 是 16 GB，1K 個 token 的 KV cache 只有約 0.13 GB。乘 weights 的每一步都是一個 token 的向量乘一個 weights 矩陣，也就是 GEMV，所以 <strong>decode 整步的 intensity 約 1，離 206 很遠</strong>。</p>
-              <p id="i2-6"><b>Ridge 的趨勢：精度越低 ridge 越大，kernel 越容易 memory-bound。</b>精度指每個數字用幾個位元存：FP32 是 32 位元，BF16 是 16，FP8、FP4 是 8 和 4。同一顆 GPU 的 Tensor Core（專做矩陣乘法的電路，第 4 章），從 BF16 往下，精度每減半，peak 算力約加倍，頻寬不變，ridge 就加倍（FP32 不在 Tensor Core 上算，不照這個比例）。常見的說法是：新的 GPU 上，kernel 越來越容易 memory-bound。本文的判斷是，這 <strong>主要來自新一代才支援的低精度</strong>（FP8、FP4），不是來自換代本身：只看 BF16，各代的 ridge 有大有小，沒有一路變大（下面的查閱）。</p>
-              <p>低精度會不會讓 kernel 變成 memory-bound，要看哪些資料跟著變小。只把 weights 改成 FP8 時不會：運算還是用 BF16 的速度做（Quantization〈<a href="l14.html#i1-3">Tensor Core 的 peak</a>〉），ridge 不動；要搬的 bytes 變少，intensity 反而變大。兩個輸入都改成 FP8，才用得到 FP8 的 peak，ridge 加倍，這時就看輸出有沒有跟著變小：</p>
+              <p>四列的差別在 reuse：<strong>GEMM 讀進來的每個數字會用上 N 次，GEMV 的每個 weight 只用 1 次</strong>。Decode attention 也一樣：每個請求的 KV cache 只有自己的那一個 query 會讀，而且只讀一次；GQA 讓一份 K、V 給 g 個 head 的 query 用，intensity 才變成 g 倍（Llama 3 70B 約 8）。</p>
+              <p>但 batch 1 時，一步要讀的 bytes 幾乎全是 weights：Llama 3 8B 的 weights 是 16 GB，1K 個 token 的 KV cache 只有約 0.13 GB。乘 weights 的每一步都是一個 token 的向量乘一個 weights 矩陣，也就是 GEMV，所以 decode 整步的 intensity 約 1，離 206 很遠。</p>
+              <p id="i2-6"><b>Ridge 的趨勢：精度越低 ridge 越大，kernel 越容易 memory-bound。</b>精度指每個數字用幾個位元存：FP32 是 32 位元，BF16 是 16，FP8、FP4 是 8 和 4。同一顆 GPU 的 Tensor Core（專做矩陣乘法的電路，第 4 章），從 BF16 往下，精度每減半，peak 算力約加倍，頻寬不變，ridge 就加倍（FP32 不在 Tensor Core 上算，不照這個比例）。常見的說法是：新的 GPU 上，kernel 越來越容易 memory-bound。本文的判斷是，這 主要來自新一代才支援的低精度（FP8、FP4），不是來自換代本身：只看 BF16，各代的 ridge 有大有小，沒有一路變大（下面的查閱）。</p>
+              <p>低精度會不會讓 kernel 變成 memory-bound，要看哪些資料跟著變小。只把 weights 改成 FP8 時不會：運算還是用 BF16 的速度做（Quantization〈<a href="l14.html#i1-3">Tensor Core 的 peak</a>〉），ridge 不動；要搬的 bytes 變少，intensity 反而變大。<strong>兩個輸入都改成 FP8，才用得到 FP8 的 peak</strong>，ridge 加倍，這時就看輸出有沒有跟著變小：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 304" role="img" aria-label="三列共用同一條對數橫軸，單位是 FLOP/B，每列有一條 ridge 直線和一個代表 kernel 的圓點；ridge 左邊是灰色的 memory-bound，右邊是青色的 compute-bound。第一列，全部是 BF16：ridge 在 206，kernel 剛好在它右邊，是 compute-bound。第二列，每個數字都改成 FP8：ridge 移到 412，kernel 的 intensity 也加倍，跟著右移，還在 ridge 右邊。第三列，兩個輸入改成 FP8，輸出還是 BF16：ridge 一樣移到 412，搬的 bytes 卻只剩三分之二，kernel 的 intensity 只變 1.5 倍，追不上 ridge，掉到左邊，深紅色，變成 memory-bound。">
@@ -732,7 +732,7 @@
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">各 GPU 在各精度的 ridge（peak 算力 ÷ HBM 頻寬）</span></summary>
                 <div class="gloss-body prose">
                   <p>單位是 FLOP/B。<strong>Peak 不用規格表上「with sparsity」的值</strong>：那是假設矩陣裡有一半是零、跳過不算的兩倍值。「不支援」是那一代 GPU 的矩陣乘法電路沒有這種精度；「未列」是沒有查到數字。Rubin 的頻寬用 2026-10 的出貨規格 19.2 TB/s（發表時的初步規格是 22）。</p>
-                  <p>Rubin 的 <strong>FP8 是 BF16 的 4.4 倍，不是其他列的 2 倍</strong>：NVIDIA 公布的是 BF16 約 4,000 TFLOP/s、FP8 約 17,500 TFLOP/s（依 <a href="https://www.tomshardware.com/pc-components/gpus/nvidia-details-rubin-architectural-optimizations-for-inference-improvements-target-better-performance-and-efficiency-from-the-gpu-to-the-rack" target="_blank" rel="noopener">Tom's Hardware 的整理</a>）。</p>
+                  <p>Rubin 的 FP8 是 BF16 的 4.4 倍，不是其他列的 2 倍：NVIDIA 公布的是 BF16 約 4,000 TFLOP/s、FP8 約 17,500 TFLOP/s（依 <a href="https://www.tomshardware.com/pc-components/gpus/nvidia-details-rubin-architectural-optimizations-for-inference-improvements-target-better-performance-and-efficiency-from-the-gpu-to-the-rack" target="_blank" rel="noopener">Tom's Hardware 的整理</a>）。</p>
                   <div class="table-wrap"><table>
                 <thead><tr><th>GPU</th><th>HBM<br><small>TB/s</small></th><th>FP32</th><th>BF16</th><th>FP8</th><th>FP4</th></tr></thead>
                 <tbody>
@@ -749,7 +749,7 @@
               <details class="gloss" id="n-gpugen">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">二十年的 NVIDIA GPU：算力長了多少、來自哪裡</span></summary>
                 <div class="gloss-body prose">
-                  <p>進階內容。2006–2017 年從繪圖晶片變成通用的運算晶片，2018–2026 年再變成低精度的 AI 引擎。從 2006 年的 G80 到 2025 年的 B300，峰值算力約成長 43,000 倍，但那是拿 G80 的 FP32 比 B300 的 FP4。<strong>同樣用 FP32 比，只有約 200 倍</strong>；剩下的約 200 倍來自 Tensor Core 加上越來越低的精度。同一段時間頻寬約成長 90 倍，所以同樣用 FP32 算，ridge 只變大約 2 倍，和上面「只看 BF16，各代的 ridge 沒有一路變大」一致。</p>
+                  <p>進階內容。2006–2017 年從繪圖晶片變成通用的運算晶片，2018–2026 年再變成低精度的 AI 引擎。從 2006 年的 G80 到 2025 年的 B300，<strong>峰值算力約成長 43,000 倍，但那是拿 G80 的 FP32 比 B300 的 FP4</strong>。同樣用 FP32 比，只有約 200 倍；剩下的約 200 倍來自 Tensor Core 加上越來越低的精度。同一段時間頻寬約成長 90 倍，所以同樣用 FP32 算，ridge 只變大約 2 倍，和上面「只看 BF16，各代的 ridge 沒有一路變大」一致。</p>
                 </div>
               </details>
             </div>
@@ -762,8 +762,8 @@
               <details class="gloss" id="n-model">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Prefill、decode 與 model 的三個數字（Systems Overview、Inference Basics）</span></summary>
                 <div class="gloss-body prose">
-                  <p><a href="l01.html">Systems Overview</a> 講過，一個請求在 GPU 上分兩段。<strong>Prefill 一次讀完整段 prompt，決定第一個 token 多快出來</strong>（TTFT）。<strong>Decode 一次產生一個 token，重複到輸出結束</strong>，決定之後每個 token 的間隔（TPOT）。見 Systems Overview〈<a href="l01-more.html#t1">Prefill 與 decode</a>〉。</p>
-                  <p><a href="l09.html">Inference Basics</a> 算出 model 的三個數字。Weights：參數量 × 2 bytes（BF16）。計算：<strong>每個 token 約 2 × 參數量個 FLOP</strong>。KV cache：每個 token 在每一層都存 K 和 V，大小由層數、每層存幾份（上一章前情說的 8 份）和 head 的向量長度決定。推導見 Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉。</p>
+                  <p><a href="l01.html">Systems Overview</a> 講過，一個請求在 GPU 上分兩段。<strong>Prefill 一次讀完整段 prompt，決定第一個 token 多快出來</strong>（TTFT）。<strong>Decode 一次產生一個 token，重複到輸出結束，決定之後每個 token 的間隔</strong>（TPOT）。見 Systems Overview〈<a href="l01-more.html#t1">Prefill 與 decode</a>〉。</p>
+                  <p><a href="l09.html">Inference Basics</a> 算出 model 的三個數字。Weights：參數量 × 2 bytes（BF16）。計算：每個 token 約 2 × 參數量個 FLOP。KV cache：每個 token 在每一層都存 K 和 V，大小由層數、每層存幾份（上一章前情說的 8 份）和 head 的向量長度決定。推導見 Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉。</p>
                   <div class="table-wrap"><table>
                     <thead><tr><th>Model</th><th>Weights</th><th>每個 token 的 FLOP</th><th>每個 token 的 KV cache</th></tr></thead>
                     <tbody>
@@ -895,7 +895,7 @@
               </div>
               <figcaption>一步的時間 = 要讀的總 bytes ÷ 4.8 TB/s；Llama 3 8B、BF16、H200。</figcaption>
             </figure>
-              <p>1 秒除以圖上每一步的時間，就是每個請求的速度上限（本文用同一組數字算的，實際會更慢）：1K 時每秒 263 個 token，32K 時只剩 57 個，這時一步要讀的 bytes 有八成是 KV cache。所以 <strong>長 context 的 decode，速度由要讀多少 KV cache 決定</strong>：時間花在讀記憶體，不在運算。Batch 和 context 都會加大每一步要讀的 bytes：要維持同樣的每步時間，context 變長，batch 就得調小。</p>
+              <p>1 秒除以圖上每一步的時間，就是每個請求的速度上限（本文用同一組數字算的，實際會更慢）：1K 時每秒 263 個 token，32K 時只剩 57 個，這時一步要讀的 bytes 有八成是 KV cache。所以 長 context 的 decode，速度由要讀多少 KV cache 決定：時間花在讀記憶體，不在運算。Batch 和 context 都會加大每一步要讀的 bytes：<strong>要維持同樣的每步時間，context 變長，batch 就得調小</strong>。</p>
               <p id="i3-5"><b>MoE 的 batching：batch 被分給各個 expert。</b>上面的分析假設每個 token 都用同一組 weights，一般的 model 是這樣。MoE（mixture of experts，Inference Basics〈<a href="l09.html#i5">MoE</a>〉）改的是 FFN（feed-forward network）：每一層在 attention 之後的那幾個大矩陣乘法，每個 token 各自算，占了 model 大部分的 weights。MoE 把每一層的 FFN 換成很多組，每一組叫一個 expert，每個 token 只送到其中幾組。</p>
               <p>例如 DeepSeek-V3（DeepSeek 的開放 MoE model）每層有 256 個 expert，每個 token 用 8 個。所以一步 batch B 個 token，每個 expert 平均只分到 B × 8 ÷ 256 = B ÷ 32 個：</p>
               <figure class="diagram">
@@ -1455,7 +1455,7 @@
                 <li><b>Operand 重用。</b>A、B 的每個值在單元裡重複用了好幾次。</li>
                 <li><b>低精度。</b>FP16、BF16、FP8 讓 operand 變小、吞吐變大，累加時再用較高的精度。</li>
               </ul>
-              <p><strong>代價是只有矩陣乘法拿得到這個速度</strong>。H200 各單元的 dense peak：</p>
+              <p>代價是只有矩陣乘法拿得到這個速度。H200 各單元的 dense peak：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>單元</th><th>H200 的 dense peak（TFLOP/s）</th><th>和 BF16 Tensor Core 比</th></tr></thead>
                 <tbody>
@@ -1465,8 +1465,8 @@
                   <tr><td><b>FP32 純量</b><br><small>softmax、normalization 在這裡跑</small></td><td>67</td><td><strong>約 1/15</strong></td></tr>
                 </tbody>
               </table></div>
-              <p>所以 <strong>roofline 的屋頂只屬於矩陣乘法</strong>，softmax、normalization 這類運算跑在 FP32 core 上，屋頂只有 Tensor Core 的 1/15。實際差得還更多，因為這些運算每讀一個數字只做幾次運算，intensity 遠低於 ridge，被頻寬卡住（memory-bound，第 2 章）。</p>
-              <p>Horace He 的〈Making Deep Learning Go Brrrr〉量過一個 model：非矩陣乘法的運算只占 0.2% 的 FLOP，但 <strong>normalization 達到的 FLOP/s 比矩陣乘法低 250 倍</strong>，pointwise 運算（每個數字各自算一次，例如每個數都加上同一個常數）低 700 倍，所以它們占的時間遠多於 FLOP 的比例。</p>
+              <p>所以 roofline 的屋頂只屬於矩陣乘法，<strong>softmax、normalization 這類運算跑在 FP32 core 上，屋頂只有 Tensor Core 的 1/15</strong>。實際差得還更多，因為這些運算每讀一個數字只做幾次運算，intensity 遠低於 ridge，被頻寬卡住（memory-bound，第 2 章）。</p>
+              <p>Horace He 的〈Making Deep Learning Go Brrrr〉量過一個 model：非矩陣乘法的運算只占 0.2% 的 FLOP，但 normalization 達到的 FLOP/s 比矩陣乘法低 250 倍，pointwise 運算（每個數字各自算一次，例如每個數都加上同一個常數）低 700 倍，所以它們占的時間遠多於 FLOP 的比例。</p>
               <p id="i4-4"><b>記憶體階層：register、shared memory、L2、HBM，越近越快也越小。</b>資料從 HBM 到運算單元，中間經過好幾層。依 Hopper 的量測（Luo 等，2024）：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1516,7 +1516,7 @@
               <figcaption>長條是對數刻度，方塊的寬度只表示大小順序。NVLink 和 PCIe（CPU 和 GPU 之間的標準連線）是每個方向的頻寬。</figcaption>
             </figure>
               <p>Shared memory 由程式自己放資料；同一塊也能當 L1 cache 用，由硬體自動把讀過的資料留一份；這時 latency 從約 30 cycles 變成約 40，多的是先查資料在不在的那一步。</p>
-              <p>Kernel 最佳化大多是在這張圖上搬家：把會重複用的資料放到上面幾層，<strong>讓 HBM 只讀一次</strong>（Kernel Optimization〈<a href="l10b.html#i2">Kernel 之內的最佳化</a>〉）。</p>
+              <p>Kernel 最佳化大多是在這張圖上搬家：<strong>把會重複用的資料放到上面幾層，讓 HBM 只讀一次</strong>（Kernel Optimization〈<a href="l10b.html#i2">Kernel 之內的最佳化</a>〉）。</p>
               <p id="i4-5"><b>Little's law：頻寬 = 在路上的 bytes ÷ latency，要夠多讀取同時在路上才拿得滿。</b>HBM 的頻寬不是自動拿到的。Little's law 是排隊理論的一條定律：系統裡平均有多少東西，等於到達率乘以每件停留的時間。套到記憶體上，系統是 HBM 到 SM 的這條路，東西是 bytes：到達率是頻寬，停留時間是一次讀取的 latency，系統裡的東西就是路上的 bytes。所以路上的 bytes = 頻寬 × latency，移項就是：</p>
               <figure class="file"><figcaption>Little's law，用在記憶體上</figcaption><pre><code class="lang-text">頻寬 = 路上的 bytes ÷ latency
 H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每個約 9 KB
@@ -1560,7 +1560,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
               </div>
               <figcaption>一個青色方塊是一筆已經發出、還沒送到的資料；數字由本文重算。</figcaption>
             </figure>
-              <p>管子的長度是硬體定的，<strong>能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一次搬 4 倍）、讓每個 thread 同時發好幾個彼此獨立的 load，或用 Hopper 的 TMA 一條指令搬一整塊。每一代 GPU 的頻寬變大，要在路上的 bytes 也跟著變多，單靠 thread 一個一個發 load 越來越難做到：每個還在路上的 load，都要先在 register 裡留好放資料的位置，而每個 thread 的 register 有限。所以每一代都加了新的資料搬運硬體，讓一條指令搬更多、少占 register（下面的查閱）。這也解釋了第 1 章的規則：<strong>要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上</strong>。</p>
+              <p>管子的長度是硬體定的，<strong>能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一次搬 4 倍）、讓每個 thread 同時發好幾個彼此獨立的 load，或用 Hopper 的 TMA 一條指令搬一整塊。每一代 GPU 的頻寬變大，要在路上的 bytes 也跟著變多，單靠 thread 一個一個發 load 越來越難做到：每個還在路上的 load，都要先在 register 裡留好放資料的位置，而每個 thread 的 register 有限。所以每一代都加了新的資料搬運硬體，讓一條指令搬更多、少占 register（下面的查閱）。這也解釋了第 1 章的規則：要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上。</p>
               <details class="gloss" id="n-datapath">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">讓更多 bytes 在路上的硬體功能：coalescing、vector load、cp.async、TMA、TMEM</span></summary>
                 <div class="gloss-body prose">
@@ -1576,7 +1576,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                   <tr><td><b>新的資料搬運功能</b></td><td>TMA、cluster</td><td>TMEM、2-SM MMA（兩個 SM 合算一塊，見下面）</td><td>inline TMA descriptor：TMA 搬一塊 tile 前要讀的那張說明（descriptor，記著這塊資料的位址、大小、每一列的間距），直接放進指令裡</td></tr>
                 </tbody>
               </table></div>
-                  <p>下面每一項都在回答同一個問題：<strong>一條指令能讓多少 bytes 上路，又少占多少 register 或 shared memory</strong>。這兩件事是同一個目標：正文說過，在路上的 load 要在 register 留位置，晶片上的空間少占一點，就能多發幾個 load、放更大的 tile。</p>
+                  <p>下面每一項都在回答同一個問題：一條指令能讓多少 bytes 上路，又少占多少 register 或 shared memory。這兩件事是同一個目標：正文說過，在路上的 load 要在 register 留位置，<strong>晶片上的空間少占一點，就能多發幾個 load、放更大的 tile</strong>。</p>
                   <ul>
                     <li><b>Coalescing。</b>一個 warp 的 32 個 thread <strong>讀連續的 32 個 4-byte 字，硬體合併成一個 128 B 的請求</strong>。thread i 讀 x[i] 會合併，讀 x[32·i] 不會：32 個 thread 各發一個請求，每個請求從 HBM 搬一小段卻只用到其中 4 bytes，同樣的頻寬送到的有用資料少很多。</li>
                     <li><b>16-byte vector load。</b>每個 thread 一次讀 16 bytes，一條 warp 指令搬 512 B，是 4-byte load 的 4 倍。</li>
@@ -1592,7 +1592,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
               <details class="gloss" id="n-chips">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">其他晶片：AMD、TPU、Trainium 與 SRAM 加速器</span></summary>
                 <div class="gloss-body prose">
-                  <p>選讀。<strong>三個規格與 roofline 對它們一樣適用</strong>，差別在運算單元的形狀、記憶體怎麼管理，以及 scale-up 一組能放幾顆：scale-up 是一組晶片之間用專用的高速連線直接相連，NVIDIA 的 NVL72 一組是 72 張 GPU（Kernel Optimization〈<a href="l10b.html#i5-1">Scale-up 與 scale-out</a>〉）。規格依各家 2024–2026 的資料，最後一欄括號裡是 B200 的數字；PF 是 PFLOP/s 的縮寫，1 PF = 1,000 TFLOP/s。</p>
+                  <p>選讀。三個規格與 roofline 對它們一樣適用，<strong>差別在運算單元的形狀、記憶體怎麼管理，以及 scale-up 一組能放幾顆</strong>：scale-up 是一組晶片之間用專用的高速連線直接相連，NVIDIA 的 NVL72 一組是 72 張 GPU（Kernel Optimization〈<a href="l10b.html#i5-1">Scale-up 與 scale-out</a>〉）。規格依各家 2024–2026 的資料，最後一欄括號裡是 B200 的數字；PF 是 PFLOP/s 的縮寫，1 PF = 1,000 TFLOP/s。</p>
                   <div class="table-wrap"><table>
                 <thead><tr><th>晶片</th><th>和 NVIDIA GPU 最大的不同</th><th>程式怎麼寫</th><th>規格<br><small>括號裡是 B200</small></th></tr></thead>
                 <tbody>
@@ -1610,7 +1610,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
           <div class="idea" id="i5">
             <h3><span class="idea-no">5</span>GPU 使用率的量測：nvidia-smi、MFU、MBU、DCGM counter、profiler</h3>
             <div class="prose">
-              <p>前三章估算 GPU 最快能多快，上一章再看這些上限由晶片裡的哪個單元決定。<strong>實際跑起來，GPU 用得好不好要量</strong>。最常見的錯是看 nvidia-smi 的 GPU-Util：batch 1 的 decode 只用到 0.5% 的算力，它照樣顯示 100%。這一章講該看哪些數字，以及看到之後怎麼判斷下一步。</p>
+              <p>前三章估算 GPU 最快能多快，上一章再看這些上限由晶片裡的哪個單元決定。實際跑起來，GPU 用得好不好要量。最常見的錯是看 nvidia-smi 的 GPU-Util：batch 1 的 decode 只用到 0.5% 的算力，它照樣顯示 100%。這一章講該看哪些數字，以及看到之後怎麼判斷下一步。</p>
               <p id="i5-1"><b>nvidia-smi 的 GPU-Util：量的是有沒有 kernel 在跑，不是算力用了幾成。</b>NVML（nvidia-smi 背後的函式庫）的文件把 GPU utilization 定義成：過去一段取樣時間裡，有一個以上 kernel 在執行的時間比例。只要 kernel 一個接一個，數字就是 100%，不管 kernel 用了幾個 SM、Tensor Core（上一章那個專做矩陣乘法的電路）忙不忙。下圖的後兩列要靠 counter 才看得到，也就是 GPU 內建的計數器，記錄某個單元忙了多少 cycle，本章後面有一張表：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1659,7 +1659,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
               </div>
               <figcaption>示意，只表示量級：67% 借用本章 MBU 一段的頻寬用量，0.5% 借用第 3 章的算力用量。</figcaption>
             </figure>
-              <p>所以 <strong>拿 nvidia-smi 做容量規劃會買錯 GPU</strong>：一台算力只用到 0.5% 的 GPU，和一台用到 70% 的 GPU，都顯示 100%。你會以為兩台都滿了，替第一台多買算力。它只適合回答一件事：GPU 有沒有在等 CPU。Kernel 是 CPU 一個一個送來的，數字低表示 kernel 之間有空檔，也就是 CPU 送得不夠快（Horace He 的〈Making Deep Learning Go Brrrr〉也這樣用它）。</p>
+              <p>所以 <strong>拿 nvidia-smi 做容量規劃會買錯 GPU</strong>：一台算力只用到 0.5% 的 GPU，和一台用到 70% 的 GPU，都顯示 100%。你會以為兩台都滿了，替第一台多買算力。它<strong>只適合回答一件事：GPU 有沒有在等 CPU</strong>。Kernel 是 CPU 一個一個送來的，數字低表示 kernel 之間有空檔，也就是 CPU 送得不夠快（Horace He 的〈Making Deep Learning Go Brrrr〉也這樣用它）。</p>
               <figure class="file"><figcaption>terminal：每秒印一次 GPU-Util（本文沒有實際跑過）</figcaption><pre><code class="lang-sh">$ nvidia-smi --query-gpu=utilization.gpu --format=csv -l 1
 # utilization.gpu  有 kernel 在跑的時間比例，不是算力用了多少
 # -l 1             每 1 秒印一列，Ctrl-C 停止</code></pre></figure>
@@ -1680,10 +1680,10 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                 <li>Memory-bound 的 kernel，例如 normalization（把每個 token 的那串數字縮放到同一個尺度的運算）、softmax。</li>
                 <li>訓練時為了省記憶體重算的 FLOP（activation checkpointing），不算進分子。</li>
               </ul>
-              <p>MFU 把「硬體能做多少」和「軟體用了多少」分開：它量的是軟體把手上的 GPU 用到幾成，和這張 GPU 本身多快無關。所以兩套軟體跑在不同的 GPU 上時，<strong>MFU 比 tokens/s 公平</strong>：tokens/s 高，可能只是那張 GPU 比較快。在同一張 GPU 上比，兩者是同一件事。<strong>要挑哪張 GPU，還是看 tokens/s 和成本</strong>。</p>
+              <p>MFU 把「硬體能做多少」和「軟體用了多少」分開：它量的是軟體把手上的 GPU 用到幾成，和這張 GPU 本身多快無關。所以兩套軟體跑在不同的 GPU 上時，MFU 比 tokens/s 公平：tokens/s 高，可能只是那張 GPU 比較快。在同一張 GPU 上比，兩者是同一件事。<strong>要挑哪張 GPU，還是看 tokens/s 和成本</strong>。</p>
               <p id="i5-3" data-inline><b>MBU（model bandwidth utilization）：decode 看頻寬用了幾成。</b>MBU 是實際的 bytes/s ÷ peak 頻寬。Decode 一步要讀的 bytes 是全部 weights 加上讀到的 KV cache。例子：Llama 3 8B、BF16、batch 1、H200，每個 token 要讀 16 GB 的 weights（對話短時 KV cache 不到 weights 的 1%，先忽略）。跑到 200 tok/s 時是 16 GB × 200 = 3.2 TB/s，MBU = 3.2 ÷ 4.8 ≈ 67%。</p>
-              <p>規則是 <strong>prefill 和訓練報 MFU，decode 報 MBU</strong>：batch 小的 decode，就算 kernel 已經把頻寬用滿，MFU 還是只有幾個百分點以下，看不出還有多少進步空間。MBU 量的是真正的瓶頸，67% 表示離頻寬的上限還差三成多，這才是能改進的空間。</p>
-              <p>Serving 另外常報三個數字：延遲達標時每張 GPU 的 tokens/s（只報 tokens/s 不報延遲，數字可以靠加大 batch 灌高）、每個 token 的能耗（平均功率 ÷ tokens/s），以及每百萬 token 的成本：（每 GPU 小時的價格 ÷（tokens/s × 3,600））× 10<sup>6</sup>。假設每小時 3 美元、每秒 1,000 個 token，約 0.83 美元。</p>
+              <p>規則是 prefill 和訓練報 MFU，decode 報 MBU：<strong>batch 小的 decode，就算 kernel 已經把頻寬用滿，MFU 還是只有幾個百分點以下</strong>，看不出還有多少進步空間。MBU 量的是真正的瓶頸，67% 表示離頻寬的上限還差三成多，這才是能改進的空間。</p>
+              <p>Serving 另外常報三個數字：延遲達標時每張 GPU 的 tokens/s（<strong>只報 tokens/s 不報延遲，數字可以靠加大 batch 灌高</strong>）、每個 token 的能耗（平均功率 ÷ tokens/s），以及每百萬 token 的成本：（每 GPU 小時的價格 ÷（tokens/s × 3,600））× 10<sup>6</sup>。假設每小時 3 美元、每秒 1,000 個 token，約 0.83 美元。</p>
               <p id="i5-4"><b>DCGM 的四個 counter：SM activity、SM occupancy、Tensor activity、DRAM activity。</b>nvidia-smi 之外，NVIDIA 的 DCGM（Data Center GPU Manager）能讀到每個單元的忙碌程度。下表第一列是 nvidia-smi 那個數字，放著對照；後四列是 DCGM 多給的 counter，SM 有兩個。定義依 DCGM 文件（2026-10 更新）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Counter</th><th>量什麼</th><th>DCGM field</th></tr></thead>
@@ -1695,7 +1695,7 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                   <tr><td><b>DRAM activity</b></td><td><strong>HBM 在送或收資料的 cycle 比例</strong></td><td>1005</td></tr>
                 </tbody>
               </table></div>
-              <p>DCGM 文件對 SM activity 的說法是：<strong>0.8 以上是有效使用 GPU 的必要條件，但不充分</strong>；低於 0.5 多半是沒用好。原因在表的第二列：warp 在等記憶體也算 active，所以 <strong>SM activity 高，不代表有在算</strong>。</p>
+              <p>DCGM 文件對 SM activity 的說法是：0.8 以上是有效使用 GPU 的必要條件，但不充分；低於 0.5 多半是沒用好。原因在表的第二列：warp 在等記憶體也算 active，所以 <strong>SM activity 高，不代表有在算</strong>。</p>
               <figure class="file"><figcaption>terminal：DCGM 一次看表上的五欄，nvidia-smi 那一欄加四個 counter（欄位依 DCGM 4.6 文件，2026-11 查；本文沒有實際跑過）</figcaption><pre><code class="lang-sh">$ dcgmi dmon -e 203,1002,1003,1004,1005
 # -e 後面是 field ID，一個 ID 印一欄，值是 0 到 1 的比例（203 是百分比）
 # 203  GPU utilization（文件標為 deprecated，新的 ID 是 1613，同一個量）
@@ -1759,8 +1759,8 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
 $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 vec_add 的 kernel
                                      # --set full 收全部的 section：speed of light、記憶體流量、warp stall
                                      # 每個 kernel 會重跑好幾次來收 counter，所以它量到的時間只能拿來互相比較</code></pre></figure>
-              <p>流程是：nsys 找出慢的區段，ncu 解釋其中一個 kernel，一次只改一件事，再量一次。</p>
-              <p>打開 profiler 之前，可以先做一個檢查，來自 Horace He：把 batch 加倍，看時間多多少。時間也接近加倍，表示時間花在隨 batch 變多的運算或搬資料上，不是 overhead-bound。只多 10% 左右，表示大部分的時間不隨 batch 變，原因有兩種。一種是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上。另一種是小 batch 的 decode：時間花在讀 weights，batch 加倍時要讀的 bytes 幾乎不變（第 3 章）。<strong>兩者要用 nsys 的 timeline 分開</strong>：</p>
+              <p>流程是：nsys 找出慢的區段，ncu 解釋其中一個 kernel，<strong>一次只改一件事，再量一次</strong>。</p>
+              <p>打開 profiler 之前，可以先做一個檢查，來自 Horace He：把 batch 加倍，看時間多多少。時間也接近加倍，表示時間花在隨 batch 變多的運算或搬資料上，不是 overhead-bound。只多 10% 左右，表示大部分的時間不隨 batch 變，原因有兩種。一種是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上。另一種是小 batch 的 decode：時間花在讀 weights，batch 加倍時要讀的 bytes 幾乎不變（第 3 章）。兩者要用 nsys 的 timeline 分開：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 214" role="img" aria-label="左右兩格 timeline，都比較 batch 和 batch 加倍，兩邊的總時間都只多約 10%。左邊 overhead-bound：四個短的 kernel，中間隔著三段深紅色的空檔，CPU 在準備和送出下一個 kernel；batch 加倍時 kernel 稍微變長，空檔一樣長。右邊 memory-bound：四個 kernel 一個接一個，沒有空檔，時間花在讀 weights，DRAM activity 高；batch 加倍時每個 kernel 只長一點。">

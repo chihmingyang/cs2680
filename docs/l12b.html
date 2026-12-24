@@ -148,7 +148,7 @@
                   </table></div>
                 </div>
               </details>
-              <p id="i1-1"><b>一張 GPU 的容量上限：70B 的 weights 佔滿一張 H200，KV cache 沒有空間。</b>GPU 的記憶體要放兩樣東西：model 的 weights 一份，加上每個 request 自己的 KV cache。Llama 3 70B 的 weights 在 BF16（每個數字 2 bytes 的格式）下是 141 GB，一張 H200 的記憶體也是 141 GB：</p>
+              <p id="i1-1"><b>一張 GPU 的容量上限：70B 的 weights 佔滿一張 H200，KV cache 沒有空間。</b><strong>GPU 的記憶體要放兩樣東西：model 的 weights 一份，加上每個 request 自己的 KV cache</strong>。Llama 3 70B 的 weights 在 BF16（每個數字 2 bytes 的格式）下是 141 GB，一張 H200 的記憶體也是 141 GB：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 206" role="img" aria-label="兩列照同一個比例畫的橫條，一張 H200 的記憶體是 141 GB。第一列：只有 1 張 GPU，70B 的 weights 141 GB 把它整張佔滿，KV cache 沒有空間，標成深紅。第二列：weights 平分到 4 張 GPU，每張放 35 GB 的 weights，剩下 106 GB 可以放 KV cache。">
@@ -184,7 +184,7 @@
               </div>
               <figcaption>一張 GPU 為什麼不夠？70B 的 weights（藍）就佔滿一張 H200，沒有空間放 KV cache（深紅字）。平分到 4 張，每張只放 35 GB 的 weights，剩下的 106 GB（粉）都能放 KV cache。兩列照同一個比例畫。</figcaption>
             </figure>
-              <p>所以<strong>一張 H200 連一個 request 都服務不了</strong>。Model 再大一點，例如 405B 的 weights 是 810 GB，光 weights 就要好幾張才放得下。</p>
+              <p>所以一張 H200 連一個 request 都服務不了。Model 再大一點，例如 405B 的 weights 是 810 GB，光 weights 就要好幾張才放得下。</p>
               <p id="i1-2"><b>一張 GPU 的 decode 速度上限：每個 token 至少 29 ms。</b>就算 weights 放得下，一張 GPU 還有速度的上限。Decode 每產生一個 token，要把全部的 weights 從 GPU 的記憶體（HBM）讀一遍。GPU 算得快、讀得慢，所以這一步的時間由「讀」決定：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3 70B、一張 H200</th></tr></thead>
@@ -192,7 +192,7 @@
                   <tr><td>Decode 每個 token 的時間下限</td><td class="eq">weights 的 bytes ÷ HBM 的頻寬</td><td class="eq">141 GB ÷ 4.8 TB/s ≈ 29 ms</td></tr>
                 </tbody>
               </table></div>
-              <p>29 ms 一個 token，等於<strong>一個 request 每秒最多約 34 個 token</strong>，算力再強也一樣（推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。多張 GPU 各讀一部分、同時讀，這個下限才有機會往下降；實際降多少，第 5 章會拿量測來看。</p>
+              <p>29 ms 一個 token，等於<strong>一個 request 每秒最多約 34 個 token，算力再強也一樣</strong>（推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。多張 GPU 各讀一部分、同時讀，這個下限才有機會往下降；實際降多少，第 5 章會拿量測來看。</p>
               <p id="i1-3"><b>Parallelism 的五種切法：切 request、矩陣、層、expert、token。</b>把工作分給多張 GPU 叫 parallelism。分法有五種，差別在切的是什麼：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -281,13 +281,13 @@
                   <tr><td>Context parallelism</td><td>一個 prompt 的一段 token</td><td>把一個大檔切成 chunk，分給幾個 worker</td><td><a href="#i4-3">第 4 章</a></td></tr>
                 </tbody>
               </table></div>
-              <p>Data parallelism 以外的四種，都把同一次運算拆到幾張 GPU 上，中間的結果就要在 GPU 之間傳。這堂用同一把尺比它們：<strong>每產生一個 token，每張 GPU 要送出多少 bytes、分成幾次送</strong>。這個量再對上 GPU 之間那條線的頻寬，就知道這種切法在這組硬體上跑不跑得動。</p>
-              <p id="i1-4"><b>Data parallelism：每張 GPU 一份完整的 model，GPU 之間不通訊。</b>最簡單的用法是不切 model。每張 GPU 放一份完整的 model，一份叫一個 replica；前面的 load balancer 把 request 分給各個 replica，每個 replica 有自己的 scheduler（決定每一步算哪些 request）和自己的 KV cache。Replica 之間不交換任何資料，所以<strong>通訊量是 0，G 個 replica 的 throughput 約是一個的 G 倍</strong>。它有四個限制：</p>
+              <p>Data parallelism 以外的四種，都把同一次運算拆到幾張 GPU 上，中間的結果就要在 GPU 之間傳。這堂用同一把尺比它們：每產生一個 token，每張 GPU 要送出多少 bytes、分成幾次送。這個量再對上 GPU 之間那條線的頻寬，就知道這種切法在這組硬體上跑不跑得動。</p>
+              <p id="i1-4"><b>Data parallelism：每張 GPU 一份完整的 model，GPU 之間不通訊。</b>最簡單的用法是不切 model。每張 GPU 放一份完整的 model，一份叫一個 replica；前面的 load balancer 把 request 分給各個 replica，每個 replica 有自己的 scheduler（決定每一步算哪些 request）和自己的 KV cache。Replica 之間不交換任何資料，所以通訊量是 0，<strong>G 個 replica 的 throughput 約是一個的 G 倍</strong>。它有四個限制：</p>
               <ul>
                 <li><b>解決不了「放不下」。</b><strong>每個 replica 都要放得下整個 model 加 KV cache</strong>。70B 一張 H200 放不下，所以這個例子裡一個 replica 至少是兩張 GPU；這兩張怎麼合跑一份 model，是後面幾章的事。</li>
-                <li><b>每個 token 不會變快。</b>一個 request 從頭到尾只在一個 replica 上跑，<strong>速度和只有一個 replica 時一樣</strong>。</li>
+                <li><b>每個 token 不會變快。</b>一個 request 從頭到尾只在一個 replica 上跑，速度和只有一個 replica 時一樣。</li>
                 <li><b>KV cache 留在各自的 replica。</b>對話下一輪的 prompt，開頭就是前一輪的全部內容，那一段的 KV cache 本來可以直接重用。下一輪如果分到另一個 replica，那裡沒有這一份，要重算。Load balancer 怎麼看 cache 分 request，是 <a href="l15.html">Serving for Agents</a> 的主題。</li>
-                <li><b>Weights 要放 G 份。</b><strong>每多一個 replica，就少一份 weights 大小的空間可以放 KV cache</strong>。第 6 章選配置時會用到這一點。</li>
+                <li><b>Weights 要放 G 份。</b>每多一個 replica，就少一份 weights 大小的空間可以放 KV cache。第 6 章選配置時會用到這一點。</li>
               </ul>
             </div>
           </div>
@@ -296,7 +296,7 @@
             <div class="prose">
               <p>要讓幾張 GPU 合跑一份 model，同一台 server 裡最常用的切法是 tensor parallelism（TP）。Tensor 是多維陣列的通稱，這裡指 weights 的矩陣：每一層的矩陣都切成 G 份（G 是 GPU 的張數），每張 GPU 拿一份，每一層都由 G 張一起算。這一章用 FFN 說明矩陣切開之後哪裡要通訊，再看 attention，最後數一個 token 要通訊幾次。切法出自 NVIDIA 2019 年的 <a href="https://arxiv.org/abs/1909.08053" target="_blank" rel="noopener">Megatron-LM</a> 論文。</p>
               <p id="i2-1"><b>FFN 的切法：兩個大矩陣各切成 G 份，每張 GPU 各算各的，最後加總一次。</b>FFN 是一層裡參數最多的部分，主要是前後相接的兩個大矩陣。Token 的 vector 乘過第一個矩陣，得到一長排中間值；這排中間值再乘過第二個矩陣，變回原本長度的 vector 輸出。</p>
-              <p>這排<strong>中間值彼此互不相干</strong>：每一個都只由輸入算出來，也各自對輸出加上自己的一份貢獻。所以可以把中間值平分成 G 組，一張 GPU 負責一組，兩個矩陣都只放和這一組有關的那 1/G：</p>
+              <p>這排中間值彼此互不相干：每一個都只由輸入算出來，也各自對輸出加上自己的一份貢獻。所以可以把中間值平分成 G 組，一張 GPU 負責一組，兩個矩陣都只放和這一組有關的那 1/G：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 304" role="img" aria-label="四條橫的 lane，每條是一張 GPU。每條從左到右：完整的輸入、第 1 個矩陣的四分之一、四分之一的中間值、第 2 個矩陣的四分之一、一個部分和，也就是自己那一組中間值對輸出的貢獻。從第 1 個矩陣到第 2 個矩陣都在自己的 GPU 上算，不通訊。最右邊一條直的深紅色長條橫跨四條 lane，標「只有這裡要通訊：all-reduce」：把四個部分和加總，每張 GPU 都拿到完整的輸出，當下一層的輸入。">
@@ -372,20 +372,20 @@
               </div>
               <figcaption>把一層的 FFN 切給 4 張 GPU：兩次矩陣運算都不必問別張，只在最後加總一次。</figcaption>
             </figure>
-              <p>算完之後，每張 GPU 手上是自己那一組中間值對輸出的貢獻，下面叫部分和。真正的輸出是 G 張的部分和逐項相加，<strong>只有這一步要通訊</strong>。</p>
+              <p>算完之後，每張 GPU 手上是自己那一組中間值對輸出的貢獻，下面叫部分和。<strong>真正的輸出是 G 張的部分和逐項相加，只有這一步要通訊</strong>。</p>
               <details class="gloss" id="n-colrow">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Column-parallel 與 row-parallel：兩個矩陣的名字、切的方向、為什麼不能反過來</span></summary>
                 <div class="gloss-body prose">
                   <p>FFN 的第一個矩陣叫 up，第二個叫 down。Llama 3 70B 的輸入是 8,192 個數字的 vector，中間值有 28,672 個。</p>
                   <p>Up 的每一欄（column）負責一個中間值：輸入的每個數字各乘上這一欄對應的數字，全部加起來就是這個中間值。每個中間值再各自過一個簡單的函式，叫 activation。</p>
                   <p>Down 的每一列（row）也對應一個中間值：這個中間值乘上這一列，就是它對輸出的貢獻。</p>
-                  <p>把中間值分組，等於 up 依欄切、down 依列切。Megatron-LM 把前者叫 column-parallel，後者叫 row-parallel。</p>
-                  <p><strong>順序不能反過來</strong>。Up 的每一列對應輸入的一個數字；依列切的話，每張 GPU 只乘得到一部分的輸入，算出的是每個中間值的部分和。部分和要先跨 GPU 加總才能過 activation，就多一次通訊。Activation 不是線性的，不能對部分和各做一次再相加。</p>
+                  <p><strong>把中間值分組，等於 up 依欄切、down 依列切</strong>。Megatron-LM 把前者叫 column-parallel，後者叫 row-parallel。</p>
+                  <p>順序不能反過來。Up 的每一列對應輸入的一個數字；依列切的話，每張 GPU 只乘得到一部分的輸入，算出的是每個中間值的部分和。<strong>部分和要先跨 GPU 加總才能過 activation，就多一次通訊</strong>。Activation 不是線性的，不能對部分和各做一次再相加。</p>
                 </div>
               </details>
-              <p id="i2-2"><b>All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果。</b>「每張 GPU 各有一塊同樣大小的資料，逐項加總，結果每張都留一份」是多 GPU 程式的標準動作，叫 all-reduce。這類由一組 GPU 一起完成的通訊統稱 collective，常見的有六種，TP 用的是這一種，其餘的收在〈查閱〉。它像 scatter-gather 最後的合併：每個 shard 交出部分結果，加起來才是答案。差別在<strong>合併後的結果要回到每一張 GPU</strong>，因為下一層每張都要用完整的輸入。</p>
-              <p>All-reduce 要傳多少，看要加總的那塊資料多大，下面叫 M。一個 token 在層與層之間是一個 vector，長度叫 hidden size；一步只算一個 token 時，M 就是這個 vector，Llama 3 70B 約 16 KB（算法在〈<a href="#i2-4">TP 的通訊量</a>〉的表）。</p>
-              <p>做法是把 M 切成 G 段，每張 GPU 負責一段，分兩趟送：第一趟把別人負責的段送給負責的那一張加總，第二趟把自己加總好的那一段送給其他每一張。4 張 GPU 時，每一趟都要送出 3 段，所以<strong>這兩趟各送出 3/4 份 M，合計 1.5 份</strong>：</p>
+              <p id="i2-2"><b>All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果。</b>「每張 GPU 各有一塊同樣大小的資料，逐項加總，結果每張都留一份」是多 GPU 程式的標準動作，叫 all-reduce。這類由一組 GPU 一起完成的通訊統稱 collective，常見的有六種，TP 用的是這一種，其餘的收在〈查閱〉。它像 scatter-gather 最後的合併：每個 shard 交出部分結果，加起來才是答案。差別在合併後的結果要回到每一張 GPU，因為下一層每張都要用完整的輸入。</p>
+              <p><strong>All-reduce 要傳多少，看要加總的那塊資料多大</strong>，下面叫 M。一個 token 在層與層之間是一個 vector，長度叫 hidden size；一步只算一個 token 時，M 就是這個 vector，Llama 3 70B 約 16 KB（算法在〈<a href="#i2-4">TP 的通訊量</a>〉的表）。</p>
+              <p>做法是把 M 切成 G 段，每張 GPU 負責一段，分兩趟送：第一趟把別人負責的段送給負責的那一張加總，第二趟把自己加總好的那一段送給其他每一張。4 張 GPU 時，每一趟都要送出 3 段，所以這兩趟各送出 3/4 份 M，合計 1.5 份：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 250" role="img" aria-label="標題：All-reduce 走兩趟，每張 GPU 送出 1.5 份 M。三個並排的格子圖，每個有 4 列 GPU 0 到 GPU 3、4 欄，是把 M 切成的 4 段。左：開始時 16 格都是灰色，每張 GPU 的 4 段都只是自己的部分和。第 1 趟叫 reduce-scatter：每張把不歸自己的 3 段送給負責的 GPU 加總，送出 3/4 份 M。中：只有對角線的 4 格是青色，每張 GPU 加總好自己負責的那一段。第 2 趟叫 all-gather：每張把加總好的那一段送給其他 3 張，又送出 3/4 份 M。右：16 格都是青色，每張 GPU 都有完整的結果。">
@@ -477,8 +477,8 @@
               </div>
               <figcaption>4 張 GPU 的情形；M 是要加總的那塊資料。</figcaption>
             </figure>
-              <p id="i2-3"><b>Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切。</b>Attention 本來就分成很多個 head 平行做，head 之間互不相干，算到最後才合起來。這和 FFN 的中間值是同一個結構，所以切法相同：<strong>每張 GPU 拿 1/G 的 head，各自算完，最後做一次 all-reduce</strong>。</p>
-              <p>KV cache 是照 head 存的，所以它也跟著 head 分到各張 GPU。TP 因此<strong>同時把 weights 和 KV cache 都分成 G 份</strong>，這是它能解決「放不下」的原因。</p>
+              <p id="i2-3"><b>Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切。</b>Attention 本來就分成很多個 head 平行做，head 之間互不相干，算到最後才合起來。這和 FFN 的中間值是同一個結構，所以切法相同：每張 GPU 拿 1/G 的 head，各自算完，最後做一次 all-reduce。</p>
+              <p>KV cache 是照 head 存的，所以它也跟著 head 分到各張 GPU。<strong>TP 因此同時把 weights 和 KV cache 都分成 G 份，這是它能解決「放不下」的原因</strong>。</p>
               <p id="i2-4"><b>TP 的通訊量：每層 2 次 all-reduce，每個 token 每張 GPU 送出 3.9 MB。</b>一層有 attention 和 FFN 兩個子層，各在結尾做一次 all-reduce，所以每層 2 次。Serving engine（把 model 跑成線上服務的軟體，例如 vLLM）每一步把 80 層從頭到尾跑一遍：decode 的一步替 batch 裡每個 request 各產生一個 token，prefill 的一步算完整段 prompt。先算一步只有一個 token 的情況：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3 70B、4 張 GPU、<br>一步只有一個 token</th></tr></thead>
@@ -489,14 +489,14 @@
                   <tr><td>一步每張 GPU 送出</td><td class="eq">次數 × 每次送出的量</td><td class="eq"><strong>160 × 24,576 bytes ≈ 3.9 MB</strong></td></tr>
                 </tbody>
               </table></div>
-              <p><strong>次數由層數決定</strong>：一步裡不管有幾個 token，都是 160 次。<strong>每次的量跟著這一步裡的 token 數走</strong>：batch 64 個 request 的 decode 是 64 倍，prefill 一段 32K token 的 prompt 是三萬多倍。</p>
+              <p>次數由層數決定：一步裡不管有幾個 token，都是 160 次。<strong>每次的量跟著這一步裡的 token 數走</strong>：batch 64 個 request 的 decode 是 64 倍，prefill 一段 32K token 的 prompt 是三萬多倍。</p>
             </div>
           </div>
           <div class="idea" id="i3">
             <h3><span class="idea-no">3</span>Pipeline parallelism（PP）：把層切成連續的 stage</h3>
             <div class="prose">
               <p>Pipeline parallelism（PP）不切矩陣，切的是層。80 層分成 G 段連續的層，每段叫一個 stage，一張 GPU 負責一個 stage；4 張 GPU 就是每張 20 層、35 GB 的 weights。Token 從 stage 0 走到最後一個 stage，像一條生產線，也像 CI 的 build、test、deploy 各由一台機器做。這一章看它的通訊量、它特有的閒置問題，以及它對每個 token 的時間有沒有幫助。做法出自 Google 2018 年的 <a href="https://arxiv.org/abs/1811.06965" target="_blank" rel="noopener">GPipe</a>，原本是為訓練設計的。</p>
-              <p id="i3-1"><b>PP 的通訊量：一個 token 過一次 stage 交界只送 16 KB。</b>一個 stage 裡的 20 層都在同一張 GPU 上，<strong>層與層之間不必通訊</strong>。只有在 stage 的交界，要把這個 token 算到一半的 vector 送給下一張 GPU：</p>
+              <p id="i3-1"><b>PP 的通訊量：一個 token 過一次 stage 交界只送 16 KB。</b>一個 stage 裡的 20 層都在同一張 GPU 上，層與層之間不必通訊。只有在 stage 的交界，要把這個 token 算到一半的 vector 送給下一張 GPU：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 132" role="img" aria-label="四個並排的 stage，由左到右：Stage 0 在 GPU 0，放第 1 到 20 層；Stage 1 在 GPU 1，第 21 到 40 層；Stage 2 在 GPU 2，第 41 到 60 層；Stage 3 在 GPU 3，第 61 到 80 層。每張 GPU 放 35 GB 的 weights。相鄰的 stage 之間各有一條深紅色的箭頭，標 16 KB：一個 token 的 vector 只在這三個交界從一張 GPU 送到下一張。">
@@ -525,7 +525,7 @@
               </div>
               <figcaption>Pipeline parallelism 的 GPU 之間傳什麼？只有 stage 交界的那一個 vector（深紅）。</figcaption>
             </figure>
-              <p>這是最簡單的一種通訊：一張 GPU 送、另一張收，叫 send/recv，送的就是上一章的 M，16 KB。和 TP 的 3.9 MB 比，<strong>每張 GPU 每個 token 送出的量少 240 倍</strong>，次數也從每層 2 次變成每個交界 1 次。KV cache 也自然分開：每張 GPU 只存自己那幾層的 K、V。</p>
+              <p>這是最簡單的一種通訊：一張 GPU 送、另一張收，叫 send/recv，送的就是上一章的 M，16 KB。<strong>和 TP 的 3.9 MB 比，每張 GPU 每個 token 送出的量少 240 倍</strong>，次數也從每層 2 次變成每個交界 1 次。KV cache 也自然分開：每張 GPU 只存自己那幾層的 K、V。</p>
               <p id="i3-2"><b>PP 的 bubble：stage 沒有東西可算時的閒置。</b>一批 request 在 stage 0 算的時候，後面三個 stage 沒有東西可算；它走到 stage 3 時，前面三個又空了。這種閒置叫 bubble。對策是把一批拆成幾個小批，叫 micro-batch，依序送進去，讓每個 stage 手上都有一批：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -606,9 +606,9 @@
                   <tr><td>Bubble，只有 1 批</td><td class="eq">同上</td><td class="eq">3 ÷ 4 = 75%</td></tr>
                 </tbody>
               </table></div>
-              <p><strong>Micro-batch 越多，bubble 越小</strong>。最後一列是另一頭：只有一批時，任何時刻只有一個 stage 在算，四分之三的 GPU 時間是空的。</p>
+              <p>Micro-batch 越多，bubble 越小。最後一列是另一頭：只有一批時，任何時刻只有一個 stage 在算，四分之三的 GPU 時間是空的。</p>
               <p>搬到 serving，一個 micro-batch 就是一小批 request。Decode 還多一個限制：同一個 request 的下一個 token 要用到上一個 token 的輸出，所以一批 request 要走完最後一個 stage，才能回到 stage 0 算下一個 token。本文的推論是：同時在線上的 request 至少要分成 G 批輪流進，每個 stage 才都有事做；<strong>request 少的時候，PP 的 GPU 大半在閒置</strong>。</p>
-              <p id="i3-3"><b>PP 對每個 token 的時間：沒有變短，每一層仍然依序走完。</b>層分給 4 張 GPU 之後，<strong>每一層的 weights 還是要讀一遍</strong>：</p>
+              <p id="i3-3"><b>PP 對每個 token 的時間：沒有變短，每一層仍然依序走完。</b>層分給 4 張 GPU 之後，每一層的 weights 還是要讀一遍：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 256" role="img" aria-label="標題：4 個 stage 一個接一個讀，一個 token 還是要 29 ms。橫軸是時間，照比例。第一列是 1 張 GPU：從 0 到 29 毫秒讀完 80 層的 weights。下面四列是 pipeline parallelism 的 4 個 stage，各讀 20 層，每段長度是上面的四分之一，排成階梯：stage 0 讀完 stage 1 才開始，stage 3 讀完時同樣是 29 毫秒，用深紅色標出，再加上 3 次傳輸。">
@@ -642,14 +642,14 @@
               <figcaption>Decode 一個 token 讀 weights 的時間，照比例；29 ms 是第 1 章算的下限，傳輸的時間沒有畫進去。</figcaption>
             </figure>
               <p>PP 換到的是容量（放得下更大的 model、更多的 KV cache），以及各 stage 同時算不同批時的 throughput。</p>
-              <p>TP 是並聯：每一層由 G 張同時算，每張只讀 1/G 的 weights，原理上每個 token 的時間能縮短，代價是層層通訊。PP 是串聯：<strong>通訊少到可以走慢的線，但每個 token 的時間不變</strong>。</p>
+              <p>TP 是並聯：每一層由 G 張同時算，每張只讀 1/G 的 weights，原理上每個 token 的時間能縮短，代價是層層通訊。<strong>PP 是串聯：通訊少到可以走慢的線，但每個 token 的時間不變</strong>。</p>
             </div>
           </div>
           <div class="idea" id="i4">
             <h3><span class="idea-no">4</span>Expert parallelism 與 Context parallelism：MoE 與長 prompt 的切法</h3>
             <div class="prose">
               <p>Tensor parallelism 和 pipeline parallelism 對任何 model 都能用。另外兩種切法只在特定情況出現：model 是 MoE 時切 expert，prompt 很長時切 token。</p>
-              <p id="i4-1"><b>Expert parallelism（EP）：expert 分到各張 GPU，token 送過去算完再送回來。</b>MoE（mixture of experts）把每一層的 FFN 換成很多份小的，每份叫一個 expert。每一層有一個小矩陣叫 router，替每個 token 挑其中幾個 expert 來算。MoE 的 weights 大部分是 expert，所以要把 weights 分給幾張 GPU，最直接的是把 expert 分開放：<strong>每張 GPU 放幾個 expert</strong>。Expert 以外的部分（attention、router）每張 GPU 都有一份；一個 request 由哪張 GPU 服務，它的 token 就在那一張上，輪到 MoE 層時再送到放著它那幾個 expert 的 GPU：</p>
+              <p id="i4-1"><b>Expert parallelism（EP）：expert 分到各張 GPU，token 送過去算完再送回來。</b>MoE（mixture of experts）把每一層的 FFN 換成很多份小的，每份叫一個 expert。每一層有一個小矩陣叫 router，替每個 token 挑其中幾個 expert 來算。<strong>MoE 的 weights 大部分是 expert，所以要把 weights 分給幾張 GPU，最直接的是把 expert 分開放</strong>：每張 GPU 放幾個 expert。Expert 以外的部分（attention、router）每張 GPU 都有一份；一個 request 由哪張 GPU 服務，它的 token 就在那一張上，輪到 MoE 層時再送到放著它那幾個 expert 的 GPU：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 298" role="img" aria-label="四個並排的面板是 GPU 0 到 GPU 3，每張放兩個 expert：GPU 0 放 E0、E1，GPU 1 放 E2、E3，GPU 2 放 E4、E5，GPU 3 放 E6、E7。左上角是一個在 GPU 0 上的 token，router 替它挑了 E3 與 E7，這兩個 expert 是深紅色。第一步 dispatch：兩個 expert 都在別張 GPU 上，深紅色的線把 token 的 vector 從 GPU 0 送到 GPU 1 的 E3 與 GPU 3 的 E7。第二步：兩個 expert 各自在自己的 GPU 上算。第三步 combine：灰色虛線把兩個結果送回 GPU 0，加權相加。">
@@ -701,8 +701,8 @@
                 <li><b>Compute。</b>每個 expert 在自己的 GPU 上，把收到的 token 一起算。</li>
                 <li><b>Combine。</b>結果送回 token 原本所在的 GPU，幾個 expert 的輸出加權相加。</li>
               </ol>
-              <p>Dispatch 和 combine 用的是另一種 collective，叫 all-to-all：<strong>每張 GPU 同時有資料要送給其他每一張</strong>，送給誰、送多少由資料的內容決定。它像 MapReduce 的 shuffle，或依 key 把訊息送到負責它的 partition。</p>
-              <p id="i4-2"><b>EP 的兩個代價：all-to-all 的通訊量與 expert 負載不均。</b>第一個代價是通訊量。每個 MoE 層要 2 次 all-to-all，一去一回；每次送的是 token 的 vector，要用幾個 expert 就送幾份。4 張 GPU 時，<strong>平均有 1/4 的 expert 就在 token 自己這張 GPU 上，不必送</strong>。在下表的條件下，它和 TP 剛好一樣多；換一組條件就不會相同：</p>
+              <p>Dispatch 和 combine 用的是另一種 collective，叫 all-to-all：每張 GPU 同時有資料要送給其他每一張，送給誰、送多少由資料的內容決定。它像 MapReduce 的 shuffle，或依 key 把訊息送到負責它的 partition。</p>
+              <p id="i4-2"><b>EP 的兩個代價：all-to-all 的通訊量與 expert 負載不均。</b>第一個代價是通訊量。每個 MoE 層要 2 次 all-to-all，一去一回；每次送的是 token 的 vector，要用幾個 expert 就送幾份。4 張 GPU 時，平均有 1/4 的 expert 就在 token 自己這張 GPU 上，不必送。在下表的條件下，它和 TP 剛好一樣多；換一組條件就不會相同：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>切法</th><th>每層幾次</th><th>每次每張 GPU 送出</th><th>80 層合計</th></tr></thead>
                 <tbody>
@@ -710,10 +710,10 @@
                   <tr><td>EP：假設一個層數與 hidden size 都和它相同的 MoE，4 張 GPU，每個 token 用 2 個 expert</td><td>2 次 all-to-all</td><td>2 份 × 3/4 = 1.5 份 vector</td><td>3.9 MB</td></tr>
                 </tbody>
               </table></div>
-              <p>第二個代價是負載不均。平均來說每張 GPU 收到的一樣多：1,024 個 token、每個挑 2 個 expert、4 張 GPU，每張收到 512 個。但 router 是看內容挑的，<strong>熱門的 expert 所在的那張 GPU 會收到比較多</strong>；這一層要等最慢的那張算完，其他張就在空等。DeepSeek（做 MoE model DeepSeek-V3 的公司）公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>把它列成要另外處理的問題，目標是壓低收到最多 token 的那張 GPU 的量。</p>
-              <p>付這兩個代價換到兩件事。大的 MoE 一張 GPU 放不下所有 expert（DeepSeek-V3 的 weights 是 1,342 GB）。而且每個 expert 的 weights 只放一份，所有 GPU 的 token 都送來給它算。Weights 讀一次的時間不隨 token 數變，<strong>一次算的 token 越多，每個 token 分攤到的讀取時間越少</strong>（GPU Basics〈<a href="l10.html#i3-5">MoE 的 batching</a>〉）。</p>
+              <p>第二個代價是負載不均。平均來說每張 GPU 收到的一樣多：1,024 個 token、每個挑 2 個 expert、4 張 GPU，每張收到 512 個。但 router 是看內容挑的，<strong>熱門的 expert 所在的那張 GPU 會收到比較多；這一層要等最慢的那張算完</strong>，其他張就在空等。DeepSeek（做 MoE model DeepSeek-V3 的公司）公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>把它列成要另外處理的問題，目標是壓低收到最多 token 的那張 GPU 的量。</p>
+              <p>付這兩個代價換到兩件事。大的 MoE 一張 GPU 放不下所有 expert（DeepSeek-V3 的 weights 是 1,342 GB）。而且每個 expert 的 weights 只放一份，所有 GPU 的 token 都送來給它算。Weights 讀一次的時間不隨 token 數變，一次算的 token 越多，每個 token 分攤到的讀取時間越少（GPU Basics〈<a href="l10.html#i3-5">MoE 的 batching</a>〉）。</p>
               <p id="i4-3"><b>Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈。</b>Prefill 的運算量和 KV cache 都跟著 prompt 的長度成長：128K token 的 prompt，70B 的 KV cache 就有 43 GB，attention 的運算量更是隨長度的平方成長。Context parallelism（也有系統叫它 sequence parallelism）切的是 token 的序列：4 張 GPU 各拿 32K 個 token，各自算這一段的 K、V。</p>
-              <p>難處在 attention：每個 token 要讀前面所有 token 的 K、V，其中一部分在別張 GPU 上。做法叫 <a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">ring attention</a>：GPU 排成一圈，<strong>每一輪把手上的一塊 K、V 傳給下一張</strong>。</p>
+              <p>難處在 attention：每個 token 要讀前面所有 token 的 K、V，其中一部分在別張 GPU 上。做法叫 <a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">ring attention</a>：GPU 排成一圈，每一輪把手上的一塊 K、V 傳給下一張。</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 240" role="img" aria-label="四張 GPU 排成一圈。GPU 0 在左上，放 prompt 的第 0 到 32K 個 token；GPU 1 在右上，32K 到 64K；GPU 2 在右下，64K 到 96K；GPU 3 在左下，96K 到 128K。深紅色的箭頭順時針把每張 GPU 手上的一塊 K、V 傳給下一張：GPU 0 到 GPU 1、GPU 1 到 GPU 2、GPU 2 到 GPU 3、GPU 3 回到 GPU 0。 每張 GPU 旁邊有四個小格，編號 0 到 3，記它讀過哪幾張 GPU 那一段的 K、V：一開始只有自己的一段，每一輪多一段，3 輪之後四格全滿。">
@@ -1092,7 +1092,7 @@
                 </tbody>
               </table></div>
               <p>Context parallelism 不在表裡：它只在 prefill 用，傳的是 K、V，量跟著 prompt 的長度走。</p>
-              <p id="i5-2"><b>三種線路的頻寬：NVLink 450、PCIe 64、InfiniBand 50 GB/s。</b>GPU 之間的資料走哪一條線，要看它們在不在同一台 server。下表是每張 GPU、每個方向的頻寬：</p>
+              <p id="i5-2"><b>三種線路的頻寬：NVLink 450、PCIe 64、InfiniBand 50 GB/s。</b><strong>GPU 之間的資料走哪一條線，要看它們在不在同一台 server</strong>。下表是每張 GPU、每個方向的頻寬：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>線路</th><th>連接什麼</th><th>每個方向的頻寬</th><th>和 NVLink 比</th></tr></thead>
                 <tbody>
@@ -1102,7 +1102,7 @@
                 </tbody>
               </table></div>
               <p>這幾條線和 GPU 記憶體頻寬的比較，見 Kernel Optimization〈<a href="l10b.html#i5-2">GPU 之外的頻寬</a>〉。</p>
-              <p id="i5-3"><b>傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲。</b>第二項是每做一次 collective 都要付的固定時間：發起一次傳輸、等參與的每張 GPU 到齊，<strong>和資料多大無關</strong>。</p>
+              <p id="i5-3"><b>傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲。</b>第二項是每做一次 collective 都要付的固定時間：發起一次傳輸、等參與的每張 GPU 到齊，和資料多大無關。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>TP、decode 一個 token、走 NVLink</th></tr></thead>
                 <tbody>
@@ -1169,7 +1169,7 @@
               </div>
               <figcaption>Wang 等 2025-12 的量測，用 A100（NVIDIA 較舊的一代）和 vLLM；灰色細條是本文算的期望值。</figcaption>
             </figure>
-              <p>論文的時間分解裡，<strong>4 張那一組的 decode 有六成以上花在通訊</strong>。用圖上的時間換算：</p>
+              <p>論文的時間分解裡，4 張那一組的 decode 有六成以上花在通訊。用圖上的時間換算：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Decode 每個 token</th><th>合計</th><th>通訊</th><th>通訊以外，主要是讀 weights</th></tr></thead>
                 <tbody>
@@ -1179,8 +1179,8 @@
               </table></div>
               <p>通訊以外的時間省下 23 ms 以上，通訊卻多花 32 ms 以上，所以整體變慢。</p>
               <p>這 32 ms 幾乎都不是在傳資料。這 4 張 GPU 之間最慢的線是 PCIe（每個方向 31.5 GB/s）；就算要傳的和更大的 70B 一樣多，又全部走這條線，也只要約 0.12 ms。所以本文推論，剩下的幾乎都是每次 collective 的固定時間。</p>
-              <p>Prefill 則相反。同一份量測裡，<strong>prompt 長時切成 2 張把 prefill 的時間縮到一半左右</strong>。Prefill 一步要算整段 prompt 的 token，每張 GPU 的運算很重，層層的通訊攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。</p>
-              <p>本文的判斷是：TP 換到的是「放得下」和 prefill 的速度；<strong>decode 每個 token 會不會變快，不要預設</strong>，要在自己的硬體上量（依據只有這一份量測，硬體和 model 都和案例不同）。Model 放得進一張 GPU 時，<strong>多出來的 GPU 拿去開 replica</strong>。通訊的固定時間怎麼再壓低，見 Kernel Optimization〈<a href="l10b.html#i3-4">GPU 之間的空等</a>〉。</p>
+              <p>Prefill 則相反。同一份量測裡，prompt 長時切成 2 張把 prefill 的時間縮到一半左右。Prefill 一步要算整段 prompt 的 token，每張 GPU 的運算很重，層層的通訊攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。</p>
+              <p>本文的判斷是：<strong>TP 換到的是「放得下」和 prefill 的速度；decode 每個 token 會不會變快，不要預設</strong>，要在自己的硬體上量（依據只有這一份量測，硬體和 model 都和案例不同）。<strong>Model 放得進一張 GPU 時，多出來的 GPU 拿去開 replica</strong>。通訊的固定時間怎麼再壓低，見 Kernel Optimization〈<a href="l10b.html#i3-4">GPU 之間的空等</a>〉。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -1230,7 +1230,7 @@
                   <tr><td>DP2 × TP2</td><td>2 份，282 GB</td><td>合計 282 GB，約 86 萬個 token，兩個 replica 各一半</td><td>2 張</td></tr>
                 </tbody>
               </table></div>
-              <p>本文的判斷是看 context 的長度。Context 長（agent、長文件）時，<strong>先不夠的是 KV cache 的空間，選 TP4</strong>：少放一份 weights，KV cache 的空間是 1.5 倍。<strong>Context 短、request 多時選 DP2 × TP2</strong>：每次 all-reduce 只要 2 張 GPU 同步，第 5 章的量測裡切成 2 張只慢 8%、切成 4 張慢 20%；兩個 replica 也互不影響，一個出問題另一個還在。兩種配法的 throughput 差多少，要用自己的 workload 量。</p>
+              <p>本文的判斷是看 context 的長度。<strong>Context 長（agent、長文件）時，先不夠的是 KV cache 的空間，選 TP4</strong>：少放一份 weights，KV cache 的空間是 1.5 倍。<strong>Context 短、request 多時選 DP2 × TP2</strong>：每次 all-reduce 只要 2 張 GPU 同步，第 5 章的量測裡切成 2 張只慢 8%、切成 4 張慢 20%；兩個 replica 也互不影響，一個出問題另一個還在。兩種配法的 throughput 差多少，要用自己的 workload 量。</p>
               <p id="i6-3"><b>第二台 server 的配法：每台放得下整個 model 就用 DP，放不下才用 PP 跨機。</b>第二台到貨之後有 8 張 GPU，每台 4 張。三種配法差在 model 怎麼分給兩台，跨 server 的那條線因此要送多少：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1308,9 +1308,9 @@
               <figcaption>虛線框是整份 model：高是層數，寬是每一層的矩陣；四種顏色是一台裡的 4 張 GPU。</figcaption>
             </figure>
               <ul>
-                <li><b>DP：每台一個 TP4 的 replica。</b><strong>70B 一台放得下，所以這是它的答案</strong>：throughput 加倍，一台出問題另一台照常服務。</li>
-                <li><b>TP4 × PP2：一份 model 跨兩台。</b>例如把 model 換成第 1 章提過的 405B：weights 810 GB，一台 4 張合計 564 GB 放不下，兩台合計 1,128 GB 才放得下。代價是第 3 章的 bubble，而且<strong>每個 token 不會變快</strong>。</li>
-                <li><b>TP8：一份 model 用 TP 跨兩台。</b>「導讀」裡「8 張合成一份會更快」就是這個配法。第 5 章的量測裡，TP 在同一台裡都沒有讓 decode 變快，所以<strong>不能預設它跨了機反而會變快</strong>。</li>
+                <li><b>DP：每台一個 TP4 的 replica。</b>70B 一台放得下，所以這是它的答案：throughput 加倍，一台出問題另一台照常服務。</li>
+                <li><b>TP4 × PP2：一份 model 跨兩台。</b>例如把 model 換成第 1 章提過的 405B：weights 810 GB，一台 4 張合計 564 GB 放不下，兩台合計 1,128 GB 才放得下。代價是第 3 章的 bubble，而且每個 token 不會變快。</li>
+                <li><b>TP8：一份 model 用 TP 跨兩台。</b>「導讀」裡「8 張合成一份會更快」就是這個配法。第 5 章的量測裡，<strong>TP 在同一台裡都沒有讓 decode 變快，所以不能預設它跨了機反而會變快</strong>。</li>
               </ul>
               <p id="i6-4"><b>vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size。</b>以 vLLM 為例，一台的 TP4 和跨兩台的 TP4 × PP2 這樣寫：</p>
               <figure class="file"><figcaption>啟動 vLLM 時指定切法（依 vLLM v0.34.0 的文件，2026-12 查；<code>&lt;model&gt;</code> 換成 model 的名稱或路徑。要多張 GPU，本文沒有實際跑過）</figcaption><pre><code># 一台 4 張 GPU，70B 一份跨 4 張：TP4
@@ -1319,7 +1319,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4
 # 兩台各 4 張 GPU，405B 一台放不下：機內 TP4、跨機 PP2
 vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     --distributed-executor-backend ray     # 多台時由 Ray 在每一台啟動 worker</code></pre></figure>
-              <p><strong>Data parallelism 不需要 engine 的參數</strong>：各起一個 vLLM、各用自己的 GPU，前面放 load balancer。啟動的 log 有一行 <code>GPU KV cache size</code>，是 engine 實際留給 KV cache 的量，可以拿來對〈<a href="#i6-2">TP4 與 DP2 × TP2 的取捨</a>〉那張表的 KV cache 空間。</p>
+              <p><strong>Data parallelism 不需要 engine 的參數：各起一個 vLLM、各用自己的 GPU，前面放 load balancer</strong>。啟動的 log 有一行 <code>GPU KV cache size</code>，是 engine 實際留給 KV cache 的量，可以拿來對〈<a href="#i6-2">TP4 與 DP2 × TP2 的取捨</a>〉那張表的 KV cache 空間。</p>
             </div>
           </div>
           <div class="idea" id="i7">

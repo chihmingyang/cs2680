@@ -1,0 +1,24 @@
+# 正文還沒寫出重點的小標
+
+標紅字時發現的（2026-12-25，規則在 `STYLE_ARTICLE.md` 6c）：這些小標沒有標紅字，因為正文沒有一句話說出讀者該記得的事，或那句話單獨看不懂。右邊是建議補的句子，是草稿，不是查證過的事實；標「要查證」的先查來源。改到那一章時補進正文，審過再標，然後把那一行刪掉。
+
+- L3 3.2：導入 AI 時，要一起看 review 時間和沒 review 就 merge 的比例，不能只看產出多了多少。
+- L3 5.4：同一個 repo 要同時開好幾個 session 時，每個 session 各用一個 worktree，才不會看到彼此改到一半的檔案。
+- L10 4.1：132 個 SM 共用同一份 HBM 頻寬，所以會怎樣。
+- L10 5.5：哪個 counter 高或低，下一步往哪查（目前只在圖裡）。
+- L10b 5.5：引用 AI 的用水量時，先說清楚是消耗量還是取用量。
+- L12 3.3：prefill 和 decode 混在同一個 batch 時，用 padding 補齊，大部分的運算是白算的。
+- L12 4.1：長 prefill 併進這一步，正在出字的人會停；不併，新 request 的 TTFT 變長。
+- L12 5.1：照上限預留時，能同時服務幾個 request 由上限決定，和它們實際多長無關。
+- L12b 5.1：TP、EP 每一層都要通訊，PP 只在 stage 交界送一次，所以只有 PP 適合走慢的線。
+- L13 4.3：k 不是越長越好：過了最高點，多猜的成本比多收的 token 大。
+- L13 7.3：k 可以各自不同之後該怎麼用（要查證）。
+- L13b 5.1：sparse attention 要從訓練就做進 model，直接套在現成 model 上，品質沒有保證（要查證）。
+- L2 1.3：CLAUDE.md 不管放在 system 還是 messages，都只是 model 讀到的文字（現在主詞是「它」）。
+- L2 2.2：CLAUDE.md、rule、skill 都只是給 model 的文字，擋不住；要擋得住，只有權限規則和 hook。
+- L2 5.2：三種能力同時存在，一次 injection 就能偷走資料，所以一段 session 最多留兩種（目前只在圖裡）。
+- L2b 2.3：哪些事件回 exit 2 擋得住，哪些擋不住。
+- L2b 4.1：服務只要提供一次 server，每個支援 MCP 的 app 都能用。
+- L2b 4.3：全隊要共用的 server 用 --scope project，會寫進 repo 的 .mcp.json。
+- L15 3.1：engine 看不出哪些 request 屬於同一個 session，所以排程和 KV cache 都會判斷錯。
+- L15 4.1：engine 把去跑 tool 的 session 當成已經結束，所以會先丟掉馬上要用的 KV cache。
