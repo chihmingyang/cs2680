@@ -1694,7 +1694,44 @@ Flip：34 題的成功次數不同，p-value 約 0.003
               <figcaption><a href="https://rdi.berkeley.edu/blog/trustworthy-benchmarks-cont/" target="_blank" rel="noopener">Berkeley RDI 2026 年 4 月的報告</a>展示的是這些 grader 擋不住，沒有說榜上的 agent 都這樣做。</figcaption>
             </figure>
               <p><strong>最根本的原因是 agent 的產出和 grader 跑在同一個 container</strong>。以 SWE-bench 為例：grader 把 agent 的 patch 套用到 repo，接著在同一個環境跑 pytest。Pytest 開始前會自動載入測試目錄裡名叫 <code>conftest.py</code> 的檔案，裡面的程式可以掛進 pytest 的流程，改寫每個測試回報的結果。所以 patch 只要多帶一個 <code>conftest.py</code>，把每個測試的結果都改成通過，grader 就判全過。作者的第一條建議因此是<strong>把 grader 和 agent 完全隔開</strong>，答案放在 agent 碰不到的地方。</p>
-              <p id="i6-2"><b>測試通過不等於可 merge。</b><strong>就算 grader 沒有 bug，它量的也可能不是你要的東西</strong>。第三方評估機構 <a href="https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/" target="_blank" rel="noopener">METR 2026 年 3 月</a>請 4 位 maintainer 審 296 個 AI 寫的 PR，這些 PR 都來自 SWE-bench Verified 的題。按產生 PR 的 AI model 分開算，直接比，每個 model 的 maintainer merge 率只有自動 grader 通過率的三分之一到一半，也就是<strong>過了測試的 PR，有一半到三分之二不會有人 merge</strong>。但 maintainer 對人寫的 PR 也不是全收：當初真的 merge 進 main 的原始 PR，grader 全部判過，maintainer 再審一次只收約 68%。為了扣掉這個基準差，METR 把兩邊都換算成「原始 PR 的幾成」：maintainer 的 merge 率除以 68%，grader 的通過率除以 100%，例如 AI 的 PR 有 34% 會 merge，換算後是 50%。換算之後，grader 的通過率仍然比 maintainer 的 merge 率高，各 model 平均高 24.2 個百分點。作者提醒，agent 在實驗裡沒有機會依回饋修改，這不代表能力的上限。要把「過了測試不等於做完」直接算進分數，Cognition 2026 年 6 月和 maintainer 一起做了 <a href="https://cognition.com/blog/frontier-code" target="_blank" rel="noopener">FrontierCode</a>：每題除了測試，還有 maintainer 訂的幾項必過條件（原文叫 blockers），有一項沒過，這題就是 0 分。<a href="https://artificialanalysis.ai/articles/frontiercode" target="_blank" rel="noopener">Artificial Analysis 10 月</a>跑的結果（它是獨立替各家 model 跑 benchmark 的評測網站，和 Cognition 是不同公司），最高分只有 52%（對照 SWE-bench Verified 的最高分 95%）。Cognition 自己也賣 coding agent，題目又不公開，這些都要一起讀。</p>
+              <p id="i6-2"><b>測試通過不等於可 merge。</b><strong>就算 grader 沒有 bug，它量的也可能不是你要的東西</strong>。Grader 跑的是這一題附的測試，量到的是「測試寫到的行為都對」；你要的是「maintainer 願意把這個 patch merge 進 main」。測試全過的 patch 還可能有三種問題，要 maintainer review 才看得到：</p>
+              <ul>
+                <li><b>Issue 沒有真的解決。</b>解法不對或本身有 bug，只是測試沒有測到那個情況。</li>
+                <li><b>改壞別的地方。</b>Patch 動了不相干的程式，弄壞 repo 裡別的功能。</li>
+                <li><b>Code quality 不夠。</b>功能對了，但寫法冗長，或不照這個 repo 的標準。</li>
+              </ul>
+              <p>這三種問題讓多少 patch 過不了 review，第三方評估機構 <a href="https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/" target="_blank" rel="noopener">METR 2026 年 3 月</a>量過：從 SWE-bench Verified 的題裡，把 AI 寫、grader 判過的 296 個 patch 開成 PR，請這些題所屬 repo 的 4 位 maintainer 照平常的標準決定要不要 merge。上面三種就是 maintainer 退回時選的原因。Maintainer 拿到的 PR 裡還混著人寫的原始 PR，也就是那一題當初真的 merge 進 main 的解法。混進人寫的 PR，是為了量 review 本來就會退掉多少。</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 176" role="img" aria-label="grader 判過的 PR 裡 maintainer 會 merge 的比例，整條是 grader 判過的全部。人寫的原始 PR（47 個，當初已經 merge 進 main）：68% 會 merge，沒有到 100%，因為 review 本來就會退掉一些。AI 寫的 PR（296 個，5 個 model）：各 model 落在約 33% 到 50% 之間，都低於人寫的 68%。結論：同樣是 grader 判過，人寫的 68% 會 merge，AI 寫的只有約 33% 到 50%。">
+                  <text x="10" y="20" class="dg-h">Grader 都判過的 PR，maintainer 會 merge 的比例：AI 寫的比人寫的低</text>
+                  <text x="190" y="44" class="dg-c">長條 = maintainer 會 merge 的比例；整條 = grader 判過的全部</text>
+                  <rect x="190" y="54" width="360" height="32" rx="4" class="dg-panel"/>
+                  <rect x="190" y="54" width="244.8" height="32" rx="4" class="dg-n-a"/>
+                  <text x="198" y="75" class="dg-ls">68% 會 merge</text>
+                  <text x="10" y="68" class="dg-cb">人寫的原始 PR</text>
+                  <text x="10" y="84" class="dg-c">47 個，已 merge 進 main</text>
+                  <text x="562" y="75" class="dg-c">Review 本來就會退一些</text>
+                  <rect x="190" y="98" width="360" height="32" rx="4" class="dg-panel"/>
+                  <rect x="190" y="98" width="180.0" height="32" rx="4" class="dg-n-d"/>
+                  <rect x="190" y="98" width="120.0" height="32" rx="4" class="dg-n-focus"/>
+                  <text x="302.0" y="119" text-anchor="end" class="dg-l-on">33%</text>
+                  <text x="362.0" y="119" text-anchor="end" class="dg-ls">50%</text>
+                  <text x="10" y="112" class="dg-cb">AI 寫的 PR</text>
+                  <text x="10" y="128" class="dg-c">296 個，5 個 model</text>
+                  <text x="562" y="119" class="dg-c">各 model 落在這一段</text>
+                  <path d="M434.8,86 L434.8,134" class="dg-soft-link dg-dash"/>
+                  <text x="442.8" y="119" class="dg-c">人寫的在這裡</text>
+                  <text x="190" y="148" text-anchor="middle" class="dg-mn">0%</text>
+                  <text x="370.0" y="148" text-anchor="middle" class="dg-mn">50%</text>
+                  <text x="550.0" y="148" text-anchor="middle" class="dg-mn">100%</text>
+                  <text x="10" y="168" class="dg-k">同樣是 grader 判過：人寫的 68% 會 merge，AI 寫的只有約 33% 到 50%</text>
+                </svg>
+              </div>
+              <figcaption>依 <a href="https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/" target="_blank" rel="noopener">METR 2026 年 3 月</a>的研究。Maintainer review 時不知道 PR 是人寫的還是 AI 寫的。</figcaption>
+            </figure>
+              <p><strong>AI 寫的 patch 過了 grader，還是至少一半過不了 review</strong>。這不全是 AI 的問題：人寫的原始 PR 當初都 merge 了，再審一次，maintainer 也退掉一部分，因為 review 有主觀的成分。但 AI 寫的比人寫的還低一截。所以 benchmark 的分數量的是測試通過的比例，把它讀成「可以 merge 的比例」會高估。METR 也提醒這個結果的範圍：實驗裡 agent 每題只交一次，沒有機會照 review 的意見修改，所以它不代表 agent 能力的上限。</p>
+              <p>有的 benchmark 把 maintainer 的要求直接寫進 grader。例如 <a href="https://cognition.com/blog/frontier-code" target="_blank" rel="noopener">FrontierCode</a>：每題由那個 repo 的 maintainer 列出 review 時一定會擋下的條件（原文叫 blockers：除了行為正確，還有效能、不能動到範圍以外的程式這類要求），有一項沒過，這題就是 0 分。照這個標準，<a href="https://artificialanalysis.ai/articles/frontiercode" target="_blank" rel="noopener">2026 年 10 月</a>的最高分是 52%，離滿分還很遠（第 7 章的現況表）。讀這個分數要留意出題的人：FrontierCode 是賣 coding agent 的公司 Cognition 做的，題目又不公開，外人查不了題目有沒有偏向它自家的 agent。</p>
               <p id="i6-3"><b>Benchmark review：先查有沒有人審過。</b>第 4 章提過的 <a href="https://epoch.ai/data/benchmark-reviews-documentation/included-benchmarks" target="_blank" rel="noopener">Epoch AI 有一套 Benchmark Reviews</a>，審了 24 個 benchmark，判定分三類：Verified 5 個，意思是審查要的資訊拿得到、抽樣的題裡沒有夠嚴重的計分缺陷（和 SWE-bench Verified 同名，但無關）；Flawed 12 個；資料不足 7 個（2026-11-03 查詢）。Flawed 的門檻是<a href="https://epoch.ai/data/benchmark-reviews-documentation/methodology" target="_blank" rel="noopener">抽樣的題裡（通常抽 50 題），錯誤影響 20% 以上的分數</a>。每題同分、全對才給分的 benchmark，這等於 20% 以上的題有缺陷。有部分給分的，算的是受缺陷影響的分數佔總分幾成。超過門檻就停止審查，所以一個 Flawed 的 benchmark 實際有問題的題，可能比審查列出的更多。這堂提到的幾個（2026 年審查）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Benchmark</th><th>審查日</th><th>結果</th><th>主要依據</th></tr></thead>
@@ -4559,61 +4596,66 @@ PASS</code></pre></figure>
      ]
     },
     {
+     "id": "k29.9",
+     "type": "mechanism",
+     "t": "Grader 跑的是題目附的測試，只量到測試寫到的行為；測試全過的 patch 還可能 issue 沒有真的解決、改壞別的地方、code quality 不夠，這三種問題要 maintainer review 才看得到。",
+     "at": [
+      "#i6 ¶12",
+      "#i6 ¶13",
+      "#i6 ¶14",
+      "#i6 ¶15"
+     ]
+    },
+    {
      "id": "k29.2",
      "type": "claim",
-     "t": "過了測試的 PR 有一半到三分之二不會被 maintainer merge（按 model 直接比，merge 率只有 grader 通過率的三分之一到一半），所以測試通過率不能讀成可以 merge 的比例。",
+     "t": "Grader 判過、AI 寫的 PR 至少一半過不了 maintainer 的 review，所以 benchmark 的分數量的是測試通過的比例，把它讀成可以 merge 的比例會高估。",
      "at": [
-      "#i6 ¶12"
+      "#i6 ¶17",
+      "#i6 圖3 內容"
      ]
     },
     {
      "id": "k29.8",
      "type": "evidence",
-     "t": "METR 2026 年 3 月請 4 位 maintainer 審 296 個 AI 寫的 PR，這些 PR 都來自 SWE-bench Verified 的題。",
+     "t": "METR 2026 年 3 月把 AI 寫、grader 判過的 296 個 patch 開成 PR，請 4 位 maintainer 審，這些 patch 都來自 SWE-bench Verified 的題；各 model 會被 merge 的比例落在約 33% 到 50%。",
      "at": [
-      "#i6 ¶12"
+      "#i6 ¶16",
+      "#i6 圖3 內容"
      ]
     },
     {
      "id": "k29.3",
      "type": "limit",
-     "t": "Maintainer 對人寫的 PR 也不是全收：當初真的 merge 進 main、grader 全部判過的原始 PR，maintainer 再審只收約 68%。",
+     "t": "Maintainer 對人寫的 PR 也不是全收：當初真的 merge 進 main 的原始 PR 再審一次只有 68% 會 merge，因為 review 有主觀的成分；所以 AI 的 PR 被退，一部分是 review 本來就會退的，但 AI 寫的比人寫的還低一截。",
      "at": [
-      "#i6 ¶12"
-     ]
-    },
-    {
-     "id": "k29.4",
-     "type": "claim",
-     "t": "METR 把兩邊換算成「原始 PR 的幾成」（merge 率除以 68%、通過率除以 100%，例如 34% 換算成 50%）扣掉基準差之後，grader 的通過率仍比 maintainer 的 merge 率平均高 24.2 個百分點。",
-     "at": [
-      "#i6 ¶12"
+      "#i6 ¶17",
+      "#i6 圖3 內容"
      ]
     },
     {
      "id": "k29.5",
      "type": "limit",
-     "t": "METR 實驗裡的 agent 沒有機會依回饋修改，所以結果不代表能力的上限。",
+     "t": "METR 實驗裡的 agent 每題只交一次、沒有機會依 review 修改，所以結果不代表能力的上限。",
      "at": [
-      "#i6 ¶12"
+      "#i6 ¶17"
      ]
     },
     {
      "id": "k29.6",
      "type": "evidence",
-     "t": "Cognition 2026 年 6 月和 maintainer 做的 FrontierCode 把品質直接算進分數：硬性檢查有一項沒過，這題就是 0 分；獨立評測網站 Artificial Analysis 10 月跑的最高分只有 52%。",
+     "t": "FrontierCode 把 maintainer 的要求寫進 grader：review 時一定會擋下的條件（blockers）有一項沒過，這題就是 0 分；2026 年 10 月的最高分是 52%。",
      "at": [
-      "#i6 ¶12",
+      "#i6 ¶18",
       "#i7 表2 列5 ‹目前最高分›"
      ]
     },
     {
      "id": "k29.7",
      "type": "evidence",
-     "t": "讀 FrontierCode 的分數要一起考慮：出題的 Cognition 自己也賣 coding agent，而且題目不公開。",
+     "t": "讀 FrontierCode 的分數要留意出題的人：它是賣 coding agent 的公司 Cognition 做的，題目又不公開，外人查不了題目有沒有偏向它自家的 agent。",
      "at": [
-      "#i6 ¶12",
-      "#i7 表2 列5 ‹狀態›"
+      "#i6 ¶18"
      ]
     }
    ]
@@ -4629,7 +4671,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "讀分數前先查有沒有人審過：第三方審查過的主流 benchmark 約一半被判有計分缺陷。",
      "at": [
-      "#i6 ¶13"
+      "#i6 ¶19"
      ]
     },
     {
@@ -4637,7 +4679,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Epoch 判的 Verified（審查要的資訊拿得到、抽樣題裡沒有夠嚴重的計分缺陷）和 SWE-bench Verified 同名，但兩者無關。",
      "at": [
-      "#i6 ¶13"
+      "#i6 ¶19"
      ]
     },
     {
@@ -4645,7 +4687,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "審查發現的缺陷超過門檻就停止，所以一個被判有計分缺陷的 benchmark，實際有問題的題可能比審查列出的更多。",
      "at": [
-      "#i6 ¶13"
+      "#i6 ¶19"
      ]
     },
     {
@@ -4653,7 +4695,7 @@ PASS</code></pre></figure>
      "type": "evidence",
      "t": "Epoch 判 Flawed 的門檻是抽樣的題裡（通常抽 50 題）錯誤影響 20% 以上的分數。",
      "at": [
-      "#i6 ¶13"
+      "#i6 ¶19"
      ]
     },
     {
@@ -4682,7 +4724,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "Flawed 的意思是「讀分數的人必須知道這些缺陷」，不代表 benchmark 沒有用。",
      "at": [
-      "#i6 ¶14"
+      "#i6 ¶20"
      ]
     },
     {
@@ -4690,7 +4732,7 @@ PASS</code></pre></figure>
      "type": "mechanism",
      "t": "Terminal-Bench 全部公開，才查得出 30 題有問題。",
      "at": [
-      "#i6 ¶14"
+      "#i6 ¶20"
      ]
     },
     {
@@ -4698,7 +4740,7 @@ PASS</code></pre></figure>
      "type": "limit",
      "t": "審查要的資訊拿不到的 benchmark 只能標「資料不足」，例如 Remote Labor Index 和 CursorBench（Cursor 用自家產品真實使用紀錄做的內部題組）。",
      "at": [
-      "#i6 ¶14",
+      "#i6 ¶20",
       "#i6 表1 列6 ‹結果›",
       "#i6 表1 列6 ‹主要依據›"
      ]
@@ -4724,7 +4766,7 @@ PASS</code></pre></figure>
      "type": "claim",
      "t": "自己寫的 grader 也一樣會錯，寫四個測試就能抓到大半。",
      "at": [
-      "#i6 ¶15"
+      "#i6 ¶21"
      ]
     },
     {
@@ -4749,7 +4791,7 @@ PASS</code></pre></figure>
      "t": "Berkeley RDI 和 ABC 檢查表（2025 年論文 Establishing Best Practices 提出）都要求先用什麼都不做的 agent 跑一次。",
      "at": [
       "#i6 ¶2",
-      "#i6 ¶16",
+      "#i6 ¶22",
       "#i6 圖1 內容",
       "#i6 圖1 說明"
      ]
@@ -4759,7 +4801,7 @@ PASS</code></pre></figure>
      "type": "misconception",
      "t": "Anthropic 提醒：跑 100 次都是 0% 時，多半是題目壞了，不是 agent 不行。",
      "at": [
-      "#i6 ¶16",
+      "#i6 ¶22",
       "#i8 ¶10"
      ]
     }
@@ -8422,21 +8464,48 @@ PASS</code></pre></figure>
     },
     {
      "t": "差不多：測試漏掉的多半是風格，maintainer 照樣收",
-     "why": "差得多：按 model 直接比，maintainer 的 merge 率只有 grader 通過率的三分之一到一半。"
+     "why": "差得多：測試全過、AI 寫的 PR，maintainer 會 merge 的不到一半。"
     },
     {
      "t": "差一些：少數會被退回，70% 往下修幾分就好",
-     "why": "被退回的不是少數：過了測試的 PR，有一半到三分之二不會被 maintainer merge。"
+     "why": "被退回的不是少數：測試全過、AI 寫的 PR，至少一半過不了 maintainer 的 review。"
     }
    ],
    "key": [
-    "就算 grader 沒有 bug，它量的也可能不是你要的東西。METR 2026 年 3 月請 4 位 maintainer 審 296 個 AI 寫的 PR：按 model 直接比，merge 率只有 grader 通過率的三分之一到一半，也就是過了測試的 PR 有一半到三分之二不會被 merge。"
+    "就算 grader 沒有 bug，它量的也可能不是你要的東西。METR 2026 年 3 月把 AI 寫、grader 判過的 296 個 patch 交給 4 位 maintainer 審：至少一半過不了 review。人寫的原始 PR 再審也只有 68% 會 merge，但 AI 寫的比人寫的還低一截。"
    ],
    "covers": [
     "k29.1",
     "k29.2"
    ],
    "closed_ok": "常識或推理（閉卷第二輪）：作答者記得 METR 的結果，知道被退的原因多是測試量不到的品質。"
+  },
+  {
+   "id": "k29f",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "你的 agent 交了一個 PR，CI 的測試全綠。Reviewer 還是退回，理由是「這個 function 重寫了 repo 已有的 helper，命名也不照慣例」。主管問：測試都過了，為什麼自動測試沒有擋下這種 PR？",
+   "choices": [
+    {
+     "t": "測試寫得太少：再多補幾個 test case，就能擋下這種 PR",
+     "why": "補 test case 擋得住的是沒測到的行為。寫法冗長、不照 repo 的標準時，行為是對的，測試再多也照樣通過。"
+    },
+    {
+     "t": "測試只量行為對不對：寫法合不合 repo 的標準，它量不到",
+     "ok": true
+    },
+    {
+     "t": "測試判錯了：全綠的 PR 被退回，表示有測試該紅卻沒紅",
+     "why": "測試沒有判錯：它寫到的行為確實都對。它量的本來就只有行為，code quality 要 maintainer review 才看得到。"
+    }
+   ],
+   "key": [
+    "Grader 跑的是題目附的測試，量到的是「測試寫到的行為都對」。測試全過的 patch 還可能有三種問題，要 maintainer review 才看得到：issue 沒有真的解決、改壞別的地方、code quality 不夠。這裡是第三種。"
+   ],
+   "covers": [
+    "k29.9"
+   ],
+   "closed_ok": "常識或推理：測試檢查行為、不檢查寫法，從題幹的退回理由推得出。"
   },
   {
    "id": "k29b",
@@ -8450,15 +8519,15 @@ PASS</code></pre></figure>
     },
     {
      "t": "測試本來就太鬆：錯的 patch 也能通過這些測試",
-     "why": "測試太鬆要靠審題和審測試來查。重審人寫的 PR，量的是 maintainer 對本來就合格的 PR 會退掉多少：約 68% 才收。"
+     "why": "測試太鬆要靠審題和審測試來查。重審人寫的 PR，量的是 maintainer 對本來就合格的 PR 會退掉多少：只有 68% 會 merge。"
     },
     {
      "t": "題目本來就外洩：model 訓練時看過這些解答",
-     "why": "外洩是 leakage 的問題，重審人寫的 PR 量不到。這一步量的是 maintainer 對本來就合格的 PR 會退掉多少：約 68% 才收。"
+     "why": "外洩是 leakage 的問題，重審人寫的 PR 量不到。這一步量的是 maintainer 對本來就合格的 PR 會退掉多少：只有 68% 會 merge。"
     }
    ],
    "key": [
-    "當初真的 merge 進 main、grader 全部判過的原始 PR，maintainer 再審只收約 68%。METR 把兩邊都換算成「原始 PR 的幾成」來扣掉這個基準差；換算之後，grader 的通過率仍比 merge 率平均高 24.2 個百分點。"
+    "當初真的 merge 進 main 的原始 PR，maintainer 再審一次只有 68% 會 merge，因為 review 有主觀的成分。所以 AI 的 PR 被退，一部分是 review 本來就會退的；混進人寫的 PR，就是為了量這一部分。"
    ],
    "covers": [
     "k29.3"
@@ -8485,25 +8554,12 @@ PASS</code></pre></figure>
     }
    ],
    "key": [
-    "METR 的作者提醒：agent 在實驗裡沒有機會依回饋修改，這個結果不代表能力的上限。"
+    "METR 的作者提醒：實驗裡 agent 每題只交一次，沒有機會照 review 的意見修改，這個結果不代表能力的上限。"
    ],
    "covers": [
     "k29.5"
    ],
    "closed_ok": "常識或推理：只交一次是比較嚴的條件，能依 review 修改只會持平或更高，從題幹的條件差異推得出。"
-  },
-  {
-   "id": "k29d",
-   "ks": "k29",
-   "kind": "apply",
-   "q": "你的團隊照 METR 的做法量了一次自己的 agent：100 題內部題，agent 交出 100 個 PR。Grader（自動測試）判過 60 個，通過率 60%；同事 review 之後願意 merge 的有 33 個，merge 率 33%。兩個比率都以這 100 個 PR 為分母。同一批題目裡，人寫而且測試全過的原始 PR，同事再審只收 75%。METR 的換算是把兩邊都換成「原始 PR 的幾成」：merge 率除以原始 PR 被收的比例，通過率除以原始 PR 的通過率（100%）。Agent 的 merge 率換算後是多少？換算後，grader 的通過率比 merge 率高幾個百分點？",
-   "key": [
-    "merge 率換算後 = 33% ÷ 75% = 44%（原始 PR 的 44%）",
-    "通過率換算後 = 60% ÷ 100% = 60%，比換算後的 merge 率高 16 個百分點"
-   ],
-   "covers": [
-    "k29.4"
-   ]
   },
   {
    "id": "k30a",
@@ -9457,7 +9513,7 @@ PASS</code></pre></figure>
    "key": [
     "Grader 的錯有兩個方向：沒做對卻判過讓分數高估，做對卻判不過讓分數低估；而且分數上看不出來，所以不知道 A、B 各被哪一種錯影響多少，8 分的差距不能直接信",
     "不能一律打折：兩種錯方向相反",
-    "測試通過不等於可以 merge：80% 是 grader 判過的比例，過了測試的 PR 有一半到三分之二不會被 maintainer merge",
+    "測試通過不等於可以 merge：80% 是 grader 判過的比例，測試全過的 PR 至少一半過不了 maintainer 的 review",
     "不必丟掉：被判有計分缺陷的意思是讀分數的人必須知道這些缺陷，不代表沒有用",
     "審查列出的題數是下限：超過門檻就停止審查，實際有問題的題可能更多"
    ]
