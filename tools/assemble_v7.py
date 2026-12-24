@@ -82,6 +82,10 @@ def v7_secs(s):
         return f'<a class="sn-sec" href="#{href}" data-spy data-short="{label}">{num}<span class="sn-t">{label}</span></a>'
 
     refs += [("wrap", "原文出處")]
+    # 2026-12-25 試做（Cost & Prefix Cache、LLM Foundations）：結論從導讀搬到最後一章和查閱之間的
+    # section.recap，側欄在查閱那一行最前面給它一個連結，回來查結論的人點一下就到。
+    if 'id="recap-h"' in ideas:
+        refs.insert(0, ("recap-h", "回到開頭"))
     return ("<li>" + link("tldr-h", "導讀", 0) + "</li>"
             + '<li class="sn-ideas">' + link("s-ideas", "核心觀念") + f'<ol class="sn-subs">{"".join(subs)}</ol></li>'
             + '<li class="sn-refs"><ol class="sn-refrow">'
