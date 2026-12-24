@@ -32,8 +32,9 @@
   - 不標「本文補的」（`nav.map` 小字、章內小標、側欄、圖說都不標），lede 也不寫「不照 slides 的順序」「標本文補的是課程沒講的」。哪些是 slides 有的、哪些是後來加的，讀者不需要知道。
   - 不寫 slides 的筆誤、兩個數字對不上、哪一頁沒交代。本文用查證過的那個數字，直接寫；對不上又查不到原始來源的數字就不用。
   - 不寫頁碼（`summary` 的 `<span>p.N</span>`、「和 p.18 一樣」都不寫）。
-  - **留著的**：`ul.meta` 的 Slides 連結；`p.fineprint` 的取材與版權聲明；「本文的判斷」「本文的推論」（區分查得到的事實和自己的推論，和 slides 無關）；code 範例的「輸出是示意」「註解是本文加的」；數字只出自 slides、查不到原始來源時，圖說留半句出處（「數字取自課程的 slides」）。（L1、L11 原本照寫課程的作業，2026-12-23、12-24 也拿掉了。）
-  - 進度：L1–L10（含 L6b）都照這條改了（2026-11-13）。L11 原本照留課程的作業統計，2026-12-24 James：「我現在不需要 slide 連結，也不需要知道 Harvard 的 assignment」，也改了；現在沒有例外。
+  - **課程外殼也不留**（2026-12-24）：頁首沒有 Slides 連結、頁數、英文原題；原文出處的 `rg-intro` 只說這幾篇講什麼，不寫「教授列了 N 篇」、不連 cs2680.com；頁尾一句連到首頁〈來源〉，版權聲明只在那裡寫一次。
+  - **留著的**：「本文的判斷」「本文的推論」（區分查得到的事實和自己的推論，和 slides 無關）；code 範例的「輸出是示意」「註解是本文加的」；數字或名稱只出自 slides、查不到原始來源時，留半句出處，連到首頁〈來源〉（「數字是示意的，出處見首頁〈來源〉」），不默默刪掉（2026-12-24 James 同意；現在有 L3 的 Programming 3.0、L7 第 7 章的 saturation 圖與現況表、L12 第 4 章的 chunked prefill 圖、L13 的 lossy 方法名）。
+  - 進度：L1–L10（含 L6b）都照這條改了（2026-11-13）。L11 原本照留課程的作業統計，2026-12-24 James：「我現在不需要 slide 連結，也不需要知道 Harvard 的 assignment」，也改了；現在沒有例外。同日其餘 25 頁的頁首、頁尾、原文出處說明也改完。
 - **核心觀念開頭不放章節清單**（2026-11-13，James：「應該把核心觀念 bullet point 拿掉，直接進入正文」）。`section#s-ideas` 開頭只有 `header.part-head`（kicker、h2、`p.lede`），接著就是 `div.ideas`；不再寫 `nav.map`。章的清單由左邊的側欄提供。原本寫在 `nav.map` 的分組名（一定要會、需要時查）和每章小字跟著拿掉，各章怎麼排、哪幾章先讀寫在 `p.lede` 一段話裡；本節其他地方提到 `nav.map` 的小字、分鐘數都停用。
 - **頁面兩段**（2026-11-09 拿掉問題討論；2026-11-13 延伸閱讀縮成原文出處；2026-11-17 拿掉動手試試）：核心觀念、原文出處（2026-11-16 起 kicker 不寫段號）。題目放在每一節後面的小測（`guide/QUIZ.md`）。沒有「架構」段；`section#s-ideas` 開頭放 `header.part-head` 與 `nav.map`。
 - **導讀、主線、查閱**（2026-11-16，James 看 L8 的側欄：「有需要核心觀念這四個字嗎？」）。編號只給照順序讀的主線，參考用的不編號：
@@ -63,7 +64,7 @@
 - **一堂不綁一份 slides**（2026-11-10，James：「以觀念去 split，而不是 slide 去 split；未來 lesson 跟課程投影片不需要一對一」）。堂是觀念的單位：一份 slides 講了兩個彼此不依賴的觀念時拆成兩堂，幾份 slides 講同一個觀念時也可以併成一堂。判斷用觀念 DAG（`guide/DAG.md`）：兩組章的節點之間沒有「要先懂」的邊，就是兩堂。第一例是舊 L6：可靠性的四個節點和 memory 的五個節點互不依賴（memory 接在 L2 的 persistent text 與 L4 的 context 上），拆成 L6〈Agent 可靠性〉與 L6b〈Agent memory〉。
   - 編號：拆出來的堂沿用 slides 的編號加字母（`l06b`、L6b），排在原堂之後。別堂的編號、檔名、讀者的已讀與作答紀錄都不動（2026-10-21 定的「不改講次編號」照舊）。
   - 每堂要能單獨讀：tldr 和 `part-head` 的 lede 說這堂和另一堂怎麼分；用到另一堂的觀念時寫堂名〈章名〉並連過去，名詞在本堂第一次出現的地方重新解釋（run、harness、context 不能靠另一堂解釋過）。
-  - 目錄章、動手試試、延伸閱讀、fineprint 的來源也依觀念分到兩堂；延伸閱讀的 `rg-intro` 說另外幾篇在哪一堂。`ul.meta` 加一列「同一份 slides」連到另一堂；eyebrow 補「和 L6 同一份 slides」。`data-pdf`、`data-pages-total` 照原 slides 填（頁碼連結要驗證得過）。
+  - 目錄章、動手試試、延伸閱讀、fineprint 的來源也依觀念分到兩堂；延伸閱讀的 `rg-intro` 說另外幾篇在哪一堂。不寫兩堂來自同一份 slides；`data-pdf` 是空字串、`data-pages-total` 是 0（2026-12-24）。
   - 做法見 `WORKFLOW.md` K。
   - **太長就拆堂**（2026-11-27，James 看完 L10 的 review：「如果覺得一個 lesson 太長，我建議是拆分 lesson」）。一堂太長時，先看能不能拆成兩堂，再考慮砍內容；〈精簡〉只砍支線，不拿來把一堂壓短。門檻是本文的判斷：閱讀時間約 40 分鐘以上就檢查一次。
     - 切法還是看觀念 DAG，但不要求兩組互不依賴。依賴只有單向也可以拆：後半用到前半、前半不用後半（L10 的第 6–10 章用到第 1–5 章的 roofline 與晶片內部，反過來沒有），後半就是接在前半後面的下一堂。兩組互相用到對方時不拆。
@@ -108,14 +109,14 @@
 1. `<head>`：同 l02（fonts、styles.css）。`<title>LX 中文標題 · CS2680</title>`。
 2. `header.topbar`：`button.sn-open`、brand、`nav.lecnav`（`← L(X-1)`、`span.here` 寫 `LX / N`；最後一堂沒有下一堂連結）、`div.readbar`。
 3. `div.shell` > `aside.sidenav#sidenav`（照抄範本，`add_lecture.py` 會重建）+ `div.sn-scrim`。
-4. `main.page.gutter.article[data-lecture="lXX"][data-format="article"][data-pdf="<pdf>"][data-pages-total="N"]`。
+4. `main.page.gutter.article[data-lecture="lXX"][data-format="article"][data-pdf=""][data-pages-total="0"]`（2026-12-24 起不連 slides）。
 5. `header.lecture-head`：
    - `p.eyebrow`：`Lecture 09 · 2026-10-19 · Part II`（腳本從這行讀日期和 Part）。
-   - `h1` 中文標題、`p.en-title` 英文原標題。
-   - `ul.meta`：Slides 連結、頁數、頁碼（「PDF 檢視器的頁數」）、閱讀 `span.read-time`、收合區塊 `span.deep-time`（v5.0 的頁面寫「註與延伸」，含 `details.gloss` 與本文延伸；舊頁面寫「深入」或「本文延伸」）、全部展開 `span.full-time`。時間由 `check_article.py --fix-time` 填。
+   - `h1` 標題；沒有 `p.en-title`（英文原題 2026-12-24 拿掉）。
+   - `ul.meta`：閱讀 `span.read-time`、收合區塊 `span.deep-time`（v5.0 的頁面寫「註與延伸」，含 `details.gloss` 與本文延伸；舊頁面寫「深入」或「本文延伸」）、全部展開 `span.full-time`。時間由 `check_article.py --fix-time` 填。
 6. `section.tldr`「導讀」（`h2#tldr-h`；2026-11-16 以前叫「先看這裡」）是這一堂的**導讀**，不是摘要（2026-11-11 James 定；起因是程度落後的組員反應沒有案例、看不懂，而 11-07 放寬長度之後它長成了 1,000 字以上的小文章）。固定四塊：(1) `p.thesis` 一段案例，第一句直接進案例，不寫「先看一個例子。」這類開場（2026-11-25 拿掉，見第 0 節〈精簡〉第 9 類），一個人、一個 agent 或一個系統、一件出錯或要決定的事，用平常的話寫，這堂的術語不在案例裡第一次出現就不解釋；(2) `p.thesis` 一段，說這堂回答的問題（`<strong>` 標出），不寫「下面三條是這堂的判斷」這類預告（2026-11-25 整站拿掉）；(3) `ul.core` 3 條，`<b>粗體判斷。</b>` 加兩到四句，每一條都回到同一個案例，句尾標去哪一章看；(4) `p.readhow` 一行指路，交代三條沒涵蓋的章，以及真的有的前置要求（例如 l03 的「建議先讀 L2 和 L4」）。標準是讀完知道這堂的三個判斷是什麼、去哪一章看為什麼，**不要求只讀導讀就能自己推出來**：每條最多留一個撐起判斷的數字，實驗設定、算式、例外條件留給正文；前幾堂講過的機制（例如 model 不記事、harness 每步重送）不在導讀重講，除非它就是這一堂的主題（L4）。案例盡量用正文已經有的例子，並在用到它的章開頭接回來，叫它「『先看這裡』的例子」。審查照 `REVIEW_READABILITY.md` 的 tldr 單獨審，審查者的讀者設定加一句「程度比較落後的組員」，BLOCK 只留三種：會讀錯意思、名詞沒交代到那一句讀不下去、例子和主張對不上；沒寫推導不算。
 7. `div.layout` > `div.content`：五個段落：1 架構、2 核心觀念、3 問題討論、4 動手試試、5 延伸閱讀（2026-10-28 起 L1–L8 全部如此）。工具仍依頁面有沒有 `#s-background` 決定段號，新頁面一律沒有。
-8. `nav.pager`、`p.fineprint`（照 l02 的句型改成這一堂）、`<script src="app.js">`。
+8. `nav.pager`、`p.fineprint`（照 l11 的句型：第一句連到首頁〈來源〉，後面是這一堂的外部來源與但書）、`<script src="app.js">`。
 
 ## 4. 段落
 

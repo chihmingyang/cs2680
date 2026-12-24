@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-24（**其餘 25 頁拿掉課程外殼**，James：「照建議改」）：頁首的 Slides 連結、頁數、英文原題，頁尾的版權句，原文出處的「教授列了 N 篇」與 cs2680.com 連結都拿掉；正文「同一份 slides」「課程的後半會講」改寫。課程是唯一出處的四處留半句，連到首頁〈來源〉；取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。`new_lecture.py` 與 skill 的樣板還沒改。）
 - 2026-12-24（**L11 拿掉課程的 slides 連結、作業與統計，改名〈10 Agent Pitfalls〉**，James：「我現在不需要 slide 連結，也不需要知道 Harvard 的 assignment」）：統計換成機制加一個會算的例子，佐證只留公開來源；取捨在 `V7_DECISIONS.md` 的 L11。STYLE_ARTICLE、CLAUDE.md、`check_article.py` 的 L11 例外一起取消。）
 - 2026-12-24（**L7、L7b 改名**，James 找不到 eval 章節，看完原因後說「改名並 push」）：L7〈Reading Agent Benchmarks〉改成〈Agent Evals: Reading Benchmarks〉，L7b〈Building Agent Evals〉改成〈Agent Evals: Building Your Own〉，兩堂在目錄裡都找得到「Eval」。檔名、網址、錨點和內文用的短名（`course.py` 的 `SHORT`）不變。`dag.py` 寫死的 `app.js` 版本號跟著對齊，不然重建觀念地圖會退回舊版。）
 - 2026-12-24（**L8 拆成 L8〈Cost & Prefix Cache〉與 L8e〈Cost Levers & Latency〉**，James 問目錄能不能再拆細，再說「先拆 Cost & Latency」）：45 分超過門檻，切在第 4、5 章之間；L8 30 分、L8e 20 分，主線 17 堂。題庫跟著分（L8 94 題 unit、5 題整合；L8e 63 題 unit、4 題整合，x5、x6 改成只用本頁的節）。`#moved` 支援兩張表。同一次盤點的其他建議（Agent Memory 拆堂、「Model 會錯」分成兩組、Plugin Case Studies 第 1 章拆兩章、L7 幾處補小標）還沒做，等 James 決定。本機的 venv 第一次建，Python 3.9 只裝得到 playwright 1.60.0。）
@@ -191,6 +192,7 @@
 - 2026-10-21（討論改為每堂一串、只放基礎題）。
 
 ## STYLE_ARTICLE.md
+- 2026-12-24（第 0 節〈不提 slides 怎麼寫〉加「課程外殼也不留」，Slides 連結與版權句從「留著的」移掉；只出自 slides 的數字改成連到首頁〈來源〉；頁面結構一節的 `data-pdf`、`p.en-title`、`ul.meta`、`p.fineprint` 跟著改。）
 - 2026-12-24（第 0 節〈太長就拆堂〉加第六例 L8 → L8＋L8e）。
 - 2026-12-21（**記號用標記，不用字元拼**（James：「只做這樣夠嗎？有沒有其他類似錯誤？」）：只擋 `√` 不夠，稽核全站的字型後改四類：(1) MathML 根號在沒有數學字型的裝置上會再脫節，站台自帶 STIX Two Math 子集（42 KB）；(2) L6、L7、L9、L10、L10b 用 Unicode 字拼的上標、L9 掉了下標的 dk／Hkv／dff、L10b 的 O_i，換成 `<sup>`、`<sub>`、`tspan.dg-ss`；(3) 題庫的 `^`、`_`、`⁶` 由 `app.js` 換；(4) L2b、L3、L3b、L5、L6 式子裡的全形 ＋ ＝ 改半形。`check_article.py` 只認 √ 的那條檢查拿掉，換成 `check_glyphs.py`，對改之前的頁面抓到 161 處。）
 - 2026-12-21（**統計名詞改用英文**（James：「請檢查標準誤等名詞，請直接用數學英文定義」）：L7 正文、圖、題庫和 `calc.js` 全部換，L3、L8 的零星幾處一起換；「95% 範圍」是本站自取的名字，改成 margin of error，定義表補這一列。規則寫在第 1 節〈業界的詞優先〉。題庫的 `√` 由 `app.js` 顯示成 `<msqrt>`。）
