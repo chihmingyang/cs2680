@@ -42,6 +42,39 @@ OPTIONAL = {k for g in GROUPS for k in g[3]}
 POS = {k: i for i, k in enumerate(ORDER)}
 assert len(set(ORDER)) == len(ORDER) and set(ORDER) == set(SHORT)
 
+# ---------- 課程：一門課是一份清單（2026-12-24，James：「把這四門課寫成清單（各要哪幾堂、哪些節點）」） ----------
+# 檔案不搬：一門課只說它要哪幾組的堂、要過哪些 DAG 節點。tools/courses.py 讀這裡和 docs/dag.json，
+# 算出每門課的堂與節點、檢查依賴，寫成 docs/courses.json（之後的學習平台讀那一份）。規則在 guide/DAG.md〈課程〉。
+
+# 每一組屬於哪一門課，和 GROUPS 同順序。加一組就要在這裡加一格。
+COURSE_OF_GROUP = ("agent",) * 7 + ("inference",) * 2
+assert len(COURSE_OF_GROUP) == len(GROUPS)
+
+# Foundations 沒有自己的堂：這六個節點現在寫在 Inference Basics 和 GPU Basics 裡。
+# 它們是 agent 那一半唯一用到的 inference 觀念（courses.py 會查：少列一個是 ERROR）。
+FOUNDATION_NODES = ["next-token", "sampling", "prefill-decode", "kv-cache", "batching", "gpu-throughput"]
+
+COURSES = [
+    {"id": "foundations", "title": "Foundations", "status": "partial",
+     "desc": "Model 是什麼：next-token 函數、sampling、prefill 與 decode、KV cache、batching、GPU 的 throughput。其他三門課的前置。",
+     "audience": "所有人",
+     "todo": ["還沒有獨立的一堂：六個節點散在 Inference Basics 第 1、9 章和 GPU Basics 第 1 章，寫法是給讀 inference 的人看的"]},
+    {"id": "agent", "title": "Agent Systems", "status": "ready", "requires": ["foundations"],
+     "desc": "Model 外面的那一圈：harness、context、多個 agent、可靠性與 eval、safety、cost。",
+     "audience": "用 agent 做事或做 agent 的人"},
+    {"id": "inference", "title": "Inference Systems", "status": "ready", "requires": ["foundations"],
+     "desc": "Model 裡面和底下：inference 的三個數字、GPU 與 roofline、batching 與排程、給 agent 用的 serving。",
+     "audience": "自己做 serving 或選硬體的人"},
+    # 這一門是提案，內容還沒寫。reuse 是現有的節點；todo 是要新寫的主題，等 James 定範圍。
+    {"id": "safety", "title": "AI Safety", "status": "planned", "requires": [],
+     "desc": "安全地用 AI：什麼資料不能給、讀進來的內容可能是攻擊、輸出要核實、哪些動作留給人。",
+     "audience": "所有人",
+     "reuse": ["prompt-injection", "lethal-trifecta"],
+     "todo": ["什麼資料不能貼進 AI 工具", "輸出會錯：什麼時候要核實、怎麼核實",
+              "不可逆的動作留給人確認（Agent Safety 7.4 有做 agent 的人的版本）",
+              "揭露 AI 的使用", "不過度依賴：哪些事不交給 AI"]},
+]
+
 
 def group_no(key):
     return next(i for i, g in enumerate(GROUPS, 1) if key in g[2] + g[3])

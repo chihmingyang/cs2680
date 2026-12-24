@@ -63,6 +63,35 @@ James 2026-11-09：granularity 要以大腦的觀念為第一性原理，不要�
 - **每一堂的難度組成與深度範圍**：節點算在 `src[0]` 那一堂。
 - **依賴順序的閱讀清單**：一層一組，層內依主題。是改成 DAG 形式時的順序草稿，不是分堂。
 
+## 課程：一門課是一份清單（2026-12-24）
+
+James 2026-12-24：之後要有一個可以放好幾門課的學習平台（登入、學習紀錄、pass 或沒 pass 的認證），Modern AI Systems 也想拆成兩三門，另外加一門所有人都讀的 AI Safety；「把這四門課寫成清單（各要哪幾堂、哪些節點）」。
+
+做法是不搬檔案：檔名是固定代號，連結和作答紀錄都靠它。一門課只是一份清單，說它要哪幾組的堂、要過哪些節點，所以同一節可以被兩門課用到。
+
+- 定義寫在 `tools/course.py`：`COURSES`（四門課的名字、狀態、前置課）、`COURSE_OF_GROUP`（九組各屬於哪一門）、`FOUNDATION_NODES`。
+- `python3 -I tools/courses.py` 從定義和 `docs/dag.json` 算出 `docs/courses.json`，平台讀這一份；`--check` 只檢查，`verify.sh` 會跑。`courses.json` 不手改。改了 `dag.json` 或 `course.py` 的組，就重跑一次。
+
+| 課 | 狀態 | 堂 | pass 的節點 | 前置 |
+|---|---|---|---|---|
+| Foundations | 內容有、還沒有獨立的一堂 | 0（六個節點在 Inference Basics 第 1、9 章與 GPU Basics 第 1 章） | 6 | 無 |
+| Agent Systems | 可以用 | 主線 13、選讀 5（前七組） | 67 | Foundations |
+| Inference Systems | 可以用 | 主線 4、選讀 5（後兩組） | 17 | Foundations，另外六個 agent 的節點 |
+| AI Safety | 提案，還沒寫 | 0 | 0（借用 `prompt-injection`、`lethal-trifecta`） | 七個 Basic 節點 |
+
+為什麼切在這裡：244 條邊裡，agent 那一半往 inference 那一半的依賴只落在六個 Basic 節點（`next-token`、`sampling`、`prefill-decode`、`kv-cache`、`batching`、`gpu-throughput`）。把這六個拿出來當 Foundations，Agent Systems 就不需要 Inference Systems 的任何節點。反方向還有三條邊，都在 Serving for Agents：`kv-cache-storage` 要 `agent-loop`、`agent-traffic` 要 `prefix-cache`、`sandbox-supply` 要 `permissions`；連同它們的前置共六個節點，列在 Inference Systems 的 `needs`。平台考這三個節點之前先確認那六個，不必要求先 pass 整門 Agent Systems。
+
+pass 的定義（James：output 是有沒有 pass，不是分數；沒 pass 代表有些觀念還沒到基本要求）：
+
+- `nodes.pass`：主線的堂教到的 Basic 與 Intermediate 節點。這些都到門檻就 pass；沒 pass 時列出還沒到的節點，每個節點的 `src` 連回那一節。
+- `nodes.beyond`：主線的堂裡的 Expert 節點，和只在選讀的堂出現的節點。不算進 pass。Inference Systems 的 beyond 有 39 個，比 pass 多，因為那一半的節點大多是 Expert。
+- 「教到」看節點的每一個 `src`：`memory-poisoning` 的主場在選讀的 Agent Memory，但主線的 Agent Safety 2.2 也教，所以算 pass。
+- 門檻是幾級（Socratic tutor 的 0–5 級）由平台定，不寫在清單裡。
+
+`courses.py` 擋的錯：節點沒有分完或分到兩門；Foundations 不封閉；agent 的節點依賴了不在 Foundations 的 inference 節點；要 pass 的節點，前置卻在 beyond。
+
+還沒定的：Foundations 要不要寫成獨立的一堂（現在的寫法是給讀 inference 的人看的）；AI Safety 的範圍（`course.py` 裡的 `todo` 是提案：資料、核實、留給人確認的動作、揭露、不過度依賴）。
+
 ## 怎麼改
 
 1. 改 `docs/dag.json`。講次的 key 可以帶一個字母（`l06b`，2026-11-10 一份 slides 拆成兩堂），`src`、`excluded`、`lectures` 都用它；頁面上顯示堂名，方塊裡是主線編號（選讀寫 opt），排序照 `tools/course.py` 的閱讀順序。新講次：每章一個節點（或拆、併），`src` 對到 `docs/lXX.html` 的章 id；目錄章加進 `excluded`。

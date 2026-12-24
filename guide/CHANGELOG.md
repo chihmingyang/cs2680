@@ -364,6 +364,7 @@
 - 2026-11-08（新增。James 2026-11-07 提：內容拆成有連貫性的 knowledge section，學完一節做 unit 題、最後做整合題，同一批題當 CI 第 2 層的 regression test。節＝文章自己的小節；題庫放在頁面的 `<script id="quiz">`；L6 第 1–4 章 pilot：16 節、22 題 unit、3 題整合。基準全過，mutation 刪 K4 算式後 3 題轉紅；從 k1b、k14b、k4a 學到三條出題規則。）
 
 ## DAG.md
+- 2026-12-24（**課程清單**，James：「把這四門課寫成清單（各要哪幾堂、哪些節點）」）：一門課是一份清單，不搬檔案。`tools/course.py` 加 `COURSES`、`COURSE_OF_GROUP`、`FOUNDATION_NODES`；新的 `tools/courses.py` 算出 `docs/courses.json` 並檢查依賴，`verify.sh` 會跑。四門：Foundations（6 個節點，還沒有獨立的一堂）、Agent Systems（主線 13 堂，pass 67 個節點）、Inference Systems（主線 4 堂，pass 17 個）、AI Safety（提案）。規則在 DAG.md〈課程〉。）
 - 2026-12-24（L8 拆堂：`l08#i5`–`#i8` 的 src 改成 `l08e#i1`–`#i4`，`lectures` 加 l08e，excluded 的查閱分成 `l08#i5` 與 `l08e#i5`；節點與邊沒有變）。
 - 2026-12-23（**L12、L12b、L13、L13b、L14、L15、L8c、L8d 補進觀念圖**（James：「補進觀念圖」）：50 個新節點，三個現有節點加 `src`，`kv-architectures` 的主場搬到 L13b；四條新泳道；143 個節點、244 條邊、10 層。查閱章與 L15 的回顧章留在 `excluded`。判斷寫在 DAG.md 最後一節。`CLAUDE.md`、`guide/README.md` 的「DAG 節點還沒做」跟著改。）
 
