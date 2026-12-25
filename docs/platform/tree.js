@@ -15,6 +15,9 @@ export function el(tag, props = {}, ...kids) {
   n.append(...kids.filter((k) => k != null));
   return n;
 }
+// 觀念的名字：有中文名就用中文，沒有就用英文短名（中文名在 tools/names.js）。
+export const nameOf = (n) => n.zh?.replaceAll('|', '') ?? n.name;
+export const label = (n) => ({ textContent: nameOf(n), lang: n.zh ? 'zh-Hant' : 'en' });
 function svg(tag, attrs = {}, ...kids) {
   const n = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
@@ -83,10 +86,10 @@ export function makeTree(root, { nodes, themes, tabs, pages, byId }) {
   function cell(n, line, p) {
     const s = states.get(n.id), l = look(s);
     return el('button', { type: 'button', className: `sk-n${fresh.has(n.id) ? ' is-new' : ''}`, data: { id: n.id, s: l },
-      aria: { expanded: 'false', label: `${n.name}，${STATE[l]}${s.of ? `，${s.of} 節裡有 ${s.full} 節全對` : ''}` },
+      aria: { expanded: 'false', label: `${nameOf(n)}，${STATE[l]}${s.of ? `，${s.of} 節裡有 ${s.full} 節全對` : ''}` },
       style: { 'grid-row': line(p.row), 'grid-column': p.col + 2 } },
     el('span', { className: 'sk-i', style: { '--p': share(s) } }, icon(n.icon), el('span', { className: 'sk-r', textContent: s.of ? `${s.full}/${s.of}` : '–' })),
-    el('span', { className: 'sk-name', lang: 'en', textContent: n.name }));
+    el('span', { className: 'sk-name', lang: label(n).lang }, ...(n.zh ?? n.name).split('|').flatMap((t, i) => (i ? [el('wbr'), t] : [t]))));
   }
   function tree(theme) {
     const list = nodes.filter((n) => n.theme === theme), { at, bands } = arrange(list), t = themeOf.get(theme);
@@ -180,13 +183,13 @@ export function makeTree(root, { nodes, themes, tabs, pages, byId }) {
     open = id;
     b.setAttribute('aria-expanded', 'true');
     const big = hero(n);
-    const card = el('div', { className: 'sk-card', aria: { role: 'group', label: n.name } },
-      el('div', { className: 'sk-top' }, big.box, el('div', {}, el('h4', { textContent: n.name, lang: 'en' }), el('p', { textContent: `${BANDS[n.band]}・${status(s)}` }))),
+    const card = el('div', { className: 'sk-card', aria: { role: 'group', label: nameOf(n) } },
+      el('div', { className: 'sk-top' }, big.box, el('div', {}, el('h4', label(n)), el('p', { textContent: `${BANDS[n.band]}・${status(s)}` }))),
       el('p', { className: 'sk-claim', textContent: n.claim, lang: 'en' }),
       n.above ? el('p', { textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null,
       n.deps.length ? el('p', { textContent: '要先懂' }) : null,
       n.deps.length ? el('ul', {}, ...n.deps.map((d) => {
-        const k = el('button', { type: 'button' }, mark(states.get(d)), el('span', { textContent: byId.get(d).name, lang: 'en' }));
+        const k = el('button', { type: 'button' }, mark(states.get(d)), el('span', label(byId.get(d))));
         k.addEventListener('click', () => { show(d); at(d).focus({ preventScroll: true }); });
         return el('li', {}, k);
       })) : null,
@@ -235,8 +238,8 @@ export function makeTree(root, { nodes, themes, tabs, pages, byId }) {
       if (!chosen && first) tab = tabOf(first);
       const of = (l) => nodes.filter((n) => look(states.get(n.id)) === l).length;
       sum.replaceChildren('點亮 ', el('b', { textContent: count(nodes) }), `／${nodes.length}，滿級 `, el('b', { textContent: of('max') }), '，現在可以學 ', el('b', { textContent: of('ready') }), ' 個');
-      const names = nodes.filter((n) => fresh.has(n.id)).map((n) => n.name);
-      news.textContent = !names.length ? '' : names.length > 3 ? `剛亮了 ${names.length} 個：${names.slice(0, 3).join('、')} 等。` : `剛亮：${names.join('、')}。`;
+      const names = nodes.filter((n) => fresh.has(n.id)).map((n) => `「${nameOf(n)}」`);
+      news.textContent = !names.length ? '' : names.length > 3 ? `剛亮了 ${names.length} 個：${names.slice(0, 3).join('')}等。` : `剛亮：${names.join('')}。`;
       draw();
     },
   };

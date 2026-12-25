@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { scan } from './merge.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
-import { el, makeTree, mark } from './tree.js';
+import { el, label, makeTree, mark } from './tree.js';
 
 // 還沒設定好的功能不要出現在頁面上：按了沒反應比沒有更糟
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
@@ -46,7 +46,7 @@ function conceptList(list) {
   return el('ul', { className: 'me-con' }, ...list.map((n) => {
     const s = states.get(n.id), l = look(s);
     return el('li', {}, mark(s),
-      el('a', { href: lessonUrl(n.page, n.anchor), textContent: n.name, lang: 'en' }),
+      el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }),
       el('span', { className: 'me-s', data: { s: l },
         textContent: l === 'none' ? '' : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
   }));
