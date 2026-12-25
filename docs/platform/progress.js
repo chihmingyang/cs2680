@@ -1,0 +1,68 @@
+// 純函式：從答題紀錄算出每個觀念的狀態，以及下一步。
+// 亮了不等於 pass；pass 的門檻還沒定，所以這裡只說小測的狀況。
+export const BANDS = ['基礎', '進階', '專家・選讀'];
+export const GOAL = 0.8;   // 一個觀念的小測答對八成就亮
+export const STATE = {
+  max: '滿級',
+  ok: '亮了',
+  part: '做到一半',
+  miss: '要補',
+  ready: '可以學了',
+  none: '前置還沒亮',
+  bare: '還沒有小測',
+};
+
+// 索引裡，堂只記觀念的代號；換成觀念本身。
+export function link(data) {
+  const byId = new Map(data.nodes.map((n) => [n.id, n]));
+  const courses = data.courses.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, concepts: l.concepts.map((id) => byId.get(id)) })) }));
+  return { ...data, courses, byId };
+}
+
+// 只看這個觀念自己的題。選錯的題還在容許範圍內就不說「要補」。
+export function conceptState(concept, answers) {
+  const qs = concept.sections.flatMap((s) => s.questions);
+  const total = qs.length, need = Math.ceil(total * GOAL - 1e-9);
+  let ok = 0, miss = 0;
+  for (const q of qs) {
+    const r = answers[`${concept.page}.${q}`]?.result;
+    if (r === 'ok') ok++;
+    if (r === 'miss') miss++;
+  }
+  // 全對幾節：技能樹右下角的數字，每一節都全對是滿級
+  const full = concept.sections.filter((s) => s.questions.every((q) => answers[`${concept.page}.${q}`]?.result === 'ok')).length;
+  const state = !total ? 'bare' : ok >= need ? 'ok' : miss > total - need ? 'miss' : ok + miss ? 'part' : 'none';
+  return { state, ok, miss, done: ok + miss, total, need, full, of: concept.sections.length };
+}
+export const look = (s) => (s.state === 'ok' && s.full === s.of ? 'max' : s.state);
+
+// 全部觀念的狀態。還沒做的再分兩種：前置都亮了是 ready。
+// 沒有小測的觀念亮不了，不能擋住後面的，所以改看它自己的前置。
+export function allStates(nodes, answers) {
+  const out = new Map(nodes.map((n) => [n.id, conceptState(n, answers)]));
+  const open = new Map();
+  for (const n of nodes) {   // nodes 已經排成前置在前
+    const s = out.get(n.id), met = n.deps.every((d) => open.get(d));
+    open.set(n.id, s.state === 'ok' || (s.state === 'bare' && met));
+    if (s.state === 'none' && met) s.state = 'ready';
+  }
+  return out;
+}
+
+// 先基礎再進階。同一層裡先補漏（漏掉的常是後面的前置），再接著做到一半的，最後照閱讀順序往下。
+export function nextStep(nodes, answers) {
+  for (const band of [0, 1]) {
+    const items = nodes.filter((n) => n.band === band && n.sections.length).map((node) => ({ node, ...conceptState(node, answers) }));
+    const pick = ['miss', 'part', 'none'].map((s) => items.find((x) => x.state === s)).find(Boolean);
+    if (!pick) continue;
+    const result = (q) => answers[`${pick.node.page}.${q}`]?.result;
+    if (pick.state === 'miss') {
+      const bad = (s) => s.questions.filter((q) => result(q) === 'miss').length;
+      const section = pick.node.sections.reduce((a, b) => (bad(b) > bad(a) ? b : a));
+      return { kind: 'miss', ...pick, section };
+    }
+    const section = pick.node.sections.find((s) => s.questions.some((q) => !result(q)));
+    return { kind: Object.keys(answers).length ? 'read' : 'start', ...pick, section };
+  }
+  return null;
+}
