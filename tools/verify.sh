@@ -5,7 +5,7 @@
 #       bash tools/verify.sh all    # 每一堂的頁面檢查＋全站檢查各一次（CI 用，.github/workflows/verify.yml）
 #
 # 為什麼：分開跑是六個 tool call，每個 call 都要重讀整個 context；合成一個，每輪檢查只花一步。
-# 跑的是：check_article、check_diagrams、check_glyphs、anim_static（有動畫圖的頁面）、quiz check、check_numbers、audit、add_lecture --check、dag --check、courses --check、punct --diff（只提示）、
+# 跑的是：check_article、check_diagrams、check_glyphs、anim_static（有動畫圖的頁面）、quiz check、check_numbers、audit、add_lecture --check、dag --check、courses --check、skill_tree --check、punct --diff（只提示）、
 # find_figure_spots（只提示：可能該畫成圖、或表和圖重複的地方）、outline lint 與 quiz-titles（只提示：標題單看懂不懂、題庫的節名有沒有跟上）、review_status（只提示：哪些章審過之後文字改了、或審的是舊版 checklist）。
 # check_article 對一段 10 個數字以上的段落會失敗（R18，2026-12-24）；每一頁的舊帳在 guide/r18_backlog.tsv，清單用 tools/r18_backlog.py list。
 # 不寫回任何檔案（check_article 不帶 --fix-time，punct 只用 --diff）。
@@ -105,6 +105,8 @@ run audit          '^NO PROBLEMS$'        python3 -I tools/audit.py
 run add_lecture    'nothing \(in sync\)'  python3 -I tools/add_lecture.py --check
 run dag            '^OK'                  python3 -I tools/dag.py --check
 run courses        '^OK'                  python3 -I tools/courses.py --check
+# 技能樹的資料是題庫的副本，改了題庫、dag.json 或 courses.json 要重新產生（2026-12-25）
+run skill_tree     '^OK'                  python3 -I tools/skill_tree.py --check
 cl=$(python3 -I tools/caption_len.py docs/dag.html 2>&1); [ -n "$cl" ] && echo "note caption-len dag　$cl"
 
 [ $fail -eq 0 ] && echo "ALL OK" || exit 1
