@@ -163,13 +163,6 @@ def units_of(container, loc):
                 if no is not None and no.text():
                     tx = tx.replace(no.text(), no.text() + " ", 1)
                 out.append((f"{loc} 標題", tx))
-            elif c.tag == "fieldset" and "opener" in cls:
-                # 開場題（2026-12-25 試做）：題目和選項是讀者看得到的字，以前不印，審查者看不到在問什麼
-                lg = next(c.find_all(lambda x: x.tag == "legend"), None)
-                opts = [x.text() for x in c.find_all(lambda x: x.tag == "label")]
-                out.append((f"{loc} 開場題",
-                            "(讀者先選一個選項，選了才看得到下一個單位的結果；選之前只看得到到這裡) "
-                            + (lg.text() if lg is not None else "") + " 選項：" + "／".join(opts)))
             elif c.tag == "figure":
                 counts["figure"] += 1
                 k = counts["figure"]
