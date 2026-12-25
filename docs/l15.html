@@ -156,7 +156,7 @@
                   <tr><td>工作在哪裡</td><td>全部在 model 裡，request 結束不留東西</td><td>Tool 在 GPU 以外的 sandbox 跑，檔案和 process 留到 session 結束</td></tr>
                 </tbody>
               </table></div>
-              <p>第一列的量有多大，<a href="l01.html">Systems Overview</a> 引過一份 production trace：coding agent 的一個 session 中位數是 15 個 call，每個 call 的 context 約 68K token（Systems Overview〈<a href="l01.html#i1-3">Production trace 的量測</a>〉）。另一份線上流量的分析顯示，agent 送來的 token 有<a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">超過 80%</a> 是先前的 turn 算過的。也就是說，<strong>engine 留不住 KV cache 的話，它替 agent 做的 prefill 有八成以上是重做</strong>。</p>
+              <p>第一列的量有多大，<a href="l01.html">Systems Overview</a> 引過一份 production trace：coding agent 的一個 session 中位數是 15 個 call，每個 call 的 context 約 68K token（Systems Overview〈<a href="l01.html#i1-3">Production trace 的量測</a>〉）。另一份線上流量的分析顯示，agent 送來的 token 有<a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">超過 80%</a> 是先前的 request 算過的，其中約三分之二來自同一個 session，其餘是別的 session 算過的同一段開頭（例如 system prompt）。也就是說，<strong>engine 留不住 KV cache 的話，它替 agent 做的 prefill 有八成以上是重做</strong>。</p>
               <p id="i1-2"><b>一個 agent turn 的四個 serving 決定：routing、scheduling、prefix cache、sandbox。</b>Agent 每發出一個 call，serving 層依序要回答四個問題：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -201,7 +201,7 @@
                   <tr><td>Sandbox</td><td>沒有這個決定：request 只需要 model</td><td>Tool 要有地方跑：每個 session 從頭到尾佔著一個 sandbox，卻只有跑 tool 的時候在用</td><td><a href="#i6">6</a></td></tr>
                 </tbody>
               </table></div>
-              <p>後面各章的算例都用 <a href="l09.html">Inference Basics</a> 的設定：一台 replica 是 Llama 3 70B（700 億參數的開源 model）跑在 2 張 H200（NVIDIA 的 GPU）上。</p>
+              <p>後面各章的算例都用 <a href="l09.html">Inference Basics</a> 的設定：一台 replica 是 Llama 3.1 70B（700 億參數的開源 model）跑在 2 張 H200（NVIDIA 的 GPU）上。</p>
             </div>
           </div>
           <div class="idea" id="i2">
@@ -296,7 +296,8 @@
             </figure>
               <p>圖上的 prefix A 是好幾個 request 共同的 context 開頭。它可以是一個 session 自己累積的 context，也可以是很多 session 共用的那一段：同一個 agent 產品的 system prompt 與 tool 定義，每個 session 都一樣。後者的 request 特別多。只顧 affinity，這種熱門的開頭會把一台 replica 變成 hotspot，queue 越排越長。只顧 load，每一台都替同一個開頭重算一次 prefill，還各佔一份 KV cache，等於把最稀缺的 GPU 記憶體拿去存重複的東西。所以 <strong>router 要把兩件事放進同一個比較裡</strong>。</p>
               <p id="i2-3"><b>Cache 與 load 合成一個分數：加權相加要調 weight，相乘不用。</b>常見的做法是每一台 replica 各算幾個分數，有的看 cache、有的看 load，各乘上 weight 再合起來，選總分最高的。Kubernetes 上的一個 router 實作就是這樣設定：</p>
-              <figure class="file"><figcaption>Router 的設定檔（Kubernetes 的 Gateway API Inference Extension，只留和這一節有關的欄位；weight 是 Red Hat OpenShift AI 文件列的 3.4 版預設值，2026-12 查詢，本文沒有實際部署）</figcaption><pre><code>kind: EndpointPickerConfig        # 這個專案把「選哪一台 replica」叫 scheduling，就是這一堂的 routing
+              <figure class="file"><figcaption>Router 的設定檔（Kubernetes 上的 llm-d router，只留和這一節有關的欄位；weight 是 llm-d 文件給正式環境的建議值，2026-12 查詢）</figcaption><pre><code>apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig        # 這個專案把「選哪一台 replica」叫 scheduling，就是這一堂的 routing
 plugins:
   - type: prefix-cache-scorer     # 這個 request 的 context 開頭，這一台大概有多少在 KV cache 裡
   - type: queue-scorer            # 這一台有多少 request 在排隊，越少分數越高
@@ -308,17 +309,17 @@ schedulingProfiles:
       - pluginRef: queue-scorer
         weight: 2</code></pre></figure>
               <p>Weight 3 對 2 是在訂一個換算率：cache 的分數差多少，抵得過 queue 的分數差多少。這個比例該是多少，要回到上面 TTFT 那筆帳。多命中一段 context，省下的是那一段的 prefill 時間，它跟 model 多大、GPU 多快、context 多長有關；多排一個 request 要多等多久，又跟那些 request 各有多長有關。所以<strong>換 model、換 GPU、流量從聊天變成 agent，同一組 weight 就不再對，要重調</strong>。</p>
-              <p>另一種做法是把兩個量相乘，不訂換算率。P 是這台 replica 要替這個 request 新算的 token 數，也就是 context 的長度扣掉它已經有 KV cache 的部分。B 是這台 replica 目前的 batch size，也就是它同時在算幾個 request。分數是 P × B，選最小的那一台。</p>
-              <p>為什麼是相乘，本文的理解是這樣：engine 把 request 併成一批一起算，GPU 同時分給 B 個 request，每個 request 的速度大約剩 B 分之一，所以替你算 P 個 token 要等的時間大致跟 P × B 成正比。前面 TTFT 那筆帳把「這一台有多忙」寫成排隊的秒數，B 是同一件事的另一種量法。兩台只比誰的 P × B 小，不必換算成秒，所以沒有 weight 要調。一個 context 4,000 token 的 request、兩台候選：</p>
+              <p>另一種做法是把兩個量相乘，不訂換算率。P 是選了這台 replica 的話，這個 request 的第一個 token 出來之前，它還要 prefill 多少 token：這個 request 沒有 KV cache 的部分，加上排在它前面的。B 是這台 replica 目前的 batch size，也就是它手上有幾個 request。分數是 P × B，選最小的那一台。</p>
+              <p>為什麼相乘就沒有 weight 要調：P 看的是 prefill 的負擔，B 看的是 decode 的負擔（一台手上的 request 大多正在 decode），兩個都是越小越好。相加時要有 weight，才知道 P 差多少抵得過 B 差多少。相乘時，weight 只會把每一台的分數都放大同樣的倍數，比大小時就消掉了。P × B 只能拿來比哪一台好，不是要等幾秒。一個 context 4,000 token 的 request、兩台候選，兩台都沒有別的 request 在等 prefill：</p>
               <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>候選</th><th>P：要新算的 token</th><th>B：batch size</th><th>P × B</th><th>結果</th></tr></thead>
+                <thead><tr><th>候選</th><th>P：要先算的 token</th><th>B：batch size</th><th>P × B</th><th>結果</th></tr></thead>
                 <tbody>
                   <tr><td>Replica 1：已有前 3,500 token 的 KV cache，但很擠</td><td>500</td><td>40</td><td>20,000</td><td>分數較高，不選</td></tr>
-                  <tr><td>Replica 2：沒有 KV cache，很閒</td><td>4,000</td><td>4</td><td>16,000</td><td>選它：整份重算，也比擠進 Replica 1 快</td></tr>
+                  <tr><td>Replica 2：沒有 KV cache，很閒</td><td>4,000</td><td>4</td><td>16,000</td><td>選它：這個 request 整份重算，但不再往已經很擠的 Replica 1 加人</td></tr>
                   <tr><td>Replica 1 的 batch size 降到 20 時</td><td>500</td><td>20</td><td>10,000</td><td>改選它：cache hit 贏</td></tr>
                 </tbody>
               </table></div>
-              <p>這個做法叫 <a href="https://www.usenix.org/conference/osdi26/presentation/zhang-dingyan" target="_blank" rel="noopener">LMetric</a>（上海交通大學與阿里巴巴，OSDI 2026）。作者在聊天與 coding agent 的流量上，量到 TTFT 比兩個對照的 router 分別少 92% 與 39%（一個是開源的，一個是線上在用的）。本文的判斷是：用加權相加的 router 沒有錯，但 weight 是你的責任；流量的組成一變，就拿每台 replica 的 prefix cache hit rate 與 queue 時間回頭檢查（hit rate 怎麼量，見 Cost &amp; Prefix Cache〈<a href="l08.html#i3-5">Hit rate 怎麼量</a>〉）。</p>
+              <p>這個做法叫 <a href="https://www.usenix.org/conference/osdi26/presentation/zhang-dingyan" target="_blank" rel="noopener">LMetric</a>（上海交通大學與阿里巴巴，OSDI 2026）。作者把它換進線上的服務，平均 TTFT 比原本加權相加的 router 少 39%。本文的判斷是：用加權相加的 router 沒有錯，但 weight 是你的責任；流量的組成一變，就拿每台 replica 的 prefix cache hit rate 與 queue 時間回頭檢查（hit rate 怎麼量，見 Cost &amp; Prefix Cache〈<a href="l08.html#i3-5">Hit rate 怎麼量</a>〉）。</p>
               <p id="i2-4"><b>Routing 的單位：request 或 session。</b>上面的做法都以 request 為單位：每個 request 來了重新比一次。Agent 的 request 屬於一個 session，router 也可以用 session 當單位：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>單位</th><th>Router 怎麼決定</th><th>換到什麼</th><th>代價</th></tr></thead>
@@ -327,10 +328,10 @@ schedulingProfiles:
                   <tr><td>Session</td><td>第一個 turn 還沒有自己的 KV cache，送到最閒的；之後的 turn 送回上一個 turn 跑的那一台</td><td>新 session 把 load 攤平；後續的 turn 回到 KV cache 所在的 replica，只要它還在就命中</td><td>那台 replica 變忙時 session 得搬家：搬過去要重算整份 context，或另外架一層各台都讀得到的 KV cache 儲存</td></tr>
                 </tbody>
               </table></div>
-              <p>以 session 為單位，router 要自己記「哪個 session 上次去了哪一台」。什麼時候該搬家，用的是 SLO（service level objective，對使用者承諾的延遲上限）：</p>
+              <p>以 session 為單位，router 要認得出上一個 turn 跑在哪一台。Request 帶了 session ID 就照 ID 找；沒帶，就找 KV cache 和它重疊最多的那一台，不必替每個 session 記一筆。什麼時候該搬家，用的是 SLO（service level objective，對使用者承諾的延遲上限）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 372" role="img" aria-label="標題：先找上次那一台，會超過 SLO 才搬走。流程圖。第一問：request 帶了 session ID 嗎？有，直接查表，得到上次跑的那一台 replica。沒有，往下到第二問：context 只有一則訊息嗎？不是，router 估計每台的 KV cache 裡有這份 context 的多少，開頭重疊最多的就是上次那一台。是，表示前面沒有別的 turn，就當成新的 session，送到最閒的一台。找到上次那一台之後，再問第三問：留在那裡會超過 SLO 嗎？不會，走到深紅色的「留在這一台」，KV cache 還在。會，搬到別台，KV cache 從共用的儲存載回來。">
+                <svg viewBox="0 0 720 372" role="img" aria-label="標題：先找上次那一台，會超過 SLO 才搬走。流程圖。第一問：request 帶了 session ID 嗎？有，照 ID 找到上次跑的那一台 replica。沒有，往下到第二問：不算 system prompt，context 只有一則訊息嗎？不是，router 估計每台的 KV cache 裡有這份 context 的多少，開頭重疊最多的就是上次那一台。是，表示前面沒有別的 turn，就當成新的 session，送到最閒的一台。找到上次那一台之後，再問第三問：留在那裡會超過 SLO 嗎？不會，走到深紅色的「留在這一台」，KV cache 還在。會，搬到別台，KV cache 從共用的儲存載回來。">
                   <defs><marker id="l15v-sess-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-sess-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">先找上次那一台，會超過 SLO 才搬走</text>
                   <path d="M204,64 L468,64" class="dg-link" marker-end="url(#l15v-sess-ah)"/>
@@ -358,7 +359,7 @@ schedulingProfiles:
                   <rect x="536" y="308" width="174" height="52" rx="4" class="dg-n-b"/>
                   <text x="623" y="331.0" text-anchor="middle" class="dg-l">搬到別台</text>
                   <text x="623" y="348.0" text-anchor="middle" class="dg-c">從共用儲存載回 KV</text>
-                  <text x="336" y="56" text-anchor="middle" class="dg-cb">有：直接查</text>
+                  <text x="336" y="56" text-anchor="middle" class="dg-cb">有：照 ID 找</text>
                   <text x="119" y="118" class="dg-cb">沒有</text>
                   <text x="336" y="156" text-anchor="middle" class="dg-cb">不是：找開頭重疊最多的</text>
                   <text x="336" y="184" text-anchor="middle" class="dg-c">估計各台的 KV cache 裡有多少</text>
@@ -367,9 +368,9 @@ schedulingProfiles:
                   <text x="633" y="298" class="dg-cb">會</text>
                 </svg>
               </div>
-              <figcaption>Router 以 session 為單位時，每個 request 走一次這個流程。</figcaption>
+              <figcaption>Router 以 session 為單位時，每個 request 走一次這個流程；帶了 ID 的第一個 turn 也算新的 session。數訊息時不算 system prompt（本文的理解）。</figcaption>
             </figure>
-              <p><a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a> 是這個設計的例子（2026 年的論文，作者和上一節的 LMetric 大半相同，是另一個系統）。它的共用儲存是整個叢集都讀得到的一層 KV cache（Systems Overview〈<a href="l01-more.html#i8-5">KV cache 當成一層儲存</a>〉），所以搬家之後不必重算。</p>
+              <p><a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a> 走的是圖上沒有 session ID 的那一邊（2026 年的論文，作者和上一節的 LMetric 大半相同，是另一個系統）。它的共用儲存是整個叢集都讀得到的一層 KV cache（Systems Overview〈<a href="l01-more.html#i8-5">KV cache 當成一層儲存</a>〉），所以搬家之後不必重算。</p>
               <p>本文的判斷是，服務 agent 的 router 至少要做到三件事：<strong>看得到 context 的開頭或 session，不能只看 load；黏住的那台 replica 太忙時有出口</strong>；每台的 prefix cache hit rate 和 queue 時間都要量。</p>
             </div>
           </div>
@@ -514,7 +515,7 @@ schedulingProfiles:
             </figure>
               <p>C 自己的工作只有 9 秒（兩個 call 各 4 秒，中間 tool 1 秒），卻花了 24 秒，因為它每回來一次就重新排到隊尾。只看單一 request 的排法救不了它：C 的 call 和 A、B 的 call 一樣長，「先做短的 request」分不出誰該先。</p>
               <p>作業系統遇過同一個問題：scheduler 不知道一個 process 還要跑多久。解法是看它已經用掉多少 CPU，用得少的優先；新來的、短的 process 自然排在前面。這就是 MLFQ（multi-level feedback queue）的想法，排程理論裡叫 least attained service。搬到 serving，只要把計量的單位從 call 換成 session：<strong>一個 session 到目前為止所有 call 用掉的 GPU 時間加起來，最少的先跑</strong>。圖的下半就是這個排法，C 在 12 秒做完。它不需要預測 session 還有幾個 turn，這一點對 agent 很重要，因為 agent 要跑幾個 turn 事先不知道。</p>
-              <p>代價有兩個。第一，長 session 會一直讓路：圖上 A、B 的 call 各晚了 4 到 8 秒。新的短 session 不斷進來時，<strong>長 session 可能餓死，所以要加一條保底規則</strong>，例如等待時間相對於已用掉的 GPU 時間超過某個比例，就提到最前面。第二，engine 要知道 request 屬於哪個 session，這是下一節的問題。<a href="https://www.usenix.org/conference/nsdi26/presentation/luo" target="_blank" rel="noopener">Agentix</a>（UC Berkeley 與 Google DeepMind，NSDI 2026）是這個設計的例子，作者量到每秒做完的 session 數是 vLLM 的 4 到 15 倍。</p>
+              <p>代價有兩個。第一，長 session 會一直讓路：圖上 A、B 的 call 各晚了 4 到 8 秒。新的短 session 不斷進來時，<strong>長 session 可能餓死，所以要加一條保底規則</strong>，例如等待時間相對於已用掉的 GPU 時間超過某個比例，就提到最前面。第二，engine 要知道 request 屬於哪個 session，這是下一節的問題。<a href="https://www.usenix.org/conference/nsdi26/presentation/luo" target="_blank" rel="noopener">Agentix</a>（UC Berkeley 與 Google DeepMind，NSDI 2026）是這個設計的例子，作者和開了 prefix cache 的 vLLM 比，延遲相同時，每秒做完的 session 數在同一種任務上最多是 2 倍，長短不一的任務混在一起時差得更多。</p>
               <p id="i3-3"><b>Session 資訊的來源：從流量推斷，或由 harness 宣告。</b>Engine 要的 session 資訊有兩個來源，差別在知道的是過去還是未來，以及 harness 要改多少：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>來源</th><th>Serving 層知道什麼</th><th>能做的事</th><th>代價</th></tr></thead>
@@ -529,7 +530,7 @@ schedulingProfiles:
 x-session-id: task-7f3a          ← 同一個 session 的每個 call 都帶同一個值
 Content-Type: application/json
 
-{"model": "llama-3-70b",
+{"model": "llama-3.1-70b",
  "messages": [ ...這個 session 到目前為止的整份 context... ]}</code></pre></figure>
             </div>
           </div>
@@ -668,7 +669,7 @@ Content-Type: application/json
             </figure>
               <p>Swap 要另外付 13.1 GB 的 CPU 記憶體，那裡也放不下時只能 discard。搬回還要趕在 agent 回來之前：估晚了，agent 多等一趟 0.2 秒，仍比重算的 3.9 秒少得多。</p>
               <p><strong>Discard 不能當成預設</strong>。不替下一個 request 保留 KV cache 的 engine，把每一次 tool call 都當成這個 request 做完了，tool 的結果回來時當成全新的 request、整份 context 重算，等於每次都 discard；<a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">InferCept</a>（ICML 2024 的論文）的作者量到，這樣的重算佔了 model 全部運算時間的 37% 到 40%。</p>
-              <p id="i4-3"><b>Pause 長度的預測：tool 的歷史時間給 TTL，流程固定時用 next use。</b>上面的規則是一條分界線：pause 短就 keep，長就 swap 或 discard。但 tool 開始跑的時候，還不知道它會跑多久。能用的線索是 tool 的種類：不同種 tool 的時間差很多（讀檔幾十毫秒，跑整套測試幾分鐘），同一種 tool 每次跑的時間卻相近。所以 engine 在 request 結束、看到 model 要求哪一種 tool 時，用這種 tool 過去的時間預估這次 pause。預估很短的，就把預估的時間當成這份 KV cache 的 TTL（time to live，保留期限）：TTL 之內 keep；過了 TTL 還沒回來，表示這次比預期久，改成 swap 或 discard。預估本來就要幾分鐘的，一開始就 swap。<a href="https://arxiv.org/abs/2511.02230" target="_blank" rel="noopener">Continuum</a> 這個系統用 TTL 的做法；它訂 TTL 時除了預估的時間，還看佔著這塊記憶體會讓別的 request 多排多久。</p>
+              <p id="i4-3"><b>Pause 長度的預測：tool 的歷史時間給 TTL，流程固定時用 next use。</b>上面的規則是一條分界線：pause 短就 keep，長就 swap 或 discard。但 tool 開始跑的時候，還不知道它會跑多久。能用的線索是 tool 的種類：不同種 tool 的時間差很多（讀檔幾十毫秒，跑整套測試幾分鐘）。同一種 tool 的時間也不固定，偶爾會拖得特別久，所以不能拿平均時間當預估。做法是替這份 KV cache 訂一個 TTL（time to live，保留期限）：TTL 之內 keep；過了 TTL 還沒回來，改成 swap 或 discard。TTL 從這種 tool 過去每一次的時間裡挑：越長，tool 在期限內回來的機會越大，但這塊記憶體也佔得越久、別的 request 多排越久。挑兩者相抵最划算的那一個，怎麼挑都不划算就不留。過去多半要幾分鐘的 tool，一開始就 swap。<a href="https://arxiv.org/abs/2511.02230" target="_blank" rel="noopener">Continuum</a> 這個系統就這樣訂 TTL。</p>
               <p>流程固定的 session 有另一種資訊可用，不必估 pause 多長。第 3 章那種四個角色接力的 session 裡，每個角色有自己的 context 與 KV cache，下一個輪到誰是已知的。這時 LRU 看的方向不對：它丟最久沒用的，而 cache 理論裡最好的規則是丟掉「下一次使用離現在最遠」的那一份（Belady 的規則）。平常做不到，因為不知道未來；流程固定時就知道，還可以在背景把下一個角色的 KV cache 從 CPU 記憶體預先載回 GPU。<a href="https://papers.neurips.cc/paper_files/paper/2025/hash/b7971d31a7d5eb0f1eed2f8f6f368195-Abstract-Conference.html" target="_blank" rel="noopener">KVFlow</a>（NeurIPS 2025）這個系統就這樣做。</p>
               <p>本文的判斷是，自己架 engine 服務 agent 時，<strong>先確認 engine 分得出「等 tool 的 session」與「結束的 session」</strong>。分不出來，它就只能用 LRU 一視同仁。</p>
             </div>
@@ -681,8 +682,8 @@ Content-Type: application/json
               <div class="table-wrap"><table>
                 <thead><tr><th>Prefix cache 的特性</th><th>LRU 為什麼看不到</th><th>修法</th></tr></thead>
                 <tbody>
-                  <tr><td>很多 request 只來一次，後面沒有下一個 turn</td><td>剛進來的 KV cache 在 LRU 眼中最新，會留最久</td><td>新進來的先放在最容易丟的一端，再用到一次才移到不容易丟的一端（論文叫 quick demotion）</td></tr>
-                  <tr><td>Miss 的成本不相等：context 裡越後面的 token 重算越貴，因為算它要讀前面全部的 KV cache</td><td>LRU 只看時間，不看丟掉之後要賠多少</td><td>兩份 KV cache 一樣久沒用時，先丟重算便宜的那一份（context 短的）</td></tr>
+                  <tr><td>很多 request 只來一次，後面沒有下一個 turn</td><td>剛進來的 KV cache 在 LRU 眼中最新，會留最久</td><td>新進來的先放在最容易丟的一端，再用到一次才移到不容易丟的一端（論文叫 quick demotion）。一次性的 request 多到快把 cache 灌滿時才值得開，因為它們多半很短，平常佔不了多少</td></tr>
+                  <tr><td>Miss 的成本不相等：context 裡越後面的 token 重算越貴，因為算它要讀前面全部的 KV cache</td><td>LRU 只看時間，不看丟掉之後要賠多少</td><td>兩份 KV cache 一樣久沒用時，先丟重算便宜的那一份（context 短的）。很長的 context 夠多時才有差：論文比了六份 trace，只有一份的重算明顯變少</td></tr>
                 </tbody>
               </table></div>
               <p id="i5-2"><b>Eviction 的對象：每個閒置的 session 各丟一小段，不把一個 session 整個丟掉。</b>Engine 把 KV cache 切成固定大小的 block 管理（<a href="l12.html">Batching &amp; Scheduling</a>）。Agent 的每個 call 都會用到自己整份 context，所以這個 session 所有 block 的「上次使用時間」一起更新。Session 閒下來時，它的 block 全部一樣舊；LRU 要空間時從最舊的丟，就把這個 session 整份清掉：</p>
@@ -777,7 +778,7 @@ Content-Type: application/json
               </div>
               <figcaption>每個 session 的 context 畫成四個 block；round-robin 是輪流的意思。</figcaption>
             </figure>
-              <p>整份丟掉的那個 session 回來時要從頭 prefill，它的 TTFT 是別人的好幾倍，P99（最慢的 1%）的延遲就是這樣來的。改成輪流從每個閒置 session 的尾端各丟一個 block，每個 session 回來時前面大半都還命中，只重算最後一小段。這個做法不需要預測誰先回來。它叫 <a href="https://arxiv.org/abs/2609.32278" target="_blank" rel="noopener">RR-Evict</a>（RR 是 round-robin，輪流），作者在 SGLang 上量到 P99 TTFT 比 LRU 最多少 75.4%。<strong>從尾端丟，是因為 prefix cache 只認開頭</strong>：剩下的仍是一段完整的開頭，engine 原本的比對照用。</p>
+              <p>整份丟掉的那個 session 回來時要從頭 prefill，它的 TTFT 是別人的好幾倍，P99（最慢的 1%）的延遲就是這樣來的。改成輪流從每個閒置 session 的尾端各丟一個 block，每個 session 回來時前面大半都還命中，只重算最後一小段。這個做法不需要預測誰先回來，但 harness 要在 session 結束時通知 engine，讓結束的先整份丟掉；不然輪流丟，結束的也會各留下一大半。它叫 <a href="https://arxiv.org/abs/2609.32278" target="_blank" rel="noopener">RR-Evict</a>（RR 是 round-robin，輪流），作者在 SGLang 上和同樣收得到通知的 LRU 比，P99 TTFT 最多少 46.9%。<strong>從尾端丟，是因為 prefix cache 只認開頭</strong>：剩下的仍是一段完整的開頭，engine 原本的比對照用。</p>
               <p id="i5-3"><b>Admission control：少收幾個 session，throughput 反而高。</b><strong>Eviction 再聰明，也只是在決定誰來重算</strong>。同時在跑的 session 的 context 加起來超過 GPU 記憶體太多時，每個 session 回來都發現自己的 KV cache 有一部分不在，GPU 的時間花在重算剛丟掉的東西上，整台 replica 每秒輸出的 token 數（throughput）反而下降。<a href="l01.html">Systems Overview</a> 引過一份量測（Systems Overview〈<a href="l01-more.html#i8-4">KV cache 塞滿</a>〉）：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>同時在跑的 session</th><th>Prefix cache hit rate</th><th>每個 session 的輸出速度</th><th>合計（本文相乘）</th></tr></thead>
@@ -792,12 +793,12 @@ Content-Type: application/json
                 <thead><tr><th></th><th>TCP congestion control</th><th>Session 的 admission control</th></tr></thead>
                 <tbody>
                   <tr><td>調的是什麼</td><td>Window：同時在路上的封包數</td><td>Window：同時在跑的 session 數</td></tr>
-                  <tr><td>健康的訊號</td><td>封包都有收到確認</td><td>Prefix cache hit rate 高、GPU 記憶體還沒滿</td></tr>
-                  <tr><td>健康時</td><td>Window 慢慢加</td><td>多放 1 個 session 開始跑</td></tr>
-                  <tr><td>出問題時</td><td>掉封包，window 大幅縮小</td><td>Hit rate 掉了，window 大幅縮小：多出來的 session 做完手上的 turn 就先停下</td></tr>
+                  <tr><td>健康的訊號</td><td>封包都有收到確認</td><td>放 KV cache 的記憶體還用得不多</td></tr>
+                  <tr><td>健康時</td><td>Window 慢慢加</td><td>多放幾個 session 開始跑</td></tr>
+                  <tr><td>出問題時</td><td>掉封包，window 大幅縮小</td><td>這塊記憶體用得多、hit rate 又低，兩個都成立才把 window 減半：多出來的 session 做完手上的 turn 就先停下</td></tr>
                 </tbody>
               </table></div>
-              <p>一個 session 因此有三種狀態。在 window 裡的，每個 turn 連著跑，它的 KV cache 才持續有用。停下來的，context 還在 harness 那邊，KV cache 讓出來，等 window 有空位再繼續，那時重算一次。還沒開始的，不佔任何 KV cache。<a href="https://arxiv.org/abs/2601.22705" target="_blank" rel="noopener">CONCUR</a> 把這套做法放在 engine 前面；作者在這種離線的 workload 上量到 throughput 最高是原本的 4.09 倍。</p>
+              <p>一個 session 因此有三種狀態。在 window 裡的，每個 turn 連著跑，它的 KV cache 才持續有用。停下來的，context 還在 harness 那邊，KV cache 讓出來，等 window 有空位再繼續，那時重算一次。還沒開始的，不佔任何 KV cache。<a href="https://arxiv.org/abs/2601.22705" target="_blank" rel="noopener">CONCUR</a> 把這套做法放在 engine 前面；作者在這種離線的 workload 上量到，throughput 最高是同一個 engine（SGLang）不管制時的 4.09 倍。</p>
               <p id="i5-4"><b>Metastability：surge 過後 load 降回來了，服務卻回不來。</b>有人在等回應的線上服務更麻煩，因為流量會突然變多（surge）。<a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">BASIN 這篇論文</a>在 SGLang 上重現了「導讀」的情況：流量加倍 10 分鐘，之後一個小時的 goodput（達到延遲要求的完成量）比沒有這次 surge 時少約 88%，即使流量（load）早就回到原本撐得住的水準。把 surge 留下來、還沒做完的 session 清掉之後，服務在幾分鐘內恢復。這表示拖住系統的是還留在裡面的 session。所有還沒結束的 session（等 tool 的也算）的 context 加起來，叫 working set；GPU 記憶體放得下多少 token 的 KV cache，下面叫 cache 容量。下圖是 working set 怎麼把系統拖住的：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -825,7 +826,7 @@ Content-Type: application/json
             </figure>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 318" role="img" aria-label="標題：超過容量還有餘地，到兩倍 hit rate 就垮了。一條曲線，橫軸是 working set 是 cache 容量的幾倍，從 0 到 2.5；縱軸是 prefix cache hit rate。三個圓點的高度是量測值：剛超過 1 倍時 0.95，接近 2 倍時緩緩降到 0.80，2 倍左右一口氣掉到約 0.3；最後這一掉用深紅標出，叫 cache cliff。點與點之間的虛線是示意。1 倍的地方有一條直線，標「預算訂在這裡：放得下才收」。1 倍到 2 倍之間是黃色的底，標「hit rate 剛往下走，這時拒收新的還來得及」。2 倍以上是粉色的底，標「流量降回平常，也恢復不回來」。">
+                <svg viewBox="0 0 720 318" role="img" aria-label="標題：超過容量還有餘地，到兩倍 hit rate 就垮了。一條曲線，橫軸是 working set 是 cache 容量的幾倍，從 0 到 2.5；縱軸是 prefix cache hit rate。三個圓點的高度是量測值：剛超過 1 倍時 0.95，接近 2 倍時緩緩降到 0.80，2 倍左右一口氣掉到約 0.3；最後這一掉用深紅標出，叫 cache cliff。點與點之間的虛線是示意。1 倍的地方有一條直線，標「預算訂在這裡：放得下才收」。1 倍到 2 倍之間是黃色的底，標「hit rate 剛往下走，這時擋住新的還來得及」。2 倍以上是粉色的底，標「流量降回平常，也恢復不回來」。">
                   <defs><marker id="l15v-cliff-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-cliff-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">超過容量還有餘地，到兩倍 hit rate 就垮了</text>
                   <rect x="320" y="84" width="250" height="178" class="dg-n-b"/>
@@ -852,7 +853,7 @@ Content-Type: application/json
                   <text x="585" y="201" class="dg-cb">約 0.3</text>
                   <text x="544" y="174" text-anchor="end" class="dg-k">cache cliff</text>
                   <text x="439" y="233" text-anchor="middle" class="dg-c">Hit rate 剛往下走：</text>
-                  <text x="439" y="251" text-anchor="middle" class="dg-c">這時拒收新的還來得及</text>
+                  <text x="439" y="251" text-anchor="middle" class="dg-c">這時擋住新的還來得及</text>
                   <text x="633" y="233" text-anchor="middle" class="dg-c">流量降回平常</text>
                   <text x="633" y="251" text-anchor="middle" class="dg-c">也恢復不回來</text>
                   <text x="195" y="233" text-anchor="middle" class="dg-c">圓點的高度是量測值</text>
@@ -864,13 +865,13 @@ Content-Type: application/json
               <p>論文把兩倍附近那一掉叫 cache cliff。越過它之後，上面那個迴路自己維持。這種「觸發的原因消失了、壞狀態卻留著」的故障叫 metastable failure。</p>
               <p>超過 1 倍還撐得住，一個原因是 working set 把每個 session 的 context 各算一次，而很多 session 共用的開頭在 cache 裡只存一份，實際佔的比算出來的少（這是本文的推測，論文沒有拿它解釋這張圖）。兩倍是這一份部署量到的位置，換一個部署會不同，要自己量。</p>
               <p>上一節的 admission 等 hit rate 掉了才縮小 window。離線時晚一點還來得及：任務都在自己手上，先不放新的，在場的做完就空出來（本文的推論）。線上的 session 卻一直進來。BASIN 的作者拿上一節的 CONCUR 來比：KV cache 只放在 GPU 記憶體時（這一堂一直假設的情況），它的 hit rate 掉到 0.33 才開始縮 window，對照上圖已經掉到 cliff 底下。</p>
-              <p>過了 cliff，大部分的 context 要重算，做完離開的 session 比平常流量進來的還少。這時才開始拒收，要連平常的流量也拒收一部分，在場的才會變少。所以要在 cliff 之前就拒收，標準在收之前先算好：working set 不超過 cache 容量。BASIN 照這個標準做三件事：</p>
+              <p>過了 cliff，大部分的 context 要重算，做完離開的 session 比平常流量進來的還少。這時才開始擋，要連平常的流量也擋掉一部分，在場的才會變少。所以要在 cliff 之前就擋，標準在收之前先算好：working set 不超過 cache 容量。BASIN 照這個標準做三件事：</p>
               <ul>
                 <li><b>用記憶體算預算，context 照會長到的最大值算。</b>Context 每個 turn 都在長，收的時候放得下不代表之後放得下。所以收一個 session 之前，用同類 session 過去的紀錄估它的 context 最長會到多少。這個估計值加上已收的每個 session 的估計值，不超過 cache 容量才收。估不準的部分，由容量到 cliff 之間的餘裕吸收。</li>
-                <li><b>已經收進來的 session 之間，先收的先跑完。</b>Session 結束才釋出記憶體。大家輪流各跑一點，誰都不結束，就沒有位置收新的；讓先收的不受後來的插隊，它才走得掉。這就是把 FCFS 的單位從 call 換成 session。第 3 章「用得少的 session 先跑」是記憶體還有餘裕時的排法；working set 接近 cache 容量時照這一條（本文的判斷）。</li>
-                <li><b>放不下的當場拒收。</b>多出來的 session 直接拒收（load shedding），讓 harness 晚一點再送。收進來讓它們慢慢跑，它們的 context 就算進 working set，把它推向 cliff。</li>
+                <li><b>已經收進來的 session 之間，大致先到的先跑完。</b>Session 結束才釋出記憶體。大家輪流各跑一點，誰都不結束，就沒有位置收新的。所以每個 session 一來就定好順位，之後不變：先到的在前，預測的 context 小的往前調一些。後來的沒辦法一直插隊，先到的才走得掉。這就是把 FCFS 的單位從 call 換成 session。第 3 章「用得少的 session 先跑」是記憶體還有餘裕時的排法；working set 接近 cache 容量時照這一條（本文的判斷）。</li>
+                <li><b>放不下的先在 router 前面排隊。</b>排隊的 session 一個 call 都不送進 engine，不佔 KV cache，有位置才照同一個順位放行；隊伍一直消不掉，才拒收（load shedding），讓 harness 晚一點再送。要是收進來讓它們慢慢跑，它們的 context 就算進 working set，把它推向 cliff。</li>
               </ul>
-              <p>本文的判斷是，對固定幾張 GPU 的 on-prem 部署，這一節是整堂最該帶走的，有三件事可以直接做。第一，<strong>同時服務幾個 session 的上限，用 KV cache 的記憶體預算算</strong>（就是上面的 cache 容量；<a href="l09.html">Inference Basics</a> 的例子是 43 萬 token ÷ 每個 session 的 context 長度）；不能看 GPU 使用率，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的。第二，超過上限的 session 在 router 回 429（要求稍後重試），不收進來。第三，<strong>把 prefix cache hit rate 放上監控，剛開始往下走就拒收新的 session</strong>，不要等到 cliff。</p>
+              <p>本文的判斷是，對固定幾張 GPU 的 on-prem 部署，這一節是整堂最該帶走的，有三件事可以直接做。第一，<strong>同時服務幾個 session 的上限，用 KV cache 的記憶體預算算</strong>：上面的 cache 容量，除以每個 session 會長到的最大 context（不是現在的長度）。<a href="l09.html">Inference Basics</a> 的例子放得下 43 萬 token，每個 session 最長到 80K 的話，就是 5 個。不能看 GPU 使用率，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的。第二，超過上限的 session 先在 router 排隊，排太久才回 429（要求稍後重試），不送進 engine。第三，<strong>把 prefix cache hit rate 放上監控，剛開始往下走就先不放新的 session 進來</strong>，不要等到 cliff。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -969,10 +970,10 @@ Content-Type: application/json
               </div>
               <figcaption>寬度是示意。</figcaption>
             </figure>
-              <p>Prewarm 靠的是 model 的輸出是一個 token 一個 token 串流出來的。Serving 層邊讀輸出邊判斷，<strong>一看出 model 正要呼叫 tool，就先開 sandbox</strong>，不等整個 tool call 輸出完；等它輸出完，sandbox 也好了。<a href="https://arxiv.org/abs/2607.23933" target="_blank" rel="noopener">SpecBox</a> 用這個做法，作者量到一個 session 從頭到尾的時間（end-to-end latency），P99 最多是 on demand 的 2.9 分之一，記憶體的最高用量比全部 reserve 少 45.9%。這是提早下注：model 最後沒有呼叫 tool，這個 sandbox 就白開了，所以要有一個「最多先開幾個」的預算。</p>
-              <p>Snapshot 處理的是開機本身。一個跑 Python 的 sandbox，時間花在拉 image、裝套件、import。<strong>把「套件已經載入記憶體」的那一刻存成快照</strong>（snapshot），之後從快照複製一份出來，就跳過這些步驟。<a href="https://arxiv.org/abs/2611.22171" target="_blank" rel="noopener">Readie</a> 的作者量過一個裝了 pandas、PyTorch、NLTK 的環境：從自訂的 image 開要 17.4 秒，從快照開不到半秒，快 40 倍以上。難處在快照要包什麼：一個什麼都裝的大快照複製起來慢，很多個小快照又常常缺套件；他們從大量 script 學出一小組快照，合起來涵蓋大部分的需求。</p>
+              <p>Prewarm 靠的是 model 的輸出是一個 token 一個 token 串流出來的。Serving 層邊讀輸出邊判斷，<strong>一看出 model 正要呼叫 tool，就先開 sandbox</strong>，不等整個 tool call 輸出完；等它輸出完，sandbox 多半也好了。<a href="https://arxiv.org/abs/2607.23933" target="_blank" rel="noopener">SpecBox</a> 用這個做法，再加上預測下一步要開哪一種 sandbox、重用 tool 的結果；整套合起來，在流量最高、差距也最大的那組測試裡，一個 session 從頭到尾的時間（end-to-end latency）P99 從 on demand 的 257 秒降到 89 秒。記憶體的最高用量也遠低於全部 reserve。這是提早下注：model 最後沒有呼叫 tool，這個 sandbox 就白開了，所以要有一個「最多先開幾個」的預算。</p>
+              <p>Snapshot 處理的是開機本身。一個跑 Python 的 sandbox，時間花在拉 image、裝套件、import。<strong>把「套件已經載入記憶體」的那一刻存成快照</strong>（snapshot），之後從快照複製一份出來，就跳過這些步驟。<a href="https://arxiv.org/abs/2611.22171" target="_blank" rel="noopener">Readie</a> 的作者拿一個已經在本機的 image 量：開起來之後 import pandas、PyTorch、NLTK 其中一個套件要 2.7 到 7.3 秒，從快照還原不到半秒。難處在快照要包什麼：一個什麼都裝的大快照複製起來慢，很多個小快照又常常缺套件；他們從大量 script 學出一小組快照，合起來涵蓋大部分的需求。</p>
               <p id="i6-4"><b>Sandbox 的閒置記憶體：釋放後重建，或搬到慢的 tier。</b>Reserve 的記憶體大半閒置。Oversubscribe 則是賭這些閒置的記憶體可以分給別的 session，賭輸了才 OOM。兩者要的是同一件事：把閒置的記憶體真的讓出來。兩個方向，對應第 4 章的 discard 與 swap。</p>
-              <p>第一個方向是放掉再重建。把一個 session 拆成兩部分：要一直留著的（它的 context，加上存在磁碟上的工作目錄）與可以放掉的 sandbox（process、記憶體裡的資料、網路連線）。記憶體有壓力時，<strong>釋放閒置 session 的 sandbox，工作目錄留著</strong>；下一個 tool call 來時重建一個，從原地繼續。代價是 process 沒了，agent 開著的開發伺服器或互動式 shell 要能重啟。<a href="https://arxiv.org/abs/2611.00051" target="_blank" rel="noopener">TenonAgent</a> 用這個做法；作者的測試裡，oversubscribe 到 8.6 倍時任務仍然全部成功。</p>
+              <p>第一個方向是放掉再重建。把一個 session 拆成兩部分：要一直留著的（它的 context，加上存在磁碟上的工作目錄）與可以放掉的 sandbox（process、記憶體裡的資料、網路連線）。記憶體有壓力時，<strong>釋放閒置 session 的 sandbox，工作目錄留著</strong>；下一個 tool call 來時重建一個，從原地繼續。代價是 process 沒了，所以 agent 還開著開發伺服器或互動式 shell 的 sandbox 不能放。<a href="https://arxiv.org/abs/2611.00051" target="_blank" rel="noopener">TenonAgent</a> 用這個做法，記憶體不夠時再讓 tool call 排隊；作者的測試裡，10 秒內湧進一批任務，最高用量加起來到記憶體的 8.6 倍，仍然全部成功。</p>
               <p>第二個方向是 sandbox 都留著，把閒置的記憶體搬到比較慢、比較便宜的儲存層級（tier）。作業系統的 swap 就是這件事，差別在 agent 的狀態能告訴你它會閒多久：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Agent 的狀態</th><th>預期閒多久</th><th>記憶體放在哪個 tier</th></tr></thead>
@@ -982,7 +983,7 @@ Content-Type: application/json
                   <tr><td>等使用者</td><td>幾分鐘以上</td><td>SSD</td></tr>
                 </tbody>
               </table></div>
-              <p>選法是一條規則：<strong>在「搬回來的時間短於預期閒置時間」的幾個 tier 裡，選最慢的</strong>；並且在預期的下一個 tool call 之前提早開始搬回來。<a href="https://arxiv.org/abs/2611.35212" target="_blank" rel="noopener">Ambar</a> 用這個做法，作者量到一台伺服器放得下的 session 數是原本的 5.9 倍，代價是完成一個任務的時間，P99 最多增加 6.3%。</p>
+              <p>選法是一條規則：<strong>在「搬出去再搬回來的時間短於預期閒置時間」的幾個 tier 裡，選最慢的</strong>；並且在預期的下一個 tool call 之前提早開始搬回來。<a href="https://arxiv.org/abs/2611.35212" target="_blank" rel="noopener">Ambar</a> 用這個做法，作者量到一台伺服器放得下的 session 數是不搬時的 5.9 倍，代價是完成一個任務的時間，P99 最多增加 6.3%。</p>
               <p id="i6-5"><b>Sandbox 的狀態：undo、checkpoint、fork 都只記變動。</b></p>
               <figure class="diagram">
               <div class="scroll">
@@ -1043,9 +1044,9 @@ Content-Type: application/json
               </div>
               <figcaption>深紅是各自新增或改動的部分：每一步只多存這些，沒改的沿用舊的那份。</figcaption>
             </figure>
-              <p><b>Undo。</b>Coding agent 用使用者的檔案權限執行指令，可能刪掉或覆寫資料。<a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">YoloFS 這篇論文</a>整理了 290 份公開的事故報告，結論是使用者和 agent 都缺兩樣東西：一個指令會動到哪些檔案的資訊，以及事後撤銷的能力。對應的做法是圖左的 staging layer，和 container 的 overlay filesystem、git 的 staging area 是同一個概念。指令的寫入先進這一層，所以動了哪些檔案列得出來，補上第一樣；使用者確認了才寫進真正的檔案，不同意就整層丟掉，補上第二樣。</p>
-              <p><b>Checkpoint 與 rollback。</b>機器壞了要能從最近的狀態接著跑（Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉）；有些工作還要反覆退回某一步、改試另一條路。兩件事都要常常存檔，而整份狀態複製一次要幾百毫秒到幾秒。省的方法有兩個。第一，只在需要時存：<a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">Crab</a> 的作者量到超過 75% 的 turn 只是讀檔、搜尋，沒有留下需要復原的狀態，所以它觀察每個 turn 實際動了哪些檔案與 process，有變動才存，並且趁等 model 輸出的時間存。第二，照圖中間那樣分層，每次只存變動：<a href="https://arxiv.org/abs/2605.22781" target="_blank" rel="noopener">DeltaBox</a> 把存一次壓到約 11 毫秒，退回一次約 2 毫秒，比整份複製少一到兩個量級。</p>
-              <p><b>Fork。</b>同一個任務要同時試很多種做法時（例如拿 agent 做強化學習的訓練），每一份各開一個 sandbox，各佔幾 GB 記憶體，幾百份就放不下。<a href="https://arxiv.org/abs/2611.10453" target="_blank" rel="noopener">BunshinRL</a> 用圖右的 copy-on-write fork，作者量到記憶體的最高用量最多少 43%。</p>
+              <p><b>Undo。</b>Coding agent 用使用者的檔案權限執行指令，可能刪掉或覆寫資料。<a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">YoloFS 這篇論文</a>整理了 290 份公開的事故報告，結論是使用者和 agent 都缺兩樣東西：一個指令會動到哪些檔案的資訊，以及控制（事前擋住、事後撤銷）。對應的做法是圖左的 staging layer，和 container 的 overlay filesystem、git 的 staging area 是同一個概念。指令的寫入先進這一層，所以動了哪些檔案列得出來，補上第一樣；使用者確認了才寫進真正的檔案，不同意就整層丟掉，補上事後撤銷。讀走的密碼收不回來，那一種要靠存取權限事前擋。</p>
+              <p><b>Checkpoint 與 rollback。</b>機器壞了要能從最近的狀態接著跑（Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉）；有些工作還要反覆退回某一步、改試另一條路。兩件事都要常常存檔，而整份狀態複製一次要幾百毫秒到幾秒。省的方法有兩個。第一，只在需要時存：<a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">Crab</a> 的作者量到超過 75% 的 turn 只是讀檔、搜尋，沒有留下需要復原的狀態，所以它觀察每個 turn 實際動了哪些檔案與 process，有變動才存，並且趁等 model 輸出的時間存。第二，照圖中間那樣分層，每次只存變動：<a href="https://arxiv.org/abs/2605.22781" target="_blank" rel="noopener">DeltaBox</a> 先在記憶體裡留一份，存一次約 11 毫秒，退回一次約 2 毫秒，比整份複製少一到兩個量級；機器壞掉時要靠的那一份，在背景另外寫出去。</p>
+              <p><b>Fork。</b>同一個任務要同時試很多種做法時（例如拿 agent 做強化學習的訓練），每一份各開一個 sandbox，各佔幾 GB 記憶體，幾百份就放不下。<a href="https://arxiv.org/abs/2611.10453" target="_blank" rel="noopener">BunshinRL</a> 用圖右的 copy-on-write fork，作者量到，和每一份各存一份記憶體的做法比，最高用量少 30%。</p>
               <p>本文的判斷是，<strong>服務企業內部的 agent 時，先做 undo 與 checkpoint</strong>：它們關係到資料會不會丟、任務能不能接著跑。</p>
             </div>
           </div>
@@ -1080,7 +1081,7 @@ Content-Type: application/json
               <ol>
                 <li><b>Measure first。</b>先量再最佳化，<strong>沒量之前瓶頸在哪裡多半猜錯</strong>，現成的數字也會誤導。GPU 的監控顯示使用率 100%，只代表有程式在跑，運算能力可能只用到一小部分（GPU Basics〈<a href="l10.html#i5-1">GPU-Util</a>〉）；公開排行榜上的高分，也不代表 agent 在你的任務上做得好（Agent Benchmarks〈<a href="l07.html#i2">公開分數回答不了的事</a>〉）。</li>
                 <li><b>Context is scarce。</b>Model 沒有記憶，context 裡的每個 token 每個 turn 都重送，按 token 付費時也再付一次；prefix cache 讓重送的部分不必重算、單價比較低，但重送沒有消失。Context 越長，model 也越容易漏看裡面的內容，Context Rot 這類實驗量過（Context Management〈<a href="l04.html#i1">Context 重送</a>〉、Cost &amp; Prefix Cache〈<a href="l08.html#i2">Context 重送的成本</a>〉）。</li>
-                <li><b>Decode is slow。</b>Model 每輸出一個 token，都要把整份 weights 從 GPU 記憶體讀一遍，慢在搬資料（GPU Basics〈<a href="l10.html#i3">Decode 的瓶頸</a>〉）。後半的手段大多在少搬：好幾個 request 併成一批，共用同一次讀取（<a href="l12.html">batching</a>）；一次驗好幾個 token（<a href="l13.html">speculative decoding</a>）；把每個參數存成比較少的 bit（<a href="l14.html">quantization</a>）。</li>
+                <li><b>Decode is slow。</b>Model 每輸出一個 token，都要把整份 weights 從 GPU 記憶體讀一遍（MoE 例外：這種 model 把大部分參數分成很多組，每個 token 只用其中幾組），慢在搬資料（GPU Basics〈<a href="l10.html#i3">Decode 的瓶頸</a>〉）。後半的手段大多在少搬：好幾個 request 併成一批，共用同一次讀取（<a href="l12.html">batching</a>）；一次驗好幾個 token（<a href="l13.html">speculative decoding</a>）；把每個參數存成比較少的 bit（<a href="l14.html">quantization</a>）。</li>
                 <li><b>Manage the KV cache。</b>它是 serving 最大的一塊狀態：能重用就重用，要丟就看重算要賠多少（Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉、<a href="l12.html">Batching &amp; Scheduling</a>、這一堂第 4、5 章）。</li>
                 <li><b>Agents are programs。</b>一個 session 是一支有先後、有依賴的 program；<strong>排程、KV cache、sandbox 都該以整個 session 為單位</strong>，單一 request 太小（這一堂第 3 章；多個 agent 怎麼分工見 Multi-agent Architecture〈<a href="l05.html">Multi-agent Architecture</a>〉）。</li>
                 <li><b>Know the trade-off。</b>每個設計都在拿一樣換另一樣。這一堂換的是等待時間、記憶體與 throughput；前半換的還有 agent 做不做得對。所以先寫下你要的是哪一項，再選設計（Systems Overview〈<a href="l01.html#i2">每個成功任務的成本</a>〉、Cost &amp; Prefix Cache〈<a href="l08.html#i1">成本</a>〉）。</li>
@@ -1092,9 +1093,9 @@ Content-Type: application/json
             <p class="thesis">開頭的例子：客戶從聊天改跑 coding agent 之後，第一個字要等好幾秒；一次 10 分鐘的 surge 之後，服務一個小時沒有恢復。</p>
             <ul class="core">
               <li><span><b>Routing：送到有 KV cache 的 replica，還是最閒的 replica。</b>第一個字要等的時間（TTFT）是排隊加上重算。例子裡，最閒的那一台不用排隊，但 40K token 的 context 要整份重算，約 4 秒；原本那一台的 KV cache 還在的話，只算新增的部分。所以<strong>它的排隊只要短於 4 秒，等它都比較快</strong>，只看誰最閒的 router 看不到這筆帳。反過來，永遠送回原本那一台（sticky session）也不行：它正忙的時候沒有別的出口（第 2 章）。</span></li>
-              <li><span><b>Scheduling：replica 看到的是一個一個 request，看不到它們屬於哪個 agent。</b>一個只要兩個 turn 的短任務，每個 turn 都排在跑了很久的長任務後面（head-of-line blocking）。讓 request 帶著「這個 agent 到目前用掉多少 GPU 時間」，<strong>用得少的先跑</strong>（least attained service），短任務就不必陪長任務排隊；代價是長任務的每個 turn 都晚一點（第 3 章）。</span></li>
-              <li><span><b>KV cache 的保留（prefix cache）：agent 去跑 tool 的那幾秒留不留；放不下時少收幾個 agent。</b>留著，是佔著 GPU 記憶體沒人用；丟掉，是回來重算 4 秒。GPU 記憶體真的放不下時，每多收一個 agent，大家互相擠掉對方的 KV cache（thrashing），每個 turn 都變慢；變慢的 agent 做不完，留在系統裡更久；新的 agent 又一直進來，同時在場的 agent 變多，要放的 KV cache 更多，又擠掉更多。例子裡 surge 過後回不來，就是這個循環在轉。所以<strong>要管的是同時服務幾個 agent</strong>（admission control）（第 4、5 章）。</span></li>
-              <li><span><b>Sandbox：每個 agent 整個任務都佔著一個跑 tool 的環境，卻只有跑 tool 時在用。</b>這個環境叫 sandbox，是一台隔離的小機器（container 這一類）；agent 改的檔案都在裡面，檔案要留到任務結束，機器本身可以先關、要用再開。全部一直開著，跑 sandbox 的那幾台 CPU 伺服器記憶體大半閒置；要用才開，每個 turn 都多等一次開機（cold start）。一個 turn 裡 model 先輸出、之後才跑 tool，所以做法是<strong>趁 model 還在輸出時先開機</strong>；閒著的 sandbox 則把記憶體讓給別人（第 6 章）。</span></li>
+              <li><span><b>Scheduling：replica 看到的是一個一個 request，看不到它們屬於哪個 agent。</b>一個只要兩個 turn 的短任務，每個 turn 都排在跑了很久的長任務後面（head-of-line blocking）。讓 request 帶一個 session ID，engine 自己累計這個 agent 到目前用掉多少 GPU 時間，<strong>用得少的先跑</strong>（least attained service），短任務就不必陪長任務排隊；代價是長任務的每個 turn 都晚一點，短任務一直進來時還要有保底，免得它永遠輪不到（第 3 章）。</span></li>
+              <li><span><b>KV cache 的保留（prefix cache）：agent 去跑 tool 的那幾秒留不留；放不下時少收幾個 agent。</b>留著，是佔著 GPU 記憶體沒人用；丟掉，是回來重算 4 秒；搬到 CPU 的記憶體，回來只多等 0.2 秒，但那裡也要有空間。GPU 記憶體真的放不下時，每多收一個 agent，大家互相擠掉對方的 KV cache（thrashing），每個 turn 都變慢；變慢的 agent 做不完，留在系統裡更久；新的 agent 又一直進來，同時在場的 agent 變多，要放的 KV cache 更多，又擠掉更多。例子裡 surge 過後回不來，就是這個循環在轉。所以<strong>要管的是同時服務幾個 agent</strong>（admission control），多的先在外面排隊（第 4、5 章）。</span></li>
+              <li><span><b>Sandbox：每個 agent 整個任務都佔著一個跑 tool 的環境，卻只有跑 tool 時在用。</b>這個環境叫 sandbox，是一台隔離的小機器（container 這一類）；agent 改的檔案都在裡面，檔案要留到任務結束，機器本身可以先關、要用再開（裡面還開著開發伺服器這類程式的不能關）。全部一直開著，跑 sandbox 的那幾台 CPU 伺服器記憶體大半閒置；要用才開，每個 turn 都多等一次開機（cold start）。一個 turn 裡 model 先輸出、之後才跑 tool，所以做法是<strong>趁 model 還在輸出時先開機</strong>；閒著的 sandbox 則把記憶體讓給別人（第 6 章）。</span></li>
             </ul>
             <p class="readhow">第 7 章回顧整門課。各個系統與論文收在最後的〈查閱〉。</p>
           </section>
@@ -1108,10 +1109,10 @@ Content-Type: application/json
                 <thead><tr><th>系統</th><th>Routing 的單位與依據</th><th>做法</th><th>出處</th></tr></thead>
                 <tbody>
                   <tr><td>Preble</td><td>Request：router 記下每台 replica 有哪些 context 開頭，加上各台的 load</td><td>命中的部分比沒命中的長，就送到有 KV cache 的那一台；否則選合計成本最低的一台。成本有三項：那一台現有的 load、這個 request 要新算的 prefill、以及為了放它得丟掉的 KV cache 之後要重算的時間</td><td><a href="https://arxiv.org/abs/2407.00023" target="_blank" rel="noopener">arXiv 2407.00023</a></td></tr>
-                  <tr><td>LMetric</td><td>Request：P × B</td><td>要新算的 token 數乘上 batch size，選最小的；<strong>沒有 weight 要調</strong></td><td><a href="https://www.usenix.org/conference/osdi26/presentation/zhang-dingyan" target="_blank" rel="noopener">OSDI 2026</a></td></tr>
+                  <tr><td>LMetric</td><td>Request：P × B</td><td>要先算的 token 數（含排在前面的）乘上 batch size，選最小的；<strong>沒有 weight 要調</strong></td><td><a href="https://www.usenix.org/conference/osdi26/presentation/zhang-dingyan" target="_blank" rel="noopener">OSDI 2026</a></td></tr>
                   <tr><td>DualMap</td><td>Request：context 開頭一段的兩個 hash</td><td>拿 context 開頭的一段（不是整份；熱門的開頭取得比較長）用兩個獨立的 hash 算出兩台候選（load balancing 的 power of two choices）。開頭相同的 request 集中在固定的兩台，KV cache 用得上；先選 cache hit 多的那一台，它的 TTFT 會超過 SLO 時改選另一台，hotspot 就有出口</td><td><a href="https://arxiv.org/abs/2602.06502" target="_blank" rel="noopener">arXiv 2602.06502</a></td></tr>
-                  <tr><td>SMetric</td><td>Session：是不是第一個 turn</td><td>第一個 turn 攤平 load，之後黏在同一台；那一台會超過 SLO 就搬家，context 的 KV cache 從叢集共用的儲存載回來</td><td><a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">arXiv 2607.08565</a></td></tr>
-                  <tr><td>PPD</td><td>Request：它是 session 的第幾個 turn</td><td>有一種部署把 prefill 與 decode 拆給兩組 replica（PD disaggregation，見 <a href="l12.html">Batching &amp; Scheduling</a>），prefill 那一組算完，把 KV cache 複製到 decode 那一組。第 2 個 turn 起，KV cache 已經在 decode 那一組。PPD 讓 decode 那一組直接替新增的 token 做 prefill，不再繞回 prefill 那一組、算完再搬一次。只補新增的一小段，同一台上正在 decode 的 request 慢得很少（論文量到約 2%；整份 prefill 放在這裡做則約 48%）</td><td><a href="https://arxiv.org/abs/2603.13358" target="_blank" rel="noopener">arXiv 2603.13358</a></td></tr>
+                  <tr><td>SMetric</td><td>Session：是不是第一個 turn、哪一台的 KV cache 重疊最多</td><td>第一個 turn 攤平 load，之後送到重疊最多的那一台（多半就是上次那台）；那一台會超過 SLO 就搬家，context 的 KV cache 從叢集共用的儲存載回來</td><td><a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">arXiv 2607.08565</a></td></tr>
+                  <tr><td>PPD</td><td>Request：它是 session 的第幾個 turn，再看當時的負載</td><td>有一種部署把 prefill 與 decode 拆給兩組 replica（PD disaggregation，見 <a href="l12.html">Batching &amp; Scheduling</a>），prefill 那一組算完，把 KV cache 複製到 decode 那一組。第 2 個 turn 起，KV cache 已經在 decode 那一組。PPD 讓 decode 那一組可以直接替新增的 token 做 prefill，不必繞回 prefill 那一組、算完再搬一次；每個 request 依當時的負載，以及你比較在意 TTFT 還是 decode 的速度，決定要不要這樣做。只補新增的一小段，對同一台上正在 decode 的 request 影響比較小；整份 prefill 放在這裡做，會拖慢得多</td><td><a href="https://arxiv.org/abs/2603.13358" target="_blank" rel="noopener">arXiv 2603.13358</a></td></tr>
                 </tbody>
               </table></div>
               <p id="i8-2"><b>Scheduling 的五個系統：Agentix、ThunderAgent、Parrot、Pythia、PASTE。</b>共同點是把 session 的資訊搬進 serving 層，從流量推斷，或由 harness 宣告：</p>
@@ -1129,14 +1130,14 @@ Content-Type: application/json
               <div class="table-wrap"><table>
                 <thead><tr><th>系統</th><th>哪個問題</th><th>做法</th><th>出處</th></tr></thead>
                 <tbody>
-                  <tr><td>InferCept</td><td>Tool pause 期間</td><td>每次 pause 在 keep、swap、discard 裡選浪費最少的。浪費用「佔著的 GPU 記憶體 × 佔多久」算，三種做法就換成同一個量：keep 是 KV cache 佔滿整段 pause，discard 是重算那段時間佔的記憶體，swap 是搬運那兩趟</td><td><a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">arXiv 2402.01869</a></td></tr>
+                  <tr><td>InferCept</td><td>Tool pause 期間</td><td>每次 pause 在 keep、swap、discard 裡選浪費最少的。浪費用「佔著的 GPU 記憶體 × 佔多久」算，三種做法就換成同一個量：keep 是這份 KV cache 佔滿整段 pause；discard 是重算的那段時間，swap 是搬運的那兩趟，這兩種都要算整批 request 的記憶體，因為別的 request 也跟著等</td><td><a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">arXiv 2402.01869</a></td></tr>
                   <tr><td>Continuum</td><td>Tool pause 期間</td><td>等 tool 的 KV cache 留在 GPU 一段 TTL；回來的 turn 排在新 session 前面</td><td><a href="https://arxiv.org/abs/2511.02230" target="_blank" rel="noopener">arXiv 2511.02230</a></td></tr>
                   <tr><td>KVFlow</td><td>Tool pause 期間</td><td>流程固定的 session：先丟下一次執行最遠的角色的 KV cache，並預先載回下一個要跑的</td><td><a href="https://papers.neurips.cc/paper_files/paper/2025/hash/b7971d31a7d5eb0f1eed2f8f6f368195-Abstract-Conference.html" target="_blank" rel="noopener">NeurIPS 2025</a></td></tr>
-                  <tr><td>When Fancy Eviction Fails</td><td>丟誰</td><td>重播 production trace 比較 14 種 policy：保留 LRU，補上三樣。前兩樣是第 5 章表裡的只來一次的 request 與重算成本。第三樣是一次丟多大一塊：cache 小（只有 GPU 記憶體）時要一個 block 一個 block 丟，整個 session 一起丟的代價很大</td><td><a href="https://arxiv.org/abs/2609.28870" target="_blank" rel="noopener">arXiv 2609.28870</a></td></tr>
-                  <tr><td>RR-Evict</td><td>丟誰</td><td>輪流從每個閒置 session 的尾端各丟一個 block</td><td><a href="https://arxiv.org/abs/2609.32278" target="_blank" rel="noopener">arXiv 2609.32278</a></td></tr>
+                  <tr><td>When Fancy Eviction Fails</td><td>丟誰</td><td>重播 production trace 比較 14 種 policy：保留 LRU，看流量再補三樣。前兩樣是第 5 章表裡的只來一次的 request 與重算成本。第三樣是一次丟多大一塊：cache 小（只有 GPU 記憶體）時要一個 block 一個 block 丟，整個 session 一起丟的代價很大</td><td><a href="https://arxiv.org/abs/2609.28870" target="_blank" rel="noopener">arXiv 2609.28870</a></td></tr>
+                  <tr><td>RR-Evict</td><td>丟誰</td><td>結束的 session 先整份丟；其餘輪流從每個閒置 session 的尾端各丟一個 block</td><td><a href="https://arxiv.org/abs/2609.32278" target="_blank" rel="noopener">arXiv 2609.32278</a></td></tr>
                   <tr><td>Penelope</td><td>丟哪一段</td><td>留很多 session 共用的開頭（system prompt 與 tool 定義）；session 自己的對話丟前段、留後段，回來時補算丟掉的前段。理由是越前面的 token 重算越便宜。代價是補的那一段夾在共用開頭與留下的後段中間，engine 要能補中間，一般的 prefix cache 只會從開頭接著往後算</td><td><a href="https://arxiv.org/abs/2611.00391" target="_blank" rel="noopener">arXiv 2611.00391</a></td></tr>
                   <tr><td>CONCUR</td><td>收幾個 session（離線）</td><td>像 TCP congestion control：依 cache 的訊號增減同時在跑的 session 數</td><td><a href="https://arxiv.org/abs/2601.22705" target="_blank" rel="noopener">arXiv 2601.22705</a></td></tr>
-                  <tr><td>BASIN</td><td>收幾個 session（線上）</td><td>依預測的 context 最大值與記憶體預算收 session；先收的先跑完；多的拒絕</td><td><a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">arXiv 2611.02543</a></td></tr>
+                  <tr><td>BASIN</td><td>收幾個 session（線上）</td><td>依預測的 context 最大值與記憶體預算收 session；放不下的先排隊，長期超載才拒收。排隊的和收進來的照同一個順位：先到的在前，預測的 context 小的往前調一些</td><td><a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">arXiv 2611.02543</a></td></tr>
                 </tbody>
               </table></div>
               <p id="i8-4"><b>Sandbox 的八個系統：SpecBox、Readie、TenonAgent、Ambar、YoloFS、Crab、DeltaBox、BunshinRL。</b>依第 6 章的三個問題排：cold start、閒置記憶體、狀態：</p>
@@ -1145,7 +1146,7 @@ Content-Type: application/json
                 <tbody>
                   <tr><td>SpecBox</td><td>Cold start</td><td>讀 model 串流的輸出，提早開 sandbox；不同的 tool 用不同的 sandbox 時，依過去的紀錄預測下一個要開哪一種</td><td><a href="https://arxiv.org/abs/2607.23933" target="_blank" rel="noopener">arXiv 2607.23933</a></td></tr>
                   <tr><td>Readie</td><td>Cold start</td><td>學出一小組啟動用的 snapshot，要用時複製最合適的一個</td><td><a href="https://arxiv.org/abs/2611.22171" target="_blank" rel="noopener">arXiv 2611.22171</a></td></tr>
-                  <tr><td>TenonAgent</td><td>閒置記憶體、OOM</td><td>釋放閒置 session 的 sandbox，需要時重建；每個 tool call 開始前先估伺服器的記憶體夠不夠再放行</td><td><a href="https://arxiv.org/abs/2611.00051" target="_blank" rel="noopener">arXiv 2611.00051</a></td></tr>
+                  <tr><td>TenonAgent</td><td>閒置記憶體、OOM</td><td>釋放閒置、又沒有 process 要留的 sandbox，需要時重建；每個 tool call 開始前先估伺服器的記憶體夠不夠再放行</td><td><a href="https://arxiv.org/abs/2611.00051" target="_blank" rel="noopener">arXiv 2611.00051</a></td></tr>
                   <tr><td>Ambar</td><td>閒置記憶體</td><td>依預期的閒置時間，把記憶體壓縮或搬到 CXL、SSD，並提早搬回</td><td><a href="https://arxiv.org/abs/2611.35212" target="_blank" rel="noopener">arXiv 2611.35212</a></td></tr>
                   <tr><td>YoloFS</td><td>狀態：undo</td><td>Write 先進暫存層，每個指令一個 snapshot，確認才寫入；檔案的存取權限可以邊跑邊調</td><td><a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">arXiv 2604.13536</a></td></tr>
                   <tr><td>Crab</td><td>狀態：checkpoint</td><td>用 eBPF（Linux kernel 裡觀察 system call 的機制）看每個 turn 對檔案與 process 的影響，有變動才存，趁等 model 時做</td><td><a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">arXiv 2604.28138</a></td></tr>
@@ -1191,7 +1192,7 @@ Content-Type: application/json
           <li><a class="rg-t" href="https://arxiv.org/abs/2605.22781" target="_blank" rel="noopener">DeltaBox: Millisecond-Scale Sandbox Checkpoint and Rollback for Stateful AI Agents</a><span class="rg-meta">arXiv 2605.22781 · 論文 · 2026</span></li>
           <li><a class="rg-t" href="https://arxiv.org/abs/2611.10453" target="_blank" rel="noopener">BunshinRL: Whole-Workspace Forking for Agentic Reinforcement Learning Rollouts</a><span class="rg-meta">arXiv 2611.10453 · 論文 · 2026</span></li>
         </ol>
-        <p class="rg-fn">本文範例的依據（2026-12 查詢）：<a href="https://gateway-api-inference-extension.sigs.k8s.io/guides/epp-configuration/config-text/" target="_blank" rel="noopener">Gateway API Inference Extension 的 EndpointPickerConfig</a>、<a href="https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.5/html/deploy_models_using_distributed_inference_with_llm-d/configuring-llm-scheduler" target="_blank" rel="noopener">Red Hat OpenShift AI 3.5 的 llm-d scheduler 設定</a>、<a href="https://docs.vllm.ai/projects/production-stack/en/vllm-stack-0.1.6/dev_guide/dev_api/router-logic.html" target="_blank" rel="noopener">vLLM production-stack 0.1.6 的 router logic</a>、<a href="https://agent-sandbox.sigs.k8s.io/docs/getting_started/overview/" target="_blank" rel="noopener">Kubernetes Agent Sandbox 的文件</a>。</p>
+        <p class="rg-fn">本文範例的依據（2026-12 查詢）：<a href="https://llm-d.ai/docs/architecture/router/configuration" target="_blank" rel="noopener">llm-d router 的 EndpointPickerConfig</a>、<a href="https://llm-d.ai/docs/architecture/router/scheduling" target="_blank" rel="noopener">llm-d router 怎麼合併分數</a>、<a href="https://docs.vllm.ai/projects/production-stack/en/vllm-stack-0.1.6/dev_guide/dev_api/router-logic.html" target="_blank" rel="noopener">vLLM production-stack 0.1.6 的 router logic</a>、<a href="https://agent-sandbox.sigs.k8s.io/docs/getting_started/overview/" target="_blank" rel="noopener">Kubernetes Agent Sandbox 的文件</a>。</p>
 
         <label class="readmark"><input type="checkbox" id="read-box"> 我讀完這一堂了（只存在你的瀏覽器）</label>
       </section>
@@ -1201,7 +1202,7 @@ Content-Type: application/json
         <a class="next" href="index.html"><span>回首頁 →</span>所有講次</a>
         <p class="pager-note">選讀：<a href="l13b.html">KV-cache Architectures</a></p>
       </nav>
-      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。算例沿用 <a href="l09.html">Inference Basics</a> 的設定（Llama 3 70B、2 張 H200），是算力用滿時的下限，不是量測值；設定檔與 request 的範例依 2026 年 12 月查到的文件，本文沒有實際部署。各系統的數字出自作者自己的實驗，原文連結在正文與〈查閱〉。來源：<a href="https://www.usenix.org/conference/osdi26/presentation/zhang-dingyan" target="_blank" rel="noopener">LMetric</a>、<a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a>、<a href="https://arxiv.org/abs/2603.13358" target="_blank" rel="noopener">PPD</a>、<a href="https://www.usenix.org/conference/nsdi26/presentation/luo" target="_blank" rel="noopener">Agentix</a>、<a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">InferCept</a>、<a href="https://arxiv.org/abs/2609.28870" target="_blank" rel="noopener">When Fancy Eviction Fails</a>、<a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">BASIN</a>、<a href="https://arxiv.org/abs/2611.22171" target="_blank" rel="noopener">Readie</a>、<a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">YoloFS</a>、<a href="https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.5/html/deploy_models_using_distributed_inference_with_llm-d/configuring-llm-scheduler" target="_blank" rel="noopener">llm-d scheduler 設定</a>、<a href="https://agent-sandbox.sigs.k8s.io/docs/getting_started/overview/" target="_blank" rel="noopener">Kubernetes Agent Sandbox</a>。</p>
+      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。算例沿用 <a href="l09.html">Inference Basics</a> 的設定（Llama 3.1 70B、2 張 H200），是算力用滿時的下限，不是量測值；設定檔與 request 的範例依 2026 年 12 月查到的文件，本文沒有實際部署。各系統的數字出自作者自己的實驗，原文連結在正文與〈查閱〉。來源：<a href="https://www.usenix.org/conference/osdi26/presentation/zhang-dingyan" target="_blank" rel="noopener">LMetric</a>、<a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a>、<a href="https://arxiv.org/abs/2603.13358" target="_blank" rel="noopener">PPD</a>、<a href="https://www.usenix.org/conference/nsdi26/presentation/luo" target="_blank" rel="noopener">Agentix</a>、<a href="https://arxiv.org/abs/2402.01869" target="_blank" rel="noopener">InferCept</a>、<a href="https://arxiv.org/abs/2609.28870" target="_blank" rel="noopener">When Fancy Eviction Fails</a>、<a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">BASIN</a>、<a href="https://arxiv.org/abs/2611.22171" target="_blank" rel="noopener">Readie</a>、<a href="https://arxiv.org/abs/2604.13536" target="_blank" rel="noopener">YoloFS</a>、<a href="https://llm-d.ai/docs/architecture/router/configuration" target="_blank" rel="noopener">llm-d router 的設定</a>、<a href="https://agent-sandbox.sigs.k8s.io/docs/getting_started/overview/" target="_blank" rel="noopener">Kubernetes Agent Sandbox</a>。</p>
     </div>
   </div>
 </main>

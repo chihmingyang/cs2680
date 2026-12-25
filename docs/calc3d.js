@@ -103,11 +103,11 @@ window.cs2680Solid = function (K) {
       frame: function (t, s) { return FRAMES.matmul(t, s.v); },
       events: function () { return EV; },
       say: function (t) {
-        var e = at(EV, t);
+        var e = Math.ceil(t - 1e-9);   /* 和圖上的片數同一個算法 */
         if (e === 0) return '只有 W：8,192 × 128，共 1,048,576 個參數。還沒有 token 進來，一次運算都沒有做。';
         if (e === 1) return '第 1 個 token 進來：它的 8,192 個數在右側由上到下排開，和 W 的一欄（圖上的一條直條）對應相乘再加總，得到上面結果的一格。整份 W 的每個參數都做一次乘、一次加，運算次數是參數數的 2 倍，約 210 萬次。';
         if (e === 2) return '第 2 個 token 用的是同一份 W，後面再多一片。W 沒有變大，兩片合計約 419 萬次，是一片的 2 倍。';
-        return '6 個 token 疊成 6 片，約 1,258 萬次運算。W 還是只有一份：方塊的厚度就是這份 W 用了幾次。';
+        return e + ' 個 token 疊成 ' + e + ' 片，約 ' + int(2 * e * MM.d * MM.k / 1e4) + ' 萬次運算。W 還是只有一份：方塊的厚度就是這份 W 用了幾次。';
       },
       aria: function (t) { return '矩陣乘法的立體圖，已經有 ' + Math.ceil(t - 1e-9) + ' 個 token。'; },
       x: function (t) { return t < 1 ? 110 : 330; },
@@ -184,14 +184,15 @@ window.cs2680Solid = function (K) {
       foot: '每份 weights 讀一次只用約 ' + n1(t * 8 / 256) + ' 次，遠低於 ridge 206：又回到 memory-bound'
     });
   };
+  /* says[k]：停在 k 的那一句；says.mid(v)：兩站之間的那一句，只看有沒有過 ridge，不寫數字，播放時才不會一直換 */
   function thickPlayer(name, EV, says, x, show) {
     return function (fig, bx) {
       return makePlayer(fig, bx, {
         glide: true, speed: 60, hold: 2600,
         frame: function (t, s) { return FRAMES[name](t, s.v); },
         events: function () { return EV; },
-        say: function (t) { return says[at(EV, t)]; },
-        aria: function (t) { return '立體圖，batch ' + Math.floor(t + 1e-9) + '。'; },
+        say: function (t) { var v = Math.floor(t + 1e-9); return t - v < 1e-6 && says[v] || says.mid(v); },
+        aria: function () { return '立體圖。'; },
         x: function (t) { return x(at(EV, t)); },
         show: function (t, s, api) { setYaw(api, s.v); show(t, api); }
       });
@@ -201,14 +202,21 @@ window.cs2680Solid = function (K) {
     1: 'Batch 1：一份 weights 讀進來，只給 1 個 token 用，薄得像一張紙，intensity 約 1。這就是只用到 0.5% 算力的那個情況。',
     32: 'Batch 32：weights 還是讀一份，厚度變成 32。右邊的 KV cache 從 1 份變成 32 份（圖上只畫 6 份），每一份還是一樣薄。',
     206: 'Batch 約 206：weights 那一塊的厚度碰到 ridge，讀這份 weights 和用它算一樣久。',
-    256: 'Batch 256：weights 的 intensity 是 256，過了 ridge。KV cache 要讀 256 份，每份還是只有約 8：batch 分攤不了它。'
+    256: 'Batch 256：weights 的 intensity 是 256，過了 ridge。KV cache 要讀 256 份，每份還是只有約 8：batch 分攤不了它。',
+    mid: function (v) {
+      return v < TH.RIDGE ? '碰到 ridge 206 之前：weights 還是讀一份，厚度就是 batch。KV cache 的份數跟著 batch 變多，每份還是一樣薄。' :
+        '過了 ridge 206：讀這份 weights 比用它算還快。KV cache 的份數還在跟著 batch 變多，每份還是一樣薄。';
+    }
   }, function (e) { return e === 32 ? 520 : 150; }, function (t, api) {
     api.set('t', 'batch ' + Math.floor(t + 1e-9));
   });
   CALCS.moe3 = thickPlayer('moe3', [32, 128, 256], {
     32: '32 個 token：dense 的厚度是 32。MoE 的每個 token 挑 8 個 expert，32 × 8 = 256 次分給 256 個 expert，每個平均 1 次。',
     128: '128 個 token：dense 的厚度是 128。MoE 的每個 expert 平均 4 次，256 份 weights 卻幾乎每一份都要讀進來。',
-    256: '256 個 token：dense 的厚度是 256，過了 ridge 206。MoE 的 256 份 weights 都要讀，每份平均只給 8 個 token 用，厚度只有 8，時間又花在讀。'
+    256: '256 個 token：dense 的厚度是 256，過了 ridge 206。MoE 的 256 份 weights 都要讀，每份平均只給 8 個 token 用，厚度只有 8，時間又花在讀。',
+    mid: function (v) {
+      return 'Dense 的厚度等於 token 數，' + (v < TH.RIDGE ? '還沒碰到' : '已經碰到') + ' ridge 206。MoE 的每個 expert 平均只分到 token 數的 1/32，薄得多。';
+    }
   }, function (e) { return e === 128 ? 520 : 150; }, function (t, api) {
     api.set('t', Math.floor(t + 1e-9) + ' 個 token');
   });
@@ -471,7 +479,7 @@ window.cs2680Solid = function (K) {
       { mid: [36, 66, 28], focus: [36, 66, 28], pitch: 24, big: 1.25, slot: [506, 170, 1], c: [300, 184] }
     ]
   };
-  var UNITS = [['dg-n-focus', 'Tensor Core', '矩陣乘法'], ['dg-n-a', '32 個 FP32 core', '其他運算'], ['dg-n-c', '64 KB registers', ''], ['dg-n-b', 'warp scheduler', '每 cycle 發 1 條指令']];
+  var UNITS = [['dg-n-focus', 'Tensor Core', '矩陣乘法'], ['dg-n-a', '32 個 FP32 core', '其他的加減乘除'], ['dg-n-c', '64 KB registers', ''], ['dg-n-b', 'warp scheduler', '每 cycle 發 1 條指令']];
   function gzDraw(d, k, P) {
     var i, j, o = [];
     if (k === 0) {
@@ -502,7 +510,7 @@ window.cs2680Solid = function (K) {
     UNITS.forEach(function (u, j) {
       var a = P(72, j * 40 + 8, 56);
       d.text(a[0] + 10, a[1] + 2, j === 0 ? 'dg-k' : 'dg-cb', u[1]);
-      if (u[2]) d.text(a[0] + 10, a[1] + 19, 'dg-c', u[2] + (big && j === 1 ? '（softmax 這類）' : ''));
+      if (u[2]) d.text(a[0] + 10, a[1] + 19, 'dg-c', u[2] + (big && j === 1 ? '（normalization 這類）' : ''));
     });
   }
   FRAMES.gpuzoom = function (t) {
@@ -510,7 +518,7 @@ window.cs2680Solid = function (K) {
     function op(v, fn) { if (v < 0.02) return; if (v > 0.99) { fn(); return; } d.raw('<g opacity="' + v.toFixed(2) + '">'); fn(); d.raw('</g>'); }
     function big(i, m) { return camAt(S[i].c[0], S[i].c[1], GZ.yaw, S[i].pitch, S[i].big * (m || 1), S[i].mid); }
     function slot(i) { return camAt(S[i].slot[0], S[i].slot[1], GZ.yaw, S[i].pitch, S[i].slot[2], S[i].mid); }
-    d.text(14, 22, 'dg-h', end || k >= 2 && f > 0 ? '從一張 GPU 走進一個 partition' : ['一張 H200：中間是 132 個 SM，兩側是 6 個 HBM stack', '走進一個 SM：4 個一樣的 partition', '走進一個 partition：4 種單元'][Math.round(t)]);
+    d.text(14, 22, 'dg-h', end || k >= 2 && f > 0 ? '從一張 GPU 走進一個 partition' : ['一張 H200：中間是 132 個 SM，兩側是 6 個 HBM stack', '走進一個 SM：4 個一樣的 partition', '走進一個 partition：主要的 4 種單元'][Math.round(t)]);
     if (!end && k < 2) {
       if (f > 0) {
         var p0 = big(k)(S[k].focus[0], S[k].focus[1], S[k].focus[2]);

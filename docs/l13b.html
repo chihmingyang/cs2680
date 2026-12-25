@@ -122,7 +122,7 @@
           <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>KV cache 的三個量：存的 bytes、每步讀的 bytes、attention 的運算量</h3>
             <div class="prose">
-              <p>「導讀」的例子裡，GPU 的記憶體滿了，算力卻閒著。要知道換哪一種 model 幫得上忙，得先把 KV cache 的成本拆開：存、讀、算，各有各的數字。這一章用同一個例子把三個數字各算一次：開放 model Llama 3 70B，跑在 2 張 H200（NVIDIA 的資料中心 GPU）上，每個 request 的 context 是 100K 個 token。Agent 呼叫一次 model 是一個 request，一個 agent 同一時間只有一個 request 在跑，所以下面算的「幾個 request」就是同時在跑的幾個 agent。後面每一章的做法都回到這三個數字比。</p>
+              <p>「導讀」的例子裡，GPU 的記憶體滿了，算力卻閒著。要知道換哪一種 model 幫得上忙，得先把 KV cache 的成本拆開：存、讀、算，各有各的數字。這一章用同一個例子把三個數字各算一次：開放 model Llama 3.1 70B，跑在 2 張 H200（NVIDIA 的資料中心 GPU）上，每個 request 的 context 是 100K 個 token。Agent 呼叫一次 model 是一個 request，一個 agent 同一時間只有一個 request 在跑，所以下面算的「幾個 request」就是同時在跑的幾個 agent。後面每一章的做法都回到這三個數字比。</p>
               <details class="gloss" id="n-pre">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂沿用的詞：prefill、decode、attention、KV cache、head、weights、GPU 的三個規格</span></summary>
                 <div class="gloss-body prose">
@@ -130,17 +130,17 @@
                     <thead><tr><th>詞</th><th>一句話</th><th>在哪一堂</th></tr></thead>
                     <tbody>
                       <tr><td>Prefill、decode</td><td>一個 request 的兩段。Prefill 一次算完送進來的整段 context（叫 prompt），決定第一個字多久出來（TTFT）。<strong>Decode 一步產生一個 token</strong>，回答有幾個 token 就跑幾步。</td><td>Inference Basics〈<a href="l09.html#i1-1">Next-token generation</a>〉</td></tr>
-                      <tr><td>Vector</td><td>Model 裡每個 token 是一串數字，叫它的 vector。Llama 3 70B 的 vector 長 8,192 個數。Model 是很多層疊起來的，vector 每經過一層就更新一次。</td><td>Inference Basics〈<a href="l09.html#i2-1">Embedding</a>〉</td></tr>
+                      <tr><td>Vector</td><td>Model 裡每個 token 是一串數字，叫它的 vector。Llama 3.1 70B 的 vector 長 8,192 個數。Model 是很多層疊起來的，vector 每經過一層就更新一次。</td><td>Inference Basics〈<a href="l09.html#i2-1">Embedding</a>〉</td></tr>
                       <tr><td>Attention</td><td>每一層裡讓 token 讀前面 token 的那個步驟。正在算的 token 拿自己的 query（它要找什麼）去比對前面每個 token 的 key，依比對的分數把它們的 value（比對上之後拿走的內容）加起來。</td><td>Inference Basics〈<a href="l09.html#i3-1">Query、Key、Value</a>〉</td></tr>
                       <tr><td>KV cache</td><td><strong>前面每個 token 在每一層的 key 和 value</strong>。算過一次就不會變，所以存起來，後面的 token 直接讀。</td><td>Inference Basics〈<a href="l09.html#i3-4">KV cache 的原理</a>〉</td></tr>
                       <tr><td>Head、KV head</td><td>每一層的 attention 分成好幾份平行做，每一份叫一個 head，各有自己的 query，所以也叫 query head。Key 和 value 不必每個 head 各存一份，可以幾個 head 共用；一層存幾份 key、value，就說它有幾個 KV head。</td><td>Inference Basics〈<a href="l09.html#i3-6">GQA</a>〉</td></tr>
-                      <tr><td>Weights</td><td>Model 訓練出來的參數，就是 model 本身。Llama 3 70B 每個參數存 2 bytes（BF16 格式），共 141 GB。</td><td>Inference Basics〈<a href="l09.html#i2-5">Weights 的大小</a>〉</td></tr>
+                      <tr><td>Weights</td><td>Model 訓練出來的參數，就是 model 本身。Llama 3.1 70B 每個參數存 2 bytes（BF16 格式），共 141 GB。</td><td>Inference Basics〈<a href="l09.html#i2-5">Weights 的大小</a>〉</td></tr>
                       <tr><td>GPU 的三個規格</td><td>容量：記憶體放得下幾 bytes。頻寬：每秒能從記憶體讀出幾 bytes。算力：每秒做幾次浮點運算（FLOP）。2 張 H200 合計：容量 282 GB，頻寬每秒 9.6 TB，算力每秒 1,978 TFLOP（1 TFLOP 是 10<sup>12</sup> 次）。</td><td>GPU Basics〈<a href="l10.html#i2-2">GPU 的三個規格</a>〉</td></tr>
                     </tbody>
                   </table></div>
                 </div>
               </details>
-              <p id="i1-1"><b>KV cache 的結構：每層、每個 token 一格 K、V。</b>Model 是很多層疊起來的，Llama 3 70B 有 80 層。每一層都有一個 attention：正在算的 token 去讀前面每一個 token 在這一層留下的資料，再決定要參考誰。正在算的 token 帶著一個 query，代表它要找什麼。前面的每個 token 留下兩份資料，key（K）和 value（V）：K 拿來和 query 比對，算出這個 token 相不相關的分數；V 是比對上之後拿走的內容。一個 token 的 K、V 算出來之後就不會再變，所以 engine（跑 model 的服務程式，例如 vLLM）把它們存在 GPU 記憶體裡，後面的 token 直接讀，不必重算。存起來的這些 K、V 就是 KV cache。</p>
+              <p id="i1-1"><b>KV cache 的結構：每層、每個 token 一格 K、V。</b>Model 是很多層疊起來的，Llama 3.1 70B 有 80 層。每一層都有一個 attention：正在算的 token 去讀前面每一個 token 在這一層留下的資料，再決定要參考誰。正在算的 token 帶著一個 query，代表它要找什麼。前面的每個 token 留下兩份資料，key（K）和 value（V）：K 拿來和 query 比對，算出這個 token 相不相關的分數；V 是比對上之後拿走的內容。一個 token 的 K、V 算出來之後就不會再變，所以 engine（跑 model 的服務程式，例如 vLLM）把它們存在 GPU 記憶體裡，後面的 token 直接讀，不必重算。存起來的這些 K、V 就是 KV cache。</p>
             <figure class="diagram" data-calc="kvgrow">
               <div class="scroll">
                 <svg viewBox="0 0 720 326" role="img" aria-label="立體圖，一個 request 的 KV cache 畫成一塊方塊，標題是寬是 token，高是層，深是一格佔的 bytes（K 和 V）。由下到上是 Layer 1、Layer 2、中間 76 層省略、Layer 79、Layer 80；由左到右是 t1 到 t8，最後的 t8 是新的 token，深紅色的一整片，每一層各一格。每一格的前半是 K，後半是 V。最上面一條紅色箭頭從 t1 到 t7，是產生 t8 這一步讀的範圍：每一層都把自己那一列從頭讀到尾。右邊註記：存的是 80 列乘 8 欄，全部留到 request 結束；每多一個 token，每一層都多一格，多出一整片。">
@@ -248,15 +248,15 @@
                 <div class="calc-foot"><output class="calc-out" aria-live="polite">第 3 步：每一層讀 7 格，存到 8 格。Token 越多，要存的和每一步要讀的一起變多。</output>
                   <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
               </div>
-              <figcaption>層數依 Llama 3 70B，共 80 層。後面各章的格子圖畫的是這塊的正面：一列一層，一欄一個 token。</figcaption>
+              <figcaption>層數依 Llama 3.1 70B，共 80 層。後面各章的格子圖畫的是這塊的正面：一列一層，一欄一個 token。</figcaption>
             </figure>
               <ul>
                 <li><b>存。</b><strong>每多一個 token，每一層都多一格，這些格子要留到 request 結束</strong>。</li>
                 <li><b>讀。</b>Model 產生回答時，一步產生一個 token，這個階段叫 decode。每一步，每一層都要把自己那一列從第一格讀到最後一格。</li>
               </ul>
-              <p id="i1-2"><b>每個 token 存的 bytes：決定 GPU 放得下幾個 request。</b>一格有多大，由 KV head 的數量和每個 head 的長度決定。Attention 把工作分給好幾個 head 平行做，其中存 K、V 的叫 KV head。Llama 3 70B 每一層有 8 個 KV head，每個的 K 和 V 各是 128 個數，每個數存 2 bytes（BF16 格式）：</p>
+              <p id="i1-2"><b>每個 token 存的 bytes：決定 GPU 放得下幾個 request。</b>一格有多大，由 KV head 的數量和每個 head 的長度決定。Attention 把工作分給好幾個 head 平行做，其中存 K、V 的叫 KV head。Llama 3.1 70B 每一層有 8 個 KV head，每個的 K 和 V 各是 128 個數，每個數存 2 bytes（BF16 格式）：</p>
               <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3 70B、2 張 H200</th></tr></thead>
+                <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3.1 70B、2 張 H200</th></tr></thead>
                 <tbody>
                   <tr><td>一格（一個 token、一層）</td><td class="eq">2 × KV head 數 × head 的長度 × 每個數的 bytes</td><td class="eq">2 × 8 × 128 × 2 = 4,096 bytes = 4 KiB</td></tr>
                   <tr><td>每個 token</td><td class="eq">一格 × 層數</td><td class="eq">4 KiB × 80 = 320 KiB</td></tr>
@@ -324,11 +324,11 @@
                   <text x="606" y="217" text-anchor="middle" class="dg-l">Prefill 13.8 秒裡的 6.6 秒</text>
                 </svg>
               </div>
-              <figcaption>這一章的例子：Llama 3 70B、2 張 H200、4 個 request 各 100K token。</figcaption>
+              <figcaption>這一章的例子：Llama 3.1 70B、2 張 H200、4 個 request 各 100K token。</figcaption>
             </figure>
               <p id="i1-5"><b>KV cache 公式的因子：每類做法縮的不同。</b>把上面「存」的三條式子乘在一起，一個 request 的 KV cache 是六個數相乘：</p>
               <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3 70B、100K token</th></tr></thead>
+                <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3.1 70B、100K token</th></tr></thead>
                 <tbody>
                   <tr><td>一個 request 的 KV cache</td><td class="eq">2 × 層數 × KV head 數 × head 的長度 × 每個數的 bytes × token 數</td><td class="eq">2 × 80 × 8 × 128 × 2 × 100,000 = 32.8 GB</td></tr>
                 </tbody>
@@ -475,7 +475,7 @@
             <h3><span class="idea-no">2</span>縮小每 token KV cache：GQA、MLA、CLA、YOCO</h3>
             <div class="prose">
               <p>這一章的四個做法有一個共同點：前面的 token 一個都沒有丟，<strong>每一步仍讀得到每一個 token，只是每個 token 佔的 bytes 變少</strong>。GQA 和 MLA 讓一格變小，在第 1 章的立體圖裡是切深度；CLA 和 YOCO 讓幾層共用同一列，是切高度。</p>
-              <p id="i2-1"><b>MQA 與 GQA：query head 共用 K、V。</b>每一層的 head 有兩種角色：拿 query 去比對的 query head，和存 K、V 的 KV head。MHA、GQA、MQA 三種做法只差在幾個 query head 配一份 K、V。Llama 3 70B 每一層有 64 個 query head：</p>
+              <p id="i2-1"><b>MQA 與 GQA：query head 共用 K、V。</b>每一層的 head 有兩種角色：拿 query 去比對的 query head，和存 K、V 的 KV head。MHA、GQA、MQA 三種做法只差在幾個 query head 配一份 K、V。Llama 3.1 70B 每一層有 64 個 query head：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>配法</th><th>每一層存幾份 K、V</th><th>每個 token 的 KV cache</th></tr></thead>
                 <tbody>
@@ -523,8 +523,8 @@
               <figcaption>數字依 DeepSeek-V2，是一個 token 在一層存的量。</figcaption>
             </figure>
               <p>圖上另外存的 64 個數，記的是這個 token 排在第幾個，這一小段不壓縮、原樣存。每一步讀的就是存著的這 576 個數，所以存的和讀的一起變小。</p>
-              <p>運算量沒有少，還多了一點：讀進來的每一格都要經過「展開」那一次矩陣運算才能用。這個交換在 decode 時划算：<strong>decode 卡在讀，算力閒著，拿多算一點換少讀很多</strong>。</p>
-              <p><strong>MLA 要從訓練就做進 model，現成的 model 不能改用</strong>；這和 quantization 不同，把每個數從 2 bytes 改成 1 byte 存，只是 engine 的一個開關。DeepSeek-V2 論文摘要的「KV cache 少 93.3%」，比的是 DeepSeek 自己的上一代 model，兩邊的大小和設定都不同。品質的比較在這篇論文的附錄：同一個 model 分別用 MHA 和 MLA 訓練，四個 benchmark 的分數沒有變差。</p>
+              <p>運算量沒有少，decode 時 attention 的運算還變成約 4 倍。展開用的矩陣可以先乘到 query 那一邊，結果一樣，所以 decode 時不必真的把每一格展開，直接拿 latent 和 query 算分數（Inference Basics〈<a href="l09.html#i6-2">MLA</a>〉）。但 latent 有 512 個數，一個 head 的 K 只有 128 個，每個 head 都要對整個 latent 算一次。Prefill 仍照上面說的展開一次，各個 head 只多算記位置的那一小段，約 1.25 倍。這個交換在 decode 時划算：<strong>decode 卡在讀，算力閒著，拿多算換少讀很多</strong>。</p>
+              <p><strong>MLA 要改 model 本身</strong>：從訓練就做進去，或把現成的 model <a href="https://arxiv.org/abs/2502.07864" target="_blank" rel="noopener">轉換之後再微調一段</a>。這和 quantization 不同，把每個數從 2 bytes 改成 1 byte 存，只是 engine 的一個開關。DeepSeek-V2 論文摘要的「KV cache 少 93.3%」，比的是 DeepSeek 自己的上一代 model，兩邊的大小和設定都不同。品質的比較在這篇論文的附錄：同一個 model 分別用 MHA 和 MLA 訓練，四個 benchmark 的分數沒有變差。</p>
               <p id="i2-3"><b>CLA：相鄰兩層共用，存減半、讀不變。</b><a href="https://arxiv.org/abs/2405.12981" target="_blank" rel="noopener">CLA</a>（cross-layer attention）縮的是列數：第 2 層不算自己的 K、V，直接讀第 1 層存的那一列；第 4 層讀第 3 層的，以此類推。每一層仍然用自己的 query 去比對，只是比對的對象是借來的（下圖中間）：</p>
             <figure class="diagram">
               <div class="scroll">
@@ -702,19 +702,19 @@
               <figcaption>用 8 層、10 個 token 畫，一列是一層；YOCO 在下一節講。</figcaption>
             </figure>
               <p>套到第 1 章的例子：要存的列數少一半，一個 request 從 32.8 GB 變成 16.4 GB，放得下的 request 多一倍。每一步要讀的 bytes 卻沒有變。每一層還是各做一次 attention，各要把一整列從記憶體讀一遍；兩層共用的那一列，第二層用的時候還是要再讀一次。CLA 的論文自己也寫明，這個做法對 decode 時 attention 的時間沒有直接的幫助。所以<strong>記憶體放不下時 CLA 有用；嫌 decode 慢時它沒有用</strong>。</p>
-              <p>論文在 30 億參數的 model 上從頭訓練兩個版本來比：兩層共用、KV cache 只有一半的那個，預測下一個 token 的準確度沒有變差。三層、四層共用一份的結果就比兩層差。</p>
+              <p>論文在 30 億參數、每層只有一份 K、V 的 model（MQA）上，從頭訓練兩個版本來比：兩層共用、KV cache 再少一半的那個，預測下一個 token 的準確度沒有明顯變差。三層、四層共用一份的結果就比兩層差。</p>
               <p id="i2-4"><b>YOCO：只存一列 global KV，上半共用。</b><a href="https://arxiv.org/abs/2405.05254" target="_blank" rel="noopener">YOCO</a>（You Only Cache Once）把共用推到底。Model 切成上下兩半。下半的每一層改用 cache 大小固定的做法，例如第 3 章的 sliding window，只讓 token 讀最近 1,024 個 token，所以下半的 cache 不隨 context 成長。下半算完之後，每個 token 只產生一份 K、V，存成一列，叫 global KV。上半的每一層都不存自己的，全部讀這一列（上圖右）。套到 80 層、100K token 的例子（本文的換算）：</p>
               <ul>
                 <li><b>存。</b>80 列變成 1 列，32.8 GB 變成 0.4 GB，再加下半固定的約 0.2 GB。</li>
                 <li><b>讀。</b>上半的 40 層各把那一列讀一遍，是原本的一半。</li>
                 <li><b>算。</b>Decode 大約一半：讀幾格就算幾次，讀的少一半，算的也少一半。<strong>Prefill 省得最多</strong>：prompt 的 token 只要跑完下半，那一列 global KV 就有了，上半只替要輸出的 token 跑；而下半每個 token 只讀一小段，運算量不隨長度的平方成長。論文在 30 億參數的 model 上量到，512K token 的 prefill，同樣大小、每一層各存一份 K、V 的 model 要 180 秒，YOCO 不到 6 秒，快 30 倍以上。</li>
               </ul>
-              <p>代價是下半的層看不到遠處，上半的層也不能各有各的 K、V。這個想法後來進了大 model：DeepSeek 2026 年 9 月的 model <a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash</a> 也是由一層算出 global KV、後面的層重用（它和 DeepSeek-V4 都在第 5 章）。</p>
+              <p>代價是下半的層看不到遠處，上半的層也不能各有各的 K、V。這個想法後來進了大 model：DeepSeek 2026 年 9 月的 model <a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash</a> 的上半也是由一層算出 global KV、後面的層重用；下半也存了三列同樣的 global KV，每一列給 6 層共用（它和 DeepSeek-V4 都在第 5 章）。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>做法</th><th>存</th><th>每一步讀</th><th>算</th><th>放棄什麼</th></tr></thead>
                 <tbody>
                   <tr><td>GQA<br><small>64 份 → 8 份</small></td><td><strong>÷ 8</strong></td><td>÷ 8</td><td>不變</td><td>KV head 太少時品質會掉。</td></tr>
-                  <tr><td>MLA<br><small>每格 32,768 個數 → 576 個</small></td><td><strong>約 ÷ 57</strong></td><td>約 ÷ 57</td><td>略增</td><td>每讀一格要多算一次展開；要從訓練做起。</td></tr>
+                  <tr><td>MLA<br><small>每格 32,768 個數 → 576 個</small></td><td><strong>約 ÷ 57</strong></td><td>約 ÷ 57</td><td>Decode 約 × 4，prefill 約 × 1.25</td><td>Decode 時要多算；要改 model 本身，不是 engine 的開關。</td></tr>
                   <tr><td>CLA<br><small>兩層共用</small></td><td>÷ 2</td><td><strong>不變</strong></td><td>不變</td><td>兩層只能用同一份 K、V；共用超過兩層品質變差。</td></tr>
                   <tr><td>YOCO</td><td>約 ÷ 層數</td><td>約 ÷ 2</td><td>Decode 約 ÷ 2，<strong>prefill 降更多</strong></td><td>下半的層沒有完整的 attention。</td></tr>
                 </tbody>
@@ -990,7 +990,7 @@
                   <tr><td>3</td><td>key (0.6, 0.8)，value 9</td><td>(10.4, 14.2)</td><td>10.4 × 1 + 14.2 × 0 = 10.4</td></tr>
                 </tbody>
               </table></div>
-              <p>前兩筆的 key 各用 state 的一個位置，互不重疊，所以表上前兩列讀到的都是第一筆原本的 value。第三筆的 key 沒有空的位置可用，只能和前面的疊在一起；它寫進去之後，同一個 key 讀到的就不再是原本的 value（最後一列）。<strong>State 有幾個數，最多就乾淨地記幾筆</strong>。</p>
+              <p>前兩筆的 key 各用 state 的一個位置，互不重疊，所以表上前兩列讀到的都是第一筆原本的 value。第三筆的 key 沒有空的位置可用，只能和前面的疊在一起；它寫進去之後，同一個 key 讀到的就不再是原本的 value（最後一列）。<strong>Key 有幾個數（這裡是 2 個），最多就乾淨地記幾筆</strong>。</p>
               <p>實際的 model 裡，<a href="https://arxiv.org/abs/2510.26692" target="_blank" rel="noopener">Kimi Linear</a>（2025）的每個 head 有一塊 state，key 的長度是 128，寫進去互不干擾的 key 最多 128 個。Context 有十萬個 token 時，絕大多數的內容只能以混在一起的形式留著。近幾年的改進（Mamba、Kimi Linear 都是）改的是更新的規則：讓 model 學會哪些內容該淡掉、哪些該覆寫，把有限的容量留給重要的東西。容量本身沒有變大。</p>
               <p id="i4-3"><b>Hybrid：幾層 state 配一層 attention。</b>所以<strong>只靠固定 state 的 model，做不好「回頭一字不差地查一段」的工作</strong>。Kimi Linear 的論文也這樣寫：state 的容量有限，長 context 的檢索是純 linear attention 最主要的瓶頸。實際在用的 model 因此把兩種層排在一起，叫 hybrid：大部分的層用固定的 state，每隔幾層留一層完整的 attention（每個 token 都存、都讀，和第 3 章的 global 層一樣），精確回頭查的工作交給它。第 3 章的 local 與 global 混用省的那些層用的是 window，這裡用的是 state；下面說 hybrid，專指這一種。Kimi Linear 是 3 層 linear attention 配 1 層完整的 attention，Qwen3-Next 也是 3 比 1：</p>
             <figure class="diagram">
@@ -1129,7 +1129,7 @@
                   <tr><td>Context 4K 到 16K</td><td>Prefill 速度</td><td><strong>差不多</strong></td></tr>
                 </tbody>
               </table></div>
-              <p>6 倍比第一列 decode 的 2 倍多大，是因為它把多跑的 request 也算進去。短 context 看不到差別，是因為這時 attention 的運算本來就只佔一小部分（第 1 章：prompt 是 10K 時不到一成）。</p>
+              <p>6 倍比第一列 decode 的 2 倍多大，是因為它把多跑的 request 也算進去。短 context 為什麼看不到差別，論文沒有說。本文的推論是這時 attention 還不是運算的大宗：照第 1 章的算法，它在 4K 時佔對照組全部運算的一成多，16K 時也不到四成。這比第 1 章的 Llama 3.1 70B 高，因為對照組是 MoE，每個 token 只算其中約 30 億個參數，attention 以外的運算少得多。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>做法</th><th>存</th><th>每一步讀</th><th>算</th><th>放棄什麼</th></tr></thead>
                 <tbody>
@@ -1230,7 +1230,7 @@
               <figcaption>數字取自 NSA 論文的表。</figcaption>
             </figure>
               <p>Decode 的時間花在讀。讀 KV cache 的那一項少讀幾倍，它佔的時間就少幾倍；讀 weights 的那一項不變。Prefill 的 attention 運算也同樣變少。</p>
-              <p>回到「導讀」的例子。換成有 sparse attention 的 model，長 context 的 decode 和 prefill 都會變快，每個 token 的運算成本也變低。<strong>記憶體放不下的問題卻原封不動</strong>：每個 agent 的 KV 還是整份放在 GPU 上。</p>
+              <p>回到「導讀」的例子。換成有 sparse attention 的 model，長 context 的 decode 和 prefill 都會變快，每個 token 的運算成本也變低。<strong>記憶體放不下的問題，sparse attention 卻幫不上</strong>：每個 agent 的 KV 還是整份放在 GPU 上。</p>
               <p id="i5-3"><b>Sparse attention 的品質：要找的資訊越分散，越早出問題。</b>每一步只讀 k 個，沒挑中的 token 對這一步就等於不存在。Index 挑漏了，答案就錯。<a href="https://arxiv.org/abs/2504.17768" target="_blank" rel="noopener">The Sparse Frontier</a>（2025）量的就是這個代價。它拿 9 個現成的開放 model，不重新訓練、直接套上 6 種 sparse 的做法，跑 9 種任務，context 最長到 128K。會不會出問題主要看任務：</p>
             <figure class="diagram">
               <div class="scroll">
@@ -1275,9 +1275,9 @@
               </div>
               <figcaption>數字取自 The Sparse Frontier 論文，是 context 16K、32K、64K 合起來的結果。</figcaption>
             </figure>
-              <p>另一個發現和 k 怎麼定有關。Context 越長，可以只讀越小的比例；但要讓任務的表現和讀全部時差得一樣少，要讀的格數仍然得跟著 context 慢慢增加。所以固定的 k 對長 context 會偏少。DeepSeek-V3.2 的 k 就是固定的：context 是 1M 時，每一步只讀其中的 0.2%。</p>
-              <p>這篇研究測的是套在現成 model 上的做法。NSA 和 DeepSeek-V3.2 是連 index 一起訓練的，兩篇論文都報告品質和完整的 attention 差不多，但評估的任務是作者自己挑的。本文的判斷是：<strong>驗收有 sparse attention 的 model 時，一定要放「答案分散在很多處」的題目</strong>，例如要 agent 列出整個 repo 裡所有呼叫某個函式的地方；只測單點的問答，看不出問題。</p>
-              <p id="i5-4"><b>Token 的壓縮：DeepSeek-V4 把存的也降下來。</b><a href="https://arxiv.org/abs/2606.19348" target="_blank" rel="noopener">DeepSeek-V4</a>（2026 年 4 月）在 sparse attention 前面加一步：<strong>把相鄰幾個 token 的 KV 併成一格再存</strong>，縮的是第 1 章公式裡的 token 數。它有 Pro 與 Flash 兩個大小，下面用比較大的 V4-Pro 的數字。Model 裡有兩種層交替排：</p>
+              <p>另一個發現和 k 怎麼定有關。Context 越長，可以只讀越小的比例；但要讓任務的表現和讀全部時差得一樣少，要讀的格數仍然得跟著 context 慢慢增加。所以固定的 k 對長 context 會偏少。DeepSeek-V3.2 的 k 就是固定的：context 到它的上限 128K 時，每一步只讀其中的 1.6%。</p>
+              <p>這篇研究測的是套在現成 model 上的做法。NSA 和 DeepSeek-V3.2 是連 index 一起訓練的，兩篇論文都報告品質和完整的 attention 差不多，DeepSeek-V3.2 那篇還引了第三方的長 context 測試；但這些任務不一定像你的工作。本文的判斷是：<strong>驗收有 sparse attention 的 model 時，一定要放「答案分散在很多處」的題目</strong>，例如要 agent 列出整個 repo 裡所有呼叫某個函式的地方；只測單點的問答，看不出問題。</p>
+              <p id="i5-4"><b>Token 的壓縮：DeepSeek-V4 把存的也降下來。</b><a href="https://arxiv.org/abs/2606.19348" target="_blank" rel="noopener">DeepSeek-V4</a>（2026 年 4 月）在 sparse attention 前面加一步：<strong>把相鄰幾個 token 的 KV 併成一格再存</strong>，縮的是第 1 章公式裡的 token 數。它有 Pro 與 Flash 兩個大小，下面講的是比較大的 V4-Pro，它有兩種層交替排：</p>
               <ul>
                 <li><b>每 4 個 token 併成一格的層，論文叫 CSA。</b>格子還是多，所以再用 index 挑 top-k 格來讀，k 是 1,024。</li>
                 <li><b>每 128 個 token 併成一格的層，論文叫 HCA。</b>1M 個 token 只剩約 7,800 格，少到每一步可以全部讀，不必挑。</li>
@@ -1329,13 +1329,13 @@
               </div>
               <figcaption>示意圖，格子的寬度沒有照比例。</figcaption>
             </figure>
-              <p>結果是 context 有 1M 時，V4-Pro 的 KV cache 是 DeepSeek-V3.2 的 10%，產生一個 token 的運算量也只剩四分之一多（論文摘要的數字，在這一章最後的表）。代價有三個。<strong>併格是有損的</strong>：論文自己的檢索測試裡，context 在 128K 以內時結果穩定，超過之後看得出下降。架構變複雜：作者在結論寫了這一點，並打算之後精簡。Cache 不再是「每個 token 一格」，engine 要專門支援（第 6 章）。</p>
-              <p>2026 年 9 月的 <a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash</a> 把三個因子一起縮：token 併格，一層算出的 KV 給後面的層共用（第 2 章 YOCO 的想法），每個數只用半個 byte 存。它每個 token 的 KV cache 不到 1 KiB，是第 1 章 Llama 3 70B 的 320 KiB 的三百多分之一（各 model 的數字在這一頁最後的〈查閱〉）。</p>
+              <p>結果是 context 有 1M 時，V4-Pro 的 KV cache 是 DeepSeek-V3.2 的 10%，產生一個 token 的運算量也只剩四分之一多（論文摘要的估算，在這一章最後的表）。代價有三個。<strong>併格是有損的</strong>，一格裡分不出單獨的 token；論文自己的檢索測試裡，context 超過 128K 之後結果看得出下降，但沒有拆開多少是併格造成的。架構變複雜：作者在結論寫了這一點，並打算之後精簡。Cache 不再是「每個 token 一格」，engine 要專門支援（第 6 章）。</p>
+              <p>2026 年 9 月的 <a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash</a> 把三個因子一起縮：token 併格，一層算出的 KV 給後面的層共用（第 2 章 YOCO 的想法），每個數只用半個 byte 存。它每個 token 的 KV cache 不到 1 KiB，是第 1 章 Llama 3.1 70B 的 320 KiB 的三百多分之一（各 model 的數字在這一頁最後的〈查閱〉）。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>做法</th><th>存</th><th>每一步讀</th><th>算</th><th>放棄什麼</th></tr></thead>
                 <tbody>
                   <tr><td>Sparse attention<br><small>DeepSeek-V3.2、NSA</small></td><td><strong>不變，還多一份 index 的 key</strong></td><td>大幅下降</td><td>大幅下降</td><td>沒挑中的 token 這一步讀不到；資訊分散的任務最先出問題。</td></tr>
-                  <tr><td>Token 併格加 sparse<br><small>DeepSeek-V4-Pro</small></td><td><strong>V3.2 的 10%</strong></td><td>下降</td><td>V3.2 的 27%</td><td>併過的格子是有損的；架構複雜，engine 要專門支援。</td></tr>
+                  <tr><td>Token 併格加 sparse<br><small>DeepSeek-V4-Pro</small></td><td><strong>V3.2 的 10%</strong></td><td>下降</td><td>1M 時整個 model 是 V3.2 的 27%</td><td>併過的格子是有損的；架構複雜，engine 要專門支援。</td></tr>
                 </tbody>
               </table></div>
             </div>
@@ -1344,7 +1344,7 @@
             <h3><span class="idea-no">6</span>選 model 與 engine：從瓶頸找到要縮的量</h3>
             <div class="prose">
               <p>架構是 model 的作者決定的，你改不了。<strong>你能決定的是選哪個 model、用哪個 engine 跑</strong>。這一章把第 1 章的三個量和第 2 到 5 章的做法，接到這兩個決定上。</p>
-              <p id="i6-1"><b>瓶頸與存、讀、算的對應：先看 GPU 哪個規格滿了。</b><strong>同一個「省 KV cache」的 model，對不同的瓶頸可能完全沒有用</strong>。先從監控看是哪一種症狀，再找縮對那個量的做法：</p>
+              <p id="i6-1"><b>瓶頸與存、讀、算的對應：先看 GPU 哪個規格滿了。</b><strong>同一個「省 KV cache」的 model，對不同的瓶頸可能完全沒有用</strong>。Weights 放不進你的 GPU 的 model 不用比；剩下的，從監控看是哪一種症狀，找縮對那個量的做法：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>看到的症狀</th><th>要縮的量</th><th>有用的做法</th><th>沒有用的做法</th></tr></thead>
                 <tbody>
@@ -1353,34 +1353,45 @@
                   <tr><td>長 prompt 的第一個字要等很久。</td><td>算<br><small>算力滿了</small></td><td>Sparse attention、local 與 global 混用、hybrid、YOCO、token 併格。</td><td><strong>GQA、MLA：運算量沒有少</strong>。</td></tr>
                 </tbody>
               </table></div>
-              <p>「導讀」的團隊滿的是容量，是第一列。三句話裡，「KV cache 少 93%」的 MLA 和「快 6 倍」的 hybrid 都縮了存的量；「每產生一個 token 只讀 2,048 個 token」的 sparse attention 落在「沒有用」那一欄。</p>
-              <p><strong>換 model 之前，有兩件不必換 model 的事要先做</strong>。第一列先試 FP8 的 KV cache：每個數從 2 bytes 改成 1 byte 存，現成的 model 加一個啟動參數就有，同樣的記憶體放得下兩倍的 token（Quantization〈<a href="l14.html#i6-2">FP8 KV cache</a>〉）。第三列先確認 prefix cache 有沒有命中。Prefix cache 是 engine 把上一個 request 的 KV cache 留著，下一個 request 的開頭和它一樣時直接拿來用；命中的那一段整個跳過 prefill，比任何架構省得都多（Batching &amp; Scheduling〈<a href="l12.html#i6">Prefix cache</a>〉）。這兩件事換了 model 之後照樣可以疊上去。</p>
+              <p>「導讀」的三句話照這個順序走一遍。「KV cache 少 93%」的 DeepSeek-V2 和「每產生一個 token 只讀 2,048 個 token」的 DeepSeek-V3.2，官方放出來的 weights 都放不進例子裡的兩張 H200，不用再比；放得進的是「快 6 倍」的 Kimi Linear。這個團隊滿的是容量，看第一列：Kimi Linear 是 hybrid，在「有用」那一欄。只看做法的話，MLA 也在「有用」那一欄；sparse attention 少讀但不少存，在「沒有用」那一欄。</p>
+              <p><strong>換 model 之前，有兩件不必換 model 的事要先做</strong>。第一列先試 FP8 的 KV cache：每個數從 2 bytes 改成 1 byte 存，現成的 model 加一個啟動參數就能試，同樣的記憶體放得下兩倍的 token，上線前先拿自己的任務量品質（Quantization〈<a href="l14.html#i6-2">FP8 KV cache</a>〉）。第三列先確認 prefix cache 有沒有命中。Prefix cache 是 engine 把上一個 request 的 KV cache 留著，下一個 request 的開頭和它一樣時直接拿來用；命中的那一段整個跳過 prefill，比任何架構省得都多（Batching &amp; Scheduling〈<a href="l12.html#i6">Prefix cache</a>〉）。換了 model 之後，這兩件事要重新確認：有的 model 本來就用更少的 bytes 存，不能再省一次；prefix cache 能接的位置也可能變少（這一章最後一節）。</p>
               <p id="i6-2"><b>config.json 的欄位：看出一個 model 縮了哪個因子。</b>Model 的介紹文字會寫「efficient attention」「long-context optimized」，從這些形容詞看不出它動了哪個量。開放 model 在 Hugging Face 的頁面上都有一個 config.json，裡面的欄位是確定的：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>欄位</th><th>有這個欄位代表</th><th>例子</th></tr></thead>
                 <tbody>
-                  <tr><td><code>num_key_value_heads</code></td><td>KV head 的數量。比 <code>num_attention_heads</code> 小就是 GQA。</td><td>Llama 3 70B：8</td></tr>
+                  <tr><td><code>num_key_value_heads</code></td><td>KV head 的數量。比 <code>num_attention_heads</code> 小就是 GQA。</td><td>Llama 3.1 70B：8</td></tr>
                   <tr><td><code>kv_lora_rank</code>、<code>qk_rope_head_dim</code></td><td>MLA：latent 的長度與記位置的長度。</td><td>DeepSeek-V3.2：512、64</td></tr>
-                  <tr><td><code>sliding_window</code>、<code>layer_types</code></td><td>Sliding window 的 W，以及哪幾層是 local。</td><td>gpt-oss-120b：128，local 與 global 交替</td></tr>
+                  <tr><td><code>sliding_window</code>、<code>layer_types</code></td><td>Sliding window 的 W，以及哪幾層是 local。同時寫著 <code>use_sliding_window: false</code> 就是沒有開。</td><td>gpt-oss-120b：128，local 與 global 交替</td></tr>
                   <tr><td><code>full_attention_interval</code></td><td>Hybrid：每幾層才有一層完整的 attention。</td><td>Qwen3-Next：4</td></tr>
                   <tr><td><code>index_topk</code>、<code>index_head_dim</code></td><td>Sparse attention：k，以及 index 用的 key 的長度。</td><td>DeepSeek-V3.2：2048、128</td></tr>
                 </tbody>
               </table></div>
-              <p>有了這些欄位，<strong>每個 token 的 KV cache 可以自己算，不必等別人量</strong>。下面這段 Python 把這一堂的幾條式子寫成一個函式：</p>
-<figure class="file"><figcaption>從 config.json 算每個 token 的 KV cache（本文的範例；欄位值依各 model 官方的 config.json，2026-11 查詢；輸出是實際跑出來的）</figcaption><pre><code class="lang-python">def kv_bytes_per_token(cfg, bytes_per_number=2):          # 2 = BF16
+              <p>有了這些欄位，<strong>每個 token 的 KV cache 可以自己算，不必等別人量</strong>。下面這段 Python 把這一堂的幾條式子寫成一個函式。它只認得上表的欄位。程式開頭列的 4 個欄位也會改存的量（例如 DeepSeek-V4 用 <code>compress_ratios</code> 記幾個 token 併一格），函式沒有算，遇到就報錯；別的新欄位它認不出來，要自己先確認，再信它的數字：</p>
+<figure class="file"><figcaption>從 config.json 算每個 token 的 KV cache（本文的範例；欄位值依各 model 官方的 config.json，2026-12 查詢；輸出是實際跑出來的）</figcaption><pre><code class="lang-python">NOT_COVERED = {"compress_ratios", "linear_attn_config",
+               "sliding_window_pattern", "hybrid_override_pattern"}
+
+def kv_bytes_per_token(cfg, bytes_per_number=2):          # 2 = BF16
+    cfg = cfg.get("text_config", cfg)                     # 圖文 model 多包一層
+    if NOT_COVERED &amp; cfg.keys():                          # 開頭那 4 個欄位：沒有算，停下來
+        raise ValueError(f"這個函式沒算到：{NOT_COVERED &amp; cfg.keys()}")
     layers = cfg["num_hidden_layers"]
     if "kv_lora_rank" in cfg:                             # MLA：存 latent 與位置
         per_layer = cfg["kv_lora_rank"] + cfg["qk_rope_head_dim"]
         per_layer += cfg.get("index_head_dim", 0)         # sparse attention：index 的 key
         return per_layer * layers * bytes_per_number
-    if "layer_types" in cfg:                              # sliding window：只算讀全部 token 的層
-        layers = cfg["layer_types"].count("full_attention")
-    if "full_attention_interval" in cfg:                  # hybrid：每幾層才有一層存 KV
-        layers //= cfg["full_attention_interval"]
-    return 2 * layers * cfg["num_key_value_heads"] * cfg["head_dim"] * bytes_per_number
+    if "layer_types" in cfg:                              # 每層的類型：只算讀全部 token 的層
+        types = cfg["layer_types"]
+        layers = types.count("full_attention") + types.count("attention")
+    elif "full_attention_interval" in cfg:                # hybrid：每幾層才有一層存 KV
+        layers = int(layers / cfg["full_attention_interval"])
+    elif cfg.get("sliding_window") and cfg.get("use_sliding_window", True):
+        layers = 0                                        # 每層都是 sliding window：不再成長
+    head_dim = cfg.get("head_dim") or int(cfg["hidden_size"] / cfg["num_attention_heads"])
+    return 2 * layers * cfg["num_key_value_heads"] * head_dim * bytes_per_number
 
 configs = {
-    "Llama 3 70B":    {"num_hidden_layers": 80, "num_key_value_heads": 8, "head_dim": 128},
+    "Llama 3.1 70B":  {"num_hidden_layers": 80, "num_key_value_heads": 8,
+                       "hidden_size": 8192, "num_attention_heads": 64},
     "DeepSeek-V3.2":  {"num_hidden_layers": 61, "kv_lora_rank": 512, "qk_rope_head_dim": 64,
                        "index_topk": 2048, "index_head_dim": 128},
     "gpt-oss-120b":   {"num_hidden_layers": 36, "num_key_value_heads": 8, "head_dim": 64,
@@ -1394,23 +1405,23 @@ for name, cfg in configs.items():
     print(f"{name:15s} {b / 1024:6.1f} KiB/token   100K token = {b * 100_000 / 1e9:5.1f} GB")
 
 # 輸出
-# Llama 3 70B      320.0 KiB/token   100K token =  32.8 GB
+# Llama 3.1 70B    320.0 KiB/token   100K token =  32.8 GB
 # DeepSeek-V3.2     83.9 KiB/token   100K token =   8.6 GB
 # gpt-oss-120b      36.0 KiB/token   100K token =   3.7 GB
 # Qwen3-Next-80B    24.0 KiB/token   100K token =   2.5 GB</code></pre></figure>
               <p>這個數字只是「存」那一格，而且只算跟著 context 成長的部分：sliding window 的層和固定的 state 另外各佔一筆固定的量。讀和算要回到前面各章的表去填；品質要自己拿任務測。</p>
               <p id="i6-3"><b>Engine 的支援：PagedAttention 的前提不成立。</b>Engine 管 KV cache 的方法是 PagedAttention：把記憶體切成固定大小的 block，每個 block 放固定個數的 token（Batching &amp; Scheduling〈<a href="l12.html#i5-2">PagedAttention</a>〉）。這個設計的前提，是每個 token 在每一層都佔一樣大的一格。這一堂的做法多半不符合這個前提：local 層只留最近 W 個，固定 state 的層是每個 request 一塊，併格的層是 4 個或 128 個 token 才一格。Engine 要替每一種層各配一套管法。</p>
-              <p>以 vLLM 為例（依它 2026 年 12 月的設計文件）：它把 model 的層依類型分組，各組用自己的規則配 block，全部共用同一個 block pool。文件自己寫這個功能還在早期：目前一個 model 只處理兩種類型，其中一種必須是完整的 attention。DeepSeek-V4 的層不只兩種，vLLM 在它發表時另外寫了專用的支援，啟動時要多給幾個參數：</p>
-<figure class="file"><figcaption>vLLM 跑 DeepSeek-V4 的啟動參數（節錄自 vLLM 2026-04-24 的說明，其餘參數省略；本文沒有實際跑過，註解是本文加的）</figcaption><pre><code class="lang-text">$ docker run --gpus all ... vllm/vllm-openai:deepseekv4-cu130 \
-    deepseek-ai/DeepSeek-V4-Pro \
+              <p>以 vLLM 為例（v0.35.0，2026 年 12 月）：它把 model 的層依類型分組，各組用自己的規則配 block，全部共用同一個 block pool。DeepSeek-V4 在<a href="https://docs.vllm.ai/en/v0.35.0/models/supported_models/" target="_blank" rel="noopener">支援清單</a>上。下面跑的是較小的 V4-Flash，它的層有三種：第 5 章的 CSA 和 HCA，加上最前面兩層只有 sliding window、不併格；啟動時要多給幾個參數：</p>
+<figure class="file"><figcaption>vLLM 跑 DeepSeek-V4 的啟動參數（節錄自 vLLM 的<a href="https://recipes.vllm.ai/deepseek-ai/DeepSeek-V4-Flash" target="_blank" rel="noopener">官方 recipe</a>，2026-12 查，其餘參數省略；本文沒有實際跑過，註解是本文加的）</figcaption><pre><code class="lang-text">$ vllm serve deepseek-ai/DeepSeek-V4-Flash ... \
     --kv-cache-dtype fp8 \
       ← KV cache 用 FP8 存
     --block-size 256 \
       ← 一個 block 對應 256 個 token 的位置：
         4 個併一格的層放 64 格，128 個併一格的層放 2 格
-    --attention_config.use_fp4_indexer_cache=True
-      ← sparse attention 的 index 用 4 bit 存</code></pre></figure>
-              <p>所以<strong>選新架構的 model 之前，先查 engine 的官方文件或 release note 有沒有列出它</strong>，以及支援到什麼程度。</p>
+    --attention_config.indexer_kv_dtype mxfp4
+      ← sparse attention 的 index 用 4 bit 存；要 B200 這類 Blackwell GPU，
+        H200 會報錯，拿掉這一行就用 FP8 存</code></pre></figure>
+              <p>所以<strong>選新架構的 model 之前，先查 engine 的支援清單或 release note 有沒有列出它</strong>，以及支援到什麼程度。</p>
               <p id="i6-4"><b>Prefix cache 與新架構：能接著用的位置變少。</b>Agent 每一步都重送整段 context，靠上面說的 prefix cache 跳過重複那一段的 prefill（Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉）。在「每個 token 一格」的 KV cache 上，這件事很單純：新 request 的開頭和舊的相同到第幾個 token，就從那一格接下去。這一堂的幾種結構不一定接得到那裡：舊的 request 讀過相同的那一段之後，還會繼續往後讀，留下來的是讀到最後的樣子。假設相同的有 11 個 token：</p>
             <figure class="diagram">
               <div class="scroll">
@@ -1503,16 +1514,16 @@ for name, cfg in configs.items():
               <figcaption>示意：W、併格、存快照的間隔都畫成 4 個 token；依 vLLM 與 DeepSeek-V4 的文件整理。</figcaption>
             </figure>
               <p>併格的層另外留著的最近 128 個 token 原樣 KV（第 5 章），情形和 sliding window 那一列一樣：沒有另外存下來，就得在命中之後重算。</p>
-              <p>本文的判斷是：替 agent 選 model 時，每個 token 的 KV cache 只是第一個要比的數字。換了架構之後，<strong>prefix cache 的 hit rate，和命中之後的 TTFT，要在自己的流量上重新量一次</strong>（指標的量法在 Batching &amp; Scheduling〈<a href="l12.html#i2">Serving 的指標</a>〉）。</p>
+              <p>本文的判斷是：替 agent 選 model 時，weights 放不放得下、每個 token 的 KV cache 多大，只是前兩個要比的數字。換了架構之後，<strong>prefix cache 的 hit rate，和命中之後的 TTFT，要在自己的流量上重新量一次</strong>（指標的量法在 Batching &amp; Scheduling〈<a href="l12.html#i2">Serving 的指標</a>〉）。</p>
             </div>
           </div>
           <section class="tldr recap" aria-labelledby="recap-h">
             <h2 class="label" id="recap-h">回到開頭</h2>
             <p class="thesis">開頭的例子：伺服器同時只服務得了 4 個 agent，GPU 的記憶體滿了，運算能力卻閒著；三篇論文各說「KV cache 少 93%」「每產生一個 token 只讀 2,048 個 token」「長 context 時快 6 倍」。</p>
             <ul class="core">
-              <li><span><b>KV cache 有三種成本：存、讀、算。例子缺的是「存」。</b><strong>存，是它佔的記憶體，決定同時放得下幾個 agent</strong>。讀和算，決定回答出得多快：model 每產生一個 token，都要把 KV cache 讀一遍，讀進來的每一份還要做一次運算。例子裡滿的是記憶體，所以要找的是「存」變少的做法。「每產生一個 token 只讀 2,048 個 token」的 model，每次只挑 2,048 個 token 的中間結果來讀，<strong>讀得少、算得也少，其餘的卻照樣存著</strong>，放得下的 agent 一個也沒有多（第 1、5 章）。</span></li>
-              <li><span><b>少存有兩條路：每個 token 存小一點，或不替每個 token 都留一份。</b>「KV cache 少 93%」是前一條，做法叫 MLA。後一條只留最近的 token（sliding window），或把舊的 token 併成一份大小固定的摘要；代價是<strong>沒辦法回頭一字不差地查很久以前的某個 token</strong>。所以走後一條的 model 都只做一部分。Model 裡有幾十層，每一層各有一份 KV cache；這些 model 只讓大部分的層這樣省，<strong>留少數幾層照原樣替每個 token 都存</strong>，要回頭查的時候靠這幾層。這種混法叫 hybrid，「快 6 倍」的 model 就是，每 4 層留 1 層。三句話裡，能讓你們多服務幾個 agent 的是「少 93%」和「快 6 倍」這兩句（第 2、3、4 章）。</span></li>
-              <li><span><b>論文的效率數字，要連三個條件一起讀：量的是什麼、和誰比、context 多長。</b>「快 6 倍」量的是整台伺服器每秒產生的 token 數；比的是同一個 model 每一層都照原樣存的版本；條件是 context 有 1M 個 token，並且把省下的記憶體拿去同時服務更多人。這個 <strong>6 倍是估算的</strong>。同一篇論文在 16K 以下的 context 量不到差別。你們的 context 大約 100K 個 token，落在 16K 和 1M 之間，<strong>不能直接套用 6 倍，要自己量</strong>。另外，<strong>engine 要支援新的架構才用得上</strong>；engine 是跑 model 的服務程式，例如 vLLM（第 4、6 章）。</span></li>
+              <li><span><b>KV cache 有三種成本：存、讀、算。例子缺的是「存」。</b><strong>存，是它佔的記憶體，決定同時放得下幾個 agent</strong>。讀，決定每個字出得多快：model 每產生一個 token，都要把 KV cache 讀一遍。算，決定很長的 context 要等多久才出第一個字。例子裡滿的是記憶體，所以要找的是「存」變少的做法。「每產生一個 token 只讀 2,048 個 token」的做法，每次只挑 2,048 個 token 的中間結果來讀，<strong>讀得少、算得也少，其餘的卻照樣存著</strong>，不會讓你們多放一個 agent（第 1、5 章）。</span></li>
+              <li><span><b>少存有兩條路：每個 token 存小一點，或不替每個 token 都留一份。</b>「KV cache 少 93%」是前一條，做法叫 MLA。後一條只留最近的 token（sliding window），或把舊的 token 併成一份大小固定的摘要；代價是<strong>沒辦法回頭一字不差地查很久以前的某個 token</strong>。所以現在走後一條的 model 多半只做一部分。Model 裡有幾十層，每一層各有一份 KV cache；這些 model 只讓大部分的層這樣省，<strong>留少數幾層照原樣替每個 token 都存</strong>，要回頭查的時候靠這幾層。這種混法叫 hybrid，「快 6 倍」的 model 就是，每 4 層留 1 層。三句話裡，真的少存的是「少 93%」和「快 6 倍」這兩句；換過去能不能多服務幾個 agent，還要看 model 本身放不放得進你們的 GPU（第 2、3、4、6 章）。</span></li>
+              <li><span><b>論文的效率數字，要連三個條件一起讀：量的是什麼、和誰比、context 多長。</b>「快 6 倍」量的是整台伺服器每秒產生的 token 數；比的是同一個 model 每一層都照原樣存的版本；條件是 context 有 1M 個 token，並且把省下的記憶體拿去同時服務更多人。這個 <strong>6 倍是估算的</strong>。同一篇論文在 16K 以下的 context，prefill 的速度量不到差別。你們的 context 大約 100K 個 token，落在 16K 和 1M 之間，<strong>不能直接套用 6 倍，要自己量</strong>。另外，<strong>engine 要支援新的架構才用得上</strong>；engine 是跑 model 的服務程式，例如 vLLM（第 4、6 章）。</span></li>
             </ul>
             <p class="readhow">〈<a href="#wrap">原文出處</a>〉的十三篇論文各省了什麼，收在最後的〈查閱〉。</p>
           </section>
@@ -1526,7 +1537,7 @@ for name, cfg in configs.items():
                 <tbody>
                   <tr><td><a href="https://arxiv.org/abs/1911.02150" target="_blank" rel="noopener">MQA</a><br><small>2019</small></td><td>KV head 數：全部的 query head 共用 1 份。</td><td>÷ query head 數</td><td>÷ query head 數</td><td>不變</td><td><a href="#i2-1">第 2 章</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2305.13245" target="_blank" rel="noopener">GQA</a><br><small>2023</small></td><td>KV head 數：query head 分組，一組共用 1 份。現成的 MHA model 再花原本訓練約 5% 的運算量就能轉過來。</td><td>÷ 每組的 query head 數</td><td>÷ 每組的 query head 數</td><td>不變</td><td><a href="#i2-1">第 2 章</a></td></tr>
-                  <tr><td><a href="https://arxiv.org/abs/2405.04434" target="_blank" rel="noopener">DeepSeek-V2（MLA）</a><br><small>2024</small></td><td>一格的大小：存一個 latent。</td><td>每格 576 個數</td><td>同左</td><td>略增</td><td><a href="#i2-2">第 2 章</a></td></tr>
+                  <tr><td><a href="https://arxiv.org/abs/2405.04434" target="_blank" rel="noopener">DeepSeek-V2（MLA）</a><br><small>2024</small></td><td>一格的大小：存一個 latent。</td><td>每格 576 個數</td><td>同左</td><td>Decode 約 × 4，prefill 約 × 1.25</td><td><a href="#i2-2">第 2 章</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2405.12981" target="_blank" rel="noopener">CLA</a><br><small>2024</small></td><td>層數：相鄰兩層共用。</td><td>÷ 2</td><td>不變</td><td>不變</td><td><a href="#i2-3">第 2 章</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2405.05254" target="_blank" rel="noopener">YOCO</a><br><small>2024</small></td><td>層數：全部的 token 只存一列。</td><td>約 ÷ 層數</td><td>約 ÷ 2</td><td>Decode 約 ÷ 2，prefill 降更多</td><td><a href="#i2-4">第 2 章</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2310.06825" target="_blank" rel="noopener">Mistral 7B</a><br><small>2023</small></td><td>Token 數：只留最近 4,096 個。</td><td>停在 W</td><td>停在 W</td><td>停在 W</td><td><a href="#i3">第 3 章</a></td></tr>
@@ -1535,7 +1546,7 @@ for name, cfg in configs.items():
                   <tr><td><a href="https://arxiv.org/abs/2502.11089" target="_blank" rel="noopener">NSA</a><br><small>2025</small></td><td>每一步讀幾格：以一小塊 token 為單位挑。</td><td>不變</td><td>64K 時 1/11.6</td><td>下降</td><td><a href="#i5-2">第 5 章</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2502.13189" target="_blank" rel="noopener">MoBA</a><br><small>2025</small></td><td>讀幾塊：context 切成塊，挑 top-k 塊（論文的評估只用在 prefill）。</td><td>不變</td><td>沒有少：論文的評估在 decode 仍用完整的 attention</td><td>Prefill 的 attention 下降</td><td><a href="#i7-3">本章下面</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2512.02556" target="_blank" rel="noopener">DeepSeek-V3.2</a><br><small>2025</small></td><td>每一步讀幾格：index 挑 2,048 個。</td><td>多 22%</td><td>大幅下降</td><td>大幅下降</td><td><a href="#i5-2">第 5 章</a></td></tr>
-                  <tr><td><a href="https://arxiv.org/abs/2606.19348" target="_blank" rel="noopener">DeepSeek-V4</a><br><small>2026</small></td><td>Token 數加上每一步讀幾格：併格，再挑。</td><td>V3.2 的 10%</td><td>下降</td><td>V3.2 的 27%</td><td><a href="#i5-4">第 5 章</a></td></tr>
+                  <tr><td><a href="https://arxiv.org/abs/2606.19348" target="_blank" rel="noopener">DeepSeek-V4</a><br><small>2026</small></td><td>Token 數加上每一步讀幾格：併格，再挑。</td><td>V3.2 的 10%</td><td>下降</td><td>1M 時整個 model 是 V3.2 的 27%</td><td><a href="#i5-4">第 5 章</a></td></tr>
                   <tr><td><a href="https://arxiv.org/abs/2504.17768" target="_blank" rel="noopener">The Sparse Frontier</a><br><small>2025</small></td><td>量測：sparse attention 套在現成 model 上的品質代價。</td><td colspan="3">不是一種做法</td><td><a href="#i5-3">第 5 章</a></td></tr>
                 </tbody>
               </table></div>
@@ -1543,7 +1554,7 @@ for name, cfg in configs.items():
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Model</th><th>做法</th><th>每個 token</th><th>精度與出處</th></tr></thead>
                 <tbody>
-                  <tr><td>Llama 3 70B</td><td>GQA</td><td>320 KiB</td><td>BF16，本文計算</td></tr>
+                  <tr><td>Llama 3.1 70B</td><td>GQA</td><td>320 KiB</td><td>BF16，本文計算</td></tr>
                   <tr><td>DeepSeek-V3</td><td>MLA</td><td>68.6 KiB</td><td>BF16，本文計算</td></tr>
                   <tr><td>DeepSeek-V3.2</td><td>MLA 加 sparse attention</td><td>83.9 KiB</td><td>BF16，含 index 的 key，本文計算</td></tr>
                   <tr><td>DeepSeek-V4-Pro</td><td>Token 併格加 sparse attention</td><td>約 9.6 KiB</td><td>BF16，vLLM 團隊的估算（1M 以 1,048,576 個 token 計，共 9.62 GiB）；實際 KV 用 FP8、index 的 key 用 FP4（每個數半個 byte）存，約再少一半</td></tr>
@@ -1592,7 +1603,7 @@ for name, cfg in configs.items():
         <a class="prev" href="l15.html"><span>← 主線 18</span>Serving Systems for Agents</a>
         <a class="next" href="index.html"><span>回首頁 →</span>所有講次</a>
       </nav>
-      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。各論文的數字是作者自己在自己的 model 與實作上量的，不是第三方的對照實驗；第 1 章的例子、每個 token 的 KV cache、套到 80 層的換算是本文照公式算的，不是量測。vLLM 的行為依 2026 年 12 月查到的官方文件與說明，需要 GPU 的指令本文沒有實際跑過。來源：readings 的 13 篇論文（見原文出處）、<a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash</a>（2026-09）、<a href="https://vllm.ai/blog/2026-04-24-deepseek-v4" target="_blank" rel="noopener">DeepSeek V4 in vLLM</a>（vLLM Team，2026-04）、<a href="https://vllm.ai/blog/2026-10-07-deepseek-v41-flash" target="_blank" rel="noopener">DeepSeek-V4.1-Flash on vLLM</a>（2026-10）、<a href="https://docs.vllm.ai/en/v0.35.0/design/hybrid_kv_cache_manager/" target="_blank" rel="noopener">vLLM Hybrid KV Cache Manager</a>、<a href="https://pytorch.org/blog/hybrid-models-as-first-class-citizens-in-vllm/" target="_blank" rel="noopener">Hybrid Models as First-Class Citizens in vLLM</a>（2025-11）、<a href="https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.2" target="_blank" rel="noopener">Mistral-7B-Instruct-v0.2 model card</a>，以及 <a href="l09.html">Inference Basics</a> 用過的各 model config.json。</p>
+      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。各論文的數字是作者自己在自己的 model 與實作上量的，不是第三方的對照實驗；第 1 章的例子、每個 token 的 KV cache、套到 80 層的換算是本文照公式算的，不是量測。vLLM 的行為依 2026 年 12 月查到的官方文件、說明與程式碼，需要 GPU 的指令本文沒有實際跑過。來源：〈原文出處〉的 13 篇論文、<a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash</a>（2026-09）、<a href="https://vllm.ai/blog/2026-04-24-deepseek-v4" target="_blank" rel="noopener">DeepSeek V4 in vLLM</a>（vLLM Team，2026-04）、<a href="https://vllm.ai/blog/2026-10-07-deepseek-v41-flash" target="_blank" rel="noopener">DeepSeek-V4.1-Flash on vLLM</a>（2026-10）、<a href="https://docs.vllm.ai/en/v0.35.0/design/hybrid_kv_cache_manager/" target="_blank" rel="noopener">vLLM Hybrid KV Cache Manager</a>、<a href="https://pytorch.org/blog/hybrid-models-as-first-class-citizens-in-vllm/" target="_blank" rel="noopener">Hybrid Models as First-Class Citizens in vLLM</a>（2025-11）、<a href="https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.2" target="_blank" rel="noopener">Mistral-7B-Instruct-v0.2 model card</a>，以及 <a href="l09.html">Inference Basics</a> 用過的各 model config.json。</p>
     </div>
   </div>
 </main>
