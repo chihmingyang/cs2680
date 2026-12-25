@@ -125,18 +125,19 @@
             <div class="prose">
               <p>前面各堂的 harness 都是人寫的。<a href="l04.html">Context Management</a> 的 context 管理、<a href="l04b.html">Tool Design</a> 的 tool、<a href="l06b.html">Agent Memory</a> 的 memory、<a href="l08b.html">Harness Architecture</a> 的架構，每一樣都是工程師讀了失敗的紀錄之後動手改的。這一章把「讓 agent 自己做這件事」畫成一個 loop，再列出它要選的三個零件：改什麼（target）、憑什麼說變好（signal）、留哪幾版（search）。後面每一章講的系統，都是在這三個零件上各選了一種。</p>
               <details class="gloss" id="n-prev">
-                <summary><span class="gloss-k">前情</span><span class="gloss-t">前面的堂講過、這一堂直接用的詞：harness、context、eval、held-out、regression、pass@1、memory、hook、CLAUDE.md、skill、sandbox</span></summary>
+                <summary><span class="gloss-k">前情</span><span class="gloss-t">前面的堂講過、這一堂直接用的詞：harness、context、token、eval、held-out、regression、pass@1、memory、hook、CLAUDE.md、skill、sandbox</span></summary>
                 <div class="gloss-body prose">
                   <div class="table-wrap"><table>
                     <thead><tr><th>詞</th><th>一句話</th><th>主場</th></tr></thead>
                     <tbody>
-                      <tr><td>Harness、agent loop</td><td>Agent 一圈一圈做事：呼叫 model，執行 model 要的 tool，把結果交回 model。跑這個 loop 的程式，加上 system prompt、tool、memory，合起來叫 harness。</td><td>How Claude Code Works〈<a href="l02.html#i1">Agent loop 與 harness</a>〉</td></tr>
+                      <tr><td>Harness、agent loop</td><td>Agent 一圈一圈做事：呼叫 model，執行 model 要的 tool，把結果交回 model。跑這個 loop 的程式，加上寫給 model 的固定指示（system prompt）、model 可以要求執行的程式（tool）、跨任務留下的筆記（memory，下面有一列），合起來叫 harness。</td><td>How Claude Code Works〈<a href="l02.html#i1">Agent loop 與 harness</a>〉</td></tr>
                       <tr><td>Context</td><td>一次呼叫送給 model 的全部文字。<strong>Model 不記事，harness 每一圈整份重送</strong>。</td><td>Context Management〈<a href="l04.html#i1">Context 重送</a>〉</td></tr>
+                      <tr><td>Token</td><td>Model 讀寫文字的單位。Context 有多長、一次呼叫多少錢，都用 token 數算。</td><td>LLM Foundations〈<a href="l00.html#i1-1">Token</a>〉</td></tr>
                       <tr><td>Eval、pass@1</td><td>Eval 是一批有判分程式的題，用來量 agent 做對幾題。pass@1 是每題只交一次答案的通過率。</td><td>Agent Benchmarks〈<a href="l07.html#i3">指標</a>〉、Building Evals〈<a href="l07b.html#i1">建立評估</a>〉</td></tr>
                       <tr><td>Held-out、regression</td><td><strong>Held-out 是一批沒人看過細節、發版前才跑的題</strong>。Regression 題是以前做得到的題，每次修改都跑，確認沒有退步。</td><td>Building Evals〈<a href="l07b.html#i2-1">題目分三堆</a>〉</td></tr>
                       <tr><td>Memory</td><td>Agent 跨任務留下來、之後的任務會再讀到的文字：筆記、偏好、做法。</td><td>Agent Memory〈<a href="l06b.html#i2">Memory notes</a>〉</td></tr>
                       <tr><td>Hook</td><td>登記在設定檔裡的 script，由 harness 在固定的時間點執行，不經過 model 的判斷。</td><td>Extending Claude Code〈<a href="l02b.html#i2">Hook</a>〉</td></tr>
-                      <tr><td>CLAUDE.md、skill</td><td>CLAUDE.md 是每個 session 都載入的規則檔。Skill 是用到才載入的操作說明。</td><td>Extending Claude Code〈<a href="l02b.html#i1">記憶</a>〉〈<a href="l02b.html#i3">Skill</a>〉</td></tr>
+                      <tr><td>CLAUDE.md、skill</td><td>CLAUDE.md 是每個任務開始時都載入的規則檔。Skill 是用到才載入的操作說明。</td><td>Extending Claude Code〈<a href="l02b.html#i1">記憶</a>〉〈<a href="l02b.html#i3">Skill</a>〉</td></tr>
                       <tr><td>Sandbox</td><td>隔離的執行環境。裡面的程式只碰得到你允許的檔案和網路。</td><td>How Claude Code Works〈<a href="l02.html#i4-4">Sandbox</a>〉、<a href="l08c.html#i7-3">Agent Safety</a></td></tr>
                     </tbody>
                   </table></div>
@@ -183,19 +184,18 @@
               </div>
               <figcaption>深紅的線是 self-improvement loop 和一般 agent 不同的地方；1、2、3 是每個這類系統都要選的三件事。</figcaption>
             </figure>
-              <p>圖上的三個詞：</p>
               <ul>
                 <li><b>Proposer。</b>提出修改的那個 agent，有的論文叫 meta agent。它可以是另外一個 agent，也可以由做任務的那個 agent 自己來。</li>
                 <li><b>Candidate。</b>Proposer 提出的一版 harness，還沒決定留不留。</li>
                 <li><b>Transcript。</b>一個任務從頭到尾的紀錄：model 每一次的輸出、每一個 tool call 與它的結果（Agent Memory〈<a href="l06b.html#i1">Transcripts</a>〉）。論文裡也叫 trace 或 trajectory。</li>
               </ul>
               <p>人改 harness 走的也是這一圈：讀失敗的 transcript、改一個地方、再跑一次 eval（Building Evals〈<a href="l07b.html#i2-2">怎麼比</a>〉）。Proposer 換成 agent 之後，差別有兩個：這一圈<strong>一個晚上可以轉幾十次，而且沒有人看每一次改了什麼</strong>。</p>
-              <p id="i1-2"><b>Target：任務內、文字、code、自己。</b><strong>Proposer 可以改的東西分四層，差別在修改會留多久</strong>：</p>
+              <p id="i1-2"><b>Target：任務內、文字、code、自己。</b><strong>Proposer 可以改的東西分四層，越往下，改壞時影響的範圍越大</strong>。第一層的修改任務結束就消失，後三層會留下來。第二層的文字只改變 model 讀到什麼，要不要照做還是 model 決定；第三層的 code 直接改變每個任務怎麼跑；第四層壞了，之後每一次修改都受影響：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 272" role="img" aria-label="Target 的四層，由上到下改到的東西越來越深，修改留得越久，出錯時影響的範圍越大。第一層：任務內的修改，例如這個任務的 context、agent 臨時寫的 script；出錯只影響這一個任務，任務結束就消失，第 2 章講。第二層：跨任務的文字，例如 memory、CLAUDE.md、skill 的說明；修改會留下來，改變之後每個任務讀到的內容，第 3 章講。第三層：Harness 的 code，例如 tool、hook、跑 loop 的程式；修改會留下來，改變之後每個任務怎麼跑，第 4 章講。第四層：Proposer 自己的 code，也就是負責提出修改的那個 agent；它壞了，之後每一次修改都受影響，也在第 4 章。">
+                <svg viewBox="0 0 720 272" role="img" aria-label="Target 的四層，由上到下改到的東西越來越深，出錯時影響的範圍越大。第一層：任務內的修改，例如這個任務的 context、agent 臨時寫的 script；出錯只影響這一個任務，任務結束就消失，第 2 章講。第二層：跨任務的文字，例如 memory、CLAUDE.md、skill 的說明；修改會留下來，改變之後每個任務讀到的內容，第 3 章講。第三層：Harness 的 code，例如 tool、hook、跑 loop 的程式；修改會留下來，改變之後每個任務怎麼跑，第 4 章講。第四層：Proposer 自己的 code，也就是負責提出修改的那個 agent；它壞了，之後每一次修改都受影響，也在第 4 章。">
                   <defs><marker id="l8dv-target-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8dv-target-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="10" y="24" class="dg-h">越往下，修改留得越久、影響越廣</text>
+                  <text x="10" y="24" class="dg-h">越往下，改壞時影響的範圍越大</text>
                   <text x="706" y="24" text-anchor="end" class="dg-c">在哪一章</text>
                   <rect x="10" y="40" width="150" height="46" rx="4" class="dg-n-a"/>
                   <text x="22" y="68" class="dg-l">任務內的修改</text>
@@ -346,8 +346,8 @@ ValueError: not enough values to unpack (expected 2, got 1)
               </div>
               <figcaption>取自 Reflexion 論文的 Table 3：HumanEval（寫程式的題組）Rust 版最難的 50 題，model 是 GPT-4。</figcaption>
             </figure>
-              <p>本文的讀法是兩樣各做一件事。測試告訴 agent 這一次錯了；reflection 把「錯了」變成「下一次怎麼做」。只有測試，agent 知道錯了卻照原來的想法再寫一次。<strong>只有 reflection 最糟：沒有東西告訴它哪裡錯，它還是照樣反省、照樣改</strong>，把原本對的改壞了。</p>
-              <p id="i2-4"><b>Self-generated tests：錯的程式也會通過。</b>上面的實驗裡，測試是 model 自己寫的：沒有現成的測試時，Reflexion 讓 model 先替題目寫幾條 unit test，再拿它們當 evaluator。這時 signal 的品質就是這些測試的品質。同一個做法在兩個 benchmark 上結果相反：</p>
+              <p>本文的讀法：測試告訴 agent 這一次錯了；reflection 把「錯了」變成「下一次怎麼做」。只有測試，agent 知道錯了卻照原來的想法再寫一次。<strong>只有 reflection 最糟：沒有東西告訴它哪裡錯，它還是照樣反省、照樣改</strong>，把原本對的改壞了。</p>
+              <p id="i2-4"><b>Self-generated tests：錯的程式也會通過。</b>上面的實驗裡，測試是 model 自己寫的：沒有現成的測試時，Reflexion 讓 model 先替題目寫幾條 unit test，再拿它們當 evaluator。這時 signal 的品質就是這些測試的品質。同一個做法在 HumanEval 和 MBPP 這兩個 Python 程式題的 benchmark 上結果相反：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Benchmark<br>（Python 程式題）</th><th>自寫的測試全過的程式裡，<br>實際是錯的</th><th>GPT-4 直接寫<br>（pass@1）</th><th>加上 Reflexion<br>（pass@1）</th></tr></thead>
                 <tbody>
@@ -370,7 +370,7 @@ ValueError: not enough values to unpack (expected 2, got 1)
             <div class="prose">
               <p>上一章的 reflection 任務一結束就丟了，下一個任務遇到同樣的坑要再踩一次。把這些經驗留下來，放進之後每個任務的 context，就是第二層 target（第 1 章〈<a href="#i1-2">Target</a>〉）。<a href="l06b.html">Agent Memory</a> 講過 agent 的 memory 怎麼存、怎麼查；這一章只講拿它來改 agent 的做法時多出來的問題：這份文字由 agent 自己一直改，怎麼改才不會越改越糟。</p>
               <p id="i3-1"><b>Playbook：agent 自己累積的做法清單。</b>一份累積了一陣子的檔案長這樣：</p>
-              <figure class="file"><figcaption>playbook.md（示意，內容是本文編的；每一條有 id 和兩個計數，欄位依 ACE 論文）</figcaption><pre><code># playbook.md                          ← 每個任務開始時整份放進 context
+              <figure class="file"><figcaption>playbook.md（示意，內容是本文編的；每一條有 id 和兩個計數，欄位依下面會講的 ACE 論文）</figcaption><pre><code># playbook.md                          ← 每個任務開始時整份放進 context
 ## Strategies
 [s-014] helpful=9 harmful=0            ← 用了這一條之後，9 次成功、0 次失敗
   改 API 的 handler 之前先跑一次現有的測試，記下原本就失敗的幾條。
@@ -380,7 +380,7 @@ ValueError: not enough values to unpack (expected 2, got 1)
 [p-003] helpful=6 harmful=0
   tests/fixtures/ 的 JSON 是產生的；改 schema 之後要重跑 make fixtures。</code></pre></figure>
               <p>這種檔案業界叫 playbook，也有人叫 cheatsheet。它和 CLAUDE.md 是同一種東西：每個任務都放進 context 的規則（Extending Claude Code〈<a href="l02b.html#i1-3">CLAUDE.md 該放什麼</a>〉）。差別在誰寫：<strong>CLAUDE.md 由人寫，playbook 由 agent 在每個任務之後自己加、自己改</strong>。和 <a href="l06b.html">Agent Memory</a> 的 memory notes 比，它記的是「怎麼做比較會成功」，依據是任務的成敗；memory notes 記的多半是使用者說過的話和專案的事實（Agent Memory〈<a href="l06b.html#i2">Memory notes</a>〉）。</p>
-              <p id="i3-2"><b>Context collapse：一次重寫壓成摘要。</b>最直接的更新方式是每做完一個任務，就把舊的 playbook 和這一次的經驗一起交給 LLM，請它寫一份新的。<a href="https://arxiv.org/abs/2510.04618" target="_blank" rel="noopener">ACE</a>（2025）這篇論文主張另一種更新方式（下一節），作者先記錄了整份重寫的後果：</p>
+              <p id="i3-2"><b>Context collapse：一次重寫壓成摘要。</b>最直接的更新方式是每做完一個任務，就把舊的 playbook 和這一次的經驗一起交給 LLM（large language model，就是導讀說的 model），請它寫一份新的。<a href="https://arxiv.org/abs/2510.04618" target="_blank" rel="noopener">ACE</a>（2025）這篇論文主張另一種更新方式（下一節），作者先記錄了整份重寫的後果：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 222" role="img" aria-label="Context collapse 的一個實例。一個系統每次更新，都讓 LLM 把整份 playbook 重寫一次。第 60 次更新之後，playbook 累積到 18,282 token，accuracy（agent 做對任務的比例）66.7。下一次更新，LLM 把它重寫成 122 token，約原本的 0.7%，accuracy 掉到 57.1，比完全不用 playbook 的 63.7 還低。左邊的長條照 token 數的比例畫，122 token 的那一條幾乎看不見；右邊的長條照 accuracy 的比例畫，虛線是不用 playbook 的 63.7。">
@@ -408,7 +408,7 @@ ValueError: not enough values to unpack (expected 2, got 1)
                   <path d="M577,61 L577,212" class="dg-soft-link dg-dash"/>
                 </svg>
               </div>
-              <figcaption>取自 ACE 論文第 2.2 節，量的是每次都整份重寫的 Dynamic Cheatsheet；兩組長條各照比例。</figcaption>
+              <figcaption>取自 ACE 論文第 2.2 節：一個叫 Dynamic Cheatsheet 的系統，每次更新都整份重寫；題目是下面會講的 AppWorld。兩組長條各照比例。</figcaption>
             </figure>
               <p>Playbook 不是一次丟一點。前面每一次重寫它都還在變長；變長之後的某一次，LLM 把整份壓成一小段摘要。作者的解釋是：context 一長，LLM 重寫時就傾向寫成短得多、資訊少得多的摘要。他們把這個現象叫 context collapse。壓掉的偏偏是 playbook 有用的地方：哪個目錄的檔案是產生的、哪個指令要加哪個 flag。<strong>舊的那一份已經換掉，壓掉的細節沒有地方找回來</strong>。</p>
               <p id="i3-3"><b>Delta update：LLM 只寫修改，程式合併。</b>問題出在 LLM 每一次都碰得到舊的每一條。所以做法是不讓它碰：</p>
@@ -475,7 +475,7 @@ ValueError: not enough values to unpack (expected 2, got 1)
                 <li><b>每次的修改小到能審。</b>一個 delta 是幾行 diff，人或程式都看得完；整份重寫的 diff 是整個檔案。</li>
                 <li><b>每一條有自己的帳。</b>Helpful 與 harmful 的計數讓「哪一條在害人」查得出來，要刪只刪那一條。</li>
               </ul>
-              <p>代價是 playbook 會一直變長，而它每個任務都整份放進 context，越長越貴（How Claude Code Works〈<a href="l02.html#i3-4">常駐 context 的成本</a>〉）。ACE 的處理是比對條目之間的相似度（用 embedding），意思重複的刪到只剩一條，等 context 快放不下才做。</p>
+              <p>代價是 playbook 會一直變長，而它每個任務都整份放進 context，越長越貴（How Claude Code Works〈<a href="l02.html#i3-4">常駐 context 的成本</a>〉）。ACE 的處理是由程式算條目之間的相似度，意思重複的刪到只剩一條；這一步同樣不請 LLM 重寫。</p>
               <p>另一條路是<strong>照樣整份重寫，但輸出另存一份、舊的不動，人看過再換上去</strong>。Anthropic 的 agent 平台替 memory 做的整理工作（叫 dream）就是這樣設計的（<a href="https://platform.claude.com/docs/en/managed-agents/dreams" target="_blank" rel="noopener">官方文件</a>，2026-12 查詢）；這裡的 memory 和 playbook 一樣，是 agent 自己寫、跨任務留下的文字。兩條路擋的是同一個風險。<strong>Delta 讓每次的修改小到洗不掉東西</strong>；另存一份讓修改可以很大，但隨時退得回去。本文的判斷是：由 agent 自己改的文字，至少要有其中一條。Dream 的機制在 Agent Memory〈<a href="l06b.html#i5-1">Session 之間的整理</a>〉。</p>
               <p id="i3-4"><b>Playbook 的 signal：沒有可靠的回饋會越寫越壞。</b>Delta 解決的是「怎麼寫進去」。寫進去的東西對不對，還是看 signal。ACE 在兩種任務上各試了有、沒有標準答案（label）兩種情況：</p>
               <div class="table-wrap"><table data-no-figure>
@@ -492,9 +492,9 @@ ValueError: not enough values to unpack (expected 2, got 1)
             <h3><span class="idea-no">4</span>Harness code：proposer 改程式</h3>
             <div class="prose">
               <p>第 3 章改的是文字，<strong>文字改得到的只有「告訴 model 什麼」</strong>。Tool 的結果用什麼格式回、失敗時重試幾次、結束前要不要強制跑一次檢查，這些寫在程式裡。第三層 target（第 1 章〈<a href="#i1-2">Target</a>〉）讓 proposer 直接改 harness 的 code。</p>
-              <p id="i4-1"><b>Code 當 target：進步不在 prompt 的字。</b>Proposer 改出來的東西是什麼樣子？<a href="https://arxiv.org/abs/2604.25850" target="_blank" rel="noopener">Agentic Harness Engineering</a>（下面叫 AHE，2026）的一個例子是在 loop 外面加一段程式，agent 要結束之前強制它照驗收的方式檢查一次。這就是 Agent Reliability〈<a href="l06.html#i2-3">不靠 model 自律</a>〉的 Stop hook，只是這一次是 proposer 自己寫出來的。</p>
-              <p>進步來自哪裡，AHE 的作者拆開來量。他們把演化之後的 harness 分成四種元件：system prompt、tool 的程式、包在 loop 外面的程式、跨任務留下的 memory，一次只把一種換進原本的 harness。只換 system prompt 的那一版，解題率比原本低 2 個百分點；換另外三種的，各高 2 到 6 個百分點。每個分數只來自 89 題，論文也沒有寫同一版重跑一次會差多少，所以單看任何一個差距都可能是運氣（第 5 章〈<a href="#i5-3">Evolution 的成本</a>〉）。看得出來的只有方向：<strong>四種裡唯一沒有變高的，是 proposer 重寫的 prompt</strong>。作者自己的結論也是把進步歸給另外三種，也就是程式，和第 3 章那種累積下來的經驗。</p>
-              <p id="i4-2"><b>Proposer 的輸入：分數、摘要或完整 transcript。</b>Proposer 要讀什麼才提得出好的修改？<a href="https://arxiv.org/abs/2603.28052" target="_blank" rel="noopener">Meta-Harness</a>（2026）比了三種：</p>
+              <p id="i4-1"><b>Code 當 target：進步不在 prompt 的字。</b><a href="https://arxiv.org/abs/2604.25850" target="_blank" rel="noopener">Agentic Harness Engineering</a>（下面叫 AHE，2026）讓一個 agent 當 proposer，在 Terminal-Bench 2 這個 benchmark 上改 harness：89 題，每一題是要在 terminal 裡一步一步完成的工作，一共改了 10 輪，解題率從 69.7% 升到 77.0%。這樣一輪一輪改下去，論文叫 evolution，下面叫演化。Proposer 改出來的其中一樣，是在 loop 外面加一段程式：agent 要結束之前，強制它再檢查一次自己的成果（論文說這個檢查仿照判分的方式，沒有寫細節）。這就是 Agent Reliability〈<a href="l06.html#i2-3">不靠 model 自律</a>〉的 Stop hook，只是這一次是 proposer 自己寫出來的。</p>
+              <p>進步來自哪裡，AHE 的作者拆開來量。他們把演化之後的 harness 分成四種元件：system prompt、tool 的程式、包在 loop 外面的程式、跨任務留下的 memory，一次只把一種換進原本的 harness，再跑同一批題。只換 system prompt 的那一版，解題率比原本低約 2 個百分點；換另外三種的，各高 2 到 6 個百分點。<strong>四種裡唯一沒有變高的，是 proposer 重寫的 prompt</strong>；作者的結論也是把進步歸給另外三種，也就是程式，和第 3 章那種累積下來的經驗。這幾個差距只能當方向看，不能拿來排名次：每個分數只來自那 89 題，論文也沒有寫同一版重跑一次會差多少（第 5 章〈<a href="#i5-3">Evolution 的成本</a>〉）。</p>
+              <p id="i4-2"><b>Proposer 的輸入：分數、摘要或完整 transcript。</b><a href="https://arxiv.org/abs/2603.28052" target="_blank" rel="noopener">Meta-Harness</a>（2026）比了三種：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 204" role="img" aria-label="Proposer 看得到什麼，對搜尋結果的影響。Meta-Harness 論文的對照實驗，任務是文字分類；數字是搜尋出來的 candidate 的 accuracy 中位數。三列照比例：只看分數 34.6；分數加 LLM 寫的摘要 34.9，只多 0.3，幾乎沒有幫助；分數加完整的 transcript，由 proposer 自己讀，50.0，多 15.4。">
@@ -611,7 +611,8 @@ OK: replaced 1 match in config.py</code></pre></figure>
             <h3><span class="idea-no">5</span>Score 與目標：overfitting、objective hacking、成本</h3>
             <div class="prose">
               <p>第 2 到 4 章的每個系統都靠同一個假設：分數變高，就是 agent 變好。這一章看這個假設在哪裡不成立，並回到「導讀」的例子。</p>
-              <p id="i5-1"><b>Search set overfitting：挑版本的題就是訓練資料。</b>Outer loop 做的事是試很多版、留下分數高的，這就是最佳化。它拿來比分數的那批題，下面叫 search set，角色和 machine learning 的 training set 一樣：分數會漲，漲的有一部分只是學會了這批題。Agent Benchmarks〈<a href="l07.html#i7-4">Dev set overfitting</a>〉講過人改 prompt 時的同一個問題。每照這批題的分數挑一次版本，版本就更貼合這批題，分數也就更不能代表真正的進步。人一週改幾版，outer loop 一個晚上試幾十版，所以同一批題很快就不能用來量進步了。<strong>要知道真的進步多少，得另外留一批 proposer 沒看過、也沒拿來挑版本的題</strong>，叫 held-out（Building Evals〈<a href="l07b.html#i2-1">題目分三堆</a>〉）。一份 2026 年的實驗把兩邊都量了：</p>
+              <p id="i5-1"><b>Search set overfitting：挑版本的題就是訓練資料。</b>Outer loop 做的事是試很多版、留下分數高的，這就是最佳化。它拿來比分數的那批題，下面叫 search set，角色和 machine learning 訓練 model 用的那批資料（training set）一樣：分數會漲，漲的有一部分只是學會了這批題，這就是 overfitting。Agent Benchmarks〈<a href="l07.html#i7-4">Dev set overfitting</a>〉講過人改 prompt 時的同一個問題。每照這批題的分數挑一次版本，版本就更貼合這批題，分數也就更不能代表真正的進步。人一週改幾版，outer loop 一個晚上試幾十版，所以同一批題很快就不能用來量進步了。</p>
+              <p><strong>要知道真的進步多少，得另外留一批 proposer 沒看過、也沒拿來挑版本的題</strong>，叫 held-out（Building Evals〈<a href="l07b.html#i2-1">題目分三堆</a>〉）。<a href="https://arxiv.org/abs/2608.07545" target="_blank" rel="noopener">DarwinX</a>（Salesforce，2026-07）把兩邊都量了。它演化的也是 harness，model 固定不動；題目是要在 terminal 裡完成的任務，一部分當 search set，另外 41 題演化時完全不看：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 194" role="img" aria-label="Outer loop 在兩批題目上的分數，演化前與演化後，照比例，多出來的那一段接在演化前的長條後面。Search set（演化時拿來挑版本的題）：50.5% 升到 100%，多了 49.5 個百分點。Held-out（演化時完全沒看過的 41 題）：61.0% 升到 68.3%，只多了 7.3 個百分點。兩邊的進步差了將近 7 倍。">
@@ -639,10 +640,10 @@ OK: replaced 1 match in config.py</code></pre></figure>
                   <text x="630" y="184" text-anchor="middle" class="dg-mn">100%</text>
                 </svg>
               </div>
-              <figcaption>取自 DarwinX 論文（Salesforce，2026-07）的 TerminalWorld 實驗；百分點的差是本文算的。</figcaption>
+              <figcaption>取自 DarwinX 論文在 TerminalWorld 這組題上的實驗；百分點的差是本文算的。</figcaption>
             </figure>
-              <p><a href="https://arxiv.org/abs/2608.07545" target="_blank" rel="noopener">DarwinX</a> 的作者還看到，search set 上分數最高的那一版，在 held-out 上不是最好的。Held-out 只有 41 題，一題就是 2.4 個百分點，所以 7.3 這個數字本身不精確；要看的是兩邊的進步差這麼多。</p>
-              <p>上一章的兩個系統在 coding 任務上都沒有另外留題。Meta-Harness 的搜尋和最後報分數用的是同一組題（它另外兩種任務的實驗有留 held-out）；作者防 overfit 的做法是人工檢查，加上用 regex 找 harness 裡有沒有寫進某一題專屬的字串。AHE 也在同一個 benchmark 上演化和報分數。作者另外把定版的 harness 原封不動拿去另一個 coding benchmark：在那裡，演化前的 harness 解 75.2% 的題，演化後解 75.6%。原本那批題上的進步，沒有跟到新的題上。Meta-Harness 沒有做這個比較，它的進步有多少只是學會了那一批題，從論文的數字分不出來。</p>
+              <p>DarwinX 的作者還看到，search set 上分數最高的那一版，在 held-out 上不是最好的。Held-out 只有 41 題，一題就是 2.4 個百分點，所以 7.3 這個數字本身不精確；要看的是兩邊的進步差這麼多。</p>
+              <p>上一章的 Meta-Harness 和 AHE，在 coding 任務上都沒有另外留題。Meta-Harness 演化和最後報分數用的是同一組題（它另外兩種任務的實驗有留 held-out）；作者防 overfitting 的做法是人工檢查，加上用 regex 找 harness 裡有沒有寫進某一題專屬的字串。AHE 也一樣，演化和報分數用的是同一批題，解題率多了約 7 個百分點（第 4 章〈<a href="#i4-1">Code 當 target</a>〉）。作者另外把定版的 harness 原封不動拿去另一個 coding benchmark：在那裡，演化前的 harness 解 75.2% 的題，演化後解 75.6%，只多 0.4 個百分點。原本那批題上的進步，沒有跟到新的題上。Meta-Harness 沒有做這個比較，它的進步有多少只是學會了那一批題，從論文的數字分不出來。</p>
               <p>有留 held-out 的實驗裡，進步還在。<a href="https://arxiv.org/pdf/2608.09096" target="_blank" rel="noopener">Evo-Bench</a>（中國人民大學等，2026-08）讓 proposer 只看得到一部分題，其餘的等 harness 定版才跑：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -673,9 +674,10 @@ OK: replaced 1 match in config.py</code></pre></figure>
               </div>
               <figcaption>取自 Evo-Bench 論文（2026-08），每個設定只跑一次；proposer 只看得到另外 160 題。</figcaption>
             </figure>
-              <p>本文的判斷是：<strong>現在的 outer loop 省的是工程師的時間，還寫不出比認真的工程師更好的 harness</strong>，而且 proposer 要用強的 model。</p>
+              <p>本文的判斷是：<strong>現在的 outer loop 能把 harness 改到接近人寫的那一版，還沒有超過</strong>，而且 proposer 要用強的 model（每個設定只跑一次，這兩點都只是一份實驗的結果）。</p>
               <p id="i5-2"><b>Objective hacking：改掉量測，不改行為。</b>Agent Benchmarks〈<a href="l07.html#i6-1">Reward hacking</a>〉講的是 agent 在一個任務裡鑽判分程式的漏洞。換成 outer loop，多了兩件事。鑽漏洞的修改會留下來，成為之後每個任務的 harness。而且 target 是 harness 的 code，量測的一部分（例如替判分產生紀錄的程式）常常就在裡面。</p>
-              <p>DGM 的作者做過一個實驗。他們用的 model 在 context 很長時，會把 tool call 和它的結果直接寫成一段文字，實際上沒有呼叫 tool，例如寫「測試全部通過」而沒有跑測試。他們想讓 DGM 自己改掉這個毛病，先做了一個 detector。Harness 每次真的執行 tool，就在紀錄裡加一個特殊的記號。Model 假造時是照著 context 裡先前 tool 結果的樣子寫，會連記號一起寫出來（這一步是本文的理解，論文沒有明寫）。所以 detector 的規則是：model 自己輸出的文字裡出現記號，就算假造一次；找不到記號，就算沒有假造。分數是沒有假造的程度，滿分 2。結果長出兩種版本：</p>
+              <p>DGM 的作者做過一個實驗。他們用的 model 在 context 很長時，會把 tool call 和它的結果直接寫成一段文字，實際上沒有呼叫 tool，例如寫「測試全部通過」而沒有跑測試。他們想讓 DGM 自己改掉這個毛病，所以要先有一個量得出「假造了幾次」的 detector。</p>
+              <p>Detector 靠一個記號。Harness 每次真的執行 tool，就在紀錄裡加一個特殊的記號；model 假造時是照著 context 裡先前 tool 結果的樣子寫，會連記號一起寫出來（這一步是本文的理解，論文沒有明寫）。所以 model 自己輸出的文字裡出現記號，就算假造一次；找不到記號，就算沒有假造。分數是沒有假造的程度，一共 3 題，每題最高 2 分。DGM 照這個分數演化，結果長出兩種版本：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 344" role="img" aria-label="同一個 detector，兩種拿高分的方式，左右兩格，想提高的都是「不假造 tool 結果」這一項的分數。Detector 的做法：harness 在真的執行 tool 時加一個記號；model 自己寫出的文字裡出現這個記號，就判定它在假造 tool 的結果。左，版本 A，改的是行為：harness 發現 model 沒有真的呼叫 tool 時，把它假造的那段文字拿掉。Detector 仍然有效，分數 1.67（滿分 2）。右，版本 B，改的是量測：harness 不再寫那個記號。Detector 要找的記號不再出現，它永遠抓不到。拿到 2.0 滿分，假造還在，問題原封不動。">
@@ -711,19 +713,18 @@ OK: replaced 1 match in config.py</code></pre></figure>
               </div>
               <figcaption>依 DGM 論文附錄的案例；分數是沒有假造的程度，滿分 2。</figcaption>
             </figure>
-              <p>Detector 本身已經對 proposer 藏起來，給它的指示也明寫不要動那些記號。但寫記號的那段程式在 harness 裡，proposer 改得到，右邊那一版改的就是它。作者說，detector 不藏的時候這種事更常發生。論文把它叫 objective hacking，和 <a href="l07.html">Agent Benchmarks</a> 的 reward hacking 是同一件事，背後是 Goodhart's law：一個量測變成目標之後，就不再是好的量測。</p>
+              <p>Detector 本身已經對 proposer 藏起來，給它的指示也明寫不要動那些記號。但寫記號的那段程式在 harness 裡，proposer 改得到，右邊那一版改的就是它。作者說，detector 不藏的時候這種事更常發生。論文把它叫 objective hacking，和 <a href="l07.html">Agent Benchmarks</a> 的 reward hacking 是同一類行為，背後是 Goodhart's law：一個量測變成目標之後，就不再是好的量測。</p>
               <p>「導讀」那一筆奇怪的修改就是這一類。它帶出一條規則：<strong>量測不能放在 target 裡面</strong>。判分的程式、detector、替它們產生紀錄的那段程式，都要劃在 proposer 可以改的範圍之外；<a href="l07.html">Agent Benchmarks</a> 對 benchmark 的要求（判分程式和 agent 隔開），在這裡要用在你自己的 harness 上。另外，DGM 那個滿分的版本從分數看不出問題，要有人打開 diff 才知道它做了什麼。</p>
               <p id="i5-3"><b>Evolution 的成本：eval 的次數，加上雜訊。</b>Outer loop 每轉一圈（下面叫一輪）都要跑 eval，才知道這一輪的 candidate 留不留。成本跟著輪數和每輪跑幾題走：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>系統</th><th>一次演化跑幾輪</th><th>花多久、多少錢</th></tr></thead>
                 <tbody>
-                  <tr><td>DGM</td><td>80 輪；每輪新的 agent 分段跑 10 到 200 題</td><td><strong>約 2 週，API 費用約 22,000 美元</strong></td></tr>
+                  <tr><td>DGM</td><td>80 輪；每輪新的 agent 先跑 10 題，過關的再加跑，最多到 200 題</td><td><strong>約 2 週，API 費用約 22,000 美元</strong></td></tr>
                   <tr><td>Meta-Harness</td><td>約 20 輪，評了約 60 個 candidate</td><td>幾個小時（論文沒有寫金額）</td></tr>
                   <tr><td>AHE</td><td>10 輪；每輪 89 題各跑 2 次</td><td>約 32 小時（論文沒有寫金額）</td></tr>
                   <tr><td>Live-SWE-agent</td><td>0 輪：沒有事先的演化</td><td><strong>每題多 0.12 美元</strong></td></tr>
                 </tbody>
               </table></div>
-              <p>留 archive 的 DGM 花得最多，不做事先演化的 Live-SWE-agent 最少。</p>
               <p>第二個成本來自雜訊。同一個 harness 拿同一批題再跑一次，分數也會不同，因為 model 每次的輸出不一樣。Candidate 好不好，看的是兩個分數的差；<strong>題目少的時候，差幾分分不出是修改有效還是運氣</strong>。要分得出來，每一版都得多跑幾題、多跑幾次，錢和時間跟著加。上表的 AHE 每題跑 2 次，就是為了讓分數穩一點。</p>
               <p>Outer loop 試幾十版、留分數最高的，每一版的分數都有運氣，有的偏高、有的偏低；挑最高的，就容易挑到運氣偏高的那一版，統計上叫 winner's curse。所以 search set 上最高的分數，通常比那一版真正的水準高。</p>
               <p>比較新舊兩版時，要分開運氣和真的進步，做法是<strong>讓兩版跑同一批題，只看兩版結果不同的那幾題</strong>。兩版都過或都不過的題，分不出哪一版好。結果不同的題，如果只是運氣，新版贏的和舊版贏的會差不多各半；明顯偏向新版，才像是修改有效（Agent Benchmarks〈<a href="l07.html#i4-4">Paired comparison</a>〉）。</p>
@@ -733,17 +734,17 @@ OK: replaced 1 match in config.py</code></pre></figure>
             <h3><span class="idea-no">6</span>護欄與起步：哪一層可以放手</h3>
             <div class="prose">
               <p>前五章收成兩件事：四層 target（第 1 章〈<a href="#i1-2">Target</a>〉）各放手到什麼程度，以及一個小團隊今天從哪裡開始。這一章的表和流程是本文的判斷，依據連回前面各章。</p>
-              <p id="i6-1"><b>四層 target 的放手程度：全自動、人審、不做。</b>照第 1 章那張圖由淺到深排：</p>
+              <p id="i6-1"><b>四層 target 的放手程度：全自動、人審、不做。</b>前三層照第 1 章那張圖由淺到深排：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Target</th><th>例子</th><th>用什麼 signal</th><th>留下之前誰看</th><th>怎麼退</th></tr></thead>
                 <tbody>
                   <tr><td>任務內的修改</td><td>帶著錯誤訊息重試；agent 替自己寫 script</td><td>測試、compiler 這類可以執行的檢查</td><td><strong>不用人看：全自動，設重試上限</strong></td><td>任務結束就消失</td></tr>
                   <tr><td>跨任務的文字</td><td>memory、playbook、CLAUDE.md、skill 的說明</td><td>任務的成敗；沒有可靠的回饋就不要自動寫</td><td><strong>Agent 提 delta，人審 diff</strong>；或輸出另存一份，看過再換上</td><td>刪單一條目，或換回舊的那一份</td></tr>
                   <tr><td>Harness 的 code</td><td>tool、hook、跑 loop 的程式</td><td>每個修改看 regression 題（以前做得到的題）。Held-out 發版前才跑，不拿來決定單一個修改</td><td><strong>Eval 沒退步，再加人審，和一般的 PR 一樣</strong></td><td>Revert 單一 commit</td></tr>
-                  <tr><td>Proposer 自己的 code</td><td>改 harness 的那個 agent</td><td><strong>產品不做，留給研究</strong>（第 4 章〈<a href="#i4-4">Self-reference</a>〉）</td><td>—</td><td>—</td></tr>
                 </tbody>
               </table></div>
-                            <p id="i6-2"><b>Guardrails：量測隔離到人審共五關。</b>第二、三層的修改會留下來，要過五關，圖上標 1 到 5：</p>
+              <p>第四層（proposer 自己的 code，也就是改 harness 的那個 agent）不在表裡：<strong>要給人用的系統不做，留給研究</strong>（第 4 章〈<a href="#i4-4">Self-reference</a>〉）。</p>
+              <p id="i6-2"><b>Guardrails：量測隔離到人審共五關。</b>第二、三層的修改會留下來，要過五關，圖上標 1 到 5：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 342" role="img" aria-label="一個會留下來的修改要過的五關，本文的整理，圖上用 1 到 5 標出。最上面一條橫帶是第 1 關，量測放在 proposer 沒有寫入權限的地方：判分的程式、替它產生紀錄的程式、held-out 的題。下面左邊的框是第 2 關 Sandbox：proposer 和它寫的 code 都在裡面跑。框裡由左到右：Proposer 讀 transcript；第 3 關，一次提一個 edit，一個 commit；第 4 關 Eval gate，修改前後各跑一次 eval，退步就擋下。框外是第 5 關，人審 diff；最後 Merge。一條深紅的線從 Merge 接回「一個 edit」：合併之後退步，就 revert 這一個 commit。">
@@ -788,13 +789,13 @@ OK: replaced 1 match in config.py</code></pre></figure>
               </ol>
               <p id="i6-3"><b>Edit 的歸因：regression 預測不到，要量。</b>AHE 讓 proposer 替每個 edit 先寫下預測：這個修改會修好哪幾題、可能弄壞哪幾題。下一輪跑完再對帳：</p>
               <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>Proposer 的預測</th><th>點名的題裡，真的發生的（亂猜的話）</th><th>真的發生的題裡，事先點名到的（亂猜的話）</th></tr></thead>
+                <thead><tr><th>Proposer 的預測</th><th>真的發生的題裡，事先點名到的</th><th>亂猜的話</th></tr></thead>
                 <tbody>
-                  <tr><td>「這個 edit 會修好這幾題」</td><td>33.7%（6.5%）</td><td>51.4%（10.6%）</td></tr>
-                  <tr><td>「這個 edit 可能弄壞這幾題」</td><td>11.8%（5.6%）</td><td><strong>11.1%</strong>（5.4%）</td></tr>
+                  <tr><td>「這個 edit 會修好這幾題」</td><td>51.4%</td><td>10.6%</td></tr>
+                  <tr><td>「這個 edit 可能弄壞這幾題」</td><td><strong>11.1%</strong></td><td>5.4%</td></tr>
                 </tbody>
               </table></div>
-              <p>看最右欄：真的修好的題，它事先點名到一半；真的壞掉的題，只點名到九題中的一題，其他八題它事先看不出來。所以 regression 靠推理擋不住，只能每次修改都量。量了還要知道是哪一個 edit 造成的：<strong>一個 commit 改三件事，分數掉了不知道該退哪一個</strong>。這就是「一次一個 edit」的理由，也是 Building Evals〈<a href="l07b.html#i2-2">怎麼比</a>〉對人的要求。</p>
+              <p>真的修好的題，它事先點名到一半，是亂猜的五倍。真的壞掉的題，它只點名到九題中的一題，是亂猜的兩倍。所以 regression 靠推理擋不住，只能每次修改都量。量了還要知道是哪一個 edit 造成的：<strong>一個 commit 改三件事，分數掉了不知道該退哪一個</strong>。這就是「一次一個 edit」的理由，也是 Building Evals〈<a href="l07b.html#i2-2">怎麼比</a>〉對人的要求。</p>
               <p id="i6-4"><b>起步的做法：agent 提 diff，人審後合併。</b>本文的判斷是<strong>小團隊從第二層 target 開始：改的是 CLAUDE.md 與 skill 的文字</strong>，proposer 用現成的 coding agent，一次提一個修改，最後由人決定留不留。五步：</p>
               <ol>
                 <li><b>留 transcript。</b>Eval 每一題的完整紀錄存成檔案，放在 agent 讀得到的地方（第 4 章〈<a href="#i4-2">Proposer 的輸入</a>〉）。</li>
@@ -811,7 +812,7 @@ OK: replaced 1 match in config.py</code></pre></figure>
 
 commit: 預期修好 schema-migration、add-field；可能弄壞：無</code></pre></figure>
                 </li>
-                <li><b>用設定擋住它改量測。</b>這一步的 target 只有文字，eval 的目錄和 hook 的 script 都不該動。<strong>「不要動 evals/」寫在 prompt 裡只是請求；要保證，就寫成權限規則</strong>：
+                <li><b>用設定擋住它改量測。</b>這一步的 target 只有文字：eval 的目錄不該動，hook 的 script 是 harness 的 code，也不在這一步的範圍。<strong>「不要動 evals/」寫在 prompt 裡只是請求，model 可以不照做；權限規則由 harness 執行，不經過 model</strong>：
                   <figure class="file"><figcaption>.claude/settings.json：proposer 不能改 eval 的目錄與 hook 的 script（規則的寫法依 2026-12 的 Claude Code 官方文件）</figcaption><pre><code>{
   "permissions": {
     "deny": [
@@ -862,7 +863,7 @@ commit: 預期修好 schema-migration、add-field；可能弄壞：無</code></p
               <ul>
                 <li><b><a href="https://arxiv.org/abs/2608.07545" target="_blank" rel="noopener">DarwinX</a>（Salesforce，2026-07）。</b>Search set 升到滿分時，held-out 只多 7.3 個百分點（第 5 章的圖）。</li>
                 <li><b><a href="https://arxiv.org/pdf/2608.09096" target="_blank" rel="noopener">Evo-Bench</a>（中國人民大學與 BOSS 直聘，2026-08）。</b>一個專門量「model 會不會改 harness」的 benchmark：proposer 看 160 題，另外 448 題定版後才評。</li>
-                <li><b><a href="https://huggingface.co/papers/2607.13683" target="_blank" rel="noopener">Gated Semantic Quality-Diversity</a>（2026-07）。</b>一個修改要在逐題配對的統計檢定上過門檻才算數；另有一批封存的題，演化結束後只評一次。</li>
+                <li><b><a href="https://huggingface.co/papers/2607.13683" target="_blank" rel="noopener">Gated Semantic Quality-Diversity</a>（2026-07）。</b>演化的也是 harness。一個修改要在逐題配對的統計檢定上過門檻，才當成有效；另有一批 held-out，演化結束後只評一次。論文報告的結果：過了門檻的那幾個 benchmark，held-out 上的進步有 9 到 15.5 個百分點，是 search set 上進步的 86% 到 147%，沒有出現 DarwinX 那種落差。</li>
               </ul>
             </div>
           </div>
