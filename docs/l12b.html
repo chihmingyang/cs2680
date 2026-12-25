@@ -1074,7 +1074,7 @@
                   <text x="706" y="98" text-anchor="end" class="dg-c">一格 = 一層，深紅 = 跨 GPU 通訊</text>
                 </svg>
               </div>
-              <figcaption>Llama 3 70B 的形狀、4 張 GPU、decode 一個 token；兩個通訊量的算法在第 2、3 章。</figcaption>
+              <figcaption>兩個通訊量的算法在第 2、3 章。</figcaption>
             </figure>
               <p>下表的 EP 那一列，假設的是一個層數與 hidden size 相同的 MoE，每個 token 用 2 個 expert：</p>
               <div class="table-wrap"><table data-no-figure>
@@ -1088,13 +1088,13 @@
               </table></div>
               <p>表裡的差距主要來自通訊的次數：<strong>TP 和 EP 每一層都要通訊，PP 只在 stage 的交界才送</strong>。一步裡的 token 變多時，兩邊的量等比例變大，倍數不變，但 TP 多送的 bytes 跟著變多；有沒有多到線傳不動，要對上線的頻寬。</p>
               <p>Context parallelism 不在表裡：它只在 prefill 用，傳的是 K、V，量跟著 prompt 的長度走。</p>
-              <p id="i5-2"><b>三種線路的頻寬：NVLink 450、PCIe 64、InfiniBand 50 GB/s。</b>GPU 之間的線，業界叫 interconnect。下表是每張 GPU、每個方向的頻寬：</p>
+              <p id="i5-2"><b>三種線路的頻寬：NVLink 450、PCIe 64、InfiniBand 50 GB/s。</b>GPU 之間的線，業界叫 interconnect。走哪一條要看 GPU 在不在同一台 server：同一台 server 裡的 GPU 有 NVLink 直接相連（沒有 NVLink 的機型，GPU 之間走主機板上的 PCIe）；<strong>分在不同 server 的 GPU 要經過網卡走 InfiniBand，頻寬只剩 NVLink 的九分之一</strong>。下表是每張 GPU、每個方向的頻寬：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>線路</th><th>連接什麼</th><th>每個方向的頻寬</th><th>和 NVLink 比</th></tr></thead>
                 <tbody>
                   <tr><td>NVLink（H200 用的第 4 代）</td><td>同一台 server 裡的 GPU，直接相連</td><td>450 GB/s</td><td>基準</td></tr>
                   <tr><td>PCIe Gen5 x16</td><td>GPU 和主機板；沒有 NVLink 的 GPU 之間也走這裡</td><td>64 GB/s</td><td>少 7 倍</td></tr>
-                  <tr><td>InfiniBand（跨 server 的高速網路）</td><td>不同 server 的 GPU，經過網卡</td><td>50 GB/s（每個 port 400 Gb/s，除以 8）</td><td><strong>少 9 倍</strong></td></tr>
+                  <tr><td>InfiniBand（跨 server 的高速網路）</td><td>不同 server 的 GPU，經過網卡</td><td>50 GB/s（規格寫 400 Gb/s，8 bit 是 1 byte）</td><td><strong>少 9 倍</strong></td></tr>
                 </tbody>
               </table></div>
               <p>這幾條線和 GPU 記憶體頻寬的比較，見 Kernel Optimization〈<a href="l10b.html#i5-2">GPU 之外的頻寬</a>〉。</p>
@@ -1141,7 +1141,7 @@
               <figcaption>傳輸只算 bytes ÷ 頻寬；1.5 秒是運算量 ÷ 4 張 H200 的算力，算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉。</figcaption>
             </figure>
               <p>所以常見的規則是：<strong>TP 放在同一台 server 的 NVLink 裡，要跨機器就用 PP</strong>。EP 的通訊量和 TP 一樣多，原則上也該留在 NVLink 裡。</p>
-              <p>式子的第二項，也就是每次 collective 的固定延遲有多大，規格表上查不到，要用量測倒推。</p>
+              <p>式子的第二項（次數 × 每次的固定延遲）合計有多大，規格表上查不到，要用量測倒推。</p>
               <p id="i5-4"><b>TP 對 decode 的實測：一張 GPU 放得下的 model，切了反而變慢。</b>TP 讓每張 GPU 只讀 1/G 的 weights，照第 1 章的式子，decode 每個 token 的時間下限也該變成 1/G。Wang 等 2025 年的<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">量測</a>可以拿來對：同一個 32B 的 model 分別跑在 1 張、2 張、4 張 GPU 上，一次只跑一個 request。這個 model 一張就放得下，所以單張那一組可以當基準：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1174,8 +1174,8 @@
                   <tr><td>4 張 GPU</td><td>53.9 ms</td><td>超過 32 ms</td><td>不到 22 ms</td></tr>
                 </tbody>
               </table></div>
-              <p>通訊以外的時間省下 23 ms 以上，通訊卻多花 32 ms 以上，所以整體變慢。</p>
-              <p>這 32 ms 幾乎都不是在傳資料。這組 GPU 之間最慢的線是 PCIe，而且是比上面表裡舊一代的規格，每個方向只有 31.5 GB/s；就算每個 token 要傳的和更大的 70B 一樣多（3.9 MB），又全部走這條線，也只要約 0.12 ms。所以本文推論，剩下的幾乎都是每次 collective 的固定時間。</p>
+              <p>通訊以外的時間省下 23 ms 以上，通訊卻多花 32 ms 以上。表裡的 22 ms 是上界：論文只說通訊佔六成以上，所以讀 weights 的時間有沒有縮到期望的 11.3 ms，這組數字看不出來。</p>
+              <p>通訊多花的時間幾乎都不是在傳資料。這組 GPU 之間最慢的線是 PCIe，而且是比上面表裡舊一代的規格，每個方向只有 31.5 GB/s；就算每個 token 要傳的和更大的 70B 一樣多（3.9 MB），又全部走這條線，也只要約 0.12 ms。所以本文推論，剩下的幾乎都是式子的第二項：每次 collective 的固定時間，一個 token 裡每一次加起來的合計。</p>
               <p>Prefill 則相反。同一份量測裡，prompt 長時切成 2 張把 prefill 的時間縮到一半左右。Prefill 一步要算整段 prompt 的 token，每張 GPU 的運算很重，層層的通訊攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。</p>
               <p>本文的判斷是：<strong>TP 換到的是「放得下」和 prefill 的速度；decode 每個 token 會不會變快，不要預設</strong>，要在自己的硬體上量（依據只有這一份量測，硬體和 model 都和導讀的例子不同）。<strong>Model 放得進一張 GPU 時，多出來的 GPU 拿去開 replica</strong>。通訊的固定時間怎麼再壓低，見 Kernel Optimization〈<a href="l10b.html#i3-4">GPU 之間的空等</a>〉。</p>
             </div>

@@ -1063,7 +1063,7 @@ $ ./build/bin/llama-perplexity -m model-Q4_K_M.gguf \
             <h3><span class="idea-no">7</span>量化版本的選擇：命名、GGUF、流程，以及 simulated quantization 與 Amdahl's law</h3>
             <div class="prose">
               <p>回到「導讀」的例子：同一個 model 的十幾個版本。這一章先把名字讀懂，再給一個選擇的流程，最後是兩個讀論文和 model card（model 下載頁上的說明）時容易誤會的地方。</p>
-              <p id="i7-1"><b>Model card 的記號：W4A16、g128、bpw、AWQ-INT4。</b>名字有兩個體系，看 model 是給哪一類 engine 跑的：給 vLLM 這類 serving engine 的，用第 1 章的 <code>W4A16</code> 這套記號，後面可以再接 3.1 的 <code>g128</code>；給 llama.cpp 這類個人電腦工具的是 GGUF 格式（下一節），寫成 <code>Q4_K_M</code> 這種。下圖各拆一個，圖後面的表是下載頁上常見的結尾：</p>
+              <p id="i7-1"><b>Model card 的記號：W4A16、g128、bpw、AWQ-INT4。</b>名字有兩個體系，看 model 是給哪一類 engine 跑的：給 vLLM 這類 serving engine 的，用第 1 章的 <code>W4A16</code> 這套記號，後面可以再接 3.1 的 <code>g128</code>；給 llama.cpp 這類個人電腦工具的是 GGUF 格式（下一節），寫成 <code>Q4_K_M</code> 這種。<strong>兩種名字上的數字都不是實際的平均 bit 數（bpw）</strong>：scale 要另外佔空間，<code>Q4_K_M</code> 還有一部分矩陣用更高的 bit 數。下圖各拆一個，圖後面的表是下載頁上常見的結尾：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 300" role="img" aria-label="兩個名字各拆成三段。第一個是 W4A16-g128：W4 是 weights 4 bit；A16 是 activations 16 bit，也就是沒有量化；g128 是每 128 個 weight 共用一個 scale。第二個是 Q4_K_M：Q4 是大部分的 weight 用 4 bit；K 是 k-quant 這一族，scale 的存法在下一節；M 是檔位，S、M、L 依序把更多 weight 矩陣換成 bit 數比較高的型別；所以名字寫 4，平均是 4.9 bpw，深紅色。">
@@ -1100,7 +1100,7 @@ $ ./build/bin/llama-perplexity -m model-Q4_K_M.gguf \
                   <text x="20" y="255" class="dg-k">名字寫 4，平均是 4.9 bpw</text>
                 </svg>
               </div>
-              <figcaption>兩種名字上的數字都不是真正的平均 bit 數：scale 要佔空間，<code>Q4_K_M</code> 有的矩陣還用更高的 bit 數。</figcaption>
+              <figcaption>深紅色是 <code>Q4_K_M</code> 實際的 bpw。</figcaption>
             </figure>
                             <div class="table-wrap"><table>
                 <thead><tr><th>名字的結尾</th><th>意思</th><th>對應的章節</th></tr></thead>
@@ -1178,7 +1178,7 @@ $ ./build/bin/llama-perplexity -m model-Q4_K_M.gguf \
                 <li><b>I-quants（<code>IQ4_XS</code>、<code>IQ2_XXS</code>）。</b>Non-uniform 的格點加查表（3.2 的想法），主要用在 4 bit 以下。</li>
               </ul>
               <p>另外常看到 imatrix（importance matrix）這個詞：它是 3.3 的 calibration，量化時先跑一小批文字，記下每個輸入有多大，誤差照這個加權。它只影響量化的過程，檔案格式和執行速度都不變；bit 數越低，它的幫助越大。</p>
-              <p>各個型別實際的 bpw 如下表，是 llama.cpp 對 8B 的 model 量到的；最後一欄是本文照 bpw 換算的 70B：</p>
+              <p>各個型別實際的 bpw 如下表，是 llama.cpp 對 8B 的 model 量到的，K-quants 只列 M 這一檔（S 檔小一點，同一份量測的 <code>Q4_K_S</code> 是 4.67）；最後一欄是本文照 bpw 換算的 70B：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Quant type</th><th>實際的 bpw</th><th>70B 的檔案大約多大</th></tr></thead>
                 <tbody>
@@ -1314,11 +1314,11 @@ $ ./build/bin/llama-quantize --imatrix imatrix.dat model-F16.gguf model-Q4_K_M.g
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>矩陣乘法佔 60%（p = 0.6）</th></tr></thead>
                 <tbody>
-                  <tr><td>整步快幾倍：BF16 換成 FP8（k = 2）</td><td class="eq">1 ÷ ( (1 − p) + p ÷ k )</td><td class="eq">1 ÷ (0.4 + 0.6 ÷ 2) ≈ 1.4</td></tr>
+                  <tr><td>整步快幾倍：BF16 換成 FP8，矩陣乘法快 k = 2 倍</td><td class="eq">1 ÷ ( (1 − p) + p ÷ k )</td><td class="eq">1 ÷ (0.4 + 0.6 ÷ 2) ≈ 1.4</td></tr>
                   <tr><td>同一條式子：BF16 換成 FP4（k = 4）</td><td class="eq">1 ÷ ( (1 − p) + p ÷ k )</td><td class="eq">1 ÷ (0.4 + 0.6 ÷ 4) ≈ 1.8</td></tr>
                 </tbody>
               </table></div>
-              <p>式子裡的 k 是矩陣乘法快了幾倍。不會縮的部分有兩種：多張 GPU 之間的通訊（<a href="l12b.html">Multi-GPU Parallelism</a>），和 softmax、normalization 這類不是矩陣乘法的運算。量化本身還會帶來新的工作（算 scale、把 activations 量化），格式切得越細越多：組切得越小，要算的 scale 越多。所以實際的加速通常比這條式子算的還少。</p>
+              <p>不會縮的部分有兩種：多張 GPU 之間的通訊（Multi-GPU Parallelism〈<a href="l12b.html#i5">通訊量與線路的頻寬</a>〉），和 softmax、normalization 這類不是矩陣乘法的運算。量化本身還會帶來新的工作（算 scale、把 activations 量化），格式切得越細越多：組切得越小，要算的 scale 越多。所以實際的加速通常比這條式子算的還少。</p>
               <p>Weight-only 還有另一個落差。1.2 的 decode 上限是 batch 1 的；batch 大到 decode 變成 compute-bound 之後，W4A16 少讀的 bytes 幫不上忙，矩陣乘法又還是 BF16，可能完全沒有變快。所以<strong>速度和品質一樣要自己量：用你的 batch 大小和 context 長度</strong>，比量化前後第一個 token 多久出來（TTFT）、之後每個 token 平均隔多久（TPOT）。</p>
             </div>
           </div>

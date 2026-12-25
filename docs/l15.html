@@ -1052,7 +1052,7 @@ Content-Type: application/json
           <div class="idea" id="i7">
             <h3><span class="idea-no">7</span>整門課的回顧：同一組想法在 agent 層與 serving 層各出現一次</h3>
             <div class="prose">
-              <p>這一章先把前面六章收成一張表，再把這一堂放回整門課。前半在 agent 這一層：怎麼用 agent、怎麼設計 agent。後半在 serving 這一層：怎麼把 model 跑成服務、怎麼服務 agent。</p>
+              <p>這一章先把前面六章收成一張表，再把這一堂放回整門課。整門課的前半在 agent 這一層：怎麼用 agent、怎麼設計 agent。後半在 serving 這一層：怎麼把 model 跑成服務、怎麼服務 agent。</p>
               <p id="i7-1"><b>Agent 的特性與 serving 的決定：長 context 改 routing、tool pause 改 prefix cache、依賴改 scheduling、GPU 外的工作改 sandbox。</b>第 1 章的四個差別，各自改掉一個決定的預設：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Agent 的特性</th><th>改寫哪個決定</th><th>預設</th><th>改成</th></tr></thead>
@@ -1063,7 +1063,7 @@ Content-Type: application/json
                   <tr><td>GPU 之外還有工作與狀態</td><td>Sandbox（<a href="#i6">第 6 章</a>）</td><td>沒有這個決定</td><td>提早開、閒置時讓出記憶體、狀態只記變動</td></tr>
                 </tbody>
               </table></div>
-              <p>四個決定還有一個沒解決的共同問題：它們各自從 serving 層這一邊猜 agent 的狀況。Router 猜這個 request 屬於哪個 session，scheduler 靠已經用掉的 GPU 時間猜這個 session 是長是短，prefix cache 猜 tool 要跑多久，sandbox 那邊猜 model 要不要跑 tool。這些事 harness 不是全都知道，但它知道得比 serving 層早、也比較準：request 屬於哪個 session、現在是等 model 還是等 tool、這次跑的是哪一種 tool，它手上都有。一個從 harness 傳給四個決定的訊號（session ID、現在在等什麼、跑的是哪一種 tool）目前沒有標準。本文的判斷是：<strong>harness 和 serving 都在自己手上的團隊，不必等標準，第 3 章那個 session ID 就是第一步</strong>。</p>
+              <p>四個決定還有一個沒解決的共同問題：它們各自從 serving 層這一邊猜 agent 的狀況。Router 猜這個 request 屬於哪個 session，scheduler 靠已經用掉的 GPU 時間猜這個 session 是長是短，prefix cache 猜 tool 要跑多久，sandbox 那邊猜 model 要不要跑 tool。這些事 harness 不是全都知道，但它知道得比 serving 層早、也比較準：request 屬於哪個 session、現在是等 model 還是等 tool、這次跑的是哪一種 tool，它手上都有。一個從 harness 傳給四個決定的訊號（session ID、現在在等什麼、跑的是哪一種 tool）目前沒有標準。本文的判斷是：<strong>harness 和 serving 都在自己手上的團隊，不必等標準，先讓 harness 把 session ID 傳給 serving 層</strong>（第 3 章的做法）。</p>
               <p id="i7-2"><b>五個想法在兩層的對照：memory 有上限、重用、排順序、藏等待、先量再改。</b>每一格是那一層的做法，連到講它的那一堂：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>想法</th><th>在 agent 層（前半）</th><th>在 serving 層（後半）</th></tr></thead>
@@ -1071,15 +1071,15 @@ Content-Type: application/json
                   <tr><td>Memory 有上限</td><td>Model 一次能讀的 context 有上限，裝不下整個任務的資料。所以先篩哪些東西放進 context，其餘存在外面、要用再取（<a href="l04.html#i4">admission 與 offloading</a>），滿了就把舊內容換成摘要（<a href="l04.html#i5-4">compaction</a>），跨 session 要記的另外存成檔案（<a href="l06b.html">agent memory</a>）。</td><td>GPU 記憶體裝不下所有 session 的 KV cache。所以先算放得下幾個 token（<a href="l09.html#i4-3">token 預算</a>），切成 block 來管（<a href="l12.html">Batching &amp; Scheduling</a>），滿了決定丟誰、收幾個（<a href="#i5">eviction 與 admission</a>）。</td></tr>
                   <tr><td>重用做過的事</td><td>Context 的開頭不變，跑 model 的那一端就能重用上次的 KV cache；向 model 供應商按 token 付費時，重用的部分也比較便宜（<a href="l08.html#i3">prefix cache 與單價</a>）。Agent 查過的事寫下來，下次不再查（<a href="l06b.html">agent memory</a>）。</td><td>算過的 KV cache 留給下一個 request（<a href="l12.html">prefix cache</a>），並把 request 送到留著它的 replica（<a href="#i2">cache affinity</a>）。</td></tr>
                   <tr><td>決定誰先跑</td><td>好幾個 agent 分工時，誰做哪一塊、誰等誰的結果（<a href="l05.html">multi-agent 架構</a>）。</td><td>好幾個 request 搶一張 GPU 時，哪幾個併成一批、誰先算（<a href="l12.html">batching 與 scheduling</a>）；再往上，以整個 session 為單位排（<a href="#i3">program-aware scheduling</a>）。</td></tr>
-                  <tr><td>把等待藏起來</td><td>互不依賴的工作同時派給幾個 subagent（<a href="l03.html#i6">subagent</a>），幾個 tool call 一起送（<a href="l08e.html#i1-3">tool call scheduling</a>），或先猜結果往下做（<a href="l08e.html#i4-4">speculation</a>）。</td><td>先用便宜的方法猜幾個 token，再讓大 model 一次驗完（<a href="l13.html">speculative decoding</a>）。Model 還在輸出時先開 sandbox（<a href="#i6-3">第 6 章</a>）、先跑猜到的 tool（<a href="#i8-2">查閱</a>）。</td></tr>
+                  <tr><td>把等待藏起來</td><td>互不依賴的工作同時派給幾個 subagent，也就是主 agent 另外開出來分工的 agent（<a href="l03.html#i6">subagent</a>）；model 在同一步一起發出幾個互相獨立的 tool call（<a href="l08e.html#i1-3">tool call scheduling</a>）；或 agent 這一層先猜 model 的下一個動作、先跑起來，等 model 決定了再比對（<a href="l08e.html#i4-4">speculation</a>）。</td><td>先用便宜的方法猜幾個 token，再讓大 model 一次驗完（<a href="l13.html">speculative decoding</a>）。Model 還在輸出時先開 sandbox（<a href="#i6-3">第 6 章</a>）、先跑猜到的 tool（<a href="#i8-2">查閱</a>）。</td></tr>
                   <tr><td>先量再改</td><td>把 agent 的每一步記下來，才知道時間和 token 花在哪裡（<a href="l01.html#i4-2">trace</a>）。用一組固定的題目量改動有沒有讓 agent 變好（<a href="l07.html">讀 benchmark</a>、<a href="l07b.html">自己建 eval</a>）。</td><td>先量 GPU 的時間花在運算，還是花在把 weights 從記憶體讀出來（<a href="l10.html#i5">GPU 使用率的量測</a>），再看 TTFT、throughput 這些指標決定調哪裡（<a href="l12.html">serving 的指標</a>）。</td></tr>
                 </tbody>
               </table></div>
               <p>同一列的兩格是同一個問題在兩層各問一次。第一列最明顯：<a href="l04.html">Context Management</a> 的 compaction 和第 5 章的 eviction 都在回答「放不下時丟什麼、丟了之後要賠多少」。一個丟的是 context 裡的文字，賠的是 model 不再記得的細節；另一個丟的是 KV cache，賠的是重算的時間。第三列兩層問的都是「好幾件工作同時要做，誰先、誰等誰」。所以<strong>在一層學會的問法，換一層多半還能用</strong>。</p>
-              <p id="i7-3"><b>六個 lesson：measure first、context、decode、KV cache、program、trade-off。</b>把整門課收成六句話，和上表的五個想法不是一一對應：</p>
+              <p id="i7-3"><b>六個 lesson：measure first、context、decode、KV cache、program、trade-off。</b>這六句和上表的五個想法不是一一對應：</p>
               <ol>
-                <li><b>Measure first。</b>先量再最佳化，<strong>沒量之前瓶頸在哪裡多半猜錯</strong>。GPU 的監控顯示使用率 100%，只代表有程式在跑，運算能力可能只用到一小部分（GPU Basics〈<a href="l10.html#i5-1">GPU-Util</a>〉）；公開排行榜上的高分，也不代表 agent 在你的任務上做得好（Agent Benchmarks〈<a href="l07.html#i2">公開分數回答不了的事</a>〉）。</li>
-                <li><b>Context is scarce。</b>Model 沒有記憶，context 裡的每個 token 每個 turn 都重送：model 要重讀一次，按 token 付費時也再付一次。Context 越長，model 也越容易漏看裡面的內容，Context Rot 這類實驗量過（Context Management〈<a href="l04.html#i1">Context 重送</a>〉、Cost &amp; Prefix Cache〈<a href="l08.html#i2">Context 重送的成本</a>〉）。</li>
+                <li><b>Measure first。</b>先量再最佳化，<strong>沒量之前瓶頸在哪裡多半猜錯</strong>，現成的數字也會誤導。GPU 的監控顯示使用率 100%，只代表有程式在跑，運算能力可能只用到一小部分（GPU Basics〈<a href="l10.html#i5-1">GPU-Util</a>〉）；公開排行榜上的高分，也不代表 agent 在你的任務上做得好（Agent Benchmarks〈<a href="l07.html#i2">公開分數回答不了的事</a>〉）。</li>
+                <li><b>Context is scarce。</b>Model 沒有記憶，context 裡的每個 token 每個 turn 都重送，按 token 付費時也再付一次；prefix cache 讓重送的部分不必重算、單價比較低，但重送沒有消失。Context 越長，model 也越容易漏看裡面的內容，Context Rot 這類實驗量過（Context Management〈<a href="l04.html#i1">Context 重送</a>〉、Cost &amp; Prefix Cache〈<a href="l08.html#i2">Context 重送的成本</a>〉）。</li>
                 <li><b>Decode is slow。</b>Model 每輸出一個 token，都要把整份 weights 從 GPU 記憶體讀一遍，慢在搬資料（GPU Basics〈<a href="l10.html#i3">Decode 的瓶頸</a>〉）。後半的手段大多在少搬：好幾個 request 併成一批，共用同一次讀取（<a href="l12.html">batching</a>）；一次驗好幾個 token（<a href="l13.html">speculative decoding</a>）；把每個參數存成比較少的 bit（<a href="l14.html">quantization</a>）。</li>
                 <li><b>Manage the KV cache。</b>它是 serving 最大的一塊狀態：能重用就重用，要丟就看重算要賠多少（Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉、<a href="l12.html">Batching &amp; Scheduling</a>、這一堂第 4、5 章）。</li>
                 <li><b>Agents are programs。</b>一個 session 是一支有先後、有依賴的 program；<strong>排程、KV cache、sandbox 都該以整個 session 為單位</strong>，單一 request 太小（這一堂第 3 章；多個 agent 怎麼分工見 Multi-agent Architecture〈<a href="l05.html">Multi-agent Architecture</a>〉）。</li>

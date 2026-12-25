@@ -589,7 +589,7 @@ histogram_quantile(0.99,
             <div class="prose">
               <p>Continuous batching（第 3 章）讓新的 request 隨時可以加入，scheduler 因此每一步都要回答：這一步要不要放新 request 的 prefill，放多少。「導讀」裡字會停住，就是這個決定造成的。這一章先講為什麼這個決定讓 TTFT 和 TBT（第 2 章）互搶，再看兩條出路各自的代價，最後是等待中的 request 誰先誰後。</p>
               <p id="i4-1"><b>Step 的時間：由這一步算幾個 token 決定，TTFT 與 TBT 搶同一步。</b>Batch 裡所有 request 共用同一步：這一步算完，每個 decode 中的 request 才各拿到一個 token。只有 decode 時，每個 request 1 個 token，時間主要花在讀一遍 weights，一步很短。併進一個 2,048-token 的 prefill，這一步就多算兩千多個 token，瓶頸換成運算能力，token 越多越久。寫過 Node.js 的人看過同一件事：一個 handler 裡做了一段很長的同步運算，event loop 上其他連線全部卡住。Prefill 就是那段長運算。所以<strong>長 prefill 併進正在 decode 的 batch，大家的字會停一下</strong>；先不做這個 prefill，字不會停，新 request 卻要等前面的人把回答出完，TTFT 變長。</p>
-              <p id="i4-2"><b>Prefill-first 與 decode-first：各保住 TTFT 或 TBT 其中一個。</b>長 prompt 進來時，最直接的排法有兩種：馬上做它的 prefill，或者等正在 decode 的人把回答出完再做：</p>
+              <p id="i4-2"><b>Prefill-first 與 decode-first：各保住 TTFT 或 TBT 其中一個。</b>長 prompt 進來時，最直接的排法有兩種：馬上做它的 prefill，叫 prefill-first；或者等正在 decode 的人把回答出完再做，叫 decode-first。兩種排法都讓其中一邊付全部的代價：<strong>prefill-first 賠掉正在出字的人的 TBT，decode-first 賠掉新 request 的 TTFT</strong>（下圖）。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 292" role="img" aria-label="兩條時間軸，方塊的寬度是一個 step 的時間。兩條都有四個 request 正在 decode，每個 decode step 是一個窄的青色方塊 D；一個帶著長 prompt 的新 request 在同一個時刻到達，用向下的箭頭標出。上面是 prefill-first：新 request 的 prefill 立刻併進下一個 step，那個 step 變成很寬的黃色方塊 prefill + D，寬度是平常的四倍；正在 decode 的四個人這一步都要等它做完，用深紅色標出 TBT 變成 4 倍；這種排法保住 TTFT：新 request 馬上開始。下面是 decode-first：新 request 到了之後，窄的 D 繼續一格一格做，token 穩定流出；新 request 在粉色的長條裡等，等到前面的人把回答出完才開始 prefill，TTFT 長。這種排法保住 TBT。">
@@ -657,7 +657,7 @@ histogram_quantile(0.99,
                   <text x="706" y="22" text-anchor="end" class="dg-c">方塊的寬度 = 一步的時間</text>
                 </svg>
               </div>
-              <figcaption>兩種排法各保住一個指標，變差的是另一個。</figcaption>
+              <figcaption>同一個長 prompt 到達之後，兩種排法的時間軸。</figcaption>
             </figure>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th></th><th>Prefill-first</th><th>Decode-first</th></tr></thead>
@@ -667,7 +667,7 @@ histogram_quantile(0.99,
                   <tr><td><b>Throughput</b></td><td>高：每一步都把 batch 補滿</td><td>低：有人出完回答，batch 就變小；新的 request 要先做 prefill 才能補進來，而 prefill 被排在後面</td></tr>
                 </tbody>
               </table></div>
-              <p id="i4-3"><b>Chunked prefill：長 prompt 切塊，每一步有 token budget。</b>回到 event loop 的類比。長運算卡住別人，原因是它一口氣做完；修法是把它切成小段，每做完一段就把控制權還回去。Chunked prefill 是同一個修法。Scheduler 替每一步訂一個 token budget（這一步最多算幾個 token）：先放進所有 decode 中的 request，每個 1 個 token；剩下的額度給等待中的 prefill。一個 prompt 這一步放不完，下一步繼續：</p>
+              <p id="i4-3"><b>Chunked prefill：長 prompt 切塊，每一步有 token budget。</b>在 event loop 的類比裡，長運算卡住別人，原因是它一口氣做完；修法是把它切成小段，每做完一段就把控制權還回去。Chunked prefill 是同一個修法。Scheduler 替每一步訂一個 token budget（這一步最多算幾個 token）：先放進所有 decode 中的 request，每個 1 個 token；剩下的額度給等待中的 prefill。一個 prompt 這一步放不完，下一步繼續：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 226" role="img" aria-label="兩條時間軸，方塊的寬度是一步的時間，都有 4 個 request 正在 decode。上面不切：一步裡放進整段 2,048 個 token 的 prefill 和 4 個 decode，這一步要 92 毫秒，正在 decode 的人 92 毫秒才拿到下一個 token。下面切成 512 個 token 一塊：四步，每一步放 512 個 prompt token 和 4 個 decode，每一步約 23 毫秒，正在 decode 的人每 23 毫秒拿到一個 token；prefill 一樣在 92 毫秒做完，總工作量沒有變。">
@@ -702,10 +702,10 @@ histogram_quantile(0.99,
               </div>
               <figcaption>不切，對上切成四塊。92 ms 與 23 ms 是課程舉例用的數字，不是量測（<a href="index.html#source-h">首頁〈來源〉</a>）。</figcaption>
             </figure>
-              <p>這個做法由 <a href="https://arxiv.org/abs/2403.02310" target="_blank" rel="noopener">Sarathi-Serve</a>（2024）提出。它有三個代價：</p>
+              <p>這個做法由 <a href="https://arxiv.org/abs/2403.02310" target="_blank" rel="noopener">Sarathi-Serve</a> 這篇論文（2024）提出。切塊有兩個代價，還有一個它解決不了的地方：</p>
               <ol>
                 <li><b>長 prompt 自己的 TTFT 變長。</b>圖上兩種做法的 prefill 都在 92 ms 做完，那是理想的情況。實際上每一步的額度先給 decode，剩下的才輪到它。Decode 中的 request 越多、budget 訂得越小，它每一步分到的越少，第一個字就越晚出來。</li>
-                <li><b>KV cache 要重複讀取。</b>後面的塊要參考前面的塊，所以每一步都要把前面幾塊算好的 KV 從記憶體讀回來，讀的時間算在這一步裡。塊切得越小，重讀越多。</li>
+                <li><b>KV cache 要重複讀取。</b>後面的塊要參考前面的塊，所以每一步都要把前面幾塊算好的 KV 從記憶體讀回來，讀的時間算在這一步裡。塊切得越小，重讀越多（下圖數的是重讀了幾個 token，沒有換成時間）。</li>
                 <li><b>干擾變小，沒有消失。</b>帶著一塊 prefill 的一步，仍然比只有 decode 的一步長。<strong>TBT 的 SLO 訂得很緊時，切了塊還是可能超過</strong>。</li>
               </ol>
               <figure class="diagram">
@@ -821,16 +821,16 @@ histogram_quantile(0.99,
             </figure>
               <p>拆開有兩個好處。干擾消失：decode pool 的每一步只有 decode，不會有 prefill 擠進來。兩邊也可以各自配置：prefill 缺運算能力，decode 缺記憶體頻寬（每秒能從記憶體讀多少資料），兩個 pool 可以各自決定 GPU 的型號、數量和 batch 大小，不必互相遷就。</p>
               <p>代價有三個。每個 request 要搬一次 KV cache。兩個 pool 的機器比例要跟著流量調：prompt 變長就要多一點 prefill 的機器，回答變長就要多一點 decode 的機器，配錯就是一邊閒著、一邊排隊。還有，機器只有幾台時，比例調不細：三台只能分成 1 對 2 或 2 對 1，流量要的比例落在中間時，總有一邊閒著。</p>
-              <p>搬 KV cache 要多久，可以直接算。例子是 Llama 3.1 70B，prompt 有 65,536 個 token，prefill pool 有 4 張 GPU、每張實際做到每秒 200 兆次浮點運算（200 TFLOP/s）：</p>
+              <p>搬 KV cache 要多久，可以直接算。例子是 Llama 3.1 70B，prompt 有 65,536 個 token，prefill pool 的 4 張 GPU 一起算這個 prompt、每張實際做到每秒 200 兆次浮點運算（200 TFLOP/s），算完經 InfiniBand（資料中心機器之間常用的高速網路）搬到 decode pool：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>代入這個例子</th></tr></thead>
                 <tbody>
                   <tr><td>這段 prompt 的 KV cache</td><td class="eq">每個 token 的 KV × token 數</td><td class="eq">327,680 bytes × 65,536 ≈ 21.5 GB</td></tr>
-                  <tr><td>Prefill 的時間</td><td class="eq">2 × 參數量 × token 數 ÷ 算力</td><td class="eq">2 × 70 × 10<sup>9</sup> × 65,536 ÷ (4 × 200 × 10<sup>12</sup>) ≈ 11.5 s</td></tr>
+                  <tr><td>Prefill 的時間（每個 token 走過每個參數，各做一次乘法和一次加法，所以乘 2）</td><td class="eq">2 × 參數量 × token 數 ÷ 算力</td><td class="eq">2 × 70 × 10<sup>9</sup> × 65,536 ÷ (4 × 200 × 10<sup>12</sup>) ≈ 11.5 s</td></tr>
                   <tr><td>搬 KV 的時間</td><td class="eq">KV 的大小 ÷ 線路每秒能傳的量</td><td class="eq">21.5 GB ÷ 50 GB/s ≈ 0.43 s</td></tr>
                 </tbody>
               </table></div>
-              <p>第一列的 327,680 bytes 就是 320 KiB，算法在 Inference Basics〈<a href="l09.html#i3-6">GQA</a>〉。第二列的「2 × 參數量」是每個 token 走過每個參數各做一次乘法和一次加法（Inference Basics〈<a href="l09.html#i2-5">每個 token 的 FLOPs</a>〉），是粗估。第三列的 50 GB/s 是 InfiniBand（資料中心機器之間常用的高速網路）400 Gb/s 的規格換算成 bytes。換幾種線路：</p>
+              <p>第一列的 327,680 bytes 就是 320 KiB，算法在 Inference Basics〈<a href="l09.html#i3-6">GQA</a>〉。第二列是粗估，算法在 Inference Basics〈<a href="l09.html#i2-5">每個 token 的 FLOPs</a>〉；算它是為了拿搬 KV 的時間和它比。第三列的 50 GB/s 是 InfiniBand 400 Gb/s 的規格換算成 bytes。換幾種線路：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 226" role="img" aria-label="照比例的橫條，例子是 Llama 3.1 70B，比較搬 21.5 GB 的 KV cache 要多久，和算出它的 prefill 要多久。第一條是黃色的 prefill，65,536 個 token，約 11.5 秒。下面三條是搬 KV 的時間：InfiniBand 400 Gb/s 是資料中心常用的快線路，約 0.43 秒，是 prefill 的 3.7%；Ethernet 100 Gb/s 約 1.7 秒，15%；Ethernet 25 Gb/s 約 6.9 秒，用深紅標出，是 prefill 的 60%，也就是六成。搬的時間照線路規格上的速度算。">
