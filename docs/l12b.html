@@ -79,7 +79,7 @@
 <li class="sn-lec"><a class="sn-row" href="l09.html"><span class="sn-no">15</span><span class="sn-t">LLM Inference Basics</span><span class="sn-ck" data-read-key="l09" title="已讀" hidden>✓</span></a></li>
 <li class="sn-lec"><a class="sn-row" href="l10.html"><span class="sn-no">16</span><span class="sn-t">GPU Basics &amp; Roofline</span><span class="sn-ck" data-read-key="l10" title="已讀" hidden>✓</span></a></li>
 <li class="sn-lec"><a class="sn-row" href="l10b.html"><span class="sn-no"></span><span class="sn-t">Kernel Optimization <small class="sn-opt">選讀</small></span><span class="sn-ck" data-read-key="l10b" title="已讀" hidden>✓</span></a></li>
-<li class="sn-lec is-here"><a class="sn-row" href="l12b.html" aria-current="page"><span class="sn-no"></span><span class="sn-t">Multi-GPU Parallelism <small class="sn-opt">選讀</small></span><span class="sn-ck" data-read-key="l12b" title="已讀" hidden>✓</span></a><ol class="sn-secs"><li><a class="sn-sec" href="#tldr-h" data-spy data-short="導讀"><span class="sn-n">0</span><span class="sn-t">導讀</span></a></li><li class="sn-ideas"><a class="sn-sec" href="#s-ideas" data-spy data-short="核心觀念"><span class="sn-t">核心觀念</span></a><ol class="sn-subs"><li><a class="sn-sub" href="#i1"><span class="sn-n">1</span><span class="sn-t">一張 GPU 的容量與速度上限，以及 Parallelism 的切法總覽</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i1-1">一張 GPU 的容量上限：70B 的 weights 佔滿一張 H200，KV cache 沒有空間</a></li><li><a class="sn-sub2" href="#i1-2">一張 GPU 的 decode 速度上限：每個 token 至少 29 ms</a></li><li><a class="sn-sub2" href="#i1-3">Parallelism 的五種切法：切 request、矩陣、層、expert、token</a></li><li><a class="sn-sub2" href="#i1-4">Data parallelism：每張 GPU 一份完整的 model，GPU 之間不通訊</a></li></ol></li><li><a class="sn-sub" href="#i2"><span class="sn-n">2</span><span class="sn-t">Tensor parallelism（TP）</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i2-1">FFN 的切法：兩個大矩陣各切成 G 份，每張 GPU 各算各的，最後加總一次</a></li><li><a class="sn-sub2" href="#i2-2">All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果</a></li><li><a class="sn-sub2" href="#i2-3">Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切</a></li><li><a class="sn-sub2" href="#i2-4">TP 的通訊量：每層 2 次 all-reduce，每個 token 每張 GPU 送出 3.9 MB</a></li></ol></li><li><a class="sn-sub" href="#i3"><span class="sn-n">3</span><span class="sn-t">Pipeline parallelism（PP）</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i3-1">PP 的通訊量：一個 token 過一次 stage 交界只送 16 KB</a></li><li><a class="sn-sub2" href="#i3-2">PP 的 bubble：stage 沒有東西可算時的閒置</a></li><li><a class="sn-sub2" href="#i3-3">PP 對每個 token 的時間：沒有變短，每一層仍然依序走完</a></li></ol></li><li><a class="sn-sub" href="#i4"><span class="sn-n">4</span><span class="sn-t">Expert parallelism 與 Context parallelism</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i4-1">Expert parallelism（EP）：expert 分到各張 GPU，token 送過去算完再送回來</a></li><li><a class="sn-sub2" href="#i4-2">EP 的兩個代價：all-to-all 的通訊量與 expert 負載不均</a></li><li><a class="sn-sub2" href="#i4-3">Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈</a></li></ol></li><li><a class="sn-sub" href="#i5"><span class="sn-n">5</span><span class="sn-t">通訊量與線路的頻寬</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i5-2">三種線路的頻寬：NVLink 450、PCIe 64、InfiniBand 50 GB/s</a></li><li><a class="sn-sub2" href="#i5-3">傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲</a></li><li><a class="sn-sub2" href="#i5-4">TP 對 decode 的實測：沒有照張數變快，有一份量測還變慢</a></li></ol></li><li><a class="sn-sub" href="#i6"><span class="sn-n">6</span><span class="sn-t">切法的選擇</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i6-1">選擇的順序：一張放得下用 DP，一台放得下用 TP，一台放不下才跨機用 PP</a></li><li><a class="sn-sub2" href="#i6-2">TP4 與 DP2 × TP2 的取捨：4 張 H200 跑 70B</a></li><li><a class="sn-sub2" href="#i6-3">第二台 server 的配法：每台放得下整個 model 就用 DP，放不下才用 PP 跨機</a></li><li><a class="sn-sub2" href="#i6-4">vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size</a></li></ol></li></ol></li><li class="sn-refs"><ol class="sn-refrow"><li><a class="sn-sec" href="#recap-h" data-spy data-short="回到開頭"><span class="sn-t">回到開頭</span></a></li><li><a class="sn-sec" href="#i7" data-spy data-short="查閱"><span class="sn-t">查閱</span></a></li><li><a class="sn-sec" href="#wrap" data-spy data-short="原文出處"><span class="sn-t">原文出處</span></a></li></ol></li></ol></li>
+<li class="sn-lec is-here"><a class="sn-row" href="l12b.html" aria-current="page"><span class="sn-no"></span><span class="sn-t">Multi-GPU Parallelism <small class="sn-opt">選讀</small></span><span class="sn-ck" data-read-key="l12b" title="已讀" hidden>✓</span></a><ol class="sn-secs"><li><a class="sn-sec" href="#tldr-h" data-spy data-short="導讀"><span class="sn-n">0</span><span class="sn-t">導讀</span></a></li><li class="sn-ideas"><a class="sn-sec" href="#s-ideas" data-spy data-short="核心觀念"><span class="sn-t">核心觀念</span></a><ol class="sn-subs"><li><a class="sn-sub" href="#i1"><span class="sn-n">1</span><span class="sn-t">一張 GPU 的容量與速度上限，以及 Parallelism 的切法總覽</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i1-1">一張 GPU 的容量上限：70B 的 weights 佔滿一張 H200，KV cache 沒有空間</a></li><li><a class="sn-sub2" href="#i1-2">一張 GPU 的 decode 速度上限：每個 token 至少 29 ms</a></li><li><a class="sn-sub2" href="#i1-3">Parallelism 的五種切法：切 request、矩陣、層、expert、token</a></li><li><a class="sn-sub2" href="#i1-4">Data parallelism：每張 GPU 一份完整的 model，GPU 之間不通訊</a></li></ol></li><li><a class="sn-sub" href="#i2"><span class="sn-n">2</span><span class="sn-t">Tensor parallelism（TP）</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i2-1">FFN 的切法：兩個大矩陣各切成 G 份，每張 GPU 各算各的，最後加總一次</a></li><li><a class="sn-sub2" href="#i2-2">All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果</a></li><li><a class="sn-sub2" href="#i2-3">Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切</a></li><li><a class="sn-sub2" href="#i2-4">TP 的通訊量：每層 2 次 all-reduce，每個 token 每張 GPU 送出 3.9 MB</a></li></ol></li><li><a class="sn-sub" href="#i3"><span class="sn-n">3</span><span class="sn-t">Pipeline parallelism（PP）</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i3-1">PP 的通訊量：一個 token 過一次 stage 交界只送 16 KB</a></li><li><a class="sn-sub2" href="#i3-2">PP 的 bubble：stage 沒有東西可算時的閒置</a></li><li><a class="sn-sub2" href="#i3-3">PP 對每個 token 的時間：沒有變短，每一層仍然依序走完</a></li></ol></li><li><a class="sn-sub" href="#i4"><span class="sn-n">4</span><span class="sn-t">Expert parallelism 與 Context parallelism</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i4-1">Expert parallelism（EP）：expert 分到各張 GPU，token 送過去算完再送回來</a></li><li><a class="sn-sub2" href="#i4-2">EP 的兩個代價：all-to-all 的通訊量與 expert 負載不均</a></li><li><a class="sn-sub2" href="#i4-3">Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈</a></li></ol></li><li><a class="sn-sub" href="#i5"><span class="sn-n">5</span><span class="sn-t">通訊量與線路的頻寬</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i5-5">Scale-up 與 scale-out：機內走 NVLink，跨機走 RDMA</a></li><li><a class="sn-sub2" href="#i5-2">三種線路的頻寬：NVLink、PCIe、InfiniBand</a></li><li><a class="sn-sub2" href="#i5-3">傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲</a></li><li><a class="sn-sub2" href="#i5-4">TP 對 decode 的實測：沒有照張數變快，有一份量測還變慢</a></li></ol></li><li><a class="sn-sub" href="#i6"><span class="sn-n">6</span><span class="sn-t">切法的選擇</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i6-1">選擇的順序：一張放得下用 DP，一台放得下用 TP，一台放不下才跨機用 PP</a></li><li><a class="sn-sub2" href="#i6-2">TP4 與 DP2 × TP2 的取捨：4 張 H200 跑 70B</a></li><li><a class="sn-sub2" href="#i6-3">第二台 server 的配法：每台放得下整個 model 就用 DP，放不下才用 PP 跨機</a></li><li><a class="sn-sub2" href="#i6-4">vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size</a></li></ol></li><li><a class="sn-sub" href="#i7"><span class="sn-n">7</span><span class="sn-t">硬體故障與電力</span></a><ol class="sn-sub2s"><li><a class="sn-sub2" href="#i7-1">硬體故障：GPU 越多，中斷越頻繁</a></li><li><a class="sn-sub2" href="#i7-2">每櫃的電力與散熱：決定自建機房能裝哪一代 GPU</a></li></ol></li></ol></li><li class="sn-refs"><ol class="sn-refrow"><li><a class="sn-sec" href="#recap-h" data-spy data-short="回到開頭"><span class="sn-t">回到開頭</span></a></li><li><a class="sn-sec" href="#i8" data-spy data-short="查閱"><span class="sn-t">查閱</span></a></li><li><a class="sn-sec" href="#wrap" data-spy data-short="原文出處"><span class="sn-t">原文出處</span></a></li></ol></li></ol></li>
 <li class="sn-lec"><a class="sn-row" href="l13.html"><span class="sn-no"></span><span class="sn-t">Speculative Decoding <small class="sn-opt">選讀</small></span><span class="sn-ck" data-read-key="l13" title="已讀" hidden>✓</span></a></li>
 <li class="sn-lec"><a class="sn-row" href="l14.html"><span class="sn-no"></span><span class="sn-t">Quantization <small class="sn-opt">選讀</small></span><span class="sn-ck" data-read-key="l14" title="已讀" hidden>✓</span></a></li>
 </ol>
@@ -98,7 +98,7 @@
     <h1>Multi-GPU Parallelism</h1>
     <ul class="meta">
       <li><span class="k">閱讀</span><span class="read-time">約 20 分鐘</span></li>
-      <li><span class="k">前情註</span><span class="deep-time">約 4 分鐘</span>，收合</li>
+      <li><span class="k">前情註</span><span class="deep-time">約 5 分鐘</span>，收合</li>
       <li><span class="k">全部展開</span><span class="full-time">約 25 分鐘</span></li>
     </ul>
   </header>
@@ -166,7 +166,7 @@
         <header class="part-head">
           <p class="kicker">核心觀念</p>
           <h2>有 G 張 GPU，一個 model 要怎麼切</h2>
-          <p class="lede">六章，照「放不下時一步一步往下選」的順序排。第 4 章可以先跳過，用到 MoE 或很長的 prompt 時再回來。五種 collective、名稱與出處收在最後的〈查閱〉。</p>
+          <p class="lede">前六章照「放不下時一步一步往下選」的順序排。第 4 章可以先跳過，用到 MoE 或很長的 prompt 時再回來。第 7 章是切法以外的兩個限制（硬體故障、電力），需要時再查。All-reduce 的兩趟、五種 collective、名稱與出處收在最後的〈查閱〉。</p>
         </header>
 
         <div class="ideas">
@@ -175,7 +175,7 @@
             <div class="prose">
               <p>「導讀」的例子是一個 70B 的 model 和一台 4 張 H200 的 server；下面的數字用 Llama 3.1 70B 這個 model 的。這一章先算一張 GPU 為什麼不夠：一個上限是容量，一個是速度。再看多張 GPU 有哪五種用法，以及用什麼尺比較它們。</p>
               <details class="gloss" id="n-prev">
-                <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂用到的 Inference Basics、GPU Basics 的詞：weights 的大小、KV cache、decode 的時間下限、FFN 與 head、MoE、NVLink</span></summary>
+                <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂用到的 Inference Basics、GPU Basics 的詞：weights 的大小、KV cache、decode 的時間下限、FFN 與 head、MoE</span></summary>
                 <div class="gloss-body prose">
                   <p>下面幾個詞是前面的堂講過的，這一堂直接用。數字是 Llama 3.1 70B（Meta 的開放 model，70.6B 個參數）與 NVIDIA H200 的：</p>
                   <div class="table-wrap"><table>
@@ -188,7 +188,6 @@
                   <tr><td>HBM、記憶體頻寬</td><td>HBM 是 GPU 的主記憶體。H200 有 141 GB，每秒能讀 4.8 TB，後面這個數字叫記憶體頻寬</td><td>GPU Basics〈<a href="l10.html#i2-2">GPU 的三個規格</a>〉</td></tr>
                   <tr><td>Decode 是 memory-bound</td><td>Decode 每產生一個 token 要把全部 weights 從 HBM 讀一遍，時間花在讀記憶體，不在運算。所以<strong>每個 token 的時間下限是 weights 的 bytes ÷ 記憶體頻寬</strong></td><td>GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉、Inference Basics〈<a href="l09.html#i4-2">Weights 的大小決定 Decode 一步的時間</a>〉</td></tr>
                   <tr><td>MoE、expert</td><td>MoE（mixture of experts）把每一層的 FFN 換成很多份小的，每份叫一個 expert，每個 token 只用其中幾個</td><td>Inference Basics〈<a href="l09.html#i5">MoE</a>〉</td></tr>
-                  <tr><td>NVLink、scale-up、scale-out</td><td>同一台 server（有的機型是一整櫃）裡的 GPU 用 NVLink 直接相連，叫 scale-up；跨 server 要經過網卡，叫 scale-out</td><td>Kernel Optimization〈<a href="l10b.html#i5-1">Scale-up 與 scale-out</a>〉</td></tr>
                 </tbody>
                   </table></div>
                 </div>
@@ -503,98 +502,7 @@
               </details>
               <p id="i2-2"><b>All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果。</b>「每張 GPU 各有一塊同樣大小的資料，逐項加總，結果每張都留一份」是多 GPU 程式的標準動作，叫 all-reduce。這類由一組 GPU 一起完成的通訊統稱 collective，常見的有五種，TP 每一層用的是這一種，其餘的收在〈查閱〉。它像 scatter-gather 最後的合併：每個 shard 交出部分結果，加起來才是答案。差別在合併後的結果要回到每一張 GPU，因為下一層每張都要用完整的輸入。</p>
               <p><strong>All-reduce 要傳多少，看要加總的那塊資料多大</strong>，下面叫 M。一個 token 在層與層之間是一個 vector，長度叫 hidden size；一步只算一個 token 時，M 就是這個 vector，Llama 3.1 70B 約 16 KB（算法在〈<a href="#i2-4">TP 的通訊量</a>〉的表）。</p>
-              <p>All-reduce 把這塊資料切成 G 段，每一段指定一張 GPU 負責加總，分兩趟送。第一趟，每張把不歸自己負責的那幾段送給各段的負責人；第二趟，每張把加總好的那一段送給其他每一張。4 張 GPU 時，兩趟每張送出的都是 3 段的量，也就是 3/4 份 M，所以每張 GPU 合計送出 1.5 份：</p>
-              <figure class="diagram">
-              <div class="scroll">
-                <svg viewBox="0 0 720 250" role="img" aria-label="標題：All-reduce 走兩趟，每張 GPU 送出 1.5 份 M。三個並排的格子圖，每個有 4 列 GPU 0 到 GPU 3、4 欄，是把 M 切成的 4 段。左：開始時 16 格都是灰色，每張 GPU 的 4 段都只是自己的部分和。第 1 趟叫 reduce-scatter：每張把不歸自己的 3 段送給負責的 GPU 加總，送出 3/4 份 M。中：只有對角線的 4 格是青色，每張 GPU 加總好自己負責的那一段。第 2 趟叫 all-gather：每張把加總好的那一段送給其他 3 張，又送出 3/4 份 M。右：16 格都是青色，每張 GPU 都有完整的結果。">
-                  <defs><marker id="l12bv-ar-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-ar-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="22" class="dg-h">All-reduce 走兩趟，每張 GPU 送出 1.5 份 M</text>
-                  <text x="124" y="52" text-anchor="middle" class="dg-cb">每張都只有部分和</text>
-                  <text x="14" y="97" class="dg-c">GPU 0</text>
-                  <rect x="62" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="94" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="126" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="158" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <text x="14" y="129" class="dg-c">GPU 1</text>
-                  <rect x="62" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="94" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="126" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="158" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <text x="14" y="161" class="dg-c">GPU 2</text>
-                  <rect x="62" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="94" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="126" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="158" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <text x="14" y="193" class="dg-c">GPU 3</text>
-                  <rect x="62" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="94" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="126" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="158" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <text x="76.5" y="71" text-anchor="middle" class="dg-mn">0</text>
-                  <text x="108.5" y="71" text-anchor="middle" class="dg-mn">1</text>
-                  <text x="140.5" y="71" text-anchor="middle" class="dg-mn">2</text>
-                  <text x="172.5" y="71" text-anchor="middle" class="dg-mn">3</text>
-                  <text x="360" y="52" text-anchor="middle" class="dg-cb">各加總好一段</text>
-                  <rect x="298" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="330" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="362" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="394" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="298" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="330" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="362" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="394" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="298" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="330" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="362" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="394" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="298" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="330" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="362" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
-                  <rect x="394" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <text x="312.5" y="71" text-anchor="middle" class="dg-mn">0</text>
-                  <text x="344.5" y="71" text-anchor="middle" class="dg-mn">1</text>
-                  <text x="376.5" y="71" text-anchor="middle" class="dg-mn">2</text>
-                  <text x="408.5" y="71" text-anchor="middle" class="dg-mn">3</text>
-                  <text x="596" y="52" text-anchor="middle" class="dg-cb">每張都有完整結果</text>
-                  <rect x="534" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="566" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="598" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="630" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="534" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="566" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="598" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="630" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="534" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="566" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="598" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="630" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="534" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="566" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="598" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <rect x="630" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
-                  <text x="548.5" y="71" text-anchor="middle" class="dg-mn">0</text>
-                  <text x="580.5" y="71" text-anchor="middle" class="dg-mn">1</text>
-                  <text x="612.5" y="71" text-anchor="middle" class="dg-mn">2</text>
-                  <text x="644.5" y="71" text-anchor="middle" class="dg-mn">3</text>
-                  <text x="242" y="100" text-anchor="middle" class="dg-cb">第 1 趟</text>
-                  <text x="242" y="118" text-anchor="middle" class="dg-c">reduce-scatter</text>
-                  <path d="M194,132 L292,132" class="dg-link" marker-end="url(#l12bv-ar-ah)"/>
-                  <text x="242" y="156" text-anchor="middle" class="dg-c">送出別人的 3 段</text>
-                  <text x="242" y="175" text-anchor="middle" class="dg-k">= 3/4 份 M</text>
-                  <text x="478" y="100" text-anchor="middle" class="dg-cb">第 2 趟</text>
-                  <text x="478" y="118" text-anchor="middle" class="dg-c">all-gather</text>
-                  <path d="M430,132 L528,132" class="dg-link" marker-end="url(#l12bv-ar-ah)"/>
-                  <text x="478" y="156" text-anchor="middle" class="dg-c">送出自己那段 × 3</text>
-                  <text x="478" y="175" text-anchor="middle" class="dg-k">= 3/4 份 M</text>
-                  <rect x="62" y="224" width="14" height="14" rx="2" class="dg-n-n"/>
-                  <text x="82" y="236" class="dg-c">部分和</text>
-                  <rect x="148" y="224" width="14" height="14" rx="2" class="dg-n-a"/>
-                  <text x="168" y="236" class="dg-c">4 張加總好的</text>
-                  <text x="270" y="236" class="dg-c">欄 0 到 3 是 M 切成的 4 段；第 k 段歸 GPU k 加總</text>
-                </svg>
-              </div>
-              <figcaption>4 張 GPU 的情形；M 是要加總的那塊資料。</figcaption>
-            </figure>
+              <p>All-reduce 把這塊資料切成 G 段，分兩趟送，每一趟每張 GPU 送出的都是 G − 1 段的量。4 張 GPU 時每趟是 3/4 份 M，兩趟合計 1.5 份（兩趟各送什麼，見文末的查閱〈<a href="#n-allreduce">All-reduce 的兩趟</a>〉）。</p>
               <p id="i2-3"><b>Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切。</b>Attention 本來就分成很多個 head 平行做，head 之間互不相干，算到最後才合起來。這和 FFN 的中間值是同一個結構，所以切法相同：每張 GPU 拿 1/G 的 head，各自算完，最後做一次 all-reduce。</p>
               <p>KV cache 是照 head 存的，所以它也跟著 head 分到各張 GPU。<strong>TP 因此同時把 weights 和 KV cache 都分成 G 份，這是它能解決「放不下」的原因</strong>。例外是讓好幾個 head 共用一組 K、V 的 model（grouped-query attention，Llama 3.1 70B 有 8 組）：組數比 GPU 還少時不夠分，幾張 GPU 會存到重複的一份。</p>
               <p id="i2-4"><b>TP 的通訊量：每層 2 次 all-reduce，每個 token 每張 GPU 送出 3.9 MB。</b>一層有 attention 和 FFN 兩個子層，各在結尾做一次 all-reduce，所以每層 2 次。Serving engine（把 model 跑成線上服務的軟體，例如 vLLM）每一步把 80 層從頭到尾跑一遍：decode 的一步替 batch 裡每個 request 各產生一個 token，prefill 的一步算完整段 prompt。先算一步只有一個 token 的情況：</p>
@@ -825,7 +733,7 @@
               <p>付這兩個代價換到兩件事。第一件和 TP、PP 相同，是放得下：大的 MoE 一張 GPU 放不下（DeepSeek-V3 每個數字只用 1 byte 存，weights 也有約 671 GB，將近一張 H200 的 5 倍）。第二件是每個 expert 一次算的 token 變多：EP 的每個 expert 只放一份，各張 GPU 的 token 都送來一起算，每個 token 分攤到的讀 weights 時間就變少（GPU Basics〈<a href="l10.html#i3-5">MoE 的 batching</a>〉）。</p>
               <p id="i4-3"><b>Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈。</b>Prefill 的運算量和 KV cache 都跟著 prompt 的長度成長：128K token 的 prompt，70B 的 KV cache 就有 43 GB，attention 的運算量更是隨長度的平方成長。Context parallelism（也有系統叫它 sequence parallelism）切的是 token 的序列：4 張 GPU 各拿 32K 個 token，各自算這一段的 K、V。</p>
               <p>難處在 attention：每個 token 要讀前面所有 token 的 K、V，其中一部分在別張 GPU 上。做法叫 <a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">ring attention</a>：GPU 排成一圈，每一輪把手上的一塊 K、V 傳給下一張。</p>
-              <figure class="diagram" data-calc="steps">
+              <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 240" role="img" aria-label="四張 GPU 排成一圈。GPU 0 在左上，放 prompt 的第 0 到 32K 個 token；GPU 1 在右上，32K 到 64K；GPU 2 在右下，64K 到 96K；GPU 3 在左下，96K 到 128K。深紅色的箭頭順時針把每張 GPU 手上的一塊 K、V 傳給下一張：GPU 0 到 GPU 1、GPU 1 到 GPU 2、GPU 2 到 GPU 3、GPU 3 回到 GPU 0。 每張 GPU 旁邊有四個小格，編號 0 到 3，記它讀過哪幾張 GPU 那一段的 K、V：一開始只有自己的一段，每一輪多一段，3 輪之後四格全滿。">
                   <defs><marker id="l12bv-ring-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-ring-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -902,33 +810,16 @@
                   <text x="88" y="181" text-anchor="middle" class="dg-ms">3</text>
                 </svg>
               </div>
-              <div class="calc" hidden>
-                <div class="calc-h">按播放，看 K、V 沿 ring 傳幾輪，每張 GPU 才讀得到每一段</div>
-                <div class="calc-play">
-                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
-                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
-                </div>
-                <div class="calc-row">
-                  <label for="l12b-ring-t">走到第幾步</label>
-                  <input type="range" id="l12b-ring-t" min="0" max="4" step="1" value="4" data-k="t">
-                  <output for="l12b-ring-t" data-v="t">第 4 步，共 4 步</output>
-                </div>
-                <div class="calc-says" hidden>
-                  <span data-s="0">128K token 的 prompt 切成 4 段，4 張 GPU 各拿一段。每張旁邊的四格，記它讀過哪幾段的 K、V（編號是那一段原本在哪張 GPU）。按播放或下一步。</span>
-                  <span data-s="1">第 0 輪：每張 GPU 先算自己這一段的 K、V，用它算這一段的 attention。這時每張只讀過自己的一段。</span>
-                  <span data-s="2">第 1 輪：每張 GPU 把自己這一段的 K、V（一塊）沿 ring 傳給下一張，同時用剛收到的那一塊算 attention。每張多讀到一段。</span>
-                  <span data-s="3">第 2 輪：剛收到的那一塊再往下傳。每張讀過三段。</span>
-                  <span data-s="4">第 3 輪：每一塊 K、V 都經過了每一張 GPU，每張都讀過全部四段。4 張 GPU 只要傳 3 輪。</span>
-                </div>
-                <div class="calc-foot">
-                  <output class="calc-out" aria-live="polite">第 3 輪：每一塊 K、V 都經過了每一張 GPU，每張都讀過全部四段。4 張 GPU 只要傳 3 輪。</output>
-                  <button type="button" class="calc-reset" disabled>回到完整的圖</button>
-                </div>
-              </div>
               <figcaption>K、V 沿著 ring 一塊一塊傳（深紅）。傳輸和計算重疊：每張 GPU 一邊用剛收到的那一塊算 attention，一邊把它傳給下一張。</figcaption>
             </figure>
+              <p>這種切法只用在 prefill。<strong>Decode 一步只有一個新 token，沒有序列可以切</strong>。</p>
+              <details class="gloss" id="n-ring">
+                <summary><span class="gloss-k">查閱</span><span class="gloss-t">Ring 要傳幾輪；進入 decode 之後怎麼辦</span></summary>
+                <div class="gloss-body prose">
               <p>傳 G − 1 輪之後，每一塊 K、V 都經過了每一張 GPU，每個 token 要讀的那幾塊（排在它前面的 token 的 K、V）都讀到了。</p>
-              <p>這種切法只用在 prefill。<strong>Decode 一步只有一個新 token，沒有序列可以切</strong>。所以用它的系統會讓平行度跟著階段變：prefill 時用多張 GPU，進入 decode 就縮回少數幾張（〈查閱〉的 LoongServe）。Decode 時切得開的是存著的 K、V，換到的是放得下更多 KV cache（vLLM 叫 <a href="https://docs.vllm.ai/en/v0.34.0/serving/context_parallel_deployment/" target="_blank" rel="noopener">decode context parallel</a>）。</p>
+              <p>用這種切法的系統會讓平行度跟著階段變：prefill 時用多張 GPU，進入 decode 就縮回少數幾張（LoongServe，見文末〈<a href="#n-names">名稱與出處</a>〉）。Decode 時如果還要切，切得開的是存著的 K、V，換到的是放得下更多 KV cache（vLLM 叫 <a href="https://docs.vllm.ai/en/v0.34.0/serving/context_parallel_deployment/" target="_blank" rel="noopener">decode context parallel</a>）。</p>
+                </div>
+              </details>
             </div>
           </div>
           <div class="idea" id="i5">
@@ -1192,16 +1083,175 @@
               </div>
               <figcaption>兩個通訊量的算法在第 2、3 章。</figcaption>
             </figure>
-              <p id="i5-2"><b>三種線路的頻寬：NVLink 450、PCIe 64、InfiniBand 50 GB/s。</b>GPU 之間的線，業界叫 interconnect。<strong>分在不同 server 的 GPU 要經過網卡走 InfiniBand，頻寬只剩 NVLink 的九分之一</strong>。下表是每張 GPU、每個方向的頻寬：</p>
-              <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>線路</th><th>連接什麼</th><th>每個方向的頻寬</th><th>和 NVLink 比</th></tr></thead>
-                <tbody>
-                  <tr><td>NVLink（H200 用的第 4 代）</td><td>同一台 server（有的機型是一整櫃）裡的 GPU，直接相連</td><td>450 GB/s</td><td>基準</td></tr>
-                  <tr><td>PCIe Gen5 x16</td><td>GPU 和主機板；沒有 NVLink 的 GPU 之間也走這裡</td><td>64 GB/s</td><td>少 7 倍</td></tr>
-                  <tr><td>InfiniBand（跨 server 的高速網路）</td><td>不同 server 的 GPU，經過網卡</td><td>50 GB/s（規格寫 400 Gb/s，8 bit 是 1 byte）</td><td><strong>少 9 倍</strong></td></tr>
-                </tbody>
-              </table></div>
-              <p>這幾條線和 GPU 記憶體頻寬的比較，見 Kernel Optimization〈<a href="l10b.html#i5-2">GPU 之外的頻寬</a>〉。</p>
+              <p id="i5-5"><b>Scale-up 與 scale-out：機內走 NVLink，跨機走 RDMA。</b>同一台 server 裡的 GPU 用 NVLink 相連，叫 scale-up；出了這個範圍要經過網卡，用 RDMA（網卡直接讀寫對方機器的記憶體，不經過 CPU，<a href="l01.html">Systems Overview</a> 講過），叫 scale-out：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 300" role="img" aria-label="左邊是一台 HGX H200 server：8 張 GPU 排成兩列，都接到中間的 NVSwitch，GPU 之間走 NVLink，每張兩個方向合計 900 GB/s，這是 scale-up。每張 GPU 另有一張 400 Gb/s 的網卡（8 bit 是 1 byte，所以是每秒 50 GB），往下接到 scale-out 的網路，用 RDMA，網路再連到其他 server，這條線是深紅色。右邊是 GB200 NVL72 一整櫃：72 張 GPU 在同一個 NVLink 網域裡，scale-up 的範圍從 8 張擴大到 72 張，B200 每張的 NVLink 兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張一樣是 50 GB/s。">
+                  <defs><marker id="l10v-su-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-su-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <rect x="8" y="8" width="420" height="284" rx="6" class="dg-panel"/>
+                  <text x="218" y="30" text-anchor="middle" class="dg-h">HGX H200：一台 8 張 GPU</text>
+                  <rect x="28" y="46" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="71" y="68.0" text-anchor="middle" class="dg-ls">GPU 0</text>
+                  <path d="M71,80 L71,100" class="dg-link"/>
+                  <rect x="126" y="46" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="169" y="68.0" text-anchor="middle" class="dg-ls">GPU 1</text>
+                  <path d="M169,80 L169,100" class="dg-link"/>
+                  <rect x="224" y="46" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="267" y="68.0" text-anchor="middle" class="dg-ls">GPU 2</text>
+                  <path d="M267,80 L267,100" class="dg-link"/>
+                  <rect x="322" y="46" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="365" y="68.0" text-anchor="middle" class="dg-ls">GPU 3</text>
+                  <path d="M365,80 L365,100" class="dg-link"/>
+                  <rect x="28" y="140" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="71" y="162.0" text-anchor="middle" class="dg-ls">GPU 4</text>
+                  <path d="M71,140 L71,124" class="dg-link"/>
+                  <rect x="126" y="140" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="169" y="162.0" text-anchor="middle" class="dg-ls">GPU 5</text>
+                  <path d="M169,140 L169,124" class="dg-link"/>
+                  <rect x="224" y="140" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="267" y="162.0" text-anchor="middle" class="dg-ls">GPU 6</text>
+                  <path d="M267,140 L267,124" class="dg-link"/>
+                  <rect x="322" y="140" width="86" height="34" rx="4" class="dg-n-a"/>
+                  <text x="365" y="162.0" text-anchor="middle" class="dg-ls">GPU 7</text>
+                  <path d="M365,140 L365,124" class="dg-link"/>
+                  <rect x="28" y="100" width="380" height="24" rx="4" class="dg-n-b"/>
+                  <text x="218" y="117.0" text-anchor="middle" class="dg-ls">NVSwitch：NVLink 每張雙向 900 GB/s（scale-up）</text>
+                  <path d="M71,174 L71,214" class="dg-link-key"/>
+                  <path d="M169,174 L169,214" class="dg-link-key"/>
+                  <path d="M267,174 L267,214" class="dg-link-key"/>
+                  <path d="M365,174 L365,214" class="dg-link-key"/>
+                  <rect x="28" y="214" width="380" height="24" rx="4" class="dg-n-n"/>
+                  <text x="218" y="231.0" text-anchor="middle" class="dg-ls">8 張網卡，每張 GPU 一張：RDMA 400 Gb/s = 50 GB/s</text>
+                  <path d="M218,238 L218,258" class="dg-link-key" marker-end="url(#l10v-su-ak)"/>
+                  <rect x="28" y="260" width="380" height="26" rx="4" class="dg-n-focus"/>
+                  <text x="218" y="278.0" text-anchor="middle" class="dg-l-on">scale-out 網路 → 其他 server</text>
+                  <rect x="444" y="8" width="268" height="284" rx="6" class="dg-panel"/>
+                  <text x="578" y="30" text-anchor="middle" class="dg-h">GB200 NVL72：一整櫃</text>
+                  <rect x="462" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="482" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="502" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="522" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="542" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="562" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="582" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="602" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="622" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="642" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="662" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="682" y="46" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="462" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="482" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="502" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="522" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="542" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="562" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="582" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="602" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="622" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="642" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="662" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="682" y="68" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="462" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="482" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="502" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="522" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="542" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="562" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="582" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="602" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="622" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="642" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="662" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="682" y="90" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="462" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="482" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="502" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="522" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="542" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="562" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="582" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="602" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="622" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="642" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="662" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="682" y="112" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="462" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="482" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="502" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="522" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="542" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="562" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="582" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="602" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="622" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="642" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="662" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="682" y="134" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="462" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="482" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="502" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="522" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="542" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="562" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="582" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="602" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="622" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="642" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="662" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <rect x="682" y="156" width="16" height="16" rx="2" class="dg-n-a"/>
+                  <text x="578" y="194" text-anchor="middle" class="dg-cb">scale-up 從 8 張擴大到 72 張</text>
+                  <text x="578" y="214" text-anchor="middle" class="dg-c">72 張 GPU 在同一個 NVLink 網域</text>
+                  <text x="578" y="233" text-anchor="middle" class="dg-c">每 4 張 GPU 加 2 顆 CPU 一組</text>
+                  <text x="578" y="258" text-anchor="middle" class="dg-mn-ink">B200：NVLink 每張雙向 1.8 TB/s</text>
+                  <text x="578" y="278" text-anchor="middle" class="dg-mn-ink">跨櫃 RDMA 每張一樣 50 GB/s</text>
+                  <text x="120" y="199" text-anchor="middle" class="dg-ms">上排的線省略</text>
+                </svg>
+              </div>
+              <figcaption>HGX H200 是一台裝 8 張 H200 的 server；GB200 NVL72 是一整櫃，裝 72 張 B200（H200 的下一代）。依 HGX H200、GB200 NVL72 規格與 <a href="https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html" target="_blank" rel="noopener">DGX GB200 手冊</a>。</figcaption>
+            </figure>
+              <p id="i5-2"><b>三種線路的頻寬：NVLink、PCIe、InfiniBand。</b>GPU 之間的線，業界叫 interconnect。<strong>分在不同 server 的 GPU 要經過網卡走 InfiniBand，頻寬只剩 NVLink 的九分之一</strong>：每個方向 50 GB/s 對 450 GB/s（上圖的 900 是兩個方向合計）。InfiniBand 是跨 server 的高速網路，上圖那張 400 Gb/s 的網卡接的就是它；上一節的 RDMA 是網卡在這條網路上搬資料的方式。PCIe 連 GPU 和主機板，CPU 到 GPU 走這裡，沒有 NVLink 的 GPU 之間也走這裡。下圖是每張 GPU、每個方向的頻寬，旁邊放 GPU 自己的記憶體（HBM）當對照：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 262" role="img" aria-label="標題是離 GPU 越遠，搬同一份 KV cache 越慢。橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s，約是 HBM 的十分之一；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡，換成 byte 是 50 GB/s，約是 NVLink 的九分之一，深紅色。右欄是搬一個 32K token 的 Llama 3.1 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
+                  <defs><marker id="l10v-bw-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-bw-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="12" y="22" class="dg-h">離 GPU 越遠，搬同一份 KV cache 越慢</text>
+                  <path d="M210.0,232 L210.0,237" class="dg-link"/>
+                  <text x="210.0" y="250" text-anchor="middle" class="dg-mn">10</text>
+                  <path d="M316.7,232 L316.7,237" class="dg-link"/>
+                  <text x="316.66666666666663" y="250" text-anchor="middle" class="dg-mn">100</text>
+                  <path d="M423.3,232 L423.3,237" class="dg-link"/>
+                  <text x="423.3333333333333" y="250" text-anchor="middle" class="dg-mn">1,000</text>
+                  <path d="M530.0,232 L530.0,237" class="dg-link"/>
+                  <text x="530.0" y="250" text-anchor="middle" class="dg-mn">10,000</text>
+                  <path d="M210,232 L530,232" class="dg-link"/>
+                  <text x="200" y="250" text-anchor="end" class="dg-mn">GB/s（log）</text>
+                  <text x="560" y="46" class="dg-cb">搬 10.7 GB 的 KV cache</text>
+                  <text x="12" y="75" class="dg-cb">HBM3e</text>
+                  <text x="12" y="91" class="dg-c">同一張 GPU 內</text>
+                  <rect x="210" y="64" width="285.99906532006264" height="28" rx="2" class="dg-n-c"/>
+                  <text x="560" y="83" class="dg-mn-ink">2.2 ms</text>
+                  <text x="12" y="119" class="dg-cb">NVLink 4，每個方向</text>
+                  <text x="12" y="135" class="dg-c">同一台的另一張 GPU</text>
+                  <rect x="210" y="108" width="176.34266813603665" height="28" rx="2" class="dg-n-a"/>
+                  <text x="560" y="127" class="dg-mn-ink">24 ms</text>
+                  <text x="12" y="163" class="dg-cb">PCIe 5.0</text>
+                  <text x="12" y="179" class="dg-c">CPU 和 GPU 之間</text>
+                  <rect x="210" y="152" width="85.99253055828126" height="28" rx="2" class="dg-n-n"/>
+                  <text x="560" y="171" class="dg-mn-ink">168 ms</text>
+                  <text x="12" y="207" class="dg-cb">400G 網卡</text>
+                  <text x="12" y="223" class="dg-c">RDMA，跨機器</text>
+                  <rect x="210" y="196" width="74.55680046250865" height="28" rx="2" class="dg-n-focus"/>
+                  <text x="560" y="215" class="dg-k">215 ms</text>
+                  <text x="504" y="83" class="dg-mn">4,800</text>
+                  <text x="394" y="127" class="dg-mn">450，約 HBM 的 1/10</text>
+                  <text x="304" y="171" class="dg-mn">64，和網卡差不多慢</text>
+                  <text x="293" y="215" class="dg-mn">50，約 NVLink 的 1/9</text>
+                  <text x="560" y="231" class="dg-k">NVLink 的 9 倍</text>
+                </svg>
+              </div>
+              <figcaption>10.7 GB 是 Llama 3.1 70B 讀 32K token 的 KV cache（每個 token 320 KiB）；時間是本文算的。</figcaption>
+            </figure>
+              <p>圖右邊是同一份 KV cache 走每一條線各要多久。會有這種搬運，是因為 prefill 和 decode 可以放在不同機器（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉），prompt 的 KV cache 要整份搬過去。搬的時候只用一個方向，所以 <strong>NVLink 要用每個方向的 450 GB/s 算，不是兩個方向合計的 900 GB/s</strong>。</p>
               <p id="i5-3"><b>傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲。</b>第一項的 bytes 就是前三章算的通訊量。第二項的固定延遲，每做一次 collective 都要付一次：發起一次傳輸、等參與的每張 GPU 到齊，和資料多大無關。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>TP、decode 一個 token、走 NVLink</th></tr></thead>
@@ -1244,7 +1294,7 @@
               </div>
               <figcaption>傳輸只算 bytes ÷ 頻寬；1.5 秒是運算量 ÷ 4 張 H200 的算力，算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉。</figcaption>
             </figure>
-              <p>所以常見的規則是：<strong>TP 放在同一台 server 的 NVLink 裡，要跨機器就用 PP</strong>。EP 每張送的量是 TP 的四分之一，還是 PP 的 60 倍，原則上一樣該留在 NVLink 裡（大的 MoE 一台放不下時也有跨機的做法，見 Kernel Optimization〈<a href="l10b.html#i3-4">GPU 之間的空等</a>〉）。</p>
+              <p>所以常見的規則是：<strong>TP 放在同一台 server 的 NVLink 裡，要跨機器就用 PP</strong>。EP 每張送的量是 TP 的四分之一，還是 PP 的 60 倍，原則上一樣該留在 NVLink 裡（大的 MoE 一台放不下時也有跨機的做法，見 Kernel Optimization〈<a href="l10b.html#i4-4">GPU 之間的空等</a>〉）。</p>
               <p>第二項（次數 × 每次的固定延遲）合計有多大，規格表上查不到，要用量測倒推。</p>
               <p id="i5-4"><b>TP 對 decode 的實測：沒有照張數變快，有一份量測還變慢。</b>TP 讓每張 GPU 只讀 1/G 的 weights，照第 1 章的式子，decode 每個 token 的時間下限也該變成 1/G。Wang 等 2025 年的<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">量測</a>可以拿來對：同一個 32B 的 model 分別跑在 1 張、2 張、4 張 GPU 上，一次只跑一個 request。這個 model 一張就放得下，所以單張那一組可以當基準：</p>
               <figure class="diagram">
@@ -1272,7 +1322,7 @@
             </figure>
               <p>論文把 GPU 執行的時間拆開，4 張那一組的 decode 有六成以上是通訊。一次只跑一個 request，要傳的資料很少，所以本文推論，這些時間幾乎都是上一節的第二項：每次 collective 的固定延遲，一個 token 裡每一次加起來，抵掉了省下的讀取時間。</p>
               <p>Prefill 則相反。同一份量測裡，prompt 長時切成 2 張把 prefill 的時間縮到一半左右（切成 4 張還是比 1 張快，卻比 2 張慢：那 4 張有一段走 PCIe）。Prefill 一步要算整段 prompt 的 token，每張 GPU 的運算很重，每一層通訊的固定延遲攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。</p>
-              <p>本文的判斷是：<strong>TP 換到的是「放得下」和 prefill 的速度；decode 每個 token 會不會變快，不要預設</strong>，要看 GPU 之間的通訊夠不夠快，在自己的硬體上量（<a href="https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices" target="_blank" rel="noopener">Databricks</a> 2023 年的量測也用 A100，從 2 張加到 4 張就有變快：每個 token 的時間少了 12% 到 33%，但沒有減半）。通訊的固定延遲怎麼再壓低，見 Kernel Optimization〈<a href="l10b.html#i3-4">GPU 之間的空等</a>〉。</p>
+              <p>本文的判斷是：<strong>TP 換到的是「放得下」和 prefill 的速度；decode 每個 token 會不會變快，不要預設</strong>，要看 GPU 之間的通訊夠不夠快，在自己的硬體上量（<a href="https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices" target="_blank" rel="noopener">Databricks</a> 2023 年的量測也用 A100，從 2 張加到 4 張就有變快：每個 token 的時間少了 12% 到 33%，但沒有減半）。通訊的固定延遲怎麼再壓低，見 Kernel Optimization〈<a href="l10b.html#i4-4">GPU 之間的空等</a>〉。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -1405,16 +1455,79 @@
                 <li><b>TP8：一份 model 用 TP 跨兩台。</b>「導讀」裡「8 張合成一份會更快」就是這個配法。第 5 章量 decode 的時間，<strong>TP 在同一台裡都沒有照張數變快，所以不能預設它跨了機反而會變快</strong>。</li>
               </ul>
               <p id="i6-4"><b>vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size。</b>TP 切幾份、PP 切幾段，各是一個啟動參數。<strong>Data parallelism 不需要 engine 的參數：各起一個 vLLM、各用自己的 GPU，前面放 load balancer</strong>。啟動的 log 有一行 <code>GPU KV cache size</code>，是 engine 實際留給 KV cache 的量，可以拿來對〈<a href="#i6-2">TP4 與 DP2 × TP2 的取捨</a>〉那張表的 KV cache 空間。</p>
-              <details class="gloss" id="n-vllm">
-                <summary><span class="gloss-k">查閱</span><span class="gloss-t">vLLM 的啟動指令：一台的 TP4、跨兩台的 TP4 × PP2</span></summary>
-                <div class="gloss-body prose">
-                  <figure class="file"><figcaption>啟動 vLLM 時指定切法（依 vLLM v0.34.0 的文件，2026-12 查；<code>&lt;model&gt;</code> 換成 model 的名稱或路徑。要多張 GPU，本文沒有實際跑過）</figcaption><pre><code># 一台 4 張 GPU，70B 一份跨 4 張：TP4
+              <figure class="file"><figcaption>啟動 vLLM 時指定切法（依 vLLM v0.34.0 的文件，2026-12 查；<code>&lt;model&gt;</code> 換成 model 的名稱或路徑。要多張 GPU，本文沒有實際跑過）</figcaption><pre><code># 一台 4 張 GPU，70B 一份跨 4 張：TP4
 vllm serve &lt;model&gt; --tensor-parallel-size 4
 
 # 兩台各 4 張 GPU，405B 一台放不下：機內 TP4、跨機 PP2
 # 先用 Ray（跨機器跑程式的框架）把兩台組成一個 cluster，再到其中一台下這一行
 vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     --distributed-executor-backend ray</code></pre></figure>
+            </div>
+          </div>
+          <div class="idea" id="i7">
+            <h3><span class="idea-no">7</span>硬體故障與電力：買硬體之前要算進去的兩個限制</h3>
+            <div class="prose">
+              <p>前六章算的都是一份 model 怎麼切。GPU 變多之後，還有兩件事要先算進去：故障率和機房的電。這些都不是寫程式能改的，所以要在買硬體、放工作之前就算進去。</p>
+              <p id="i7-1"><b>硬體故障：GPU 越多，中斷越頻繁。</b>Systems Overview〈<a href="l01-more.html#t4">GPU 故障率</a>〉用 MTBF（mean time between failures，平均多久壞一次）算過：N 張一起用，平均每 MTBF ÷ N 就壞一張。<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Llama 3 的論文</a>給了實測：最多 16K 張 H100 預訓練 405B 的 model，54 天裡有 419 次非預期的中斷，平均約 3.1 小時一次，約 78% 確認或疑似是硬體問題。</p>
+              <p>訓練能接著做，靠的是 checkpoint（定期把訓練狀態存檔，壞了從最近的存檔重來）和自動重啟。<strong>對 serving 來說，同樣的頻率代表 request 要能在 GPU 壞掉時搬到別處</strong>。</p>
+              <p id="i7-2"><b>每櫃的電力與散熱：決定自建機房能裝哪一代 GPU。</b>GPU 越密，一櫃的功率越高。一般機房一櫃只供得起十幾 kW，裝 72 張 B200（H200 的下一代）的 NVL72 一櫃要 120 kW，約 8 倍，得改電力和改成液冷，這是以月或年計的工程。本文的判斷：自建機房的團隊，<strong>能裝哪一代 GPU，常常先由每櫃的電力和散熱決定</strong>，再由預算決定。</p>
+              <details class="gloss" id="n-limits">
+                <summary><span class="gloss-k">查閱</span><span class="gloss-t">Llama 3 那 419 次中斷的原因，和三種機櫃的功率</span></summary>
+                <div class="gloss-body prose">
+                  <p>和 GPU 有關的原因合計近六成（前面的 78% 還算進 GPU 以外的硬體，例如網路交換器與線材），而且 <strong>HBM 的故障比網路還多</strong>（17.2% 對網路交換器與線材的 8.4%；這是一個叢集、一代 GPU 的紀錄，換一批硬體排名可能不同）：</p>
+                  <figure class="diagram">
+                  <div class="scroll">
+                    <svg viewBox="0 0 720 304" role="img" aria-label="橫條圖，Llama 3 405B 預訓練 54 天裡 419 次非預期中斷的前七大原因，比例尺 0 到 35%。前兩名都在 GPU 本身，HBM 的故障比網路還多。損壞的 GPU 30.1%、GPU 的 HBM3 記憶體 17.2%、軟體 bug 12.9%、網路交換器與線材 8.4%、主機的非預期維護 7.6%、GPU 的 SRAM 4.5%、GPU 的 system processor 4.1%。和 GPU 有關的是青色，這四條合計 55.9%；加上圖上沒畫的兩類 2.8%：silent data corruption（算錯卻沒有報錯）1.4% 和散熱介面與感測器 1.4%，共 58.7%。">
+                      <defs><marker id="l10v-fc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-fc-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                      <text x="12" y="59" class="dg-cb">損壞的 GPU</text>
+                      <rect x="230" y="44" width="344.0" height="22" rx="2" class="dg-n-a"/>
+                      <text x="582.0" y="60" class="dg-mn-ink">30.1%</text>
+                      <text x="12" y="89" class="dg-cb">GPU 的 HBM3 記憶體</text>
+                      <rect x="230" y="74" width="196.57142857142856" height="22" rx="2" class="dg-n-a"/>
+                      <text x="434.57142857142856" y="90" class="dg-mn-ink">17.2%</text>
+                      <text x="12" y="119" class="dg-cb">軟體 bug</text>
+                      <rect x="230" y="104" width="147.42857142857144" height="22" rx="2" class="dg-n-b"/>
+                      <text x="385.42857142857144" y="120" class="dg-mn-ink">12.9%</text>
+                      <text x="12" y="149" class="dg-cb">網路交換器、線材</text>
+                      <rect x="230" y="134" width="96.0" height="22" rx="2" class="dg-n-c"/>
+                      <text x="334.0" y="150" class="dg-mn-ink">8.4%</text>
+                      <text x="12" y="179" class="dg-cb">主機的非預期維護</text>
+                      <rect x="230" y="164" width="86.85714285714286" height="22" rx="2" class="dg-n-n"/>
+                      <text x="324.8571428571429" y="180" class="dg-mn-ink">7.6%</text>
+                      <text x="12" y="209" class="dg-cb">GPU 的 SRAM</text>
+                      <rect x="230" y="194" width="51.42857142857143" height="22" rx="2" class="dg-n-a"/>
+                      <text x="289.42857142857144" y="210" class="dg-mn-ink">4.5%</text>
+                      <text x="12" y="239" class="dg-cb">GPU system processor</text>
+                      <rect x="230" y="224" width="46.857142857142854" height="22" rx="2" class="dg-n-a"/>
+                      <text x="284.85714285714283" y="240" class="dg-mn-ink">4.1%</text>
+                      <text x="12" y="272" class="dg-k">青色和 GPU 有關：這四條 55.9%，加上沒畫的兩類共 58.7%</text>
+                      <text x="12" y="20" class="dg-h">前兩名都在 GPU 本身，HBM 的故障比網路還多</text>
+                      <text x="12" y="292" class="dg-c">沒畫、也和 GPU 有關的兩類：silent data corruption（算錯沒報錯）1.4%、散熱介面與感測器 1.4%</text>
+                      <text x="706" y="20" text-anchor="end" class="dg-c">佔 419 次中斷的 %</text>
+                    </svg>
+                  </div>
+                  <figcaption>16K 張 H100 跑 54 天，419 次中斷。依 Llama 3 論文的 Table 5，只畫前七大原因；58.7% 是論文內文的數字。</figcaption>
+                </figure>
+                  <p>故障雖然常見，Meta（Llama 3 的開發者）仍維持 90% 以上的有效訓練時間。</p>
+                  <p>功率方面，NVIDIA 把 GB200 NVL72 整櫃做成液冷，給的理由是液冷才排得進這麼高的密度：</p>
+                  <figure class="diagram">
+                  <div class="scroll">
+                    <svg viewBox="0 0 720 168" role="img" aria-label="橫條圖，每一櫃的功率。一般的機櫃 15 kW；HGX B200 的機櫃 60 kW；GB200 NVL72 一櫃 120 kW，深紅色，是一般機櫃的 8 倍，而且必須液冷。">
+                      <defs><marker id="l10v-pw-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-pw-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                      <text x="12" y="34" class="dg-cb">一般的機櫃</text>
+                      <rect x="200" y="18" width="55.0" height="28" rx="2" class="dg-n-n"/>
+                      <text x="263.0" y="37" class="dg-mn-ink">15 kW</text>
+                      <text x="12" y="80" class="dg-cb">HGX B200 的機櫃</text>
+                      <rect x="200" y="64" width="220.0" height="28" rx="2" class="dg-n-c"/>
+                      <text x="428.0" y="83" class="dg-mn-ink">60 kW</text>
+                      <text x="12" y="126" class="dg-cb">GB200 NVL72</text>
+                      <text x="12" y="142" class="dg-c">必須液冷</text>
+                      <rect x="200" y="110" width="440.0" height="28" rx="2" class="dg-n-focus"/>
+                      <text x="632.0" y="129" text-anchor="end" class="dg-mn-on">120 kW</text>
+                    </svg>
+                  </div>
+                  <figcaption>120 kW 依 <a href="https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html" target="_blank" rel="noopener">DGX GB200</a> 的手冊；60 kW 是 HGX B200 那一條，依 <a href="https://docs.nvidia.com/dgx/dgxb200-user-guide/introduction-to-dgxb200.html" target="_blank" rel="noopener">DGX B200</a>（NVIDIA 裝同樣 GPU 的整機）的手冊，一櫃四台；15 kW 是<a href="https://intuitionlabs.ai/articles/nvidia-hgx-data-center-requirements" target="_blank" rel="noopener">第三方整理</a>的一般機櫃上限。</figcaption>
+                </figure>
                 </div>
               </details>
             </div>
@@ -1430,9 +1543,106 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
             </ul>
           </section>
 
-          <div class="idea" id="i7">
-            <h3>查閱：五種 collective、名稱與出處</h3>
+          <div class="idea" id="i8">
+            <h3>查閱：All-reduce 的兩趟、五種 collective、名稱與出處</h3>
             <div class="prose">
+              <details class="gloss" id="n-allreduce">
+                <summary><span class="gloss-k">查閱</span><span class="gloss-t">All-reduce 的兩趟：reduce-scatter 接 all-gather，4 張 GPU 時每張送出 1.5 份 M</span></summary>
+                <div class="gloss-body prose">
+              <p>All-reduce 把要加總的那塊資料（M）切成 G 段，每一段指定一張 GPU 負責加總，分兩趟送。第一趟，每張把不歸自己負責的那幾段送給各段的負責人；第二趟，每張把加總好的那一段送給其他每一張。4 張 GPU 時，兩趟每張送出的都是 3 段的量，也就是 3/4 份 M，所以每張 GPU 合計送出 1.5 份：</p>
+              <figure class="diagram">
+              <div class="scroll">
+                <svg viewBox="0 0 720 250" role="img" aria-label="標題：All-reduce 走兩趟，每張 GPU 送出 1.5 份 M。三個並排的格子圖，每個有 4 列 GPU 0 到 GPU 3、4 欄，是把 M 切成的 4 段。左：開始時 16 格都是灰色，每張 GPU 的 4 段都只是自己的部分和。第 1 趟叫 reduce-scatter：每張把不歸自己的 3 段送給負責的 GPU 加總，送出 3/4 份 M。中：只有對角線的 4 格是青色，每張 GPU 加總好自己負責的那一段。第 2 趟叫 all-gather：每張把加總好的那一段送給其他 3 張，又送出 3/4 份 M。右：16 格都是青色，每張 GPU 都有完整的結果。">
+                  <defs><marker id="l12bv-ar-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-ar-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
+                  <text x="14" y="22" class="dg-h">All-reduce 走兩趟，每張 GPU 送出 1.5 份 M</text>
+                  <text x="124" y="52" text-anchor="middle" class="dg-cb">每張都只有部分和</text>
+                  <text x="14" y="97" class="dg-c">GPU 0</text>
+                  <rect x="62" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="14" y="129" class="dg-c">GPU 1</text>
+                  <rect x="62" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="14" y="161" class="dg-c">GPU 2</text>
+                  <rect x="62" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="14" y="193" class="dg-c">GPU 3</text>
+                  <rect x="62" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="94" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="126" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="158" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <text x="76.5" y="71" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="108.5" y="71" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="140.5" y="71" text-anchor="middle" class="dg-mn">2</text>
+                  <text x="172.5" y="71" text-anchor="middle" class="dg-mn">3</text>
+                  <text x="360" y="52" text-anchor="middle" class="dg-cb">各加總好一段</text>
+                  <rect x="298" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="330" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="362" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="394" y="78" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="298" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="330" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="362" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="394" y="110" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="298" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="330" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="362" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="394" y="142" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="298" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="330" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="362" y="174" width="29" height="29" rx="4" class="dg-n-n"/>
+                  <rect x="394" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <text x="312.5" y="71" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="344.5" y="71" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="376.5" y="71" text-anchor="middle" class="dg-mn">2</text>
+                  <text x="408.5" y="71" text-anchor="middle" class="dg-mn">3</text>
+                  <text x="596" y="52" text-anchor="middle" class="dg-cb">每張都有完整結果</text>
+                  <rect x="534" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="78" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="534" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="110" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="534" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="142" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="534" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="566" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="598" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <rect x="630" y="174" width="29" height="29" rx="4" class="dg-n-a"/>
+                  <text x="548.5" y="71" text-anchor="middle" class="dg-mn">0</text>
+                  <text x="580.5" y="71" text-anchor="middle" class="dg-mn">1</text>
+                  <text x="612.5" y="71" text-anchor="middle" class="dg-mn">2</text>
+                  <text x="644.5" y="71" text-anchor="middle" class="dg-mn">3</text>
+                  <text x="242" y="100" text-anchor="middle" class="dg-cb">第 1 趟</text>
+                  <text x="242" y="118" text-anchor="middle" class="dg-c">reduce-scatter</text>
+                  <path d="M194,132 L292,132" class="dg-link" marker-end="url(#l12bv-ar-ah)"/>
+                  <text x="242" y="156" text-anchor="middle" class="dg-c">送出別人的 3 段</text>
+                  <text x="242" y="175" text-anchor="middle" class="dg-k">= 3/4 份 M</text>
+                  <text x="478" y="100" text-anchor="middle" class="dg-cb">第 2 趟</text>
+                  <text x="478" y="118" text-anchor="middle" class="dg-c">all-gather</text>
+                  <path d="M430,132 L528,132" class="dg-link" marker-end="url(#l12bv-ar-ah)"/>
+                  <text x="478" y="156" text-anchor="middle" class="dg-c">送出自己那段 × 3</text>
+                  <text x="478" y="175" text-anchor="middle" class="dg-k">= 3/4 份 M</text>
+                  <rect x="62" y="224" width="14" height="14" rx="2" class="dg-n-n"/>
+                  <text x="82" y="236" class="dg-c">部分和</text>
+                  <rect x="148" y="224" width="14" height="14" rx="2" class="dg-n-a"/>
+                  <text x="168" y="236" class="dg-c">4 張加總好的</text>
+                  <text x="270" y="236" class="dg-c">欄 0 到 3 是 M 切成的 4 段；第 k 段歸 GPU k 加總</text>
+                </svg>
+              </div>
+              <figcaption>4 張 GPU 的情形；M 是要加總的那塊資料。</figcaption>
+            </figure>
+                </div>
+              </details>
               <details class="gloss" id="n-collective">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Send/recv 與五種 collective：各做什麼、誰在用、每張 GPU 送出多少</span></summary>
                 <div class="gloss-body prose">
@@ -1493,7 +1703,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
         <a class="prev" href="l10.html"><span>← 主線 16</span>GPU Basics &amp; Roofline</a>
         <a class="next" href="l12.html"><span>主線下一堂 17 →</span>Batching, Scheduling &amp; KV Memory</a>
       </nav>
-      <p class="fineprint">標明「本文」的段落是本站的判斷。通訊量、時間與 KV cache 空間的數字是本文用 Llama 3.1 70B 的形狀重算的；vLLM 的指令依 2026 年 12 月查到的官方文件，本文沒有實際跑過。來源：<a href="https://arxiv.org/abs/1909.08053" target="_blank" rel="noopener">Megatron-LM</a>、<a href="https://arxiv.org/abs/1811.06965" target="_blank" rel="noopener">GPipe</a>、<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">Wang 等：A Systematic Characterization of LLM Inference on GPUs</a>、<a href="https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices" target="_blank" rel="noopener">Databricks：LLM Inference Performance Engineering</a>、<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">DeepSeek-V3/R1 Inference System Overview</a>、<a href="https://lmsys.org/blog/2025-05-05-large-scale-ep/" target="_blank" rel="noopener">SGLang：Deploying DeepSeek with PD Disaggregation and Large-Scale Expert Parallelism</a>、<a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">Ring Attention</a>、<a href="https://arxiv.org/abs/2404.09526" target="_blank" rel="noopener">LoongServe</a>、<a href="https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/" target="_blank" rel="noopener">vLLM：Parallelism and Scaling</a>、<a href="https://docs.vllm.ai/en/v0.34.0/serving/context_parallel_deployment/" target="_blank" rel="noopener">vLLM：Context Parallel Deployment</a>、<a href="https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/" target="_blank" rel="noopener">NVIDIA Hopper Architecture In-Depth</a>、<a href="https://www.nvidia.com/en-us/networking/quantum2/" target="_blank" rel="noopener">NVIDIA Quantum-2 InfiniBand</a>。</p>
+      <p class="fineprint">標明「本文」的段落是本站的判斷。通訊量、時間與 KV cache 空間的數字是本文用 Llama 3.1 70B 的形狀重算的；vLLM 的指令依 2026 年 12 月查到的官方文件，本文沒有實際跑過。來源：<a href="https://arxiv.org/abs/1909.08053" target="_blank" rel="noopener">Megatron-LM</a>、<a href="https://arxiv.org/abs/1811.06965" target="_blank" rel="noopener">GPipe</a>、<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">Wang 等：A Systematic Characterization of LLM Inference on GPUs</a>、<a href="https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices" target="_blank" rel="noopener">Databricks：LLM Inference Performance Engineering</a>、<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">DeepSeek-V3/R1 Inference System Overview</a>、<a href="https://lmsys.org/blog/2025-05-05-large-scale-ep/" target="_blank" rel="noopener">SGLang：Deploying DeepSeek with PD Disaggregation and Large-Scale Expert Parallelism</a>、<a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">Ring Attention</a>、<a href="https://arxiv.org/abs/2404.09526" target="_blank" rel="noopener">LoongServe</a>、<a href="https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/" target="_blank" rel="noopener">vLLM：Parallelism and Scaling</a>、<a href="https://docs.vllm.ai/en/v0.34.0/serving/context_parallel_deployment/" target="_blank" rel="noopener">vLLM：Context Parallel Deployment</a>、<a href="https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/" target="_blank" rel="noopener">NVIDIA Hopper Architecture In-Depth</a>、<a href="https://www.nvidia.com/en-us/networking/quantum2/" target="_blank" rel="noopener">NVIDIA Quantum-2 InfiniBand</a>、<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">The Llama 3 Herd of Models</a>。</p>
     </div>
   </div>
 </main>

@@ -96,7 +96,7 @@
     <p class="eyebrow">選讀 · Model 分不出資料和指令</p>
     <h1>Harness Architecture</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 9 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 8 分鐘</span></li>
       <li><span class="k">註與查閱</span><span class="deep-time">約 2 分鐘</span>，收合</li>
       <li><span class="k">全部展開</span><span class="full-time">約 10 分鐘</span></li>
     </ul>
@@ -162,14 +162,7 @@
             <div class="prose">
 <p>跑 agent 的系統（廣義的 harness）有幾個元件：agent loop（狹義的 harness：反覆呼叫 model、執行它要的動作）、tool、memory、執行程式碼的 sandbox。這一章的問題是：它們之間的邊界放在哪裡。邊界有三種：同一個程式裡的函式呼叫、可以抽換的介面、跨 process 或跨機器的協定。把一個元件搬到另一個 process 或服務、中間改用協定溝通，下面叫「拆出去」。</p>
 <p>邊界決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（agent loop 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。<strong>邊界寫進了程式的結構，事後要改就得重寫元件之間的呼叫</strong>。</p>
-<p id="i1-1"><b>邊界的種類：函式呼叫（monolithic）、介面（modular）、協定（microkernel）。</b>三種架構的差別，是元件之間的呼叫跨過哪一種邊界。表後是同一件事的圖，圖上的 planner（決定下一步）加 executor（照著執行）、controller、runtime 都是 agent loop，三種架構的叫法不同。</p>
-<div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>比較項目</th><th>Monolithic</th><th>Modular</th><th>Microkernel</th></tr></thead>
-                <tbody>
-                  <tr><td>邊界</td><td>函式呼叫</td><td>介面</td><td>協定</td></tr>
-                  <tr><td>元件放在哪裡</td><td>全部在同一個 process</td><td>同一個 process；agent loop 透過介面呼叫可抽換的元件（叫 provider）</td><td>核心的 process（core）只留 agent loop；<strong>tool、memory、執行程式碼的服務獨立部署</strong></td></tr>
-                </tbody>
-              </table></div>
+<p id="i1-1"><b>邊界的種類：函式呼叫（monolithic）、介面（modular）、協定（microkernel）。</b>三種架構的差別，是元件之間的呼叫跨過哪一種邊界。Agent loop 在三種架構裡的叫法不同：下圖的 monolithic 是 planner（決定下一步）加 executor（照著執行），modular 是 controller，microkernel 的核心只留 agent loop，叫 runtime。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 282" role="img" aria-label="三種 harness 架構的邊界。Monolithic：同一個 process 裡有 memory、tools、context、planner、executor，元件之間是函式呼叫。Modular：同一個 process 裡，controller 透過介面呼叫可抽換的 memory、tool、context、sandbox provider。Microkernel：core process 只留 runtime，管 state、scheduling、security；一條深紅色虛線是標準協定，線的另一邊是獨立部署的 memory、tool、execution 服務。">
@@ -237,10 +230,10 @@
 )
 # 要把 Docker 換成 Firecracker（AWS 的輕量 microVM）：改這一行，agent 的程式碼不動</code></pre></figure>
 <p>Microkernel 的名字借自作業系統：核心只做最少的事，檔案系統和驅動程式都是核心外的服務。後端工程師熟悉的對應是 monolith 與 microservices：<strong>microkernel 的 harness 就是把 tool、memory、execution 拆成 microservices，留下一個小核心</strong>。</p>
-<p id="i1-2"><b>執行一段 Python 的路徑：只有 microkernel 規定 sandbox 交給獨立的服務。</b>Monolithic 在 agent 自己的 process 裡直接執行，這段 code 讀得到 agent 讀得到的一切，包括檔案和環境變數裡的 credential，所以隔離很難強制。Modular 多了一層介面，但<strong>介面只是程式碼的邊界，不是安全邊界</strong>：有沒有隔離，看接上的是哪一個 provider，換成直接在本機執行的 provider 就沒有。Microkernel 不留這個選擇：執行請求一律用協定送給 execution 服務，sandbox 的配置、隔離、生命週期都歸這個服務：</p>
+<p id="i1-2"><b>執行一段 Python 的路徑：只有 microkernel 規定 sandbox 交給獨立的服務。</b>下圖的 modular 多了一層介面，但<strong>介面只是程式碼的邊界，不是安全邊界</strong>：有沒有隔離，看接上的是哪一個 provider，換成直接在本機執行的 provider 就沒有。</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 216" role="img" aria-label="同一段 Python 的三條路徑。Monolithic：agent 直接在本機執行 Python，跳數最少，隔離難強制。Modular：agent 呼叫 SandboxProvider.run(code)，由 provider 執行 Python，換 provider 不用改 agent。Microkernel：runtime 透過協定送執行請求給 execution 服務，服務配置 sandbox，sandbox 執行 Python 再回傳結果。配置、隔離、生命週期都歸 execution 服務。">
+                <svg viewBox="0 0 720 216" role="img" aria-label="同一段 Python 的三條路徑。Monolithic：agent 直接在本機執行 Python，跳數最少；這段 code 讀得到 agent 的 credential。Modular：agent 呼叫 SandboxProvider.run(code)，由 provider 執行 Python，換 provider 不用改 agent。Microkernel：runtime 透過協定送執行請求給 execution 服務，服務配置 sandbox，sandbox 執行 Python 再回傳結果。配置、隔離、生命週期都歸 execution 服務。">
                   <defs><marker id="l8v-path-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8v-path-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="36" class="dg-cb">Monolithic</text>
                   <path d="M210,30 L240,30" class="dg-link" marker-end="url(#l8v-path-ah)"/>
@@ -248,7 +241,7 @@
                   <text x="165" y="35.0" text-anchor="middle" class="dg-ls">agent</text>
                   <rect x="240" y="10" width="130" height="40" rx="4" class="dg-n-n"/>
                   <text x="305" y="35.0" text-anchor="middle" class="dg-ls">Python（本機）</text>
-                  <text x="384" y="35" class="dg-c">跳數最少，隔離難強制</text>
+                  <text x="384" y="35" class="dg-c">跳數最少；code 讀得到 agent 的 credential</text>
                   <text x="14" y="102" class="dg-cb">Modular</text>
                   <path d="M210,96 L240,96" class="dg-link" marker-end="url(#l8v-path-ah)"/>
                   <path d="M450,96 L480,96" class="dg-link" marker-end="url(#l8v-path-ah)"/>
@@ -279,16 +272,7 @@
             </figure>
 <p>Execution 服務如果還是很抽象，可以先玩<a href="l08-exec.html">互動導讀〈Execution 服務：誰替 agent 真正動手〉</a>：同一段 Python 在三種架構裡一步一步跑、故意讓它當掉或刪檔、看 sandbox 被回收，大約 15 分鐘。</p>
 <p id="i1-3"><b>架構的取捨：microkernel 放棄簡單與低開銷，換到隔離、共用、擴展。</b>共用要靠服務，是因為每個 agent 通常各跑在自己的 process 裡，函式呼叫卻只在同一個 process 裡有效：<strong>好幾個 agent 要用同一份正在跑的 tool 或 sandbox，它就得是獨立的服務</strong>。如果只是想用同一份程式碼，做成套件、各自裝一份就夠了。擴展指某個元件不夠用時，只加那個服務的機器。</p>
-<div class="table-wrap"><table>
-                <thead><tr><th>比較項目</th><th>Monolithic</th><th>Modular</th><th>Microkernel</th></tr></thead>
-                <tbody>
-                  <tr><td>換元件</td><td>困難</td><td><strong>容易</strong></td><td>容易，協定相符時</td></tr>
-                  <tr><td>執行隔離</td><td>難強制</td><td>選用</td><td><strong>架構上的重點</strong></td></tr>
-                  <tr><td>獨立擴展</td><td>有限</td><td>可能，provider 背後是外部服務時</td><td><strong>強</strong></td></tr>
-                  <tr><td>通訊成本</td><td><strong>低</strong></td><td>低到中</td><td>可能較高</td></tr>
-                  <tr><td>主要的新代價</td><td>元件耦合</td><td>所有 provider 都由 controller 協調，controller 越寫越複雜</td><td><strong>故障模式變多、端到端除錯更難</strong></td></tr>
-                </tbody>
-              </table></div>
+<p>三種架構各有主要的代價：monolithic 是元件耦合；modular 是所有 provider 都由 controller 協調，controller 越寫越複雜；microkernel 放棄的「簡單」，指的是<strong>故障模式變多、端到端除錯更難</strong>（第 3 章〈跨服務的代價〉）。</p>
 <p>常見的選法是看 agent 的數量，理由是 agent 多了才需要共用和獨立擴展：單一 agent 用 monolithic，multi-agent 的基礎設施用 microkernel；modular 介於兩者之間，適合常要換元件、但還不必共用的時候。第 2 章是這條選法的反例。</p>
             </div>
           </div>
@@ -357,7 +341,7 @@
               </div>
               <figcaption>圖上 emitEvent、execute 這些呼叫的名稱依 Anthropic 的原文。</figcaption>
             </figure>
-<p id="i2-3"><b>拆開後的 time to first token（TTFT）：反而變快，因為不必先等 container。</b>第 1 章的表說協定的通訊成本可能較高，照這樣推，拆開之後應該變慢。這個案例卻變快了：第一個 token 的等待時間（TTFT），中位數（p50）降約 60%，最慢那 5% 的門檻（p95）降超過 90%。原因不在協定本身。拆之前 harness 也在 container 裡，container 準備好了才能呼叫 model；拆之後 harness 搬到外面，不必等，container 只當 sandbox 用：</p>
+<p id="i2-3"><b>拆開後的 time to first token（TTFT）：反而變快，因為不必先等 container。</b>第 1 章說 microkernel 放棄了低開銷，照這樣推，拆開之後應該變慢。這個案例卻變快了：第一個 token 的等待時間（TTFT），中位數（p50）降約 60%，最慢那 5% 的門檻（p95）降超過 90%。原因不在協定本身。拆之前 harness 也在 container 裡，container 準備好了才能呼叫 model；拆之後 harness 搬到外面，不必等，container 只當 sandbox 用：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 222" role="img" aria-label="兩列時間軸，由左到右。拆之前：harness 在 container 裡面，container 沒準備好就不能呼叫 model，用不到 sandbox 的 session 也要等；準備好之後 model 才讀 input、開始輸出，第 1 個 token（深紅的線）很晚才出現。拆之後：harness 在 container 外面，直接呼叫 model，model 讀 input、開始輸出，第 1 個 token 早得多；之後要跑 code 時才準備 container 當 sandbox（虛線框），用不到的 session 就不準備。">
@@ -425,10 +409,11 @@
           <div class="idea" id="i4">
             <h3>查閱：八個 harness 的設計重心</h3>
             <div class="prose">
-<p id="i4-1"><span class="anchor" id="x2"></span><b>每個 harness 都把一個假設寫進結構。</b>同一個問題，各家 harness 的答案不同，因為它們的假設不同。例如 model 要跑的指令可能有害，靠什麼擋：Codex CLI 先把指令關進 sandbox，要出 sandbox 才問人，假設隔離比問人可靠（人被問多了會不看就同意）；Claude Code 預設不開 sandbox，有風險的動作預設交給一個自動判斷風險的分類器（這個模式叫 auto mode），也可以改成每次先問人；它假設環境不一定能隔離（有的工作本來就要碰真實的環境），有風險的動作就要有別的東西先看過。所以<strong>照抄一個 harness 的設計之前，先看它的假設在你的環境成不成立</strong>。</p>
+<p id="i4-1"><span class="anchor" id="x2"></span><b>每個 harness 都把一個假設寫進結構。</b>例如 model 要跑的指令可能有害，靠什麼擋，各家的答案不同：有的先把指令關進 sandbox，假設隔離比問人可靠；有的不開 sandbox，有風險的動作先交給人或自動判斷風險的分類器看過，假設環境不一定能隔離。所以<strong>照抄一個 harness 的設計之前，先看它的假設在你的環境成不成立</strong>；這兩種答案各是哪個產品、各家的整理收在下面。</p>
 <details class="gloss" id="n-harness">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">八個 harness：各用一句話說設計重心，和最值得看的一個設計</span></summary>
                 <div class="gloss-body prose">
+                  <p>上面兩種擋法各是一個產品。Codex CLI 先把指令關進 sandbox，要出 sandbox 才問人，假設隔離比問人可靠（人被問多了會不看就同意）。Claude Code 預設不開 sandbox，有風險的動作預設交給一個自動判斷風險的分類器（這個模式叫 auto mode），也可以改成每次先問人；它假設環境不一定能隔離（有的工作本來就要碰真實的環境）。</p>
                   <p>八個 harness 各用一句話說設計重心，右欄是最值得看的一個設計，正文講過的寫在哪一章。表裡會用到三個詞。Context 是每次呼叫 model 時送給它的全部內容。Compaction 是 context 太長時，把舊的內容換成一份摘要（<a href="l04.html">Context Management</a>）。Prefix cache 是提供 model 的廠商把你送過的開頭存起來，下次重送只收折扣價；過了壽命（TTL），折扣就沒了（Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉）。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>Harness</th><th>一句話</th><th>對應</th></tr></thead>
@@ -549,9 +534,6 @@
      "t": "三種 harness 架構的差別，是元件之間的呼叫跨過哪一種邊界：monolithic 是函式呼叫，modular 是介面，microkernel 是協定。",
      "at": [
       "#i1 ¶3",
-      "#i1 表1 列1 ‹Monolithic›",
-      "#i1 表1 列1 ‹Modular›",
-      "#i1 表1 列1 ‹Microkernel›",
       "#i1 圖1 說明",
       "#i1 圖1 內容"
      ]
@@ -569,9 +551,8 @@
      "type": "mechanism",
      "t": "Monolithic 和 modular 的元件都在同一個 process；modular 的不同點是 controller 透過介面呼叫可抽換的元件，這些元件叫 provider。",
      "at": [
-      "#i1 表1 列2 ‹Monolithic›",
-      "#i1 表1 列2 ‹Modular›",
-      "#i1 圖1 內容"
+      "#i1 圖1 內容",
+      "#i1 code1 說明"
      ]
     },
     {
@@ -579,7 +560,6 @@
      "type": "mechanism",
      "t": "Microkernel 的 core process 只留 runtime，管 state、scheduling、security；tool、memory、execution 是獨立部署的服務，和 core 之間隔著標準協定。",
      "at": [
-      "#i1 表1 列2 ‹Microkernel›",
       "#i1 圖1 內容"
      ]
     },
@@ -636,9 +616,8 @@
     {
      "id": "k3.2",
      "type": "mechanism",
-     "t": "Monolithic 在 agent 自己的 process 裡直接執行 code，所以這段 code 讀得到 agent 讀得到的一切，包括檔案和環境變數裡的 credential，隔離很難強制。",
+     "t": "Monolithic 的 agent 直接在本機執行 code，這段 code 讀得到 agent 的 credential，所以隔離很難強制。",
      "at": [
-      "#i1 ¶5",
       "#i1 圖3 內容"
      ]
     },
@@ -690,8 +669,7 @@
      "t": "在 microkernel 裡，sandbox 的配置、隔離、生命週期都歸 execution 服務負責。",
      "at": [
       "#i1 圖3 內容",
-      "#i1 圖3 說明",
-      "#i1 ¶5"
+      "#i1 圖3 說明"
      ]
     }
    ]
@@ -721,12 +699,9 @@
     {
      "id": "k4.3",
      "type": "mechanism",
-     "t": "獨立擴展指某個元件不夠用時，只加那個服務的機器；這個能力 monolithic 有限，modular 可能做到，microkernel 強。",
+     "t": "獨立擴展指某個元件不夠用時，只加那個服務的機器；元件要是獨立的服務才做得到，所以是 microkernel 換到的能力。",
      "at": [
-      "#i1 ¶7",
-      "#i1 表2 列3 ‹Monolithic›",
-      "#i1 表2 列3 ‹Modular›",
-      "#i1 表2 列3 ‹Microkernel›"
+      "#i1 ¶7"
      ]
     },
     {
@@ -734,7 +709,7 @@
      "type": "claim",
      "t": "常見的架構選法是看 agent 的數量：單一 agent 用 monolithic，multi-agent 的基礎設施用 microkernel；modular 介於兩者之間，適合常要換元件、但還不必共用的時候。",
      "at": [
-      "#i1 ¶8"
+      "#i1 ¶9"
      ]
     },
     {
@@ -742,52 +717,23 @@
      "type": "mechanism",
      "t": "「看 agent 數量選架構」的理由是：agent 多了，才需要共用和獨立擴展。",
      "at": [
-      "#i1 ¶8"
-     ]
-    },
-    {
-     "id": "k4.6",
-     "type": "mechanism",
-     "t": "換元件的難易：monolithic 困難，它的主要新代價就是元件耦合；modular 和 microkernel 都容易。",
-     "at": [
-      "#i1 表2 列1 ‹Monolithic›",
-      "#i1 表2 列1 ‹Modular›",
-      "#i1 表2 列1 ‹Microkernel›",
-      "#i1 表2 列5 ‹Monolithic›"
-     ]
-    },
-    {
-     "id": "k4.7",
-     "type": "condition",
-     "t": "Microkernel 換元件容易有一個前提：新元件的協定要相符。",
-     "at": [
-      "#i1 表2 列1 ‹Microkernel›"
-     ]
-    },
-    {
-     "id": "k4.9",
-     "type": "limit",
-     "t": "三種架構的通訊成本不同：monolithic 低，modular 低到中，microkernel 可能較高。",
-     "at": [
-      "#i1 表2 列4 ‹Monolithic›",
-      "#i1 表2 列4 ‹Modular›",
-      "#i1 表2 列4 ‹Microkernel›"
+      "#i1 ¶9"
      ]
     },
     {
      "id": "k4.10",
      "type": "limit",
-     "t": "Modular 的主要新代價是：所有 provider 都由 controller 協調，controller 越寫越複雜。",
+     "t": "Modular 的主要代價是：所有 provider 都由 controller 協調，controller 越寫越複雜。",
      "at": [
-      "#i1 表2 列5 ‹Modular›"
+      "#i1 ¶8"
      ]
     },
     {
      "id": "k4.11",
      "type": "limit",
-     "t": "Microkernel 的主要新代價是：故障模式變多，端到端除錯更難。",
+     "t": "Microkernel 放棄的「簡單」，指的是故障模式變多、端到端除錯更難；這是它主要的代價。",
      "at": [
-      "#i1 表2 列5 ‹Microkernel›"
+      "#i1 ¶8"
      ]
     }
    ]
@@ -957,7 +903,7 @@
     {
      "id": "k8.1",
      "type": "claim",
-     "t": "Managed Agents 拆開之後，第一個 token 的等待時間（time to first token，TTFT）反而變快；這和第 1 章的表說「協定的通訊成本可能較高」的預期相反。",
+     "t": "Managed Agents 拆開之後，第一個 token 的等待時間（time to first token，TTFT）反而變快；這和第 1 章「microkernel 放棄了低開銷」的預期相反。",
      "at": [
       "#i2 ¶3"
      ]
@@ -1146,17 +1092,17 @@
     {
      "id": "k12.1",
      "type": "claim",
-     "t": "每個 harness 都把一個假設寫進結構；同一個問題各家 harness 的答案不同，是因為它們的假設不同。",
+     "t": "每個 harness 都把一個假設寫進結構；同一個問題（例如 model 要跑的指令可能有害，靠什麼擋）各家 harness 的答案不同，是因為它們的假設不同。所以照抄一個 harness 的設計之前，先看它的假設在自己的環境成不成立。",
      "at": [
       "#i4 ¶1"
      ]
     },
     {
      "id": "k12.2",
-     "type": "mechanism",
+     "type": "evidence",
      "t": "例如 model 要跑的指令可能有害，靠什麼擋：Codex CLI 先把指令關進 sandbox、要出 sandbox 才問人，假設隔離比問人可靠（人被問多了會不看就同意）；Claude Code 預設不開 sandbox，有風險的動作預設交給自動判斷風險的分類器（auto mode），也可以改成每次先問人，假設環境不一定能隔離。",
      "at": [
-      "#i4 ¶1"
+      "#i4 註 n-harness ¶1"
      ]
     }
    ]
@@ -1529,12 +1475,12 @@
    "q": "一個團隊考慮把 harness 從 monolithic 改成 microkernel。這個改法放棄的是什麼？",
    "choices": [
     {
-     "t": "簡單和低開銷：多了服務和協定，系統變複雜，通訊也可能變貴",
+     "t": "簡單和低開銷：多了服務和協定，系統變複雜，呼叫的開銷也變高",
      "ok": true
     },
     {
      "t": "換元件的自由：協定一旦定下來，元件就很難再換成別家的實作",
-     "why": "取捨表上 microkernel 換元件容易，前提是協定相符；最難換元件的是 monolithic。改成 microkernel 放棄的是簡單和低開銷。"
+     "why": "元件隔著協定，只要協定相符就能換；最難換的是 monolithic，它的代價正是元件耦合。改成 microkernel 放棄的是簡單和低開銷。"
     },
     {
      "t": "隔離的強度：大家的 code 都送到共用的 execution 服務擠在一起",
@@ -1542,11 +1488,10 @@
     }
    ],
    "key": [
-    "Microkernel 放棄簡單和低開銷，換到隔離、共用與擴展；它的通訊成本可能較高，主要的新代價是故障模式變多、端到端除錯更難。"
+    "Microkernel 放棄簡單和低開銷，換到隔離、共用與擴展；主要的代價是故障模式變多、端到端除錯更難。"
    ],
    "covers": [
-    "k4.1",
-    "k4.9"
+    "k4.1"
    ],
    "closed_ok": "常識：microservices 的代價是複雜度與通訊"
   },
@@ -1566,7 +1511,7 @@
     },
     {
      "t": "服務比函式呼叫快，五個 agent 一起用的時候才不會互相塞車",
-     "why": "服務不會比函式呼叫快，表上 microkernel 的通訊成本可能較高。要做成服務，是因為函式呼叫只在同一個 process 裡有效。"
+     "why": "服務不會比函式呼叫快：microkernel 放棄的正是低開銷。要做成服務，是因為函式呼叫只在同一個 process 裡有效。"
     }
    ],
    "key": [
@@ -1584,20 +1529,20 @@
    "q": "一個 agent 平台上，執行 code 的負載漲到三倍，其他元件都還夠用。架構不同，應對有什麼不同？",
    "choices": [
     {
-     "t": "Microkernel 只加 execution 服務的機器；monolithic 這種能力有限",
+     "t": "Microkernel 只加 execution 服務的機器；monolithic 只能整份一起加",
      "ok": true
     },
     {
      "t": "三種都一樣：整個 harness 多開幾份，負載自然就分攤掉了，不必分元件",
-     "why": "那不是獨立擴展。獨立擴展是只加不夠用的那個服務的機器：microkernel 強，modular 可能，monolithic 有限。"
+     "why": "那不是獨立擴展。獨立擴展是只加不夠用的那個服務的機器：元件是獨立的服務才做得到，這是 microkernel 換到的能力。"
     },
     {
      "t": "Monolithic 最容易：元件都在同一個 process，換一台大機器就全部變快",
-     "why": "全部一起變快不是獨立擴展，表上 monolithic 的獨立擴展有限。Microkernel 能只加 execution 服務的機器。"
+     "why": "全部一起變快不是獨立擴展：monolithic 的元件都在同一個 process，沒辦法只加其中一個。Microkernel 能只加 execution 服務的機器。"
     }
    ],
    "key": [
-    "擴展指某個元件不夠用時，只加那個服務的機器。表上 monolithic 有限，modular 可能，microkernel 強。"
+    "擴展指某個元件不夠用時，只加那個服務的機器。元件是獨立的服務才做得到，所以這是 microkernel 換到的能力；monolithic 的元件都在同一個 process，只能整份一起加。"
    ],
    "covers": [
     "k4.3"
@@ -1633,38 +1578,10 @@
    "closed_ok": "洩漏只在別節（k6a 的題幹）"
   },
   {
-   "id": "k4e",
-   "ks": "k4",
-   "kind": "choice",
-   "q": "要把某個元件換成另一套實作，三種架構換起來的難易怎麼比？",
-   "choices": [
-    {
-     "t": "Monolithic 困難；microkernel 容易，但新元件的協定要相符",
-     "ok": true
-    },
-    {
-     "t": "Monolithic 容易，改的都在同一個程式；microkernel 困難，每換一個就要改協定",
-     "why": "方向反了：monolithic 的元件綁在一起，換元件困難，元件耦合是它的主要新代價。Microkernel 換元件容易，前提是協定相符，不用改協定。"
-    },
-    {
-     "t": "三種一樣容易：只要新元件的功能和原本相同，換上去就能直接用",
-     "why": "Monolithic 換元件困難，元件耦合是它的主要新代價。Microkernel 換元件容易也有前提：新元件的協定要相符。"
-    }
-   ],
-   "key": [
-    "換元件：monolithic 困難（主要新代價是元件耦合），modular 容易，microkernel 容易，前提是協定相符。"
-   ],
-   "covers": [
-    "k4.6",
-    "k4.7"
-   ],
-   "closed_ok": "常識：monolith 元件耦合難換，協定相符的服務好換"
-  },
-  {
    "id": "k4f",
    "ks": "k4",
    "kind": "choice",
-   "q": "一個團隊從 modular 改成 microkernel。他們最主要的新代價，會從什麼換成什麼？",
+   "q": "一個團隊從 modular 改成 microkernel。他們最主要的代價，會從什麼換成什麼？",
    "choices": [
     {
      "t": "從 controller 越寫越複雜，換成故障模式變多、端到端除錯更難",
@@ -1676,11 +1593,11 @@
     },
     {
      "t": "從 controller 越寫越複雜，換成通訊延遲拖慢每一步的 model 生成",
-     "why": "表上 microkernel 的通訊成本可能較高，但它的主要新代價是故障模式變多、端到端除錯更難。"
+     "why": "Microkernel 放棄了低開銷，但它的主要代價不是通訊延遲，是故障模式變多、端到端除錯更難。"
     }
    ],
    "key": [
-    "Modular 的主要新代價是所有 provider 都由 controller 協調，controller 越寫越複雜；microkernel 的主要新代價是故障模式變多、端到端除錯更難。"
+    "Modular 的主要代價是所有 provider 都由 controller 協調，controller 越寫越複雜；microkernel 的主要代價是故障模式變多、端到端除錯更難。"
    ],
    "covers": [
     "k4.10",
@@ -1933,7 +1850,7 @@
     }
    ],
    "key": [
-    "Managed Agents 拆開後 TTFT 反而變快，和「協定的通訊成本可能較高」的預期相反；原因是呼叫 model 不必再等 container，以前每個 session 都要先等它準備好。本來就不必等的系統，拆成服務省不到這一段。"
+    "Managed Agents 拆開後 TTFT 反而變快，和「拆開就放棄低開銷、應該變慢」的預期相反；原因是呼叫 model 不必再等 container，以前每個 session 都要先等它準備好。本來就不必等的系統，拆成服務省不到這一段。"
    ],
    "covers": [
     "k8.1",
@@ -2197,29 +2114,27 @@
    "id": "k12a",
    "ks": "k12",
    "kind": "choice",
-   "q": "面對「model 要跑的指令可能有害，靠什麼擋」，Codex CLI 先把指令關進 sandbox、要出 sandbox 才問人；Claude Code 預設不開 sandbox，有風險的動作交給分類器判斷，也可以改成每次先問人。兩者各假設了什麼？",
+   "q": "團隊要決定內部的 agent 靠什麼擋有害的指令。有人提議照抄一個很多人用的 harness：它不開 sandbox，有風險的動作交給分類器判斷。團隊的 agent 都跑在可以完全隔離的 container 裡。照抄之前，最該先確認什麼？",
    "choices": [
     {
-     "t": "Codex：隔離比問人可靠，人會不看就同意；Claude Code：環境不一定能隔離",
+     "t": "它為什麼這樣設計：它假設的環境和自己的一不一樣",
      "ok": true
     },
     {
-     "t": "Codex：最後一關交給人最可靠；Claude Code：隔離做好了就不必再問人",
-     "why": "反了：Codex CLI 先 sandbox，假設隔離比問人可靠，因為人被問多了會不看就同意；Claude Code 預設不開 sandbox，假設環境不一定能隔離。"
+     "t": "它的使用者夠不夠多：這個設計有沒有經過夠多人驗證",
+     "why": "要挑一個穩定的實作時，使用者多是好指標。但設計對不對，看的是它假設的環境：這個 harness 不開 sandbox，是假設環境不一定能隔離。團隊的環境可以完全隔離，照抄就放掉了隔離這道防線。"
     },
     {
-     "t": "兩者假設相同：都認為 model 不可信，差別只是各家工程上的偏好",
-     "why": "差別不只是偏好：每個 harness 都把一個假設寫進結構。Codex CLI 假設隔離比問人可靠，Claude Code 假設環境不一定能隔離。"
+     "t": "它的分類器準不準：在自己的任務上誤判率是多少",
+     "why": "決定用分類器之後，誤判率是該量的數字。但要先問該不該用同一種擋法：這個 harness 靠分類器，是假設環境不一定能隔離；團隊的環境可以隔離，這個假設不成立。"
     }
    ],
    "key": [
-    "每個 harness 都把一個假設寫進結構：Codex CLI 假設隔離比問人可靠，因為人被問多了會不看就同意；Claude Code 假設環境不一定能隔離，所以有風險的動作交給自動判斷風險的分類器，或每次先問人。"
+    "每個 harness 都把一個假設寫進結構，同一個問題各家的答案不同，是因為假設不同。照抄之前先看它的假設在自己的環境成不成立：這裡的環境可以完全隔離，「環境不一定能隔離」這個假設不成立。"
    ],
    "covers": [
-    "k12.1",
-    "k12.2"
-   ],
-   "closed_ok": "常識：兩家的設計公開，Codex 先 sandbox、Claude Code 不靠 sandbox 的理由推得出"
+    "k12.1"
+   ]
   }
  ],
  "integration": [

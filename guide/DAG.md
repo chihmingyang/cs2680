@@ -117,3 +117,15 @@ James：「補進觀念圖」。原本這八堂的 61 章都列在 `excluded`；
 - 泳道：L12、L15 放 Serving；L12b 放 GPU and kernels；L13b 放 Inside the model；L13、L14、L8c、L8d 各一條新泳道。
 - 前置的依據：章裡連到別堂的連結，加上各章開頭寫的「上一章」「第 N 章」。沒有另外請人審過，節點的 `name` 是照各章小標寫的。
 - 以堂為單位仍然排不出拓樸順序：把節點算在 `src[0]` 那一堂、收縮成堂的圖，L1–L10 還是一個循環（主因是 L1 總覽和根在 L9）。這件事還沒處理。
+
+## 2026-12-26 重要性審核之後
+
+27 堂照審核搬動內容之後，節點跟著改；現在 145 個節點、245 條邊。
+
+- **照讀者拆的兩個節點。** `eviction-admission` 拆成 `admission-control`（Intermediate：少收幾個 session throughput 反而高、metastability，`l15#i5-3`、`#i5-4`）與 `kv-eviction`（Expert：LRU 與從尾端各丟一點，`l15#i5-1`）；`gpu-util`（Intermediate：nvidia-smi 的 100% 只代表有 kernel 在跑，`l10#i5-1`）從 `gpu-measurement` 拆出來。理由相同：前一半是用 agent、看監控的人也要懂的，後一半是調 engine 的人才用得到的，綁在一個 Expert 節點裡就不算進 pass。
+- **主線不依賴選讀。** GPU 晶片內部搬到選讀的 Kernel Optimization 之後，`chip-internals` 的 `src` 改成 `l10b#i1`；`roofline` 加上 `l10#i4`（peak 只有矩陣乘法拿得到），`gpu-measurement` 的前置從 `chip-internals` 換成 `gpu-util`。
+- **跟著內容搬的 `src`。** `secrets-transcript` → `l02#i4-6`、`l02#i4-7`（主線，原本只在選讀的 `l11#i7`）；`partial-failure` 的第二個出處 → `l12b#i7-1`；`datacenter` 縮成故障與電力（`l12b#i7`），scale-up／scale-out 與線路頻寬歸 `comm-vs-links`，所以 `comm-vs-links` 不再依賴 `datacenter`；`plugins` 加 `l03b#i3`；`gpu-programming`、`fusion-flash`、`inter-kernel`、`ai-kernels` 的章號各加一；`review-bottleneck` 拿掉 `l11#i1`（併進導讀）。
+- **只改 `name`／`why` 的**：`per-token-kv`（拿掉「13×」）、`tool-design` 與 `execution-tools`（「只給 shell 夠不夠」搬到 Execution 那一章）、`prefix-index`、`paged-kv`、`kv-cache-storage`、`noise`、`eval-driven-decisions`（paired comparison 與 iteration loop 的主場在 Building Evals）。
+- `excluded`：`l12b#i7` → `l12b#i8`（查閱章往後一章）；`l15#i7`、`l15#i8` 的理由改寫。
+- 技能樹一個節點只收 `src[0]` 那一節的題（learning-platform 的 `tools/build-index.js`）：`secrets-transcript` 收到 `l02#i4-6` 的 2 題，`#i4-7` 的 5 題算在整章的 `permissions`。
+- 新節點的圖示沿用平台已有的（`barrier-block`、`door-exit`、`gauge`），在 learning-platform 的 `tools/look.js`。

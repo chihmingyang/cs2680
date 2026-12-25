@@ -9,6 +9,66 @@ L1–L8 改成 v7 時，每一堂怎麼排份量、補了什麼、刪了什麼�
 - L1–L4 的基礎題已有成員留言，題目不動，只重寫「相關：」，所以這四堂的基礎題仍是帶著問題看 slides。L5–L8 當時 0 則留言，基礎題依新章節重出。
 - 問題討論與動手試試裡的舊畫法圖沒有重畫：L1 Q1–Q4 各一張，L2 Q1、Q2、Q5 各一張，L3 Q1、Q2、Q3、Q5 各一張，L4 Q1、Q2、Q4 各一張。
 
+## 重要性審核（2026-12-26）
+
+James：「針對現在課程所有內容章節 審核重要性 告訴我有沒有什麼是可以優化的……我需要確保讀者花的時間每一刻是值得的」。看完審核後：「全部依序做, 讀者 用 agent, 做 agnet 大概 60 40 比例」，Agent Pitfalls 照他引的那一段：不升主線，只把獨有的幾段搬進主線。審核的原文在 `notes/importance-audit-20261226.md`（不進 repo），這裡只記做了什麼和為什麼。
+
+- **問題在位置，不在長度。** 前一天的全站精簡已經砍掉四分之一，這一輪每一章問的是另外三件事：讀者是誰（用 agent 的六成、做 agent 的四成）、放在主線還是選讀、照什麼排（問題，還是產品與論文）。所以這一輪看得到的字只少 3.4%（243,316 → 234,975），其中主線少 3.5%（約 403 → 389 分鐘），主線還多收了原本在選讀的三段。
+- **讀者比例怎麼用。** 只有做 agent 或自架 serving 的人才用得到的段落，收合、不刪；`p.lede` 告訴另外六成哪幾節可以先跳過。兩群人都要的內容留在主線的可見處。
+- **該讀的內容搬進主線。** Secrets 與 transcript 從 Agent Pitfalls 搬到 How Claude Code Works 第 4 章（`l02#i4-6`、`#i4-7`）；pipe 蓋掉 exit code 的實際輸出搬到 Agent Reliability（`l06#i2-1`）；iteration loop 的主場搬到 Building Evals（`l07b#i2-2`），paired comparison、資源的 requests／limits、報分數的範本也從 Agent Benchmarks 搬到 Building Evals，因為那一堂才是讀者動手比兩版的地方。Plugin 的信任邊界從 Plugin Case Studies 搬到 Extending Claude Code（`l02b#i5-5`）；擴充機制的對照表從 How Claude Code Works 搬到 Extending Claude Code（`l02b#i6-1`）。Agent Pitfalls 維持選讀，剩下清單與指回主場的連結（少 24%）。
+- **寫給另一群讀者的內容搬出主線。** GPU 晶片的內部（SM、SIMT、記憶體階層、Little's law）從主線的 GPU Basics 搬到選讀的 Kernel Optimization 第 1 章，GPU Basics 第 4 章只留「peak 只有矩陣乘法拿得到」和一張兩列的表；Kernel Optimization 原本講線路、故障、電力的一章搬到 Multi-GPU Parallelism。
+- **示範數字不讓讀者算錯。** Cost & Prefix Cache、Cost Levers & Latency 的算式改用 cache read 對 input 的單價比 r 寫，示範值 r = 0.1，另外列 0.05 與 0.2 的結果；「output 約佔 8%」這類數字從標題拿掉。會過期的版本、個數、日期從正文和圖拿掉，留在出處。
+- **照產品或論文排的章改成照問題排。** Plugin Case Studies 的三章改成「流程的保證」「省 token 先看動到帳單的哪一段」「裝 plugin 之前」；Agent Safety 第 5 章（AI Control）改成兩張圖加一張表，第 6 章改名 Security evaluation；Agent Memory 的三章改名 Memory 寫入、Memory backend、Memory retrieval；Speculative Decoding 的導覽改成一條約 15 分鐘走得通的讀法；Serving Systems for Agents 第 5 章改成先 admission 再 eviction，原第 7 章的十格別堂摘要刪掉。
+- **他指定保留的沒有刪**：dsh-superagent、Superpowers 與 mattpocock 並排、Caveman 評論查證（`l03b#x1`）、SWE-Shift 查證（`l07#x2`）、Amdahl 兩張圖、`ultracode` 與 `/workflows` 指令。內容留著，有的重組、有的收合。
+- **怎麼做的。** 照「哪幾堂會互相搬內容」分十二組同時改，一組管不重疊的頁面，各自跑兩輪可讀性審查；共用的檔（`dag.json`、`TOPIC_HOMES.md`、首頁、別堂的連結、技能樹）最後由一個 session 一次接線。兩輪後仍在的 BLOCK 幾乎都落在這一輪沒動的原句上（判 strict），逐條記在 `guide/review_reports/audit-20261226/<堂>/TRIAGE.md`。
+- **省的字比審核估的少。** 冷讀的審查者要求名詞在可見處有定義，刪掉的段落有一部分以半句補回；這是對的方向，審核估的數字沒有算這一筆。
+- **審核有一條誤報**：「Quantization 有三處節號沒跟上」不成立，節號由 CSS 照有編號的小標數，沒改。
+
+觀念 DAG 跟著改（143 → 145 個）：`eviction-admission` 拆成 `admission-control`（Intermediate，用 agent 的人也要懂）與 `kv-eviction`（Expert）；`gpu-util`（nvidia-smi 的 100% 是什麼意思，Intermediate）從 `gpu-measurement` 拆出來；`chip-internals` 的主場改到選讀，主線的 `gpu-measurement` 不再依賴它；`datacenter` 縮成故障與電力；`secrets-transcript` 的主場改到主線。
+
+留著沒做、等 James 決定的：
+
+- Agent Pitfalls 顯示的章號比 id 少一（原第 1 章併進導讀，沒有重編 id）。
+- Building Evals〈分數跳升時的檢查順序〉那張圖有一處 BLOCK 沒修：改圖會連動題庫 k52 與 x7，是內容決定。
+- Harness Architecture 圖 1、圖 3 的名字和正文沒接上，要重畫。
+- 要查外部來源才補得上的句子：Agent Safety 圖 2 的 44% 缺對照值；Plugin Case Studies「MCP 換 harness 要不要重接」；Serving Systems for Agents 5.2「超過容量到兩倍之前還有餘地」只有量測沒有機制；Extending Claude Code 的 plugin `settings.json` 的 agent key。
+- Agent Safety 的 `triage.sh` 只實際跑了讀 issue 與 model 判 label 兩步；`--bare` 加 API key 與會改到 issue 的那一步沒跑，圖說照實寫了。
+- Multi-GPU Parallelism 還沒有題庫；從 Kernel Optimization 跟著內容搬過去的 4 節 6 題加一題整合題先存在 `guide/quiz_parked/l12b-from-l10b.json`，`datacenter` 這個觀念暫時沒有題。
+- 搬到 Extending Claude Code 的六題換了題號（`l02b` 的 `moved_from` 已經指到 `l02`，沿用舊題號會相撞），在 Plugin Case Studies 答過的紀錄不會帶過去。
+- 這一輪新寫的查閱註沒有紅字，Agent Benchmarks 4.4 的紅字跟著範本搬走了；標紅是另一步。
+
+| 堂 | 不展開時看得到的字 | 變化 | 主要動作 |
+|---|---|---|---|
+| L1 | 6,120 → 6,104 | 持平 | 用詞與連結 |
+| L2 | 7,315 → 7,791 | +7% | 收進 Secrets 兩節；對照表搬到 L2b |
+| L2b | 6,902 → 7,524 | +9% | 收進信任邊界、對照表、檢查記憶的建議 |
+| L3 | 12,572 → 11,358 | −10% | 第 8 章改名並收合授權與操作細節 |
+| L3b | 6,309 → 5,561 | −12% | 三章改成問題；信任邊界搬走 |
+| L4 | 6,711 → 6,555 | −2% | 小修 |
+| L4b | 9,086 → 8,986 | −1% | 「shell 夠不夠」搬到第 2 章；用詞統一成「技巧」 |
+| L5 | 9,181 → 9,239 | 持平 | 連到主場、收一段 A2A 細節 |
+| L6 | 7,471 → 7,628 | +2% | 收進 pipe 的實際輸出 |
+| L6b | 12,652 → 12,162 | −4% | 三章改名；兩張圖併掉 |
+| L7 | 14,470 → 12,462 | −14% | 第 4 章收合與搬走；第 7 章章首收合 |
+| L7b | 5,680 → 7,622 | +34% | 收進 iteration loop、paired comparison、資源、報告範本 |
+| L8 | 10,789 → 10,474 | −3% | 算式改用 r |
+| L8b | 3,246 → 2,992 | −8% | 小修 |
+| L8c | 11,385 → 10,760 | −5% | 第 5 章改成圖與表；lede 的讀法 |
+| L8d | 8,306 → 7,727 | −7% | 兩節收進查閱；五關的說明併進圖 |
+| L8e | 6,924 → 6,410 | −7% | 算式改用 r；Speculation 收成查閱 |
+| L9 | 10,431 → 10,200 | −2% | 第 6 章對照表加一欄 |
+| L10 | 8,807 → 7,141 | −19% | 晶片內部搬到 L10b |
+| L10b | 7,868 → 8,862 | +13% | 收進晶片內部；線路、故障、電力搬到 L12b |
+| L11 | 7,644 → 5,780 | −24% | 三段搬進主線，留清單與連結 |
+| L12 | 10,206 → 9,299 | −9% | 兩種索引收合 |
+| L12b | 8,052 → 8,356 | +4% | 收進線路、故障、電力 |
+| L13 | 9,990 → 10,137 | +1% | 短的讀法 |
+| L13b | 9,279 → 9,044 | −3% | 小修 |
+| L14 | 8,878 → 8,932 | 持平 | 一處理由改寫、一處標題 |
+| L15 | 11,032 → 9,859 | −11% | 第 5 章重排；十格摘要刪掉 |
+
+L0 沒有動。
+
 ## 全站精簡（2026-12-25）
 
 James：「做全站 閱讀簡潔性掃描 就是看哪邊會太長（文字）或是哪些觀念可以不用 目標是找機會縮小閱讀量 我自己感覺是有些論文為主的東西 不確定值不值得讀？論文內容會不會容易過時？」看完報告後：「全部批次都做完再找我」。

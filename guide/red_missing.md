@@ -5,3 +5,8 @@
 2026-12-25 稍早的 48 條都補進正文、審過、標了紅字（處理在 `review_reports/red-missing-20261225/`）。下面是同一天全站正文重審之後再掃一次記的。
 
 2026-12-25 重審之後記的 14 條也都補進正文、再審兩輪、標了紅字（處理在各堂的 `review_reports/lXX-20261225-red14/`）。現在沒有待補的。
+
+2026-12-26 重要性審核之後記的（還沒補）：
+
+- `l07#i4-5`〈報分數要附〉：原本的紅字跟著報告範本搬到 `l07b#i2-4`，留下的是問句加一張清單的表，沒有適合標的句子。
+- 這一輪新開或改寫的查閱註沒有紅字（`check_article` 的 6c warn，共 10 個）：`l03` 的 `n-rerun`、`n-dsh-worker`；`l06` 的 `n-ckpt-early`；`l11` 的 `n-nets`；`l12` 的 `n-kvmove-calc`；`l13` 的 `n-lossy`；`l14` 的 `n-gguf`；`l15` 的 `n-admission-offline`、`n-lru-blind`、`n-layers`。標紅是另一步（mark-red）。
