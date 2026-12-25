@@ -358,7 +358,7 @@ ValueError: bad id"}
               </div>
               <figcaption>回覆逾時後重試一次，會發生什麼？左邊 tool 退了兩次；右邊相同的 idempotency key 讓 tool 回上一次的結果，不再執行。</figcaption>
             </figure>
-              <p>上圖的 tool 自己就會退款，所以由它記 id 就夠。實際上 tool 多半只是包一層，真正退款的是後面的金流系統；tool 等金流回覆也會逾時，這時它不知道錢退了沒，也就判斷不了這個 id 算不算做過。所以 <strong>tool 要把 key 傳給真正執行動作的系統，由那個系統記住</strong>。金流 API 多半支援，例如 Stripe 的請求可以帶 <code>Idempotency-Key</code>；用 SMTP 寄 email 就做不到：協定裡沒有這種 key，回覆逾時時，tool 也不知道上一封到底寄出去沒有。這類 tool 要標成不可重試，讓 harness 遇到失敗時停下來問人。Agent 之間的重試也是同一個問題，<a href="l05.html#i6">Multi-agent Architecture</a> 有完整的時序。</p>
+              <p>上圖的 tool 自己就會退款，所以由它記 id 就夠。實際上 tool 多半只是包一層，真正退款的是後面的金流系統；tool 等金流回覆也會逾時，這時它不知道錢退了沒，也就判斷不了這個 id 算不算做過。所以 tool 要把 key 傳給真正執行動作的系統，由那個系統記住。金流 API 多半支援，例如 Stripe 的請求可以帶 <code>Idempotency-Key</code>；用 SMTP 寄 email 就做不到：協定裡沒有這種 key，回覆逾時的時候，tool 也不知道上一封到底寄出去沒有。所以<strong>動作不冪等、對方的系統又不收 idempotency key 時，tool 要標成不可重試</strong>：逾時的時候，對方查得到上一次有沒有做成就先查，查不到就讓 harness 停下來問人。Agent 之間的重試也是同一個問題，<a href="l05.html#i6">Multi-agent Architecture</a> 有完整的時序。</p>
               <details class="gloss" id="n-tools">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">搜尋、編輯、執行之外，常見的另外五種 tool</span></summary>
                 <div class="gloss-body prose">
@@ -381,7 +381,7 @@ ValueError: bad id"}
                   <tr><td><a href="https://code.claude.com/docs/en/tools-reference" target="_blank" rel="noopener">Claude Code 文件</a>（2026-12）</td><td>專用的搜尋 tool（Grep、Glob 兩個 tool，分別依內容、依檔名找；找法在第 3 章）對只用 Bash tool 搜尋</td><td>macOS、Linux 上預設是後者：沒有 Grep、Glob 這兩個 tool，搜尋由 Bash tool 執行 Claude Code 附帶的 <code>bfs</code>（<code>find</code> 的替代品）和 <code>ugrep</code>（相容 grep 的搜尋程式）；這是<strong>產品決定，不是實驗</strong></td></tr>
                 </tbody>
               </table></div>
-              <p><b>本文的判斷（2026-12）：</b>要看的是資料有沒有固定的結構（schema），shell 本身沒有問題。沒有固定結構的資料，例如 repo 裡的程式碼：2024 年的 SWE-agent 量到專用 tool 比較好。2026 年的兩筆卻往 shell 走：Schmid 把 tool 砍到只剩 bash 和看圖的 tool，Claude Code 把搜尋交給 Bash tool。Schmid 的解釋是 model 已經從公開的程式碼學會這些指令的用法。本文的推論是，對現在的 model，shell 加上第 2 章的保護已經夠用。<strong>有固定結構的資料，例如資料庫裡的表：給 model 一個查詢用的專用 tool</strong>（SQL，或更窄的 <code>search_orders</code>），方向上比讓它用 bash 翻檔案省 token、也比較準；但唯一的數字來自 Vercel 修正前的實驗，修正後差距多大沒有公布，所以要在自己的資料上量。</p>
+              <p><b>本文的判斷（2026-12）：</b>要看的是資料有沒有固定的結構（schema），shell 本身沒有問題。沒有固定結構的資料，例如 repo 裡的程式碼：2024 年的 SWE-agent 量到專用 tool 比較好。2026 年的兩筆卻往 shell 走：Schmid 把 tool 砍到只剩 bash 和看圖的 tool，Claude Code 把搜尋交給 Bash tool。Schmid 的解釋是 model 已經從公開的程式碼學會這些指令的用法。所以本文的推論是：<strong>沒有 schema 的資料（例如 repo 裡的檔案），先只給 shell，不夠用再加專用 tool</strong>；shell 要加上第 2 章的保護（timeout、輸出上限、sandbox 這些）。<strong>有固定結構的資料，例如資料庫裡的表：給 model 一個查詢用的專用 tool</strong>（SQL，或更窄的 <code>search_orders</code>），方向上比讓它用 bash 翻檔案省 token、也比較準；但唯一的數字來自 Vercel 修正前的實驗，修正後差距多大沒有公布，所以要在自己的資料上量。</p>
               <p id="i1-7"><b>Programmatic tool calling：model 寫程式呼叫 tool，結果先篩過才進 context。</b>2025 年底多了一種做法：讓 model 寫一段程式去呼叫 tool。程式在 sandbox 裡跑，也就是一個關起來的執行環境：它碰不到外面的檔案和網路，對外只能呼叫 harness 給它的 tool。Tool 回來的資料留在 sandbox，只有程式最後印出的東西回到 context。<a href="https://www.anthropic.com/engineering/code-execution-with-mcp" target="_blank" rel="noopener">Anthropic 介紹這個做法的文章</a>舉的例子是一張 10,000 列的試算表：程式先在 sandbox 裡篩，model 只看到篩出來的 5 列。Claude API 後來也提供同一個做法，叫 <a href="https://www.anthropic.com/engineering/advanced-tool-use" target="_blank" rel="noopener">programmatic tool calling</a>，在 Anthropic 內部的研究型任務上，用掉的 token 平均少 37%（廠商自己的數字）。它多了一步：model 要先寫程式，再交給 sandbox 跑一次。<strong>Tool 回來的資料本來就小時沒有東西可省</strong>，這一步純粹是多出來的成本；每一筆資料都要 model 看過才能決定下一步時，它們終究要回到 context，也省不到。</p>
               <figure class="diagram">
               <div class="scroll">
@@ -702,7 +702,7 @@ aider/commands.py:
 │class Commands:
 ⋮</code></pre></figure>
               <p>所以 <strong>model 一開始就知道有哪些檔案、誰是核心，一行本體都沒讀</strong>，要改時才把檔案加進對話。它回答「這個 repo 長什麼樣」，semantic search 回答「哪一段和我的問題意思相近」。</p>
-              <p id="i3-5"><b>Extrinsic signal：stack trace 這類程式碼以外的證據。</b>指 stack trace（程式出錯那一刻的呼叫鏈）、失敗的測試、git 歷史。例如 checkout 的 crash report：stack trace 指到 <code>cart.ts:88</code>，順著 3 層讀到 <code>tax.ts</code> 的四捨五入出錯，修掉，測試變綠，一次搜尋都不用。<strong>有這種訊號時它最準，但寫新功能時沒有</strong>。</p>
+              <p id="i3-5"><b>Extrinsic signal：stack trace 這類程式碼以外的證據。</b>指 stack trace（程式出錯那一刻的呼叫鏈）、失敗的測試、git 歷史。例如 checkout 的 crash report：stack trace 指到 <code>cart.ts:88</code>，順著 3 層讀到 <code>tax.ts</code> 的四捨五入出錯，修掉，測試變綠，一次搜尋都不用。所以<strong>手上有 stack trace 或失敗的測試時，先從它查起</strong>，常常不必搜尋。寫新功能時多半沒有這種線索，還是要靠前面幾種找法。</p>
               <p id="i3-6"><span class="anchor" id="t2"></span><b>LSP：依 symbol 找定義與 reference。</b>在 VS Code 裡，對一個函式名有四個常用的功能：</p>
               <ul>
                 <li><b>Go to definition。</b>按 F12，跳到它的定義。</li>

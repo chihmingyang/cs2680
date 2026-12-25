@@ -1262,6 +1262,7 @@
               </div>
               <figcaption>NVLink 從 GPU die 接出去，不經過 HBM。依 Hopper whitepaper 與 H200 datasheet。</figcaption>
             </figure>
+              <p>圖上的 4.8 TB/s 是所有 SM 一起分的，132 個同時讀時，平均一個 SM 只有約 36 GB/s。所以 <strong>HBM 的頻寬用滿之後，讓更多 SM 一起跑，整個程式也不會變快</strong>：總量不變，每個 SM 只是分到更少。</p>
               <p id="i4-2"><b>SM 的結構：四個 partition，各有一個 warp scheduler 與一個 Tensor Core。</b>第 1 章說每個 SM 有 4 個 warp scheduler，它們各自帶著一份 register 和一組運算單元，就是四個 partition：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1750,8 +1751,9 @@ H200 跑滿需要：4.8 TB/s × 250 ns = 1.2 MB 在路上，132 個 SM 平均每
                   <text x="518" y="86" text-anchor="middle" class="dg-c">CUDA Graphs：把一串 kernel 錄下來，一次送出</text>
                 </svg>
               </div>
-              <figcaption>先排除空檔和閒置的 SM，再看哪個單元在忙；深紅那格最難，要打開單一 kernel 看。</figcaption>
+              <figcaption>深紅那格最難找原因：兩個 counter 都低，多半是在等，但看不出在等什麼。</figcaption>
             </figure>
+              <p>三個問題要照順序問。GPU 有一半時間在等 CPU，或只有一半的 SM 有工作時，DRAM activity 和 Tensor activity 平均下來都會偏低，看不出瓶頸是哪一個。GPU 和 SM 都忙，才用這兩個數字判斷：<strong>DRAM activity 高，卡在頻寬；Tensor activity 高，卡在算力</strong>；兩個都低，SM 上的 warp 多半在等，例如等上一個運算的結果。也可能是在 FP32 core 上算，要另外看 FP32 activity（DCGM field 1007）。</p>
               <p id="i5-6"><b>Profiler：Nsight Systems 看 timeline，Nsight Compute 看單一 kernel。</b>Counter 告訴你哪一類問題，兩個 profiler 告訴你在哪裡：</p>
               <figure class="file"><figcaption>terminal：先看 timeline，再看一個 kernel（本文沒有實際跑過，選項依 Nsight 文件）</figcaption><pre><code class="lang-sh">$ nsys profile -o run ./app          # Nsight Systems：記錄整段執行，輸出 run.nsys-rep
                                      # 看 CPU thread、CUDA API、copy、kernel 在時間軸上的位置

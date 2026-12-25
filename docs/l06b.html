@@ -296,8 +296,9 @@ CREATE TABLE messages (
                   <text x="356" y="216" text-anchor="middle" class="dg-k">下個 session 又讀到同一條，再錯一次</text>
                 </svg>
               </div>
-              <figcaption>這張圖回答：為什麼少記比記錯好？上面的錯當場看得到，代價是幾步。下面的錯沒有人報，而且每個 session 重來一次。</figcaption>
+              <figcaption>為什麼漏記比記錯好？</figcaption>
             </figure>
+              <p><strong>漏記多花幾步就補回來；記錯沒有人報錯，每次讀到都再錯一次</strong>。所以一件事拿不準對不對、會不會很快過期時，寧可不記。使用者的糾正與偏好例外：漏記了，agent 不會知道要再問，只能等使用者再糾正一次，所以要記。</p>
               <p>拿到不對的記憶，會不會真的比沒有記憶更糟？2026 年有了直接的量測。<a href="https://arxiv.org/html/2602.08316" target="_blank" rel="noopener">SWE-ContextBench</a> 讓 coding agent 解 GitHub issue，每一題都另有相關的題目先解過（下面叫前例），量的是前例的經驗幫不幫得上忙：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -647,6 +648,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               </div>
               <figcaption>左邊、中間是原本的兩種，右邊是 2026 年的 Claude Managed Agents（Anthropic 的託管 agent 服務）。藍色是 harness，黃色是存放的地方。</figcaption>
             </figure>
+              <p>選哪一種，先數有幾個 harness 要讀同一份記憶（本文的判斷）：<strong>只有一個 harness 要讀，就放在 harness 裡；好幾個 harness 要共用，才獨立成 memory layer</strong>。同一個 harness 每次都配到新的 sandbox，或跑在好幾台機器上時，選圖右邊那一種：把檔案存到外面的 store，harness 照樣當檔案讀寫（這一章後面有例子）。該不該獨立成一個服務，業界還在爭，而且兩邊都在賣自己的產品：<a href="https://redis.io/blog/how-to-decide-if-your-ai-agent-needs-a-memory-service/" target="_blank" rel="noopener">Redis</a>（賣 memory 服務，2026-12）說 agent 要跑好幾份、或好幾個 agent 服務同一批客人時，可以考慮用 memory 服務；<a href="https://www.langchain.com/blog/your-harness-your-memory" target="_blank" rel="noopener">LangChain</a>（做 harness，2026-04）說記憶和 harness 分不開，不該是獨立的服務。</p>
               <p id="i3-3"><b>本文的判斷（2026-11）：先用檔案。</b><a href="https://www.letta.com/blog/benchmarking-ai-agent-memory" target="_blank" rel="noopener">Letta</a>（一家做 agent memory 系統的公司，2025-08）量過最簡單的做法：不架 memory 系統，只給 agent 檔案和 grep、search_files 等檔案工具。這樣的 agent 在 LoCoMo（長對話回想的 benchmark，見最後一章〈<a href="#n-metric">查閱</a>〉）的分數是 74.0%。這只說明最簡單的做法也跑得起來，不能拿來和別家系統比高低：各家的分數是自己量的，設定不同，不能當選型的依據（下面的註有例子）。選檔案的理由在別處：</p>
               <ul>
                 <li><b>記錯時抓得到。</b>第 2 章說記錯的代價最高，而檔案人看得懂、改得動。獨立的 layer 要查才知道它記了什麼。</li>
@@ -660,7 +662,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <p data-num-own="74.0">Mem0 <a href="https://docs.mem0.ai/migration/platform-v2-to-v3" target="_blank" rel="noopener">換了演算法後，在 LoCoMo 自報 91.6</a>，反而高過 74.0%。<strong>三個數字是兩家各自量的，設定不同，不能互相比</strong>。</p>
                 </div>
               </details>
-              <p>值得離開檔案的情況有三種：多個 agent 要共用、要依使用者隔離、要查「什麼時候變的」或「連到誰」。第一種的原因是本機檔案只在一台機器上，另一台機器、另一個 container 裡的 agent 讀不到。第二種的原因是檔案的權限只認得作業系統的帳號，不認得你服務裡的使用者，要隔離就得自己另寫一層檢查。第三種的原因是檔案只能一份一份讀、逐字找：查「什麼時候變的」要比時間欄位，放進資料庫才好查；查「連到誰」要順著關聯走好幾步，這是 graph database 的長處（上面的 backend 圖）。</p>
+              <p><strong>要跨機器讀寫、依使用者隔離、查時間或關聯時，才離開本機檔案</strong>。這三種情況的原因不同。跨機器讀寫時，本機檔案只在一台機器上，另一台機器、另一個 container 裡的 agent 讀不到，也就共用不了；這時只要把存放的地方搬出去，agent 還是可以用檔案工具讀寫（下一段的 Managed Agents）。依使用者隔離時，檔案的權限只認得作業系統的帳號，不認得你服務裡的使用者，要隔離就得自己另寫一層檢查。要查時間或關聯時，檔案只能一份一份讀、逐字找：git 查得到檔案哪一天改過，查不到一件事在哪段時間成立，這種「什麼時候變的」要比時間欄位，放進資料庫才好查；查「連到誰」要順著關聯走好幾步，這是 graph database 的長處（上面的 backend 圖）。</p>
               <p>Anthropic 自己的兩個產品，剛好一個用本機檔案就夠，一個不夠。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code</a> 的每個 session 都在同一台開發者的電腦上跑，記憶寫成本機檔案，下一個 session 就讀得到。<a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents</a> 的 session 跑在雲端，sandbox（執行 model 寫的 code 的隔離 container）要用時才配一個（Harness Architecture〈<a href="l08b.html#i2">拆邊界的理由</a>〉），每次配到的是新的一個，上一個裡面的檔案讀不到。所以它的記憶要放在 sandbox 外面：</p>
               <figure class="diagram">
               <div class="scroll">

@@ -469,7 +469,7 @@ exit 0                                    # 0 = 不干預，照常走權限檢�
 <p>每個程式結束時都回一個整數給呼叫它的人，叫 exit code。0 表示成功，其他值的意思由程式自己定。在 shell 裡輸入 <code>echo $?</code>，就看得到上一個指令的 exit code。</p><p>stdin 是程式的標準輸入。stdout 和 stderr 是兩條輸出：stdout 放正常的結果，stderr 放錯誤訊息。Hook 和 harness 用其中兩條，加上 exit code 講話：<strong>harness 從 stdin 餵 JSON，hook 用 exit code 回答，用 stderr 說明原因</strong>。</p>
 </div>
 </details>
-<p id="i2-3"><b>Exit code 2：在不同事件的意思不一樣。</b></p>
+<p id="i2-3"><b>Exit code 2：在不同事件的意思不一樣。</b><strong>動作還沒發生的事件，回 exit 2 擋得住；已經發生的，擋不了</strong>。下表是五個常用的事件，前三個擋得住，後兩個觸發時 tool 已經跑完、session 已經開始，擋不了；其他事件查<a href="https://code.claude.com/docs/en/hooks" target="_blank" rel="noopener">官方文件</a>的表：</p>
 <div class="table-wrap"><table>
 <thead><tr><th>事件</th><th>回 exit 2 的意思</th></tr></thead>
 <tbody>
@@ -639,7 +639,7 @@ description: Prepare and publish a release. Use when the user asks to cut, tag, 
 <h3><span class="idea-no">4</span>MCP：把外部系統包成 tool</h3>
 <div class="prose">
 <p>Skill 寫得再好，也只是 context 裡的文字，碰不到 GitHub 上的 issue 或公司的資料庫。這類能力既不在 model 裡，也不在你的檔案裡。MCP（Model Context Protocol）是一個開放的標準協定，讓 agent 用同一種方式接上這些服務。</p>
-<p id="i4-1"><span class="anchor" id="t5"></span><b>MCP 解的問題：N×M 套整合變成 N+M。</b></p>
+<p id="i4-1"><span class="anchor" id="t5"></span><b>MCP 解的問題：N×M 套整合變成 N+M。</b>N 個 app 接 M 個服務，沒有標準時，每一對都要寫一套。有了 MCP，<strong>服務只要提供一次 server，每個支援 MCP 的 app 都能用</strong>；app 也只要實作一次 client：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="左邊沒有標準：3 個 AI app 各接 10 個服務，兩兩一條線，共 30 套整合。右邊有 MCP：3 個 app 各實作一次 client，10 個服務各提供一次 server，中間一條 MCP 協定，共 13 套。">
@@ -726,7 +726,7 @@ description: Prepare and publish a release. Use when the user asks to cut, tag, 
                   <text x="164" y="216" text-anchor="middle" class="dg-c">黃色是 10 個外部服務</text>
                 </svg>
               </div>
-              <figcaption>為什麼要有標準？N 個 app 接 M 個服務，每一對都寫一套，就是 N×M。每個 app 只實作一次 client、每個服務只提供一次 server，就變成 N+M。</figcaption>
+              <figcaption>3 個 app 接 10 個服務，總共要寫幾套？</figcaption>
             </figure>
 <p>訊息格式是 JSON-RPC，也就是用 JSON 寫的請求與回應。Client 先問 server「你有哪些 tool」（<code>tools/list</code>），之後再說「替我呼叫這一個」（<code>tools/call</code>）。</p>
 <p id="i4-2"><b>MCP tool call 的路徑：對 model 來說和內建 tool 一樣。</b></p>
@@ -804,8 +804,9 @@ description: Prepare and publish a release. Use when the user asks to cut, tag, 
 // ③ server 呼叫 GitHub API 之後回覆；harness 把 content 包成 tool_result，接在 messages 後面
 {"jsonrpc": "2.0", "id": 9,
  "result": {"resultType": "complete", "content": [{"type": "text", "text": "Created issue #123"}]}}</code></pre></figure>
-<p id="i4-3"><b>MCP server 怎麼接上：claude mcp add，scope 分 local、project、user。</b>它跑在另一個 process，所以要先接：</p>
+<p id="i4-3"><b>MCP server 怎麼接上：claude mcp add，scope 分 local、project、user。</b>Claude Code 不會自己找到 MCP server，要先登記。登記時用 <code>--scope</code> 決定誰用得到：預設的 <code>local</code> 只給你自己、只在這個專案用；<code>user</code> 也只給你自己，但所有專案都用得到；<strong>全隊要共用的 server 用 <code>--scope project</code></strong>，它會寫進 repo 的 <code>.mcp.json</code>。這個檔會進 git，所以裡面不能直接寫 API key，下面第二段是寫法：</p>
 <figure class="file"><figcaption>terminal：加兩種 MCP server（指令依 2026-12 的官方文件）</figcaption><pre><code># 本機 server（stdio）：Claude Code 啟動這個 process，用 stdin / stdout 交換 JSON-RPC
+# 沒寫 --scope 就是 local，存在 ~/.claude.json，不進 git，所以可以直接給 key
 $ claude mcp add --env AIRTABLE_API_KEY=YOUR_KEY --transport stdio airtable -- npx -y airtable-mcp-server
                                                       # -- 後面是啟動 server 的指令
 
@@ -817,6 +818,15 @@ $ claude mcp add --transport http --scope project notion https://mcp.notion.com/
 # --scope user     只有你，你的所有專案
 
 # 在 session 裡輸入 /mcp，看每個 server 連上了沒</code></pre></figure>
+<figure class="file"><figcaption>.mcp.json：全隊共用、又需要 key 的 server。${…} 會換成每個人自己電腦上的環境變數，key 不進 git（格式依 2026-12 的官方文件）</figcaption><pre><code>{
+  "mcpServers": {
+    "airtable": {
+      "command": "npx",
+      "args": ["-y", "airtable-mcp-server"],
+      "env": { "AIRTABLE_API_KEY": "${AIRTABLE_API_KEY}" }
+    }
+  }
+}</code></pre></figure>
 <p id="i4-4"><b>MCP tool search：schema 用到才載入。</b><strong>預設只把 tool 名稱和 server 的說明放進來</strong>，完整的 schema 等 model 呼叫 ToolSearch 才載入；schema 是一個 tool 的完整定義，寫著它做什麼、每個參數的格式。原因是一個 server 常有幾十個 tool，全部的定義每一圈都要重送，這和 skill 是同一招。</p>
 <p id="i4-5"><b>MCP 與 CLI：有好用的 CLI 就先用 CLI。</b>建一個 issue 不一定要接 MCP，用 Bash 跑 <code>gh issue create</code> 也可以：<strong>model 本來就會用 <code>gh</code>，不必多一份 tool 定義，也不必多維護一個 server</strong>。MCP 的價值在四件事：</p>
 <ul><li>服務沒有 CLI。</li><li>憑證和它的權限範圍設在 server 一處，不必每個指令各自帶。</li><li>輸入輸出是結構化的 JSON，不必解析指令印出來的文字。</li><li>公司可以統一管哪些 server 能接（查閱的 gateway）。</li></ul>

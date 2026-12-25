@@ -330,7 +330,7 @@ $ claude
       {"type": "tool_result", "tool_use_id": "toolu_01", "content": "3 failed … test_auth.py:52"}]}
   ]
 }</code></pre></figure>
-<p>官方文件明說 CLAUDE.md 放在 <code>messages</code> 裡送出，不在 <code>system</code> 欄位。但要記的不是位置：不管放在 <code>system</code> 還是 <code>messages</code>，它都只是 model 讀到的文字，harness 不會照著它擋下任何動作。對 model 來說，它和你打的 prompt 是同一種東西。</p>
+<p>官方文件明說 CLAUDE.md 放在 <code>messages</code> 裡送出，不在 <code>system</code> 欄位。但要記的不是位置：不管放在 <code>system</code> 還是 <code>messages</code>，<strong>CLAUDE.md 都只是 model 讀到的文字，harness 不會照著它擋下任何動作</strong>。它和你打的 prompt 一樣，照不照做由 model 決定。</p>
 <p id="i1-4"><b>Stateless API：「對話」是 harness 每一圈重送的 messages。</b>API 沒有 session。<strong>每一次呼叫，provider 只看到這一次送來的 request，不記得上一次</strong>。所以 <code>messages</code> 每一圈都整包重送，harness 只在尾端多接一組。Model 看起來記得剛才跑過 pytest，是因為那段輸出還在 <code>messages</code> 裡。從 stateless 的 model 走到 agent 就是兩步：用 loop 讓它能連續做事，用 <code>messages</code> 和記憶讓它看起來有狀態。</p>
 <p id="i1-5"><span class="anchor" id="x1"></span><b>Harness 對產品行為的影響：同一個 model，行為也會差很多。</b>Loop、權限、記憶、擴充機制都在 harness，所以兩個 agent 產品用同一個 model，行為仍然可以差很多。<a href="l04.html">Context Management</a> 會看到一個實驗：model 不變，只改 harness，SWE-bench 的解題數接近翻倍（SWE-bench 是常用的 coding agent benchmark，題目取自 GitHub 上的真實 issue）。本文的判斷是，<strong>比較兩個 agent 時要把 model 和 harness 分開看</strong>，最簡單的做法是 2×2：兩個 model 乘上兩個 harness，看差異來自哪一邊。</p>
 <details class="gloss" id="d1">
@@ -459,7 +459,7 @@ $ claude
 <tr><td><b>Hook（跑程式的那幾種）</b><br><small>事件發生就執行；hook 也能設成交給 model 判斷，那種不算（Extending Claude Code〈<a href="l02b.html#i2-1">Hook 的五種 handler</a>〉）</small></td><td>Harness</td><td><strong>是，看得到完整參數，能跑任何邏輯</strong></td></tr>
 </tbody>
 </table></div>
-<p>手上有一條規則或一種能力要放進去時該選哪一種，在 Extending Claude Code〈<a href="l02b.html#i6-1">擴充機制怎麼選</a>〉。</p>
+<p>表裡只有最後兩列擋得住，前五列都要靠 model 自己照做或自己去用。所以<strong>必須擋下的動作，要寫成權限規則或跑程式的 hook</strong>，不能只寫在 CLAUDE.md、rule 或 skill 裡。手上有一條規則或一種能力，該選哪一種機制，在 Extending Claude Code〈<a href="l02b.html#i6-1">擴充機制怎麼選</a>〉。</p>
 <p id="i2-5"><b>確定性的限制：程式一定會執行，但只擋得住比對得到的寫法。</b>權限規則比的是指令的文字：<code>Bash(rm *)</code> 的意思是「以 <code>rm</code> 加一個空格開頭的指令」，所以擋得住 <code>rm -rf build/</code>；<code>bash -c 'rm -rf build/'</code> 做的是同一件事，開頭卻是 <code>bash</code>，比對不到。本文的判斷是：<strong>真正不能發生的事，還要再往下一層，交給作業系統的 sandbox</strong>（第 4 章）：它不看指令怎麼寫，直接限制這個行程能寫哪些目錄、能連哪些網址，換哪一種寫法都出不去。改壞的程式碼還有最後一道 CI：合併前在另一台機器重跑測試，擋的是改錯的程式進到 main，本機已經做完的動作它擋不了。</p>
 </div>
 </div>
@@ -1002,7 +1002,7 @@ Do not change any code.</code></pre></figure>
               <figcaption>不可信的文字怎麼變成動作？對 model 來說，tool 讀回來的文字和你打的 prompt 放在同一個陣列裡。粉色是攻擊的起點，紅色是造成損害的動作。</figcaption>
             </figure>
 <p id="i5-1"><b>Prompt injection 的防禦：過濾擋不住會換寫法的攻擊。</b>2025 年 10 月的論文 <a href="https://arxiv.org/abs/2510.09023" target="_blank" rel="noopener">The Attacker Moves Second</a> 拿 12 個已發表的防禦（有的過濾可疑的輸入，有的訓練 model 不理會夾帶的指令），用 adaptive attack 重測，也就是攻擊者針對每一個防禦調整寫法、一直重試。這些防禦發表時各自回報的攻擊成功率接近零，重測後多數超過 90%。教訓是：實驗跑不出問題，不能證明防禦有效。Simon Willison 的說法更直接：在資安領域，擋下 95% 就是不及格，因為只要有一種寫法會過，攻擊者遲早找得到。所以<strong>防線要設計成「就算 model 被騙，也做不了壞事」</strong>。</p>
-<p id="i5-2"><b>Lethal trifecta：私密資料、不可信內容、對外傳送。</b></p>
+<p id="i5-2"><b>Lethal trifecta：私密資料、不可信內容、對外傳送。</b>三種能力同時在一段 session 裡時，一次 injection 就能偷走資料：夾在不可信內容裡的指令叫 agent 去讀私密資料，再從對外的管道送出去。拿掉任何一種，這條路就斷了。所以<strong>讀私密資料、碰不可信內容、對外傳送，一段 session 最多同時留兩種</strong>；三種都要用時，要有人監督。這條規則叫 Rule of Two：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 276" role="img" aria-label="三種能力。第一，讀得到私密資料：.env、~/.ssh、帶憑證的 MCP。第二，會接觸不可信內容：網頁、外部 issue 和 PR、第三方套件。第三，能往外傳：curl、WebFetch（資料塞進它請求的網址送出去）、會寫的 MCP。三個同時存在時叫 lethal trifecta，一次 injection 就能偷走資料。所以拿掉一種能力：一段 session 最多同時有兩種（Agents Rule of Two），三種都要，就要有人監督。下方對著每一種能力列出拿掉它的做法。讀得到私密資料：用 deny 規則擋掉讀取，憑證只給最小權限。會接觸不可信內容：這個任務不讀外部內容。能往外傳：shell 指令靠 sandbox 限制網路，WebFetch 和 MCP 靠 deny 規則。">
@@ -1035,7 +1035,7 @@ Do not change any code.</code></pre></figure>
                   <text x="480" y="70" text-anchor="middle" class="dg-h">+</text>
                 </svg>
               </div>
-              <figcaption>Lethal trifecta 出自 <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">Simon Willison</a>（2025-06），Rule of Two 出自 <a href="https://ai.meta.com/blog/practical-ai-agent-security/" target="_blank" rel="noopener">Meta</a>（2025-10）；例子由本文整理。</figcaption>
+              <figcaption>Lethal trifecta 出自 <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">Simon Willison</a>（2025-06），Rule of Two 出自 <a href="https://ai.meta.com/blog/practical-ai-agent-security/" target="_blank" rel="noopener">Meta</a>（2025-10），原文的第三種更寬，改變系統的狀態（例如刪檔）也算；例子由本文整理。</figcaption>
             </figure>
 <p>Claude Code 自己沒有替你拿掉哪一種能力，它做的是圖 1 的防線：在文字進來和動作送出的地方把關。WebFetch 抓多數網頁時，先用另一次 model call 讀，下表講的就是這種情況；auto mode 另外用 classifier 審查動作。這兩個 model 和跑 loop 的主 model 讀到的東西不同，夾帶的指令影響得到誰也就不同（來源是官方文件的 <a href="https://code.claude.com/docs/en/permission-modes" target="_blank" rel="noopener">permission modes</a> 和 Anthropic <a href="https://www.anthropic.com/engineering/claude-code-auto-mode" target="_blank" rel="noopener">介紹 auto mode 的文章</a>）：</p>
 <div class="table-wrap"><table>

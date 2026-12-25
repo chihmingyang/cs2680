@@ -430,7 +430,7 @@
               </div>
               <figcaption>一個 token ID 怎麼變成 model 能算的東西？查表：ID 是列號，查到的那一列就是這個 token 的 vector。表的形狀依 Llama 3 70B：128,256 個 token，每個 8,192 個數字。</figcaption>
             </figure>
-              <p>下表是幾個公開權重的 model 的 V 和 d。本章的例子是 Llama 3 70B，它的 embedding table 是 V × d，約 10 億個參數；每個數字存 2 byte，約 2 GB。它看起來大，但只佔整個 model 的一小部分：model 的大小主要不在這張表，下面算參數分布時會看到。表上標 MoE 的是另一種架構，表後面說明。</p>
+              <p>下表是幾個公開權重的 model 的 V 和 d。本章的例子是 Llama 3 70B，它的 embedding table 是 V × d，約 10 億個參數；每個數字存 2 byte，約 2 GB。聽起來很大，但 <strong>embedding table 只佔整個 model 的一小部分</strong>（約 1.5%；model 越小，佔得越多），其餘在哪裡，下面算參數分布時會看到。表上標 MoE 的是另一種架構，表後面說明。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Model</th><th>總參數</th><th>V</th><th>d</th></tr></thead>
                 <tbody>
@@ -597,10 +597,10 @@
               </div>
               <figcaption>左邊由下往上讀，深紅的 block 重複 80 次。右邊兩個子層各算一筆修正，加回直立的線（residual stream），不取代它。依 Llama 3 70B。</figcaption>
             </figure>
-              <p>每個 block 有兩個子層，分工不同：</p>
+              <p>每個 block 有兩個子層，attention 和 FFN（feed-forward network）。<strong>只有 attention 看得到其他 token，FFN 對每個 token 各自算</strong>：</p>
               <ul>
-                <li><b>Attention。</b>讓 token 之間交換資訊，例如處理「它」這個字時，去前文找「它」指的是誰。這是 token 唯一看得到其他 token 的地方，下一章專門講。</li>
-                <li><b>FFN（feed-forward network）。</b>對每個 token 各自運算，不看其他 token。Llama 3 的 FFN 有三個矩陣（這種設計叫 SwiGLU）：兩個 d × d<sub>ff</sub> 的矩陣各自把 vector 從 8,192 維撐到 d<sub>ff</sub> = 28,672 維，兩個結果逐項相乘，再用一個 d<sub>ff</sub> × d 的矩陣壓回來。</li>
+                <li><b>Attention。</b>讓 token 之間交換資訊，例如處理「它」這個字時，去前文找「它」指的是誰。下一章專門講。</li>
+                <li><b>FFN。</b>把每個 token 的 vector 先撐大、再壓回原來的長度。Llama 3 的 FFN 有三個矩陣（這種設計叫 SwiGLU）：兩個 d × d<sub>ff</sub> 的矩陣各自把 vector 從 8,192 維撐到 d<sub>ff</sub> = 28,672 維，其中一個結果先過一個非線性函數，兩個再逐項相乘，最後用一個 d<sub>ff</sub> × d 的矩陣壓回來。</li>
               </ul>
               <p>每個子層的輸出不取代輸入，而是加回去：h = x + Attention(RMSNorm(x))。所以有一條 vector 從第一個 block 流到最後一個，叫 residual stream（一個 block 也叫一層，後面兩個詞通用），每個子層只在上面加一筆修正。最後一層的 vector 乘上 LM head（一個 d × V 的矩陣，V = 128,256 是詞彙表的大小），得到 128,256 個分數，每個候選 token 一個，叫 logits；softmax 再把分數變成加總為 1 的機率。</p>
               <details class="gloss" id="n-norm">
@@ -1120,6 +1120,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>Llama 3 70B、BF16、2 張 H200，算力用到 100% 的下限。80K 是 80,000 個 token，其他的 K 以 1,024 計。</figcaption>
             </figure>
+              <p>所以<strong>要縮短 prefill，就少算 token、加算力，或換運算比較少的 model</strong>。少算 token 是縮短 prompt，或讓 prefix cache 命中（這一章最後一節有例子）；運算比較少的 model，可以是參數比較少，也可以是 attention 比較省（第 6 章的 sliding window、linear attention、sparse attention 這幾種）。後者 prompt 越長越有用，因為圖上 attention 佔的比例越來越大。</p>
               <p id="i4-2"><b>Weights 的大小決定 Decode 一步的時間：所以 Decode 要 batch。</b>Decode 每一步都要把 141 GB 的權重從記憶體讀一遍，才能替每個 request 算出 1 個 token。2 張 H200 每秒讀 9.6 TB，讀一遍要 14.7 毫秒，所以 batch 只有 1 個 request 時，一個 request 每秒最多約 68 個 token，算力再強也一樣。這就是 decode 必須 batch 的原因：<strong>同一份權重讀一次，batch 裡每個 request 都能用</strong>；但每個 request 的 KV cache 各是一份，要各讀各的，分攤不掉。為什麼 GPU 算得快、讀得慢，見 GPU Basics〈<a href="l10.html#i3">Decode</a>〉。</p>
               <p id="i4-3"><b>KV cache 決定 token 預算：人數 × 每人的 context 長度。</b>GPU 記憶體要放兩樣東西：權重一份，加上每個 request 自己的 KV cache。B 個 request、每個 n 個 token：</p>
               <figure class="file"><figcaption>需要的記憶體</figcaption><pre><code>需要的記憶體 = W + B × n × KV
@@ -1583,7 +1584,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
             </figure>
               <p>Gated DeltaNet 是其中一種，它把「加進 S」改成兩步，就是圖中的 ① 和 ②。第一步，用 decay gate α<sub>t</sub>（0 到 1 之間的一個數）把整個 S 乘小一點，讓舊的內容淡掉。第二步，先用新 token 的 k 從 S 讀出它原本記的 value，再依 write gate β<sub>t</sub> 決定換掉多少，換成新的 v；所以同一個 key 再寫一次，會更新它記的值，不會再疊一份上去。</p>
               <p><strong>固定大小的代價是記不住全部細節，所以實際的 model 混著用</strong>：Qwen3-Next 的 48 層裡，36 層是 Gated DeltaNet、12 層是一般的 attention（3:1），只有那 12 層存 KV cache。Kimi Linear、Qwen3.5 也是同一種配方。</p>
-              <p id="i6-4"><b>State-space model（Mamba）：也是固定大小的 state，vector 的每一維各留一個。</b>SSM（例如 Mamba）也維護固定大小的 state，差別在形狀：linear attention 的 state 是一個 d<sub>k</sub> × d<sub>v</sub> 的矩陣；Mamba 替 token 的 vector 的每一維各留一個很短的 vector h。每來一個 token，舊的 h 留多少、新的輸入寫多少，由這個 token 的內容算出來（所以叫 selective SSM），所以這一層能自己決定記住什麼。</p>
+              <p id="i6-4"><b>State-space model（Mamba）：也是固定大小的 state，vector 的每一維各留一個。</b>SSM（例如 Mamba）也維護固定大小的 state，差別在形狀：linear attention 的 state 是一個 d<sub>k</sub> × d<sub>v</sub> 的矩陣；Mamba 替 token 的 vector 的每一維各留一個很短的 vector h。每來一個 token，舊的 h 留多少、新的輸入寫多少，由這個 token 的內容算出來（所以叫 selective SSM），所以這一層能自己決定記住什麼。但 <strong>SSM 的 state 也是固定大小，和 linear attention 一樣記不住全部細節</strong>：〈<a href="https://arxiv.org/abs/2402.01032" target="_blank" rel="noopener">Repeat After Me</a>〉（2024）要 model 逐字抄回 context 裡的一段文字，測的 model 裡，最大的 Mamba 還輸給最小的 Transformer。</p>
               <p id="i6-5"><b>Sparse attention：KV 全部照存，每一步只讀 top-k 個 token。</b>DeepSeek-V3.2 的 sparse attention（DSA）先用一個便宜的 indexer 替前面每個 token 打分數，挑出分數最高的 2,048 個，attention 只讀這些：</p>
               <figure class="diagram">
               <div class="scroll">
