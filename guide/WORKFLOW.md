@@ -284,7 +284,7 @@ James 直接改字，比在對話裡說「看不懂」更準：diff 精確指出
 1. 瀏覽器：任一頁按頂端的鉛筆，再按對話框鈕，照面板的步驟建 fine-grained token（只選 cs2680；Contents、Issues 都是 write），貼進去。Token 只存在這個瀏覽器的 localStorage，有效期 1 年。
 （留言不需要 GitHub Action，所以不必再設 `CLAUDE_CODE_OAUTH_TOKEN`。）
 
-**改 `edit.js` 之後**：`python3 -I tools/test_editor.py`（用假的 GitHub API 在瀏覽器跑；全站每一段都要找得到原始碼位置，存檔的 diff 只能動到改過的段落；整頁歷史退到底時頁面和原本一模一樣、丟掉修改也是；留言的標記、開串、回覆、解決）。測試要編輯的章是自動挑的（L3 第一個同時有清單、連結、圖、code、表的章），頁面重寫後不必改測試。
+**改 `edit.js` 或 `assemble_v7.v7_secs` 之後**：`python3 -I tools/test_editor.py`（用假的 GitHub API 在瀏覽器跑；全站每一段都要找得到原始碼位置，存檔的 diff 只能動到改過的段落；整頁歷史退到底時頁面和原本一模一樣、丟掉修改也是；留言的標記、開串、回覆、解決）。測試要編輯的章是自動挑的（L3 第一個同時有清單、連結、圖、code、表的章），頁面重寫後不必改測試。
 
 ---
 

@@ -1240,7 +1240,7 @@
     document.head.appendChild(edCss);
     function addJs() {
       var edJs = document.createElement('script');
-      edJs.src = 'edit.js?v=20261220a';
+      edJs.src = 'edit.js?v=20261225a';
       document.body.appendChild(edJs);
     }
     /* wait for code.js: it runs right after this file and rewrites code blocks */

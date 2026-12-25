@@ -201,6 +201,7 @@
 
 ## WORKFLOW.md
 
+- 2026-12-25（G 網頁編輯器：**存檔不再弄丟側欄的〈回到開頭〉**）：導讀縮短那天，這個連結只加在 `assemble_v7.v7_secs`，`edit.js` 的 JS 版 `v7Secs` 沒跟著改，所以在網頁上編輯任何一堂並存檔，連結就會消失、`add_lecture --check` 亮紅燈。補上後 28 堂兩邊輸出一字不差；`edit.js?v=20261225a`、`app.js?v=20261225g`。`test_editor.py` 之後的失敗與逾時都是測試過時，編輯器沒壞：L3 改寫後 code 的標題在正文也出現、要點的段落落在收合區塊裡、捲動的起點比 5000 低，以及標題分兩層後，編輯模式和閱讀模式的元素數不同；改完整支跑得完。
 - 2026-12-25（I2 與 `mark-red`：從「讀掃讀路徑決定放哪裡」改成逐個小標先寫下答案、再回正文找那一句；`red_path.py` 加 `--scan`（一堂一行印離規則多遠）與「紅字太多」提示，`check_article.py` 改依小標數。順手改掉兩處更舊的說法：`rewrite-with-example`「gloss 不能放紅字」、`new-lecture-brief`「導讀紅字剛好 3 處」。）
 - 2026-12-24（K 加第 12 點：L8 第二次拆堂，`#moved` 用 list、改堂名的做法、查閱章分兩頁；A1 註明 Python 3.9 裝 playwright 1.60.0）。
 - 2026-12-23（**工作搬到本機 Claude Code**，James：「每次你都會跟我要 push permission，也會去拉檔案」「幫我搬」）：A 分成 A1 本機（主要）、A2 雲端 session（備用）、A3 開工檢查；`guide/`、skill 裡寫死的 `/home/claude/cs2680` 改成 repo 根目錄或 `<repo>`；`CLAUDE.md` 加〈寫給 James 看的文字〉，原本只在 claude.ai 的 Project 裡。

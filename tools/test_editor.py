@@ -399,7 +399,9 @@ def main():
         out = gh2.puts[0]["text"]
         a, b = counts(src), counts(out)
         check(b[0] == a[0] - 1 and b[1] == a[1] - 1 and b[2] == a[2], f"source lost exactly 1 net figure and 1 table (figures {a[0]}→{b[0]}, one pasted back; tables {a[1]}→{b[1]})")
-        check(fig_text not in out and code_cap not in out, "deleted figure and code are gone from the file")
+        # the captions' words may also be in the prose, so count the figcaptions, not the words
+        caps = lambda t, cap: t.count("<figcaption>" + cap)
+        check(all(caps(src, c) == 1 and caps(out, c) == 0 for c in (fig_text, code_cap)), "deleted figure and code are gone from the file")
         check("ADDEDPARA" in out and "PICCAPTION" in out, "added paragraph and caption are in the file")
         check('<figure class="pasted"><img src="img/l03-' in out and "data:image" not in out and "data-ed" not in out, "image points at the uploaded file, no data URL")
         check(len(gh2.images) == 1 and gh2.images[0]["bytes"] == png and gh2.images[0]["path"].endswith(".png"), "image file is uploaded byte for byte")
@@ -408,10 +410,13 @@ def main():
         page.locator(".ed-exit").first.click()
 
         # --- 7. floating pencil: appears on the first bit of upward scroll
-        page.evaluate("window.scrollTo(0, 5000)")
+        # the save above can leave the page below 5000, and the page scrolls smoothly: start from the top, jump
+        page.evaluate("window.scrollTo({ top: 0, behavior: 'instant' })")
+        page.wait_for_timeout(80)
+        page.evaluate("window.scrollTo({ top: 5000, behavior: 'instant' })")
         page.wait_for_timeout(80)
         check(page.locator(".ed-fab.is-shown").count() == 0, "pencil hidden while scrolling down")
-        page.evaluate("window.scrollBy(0, -10)")
+        page.evaluate("window.scrollBy({ top: -10, behavior: 'instant' })")
         page.wait_for_timeout(80)
         check(page.locator(".ed-fab.is-shown").count() == 1, "pencil appears after 10px of scrolling up")
         y = page.evaluate("window.pageYOffset")
@@ -428,7 +433,7 @@ def main():
         page.goto(f"{base}/l03.html?edit=now", wait_until="load")
         page.wait_for_selector(".ed-bar")
         info = page.evaluate("""() => {
-          const s = [...document.querySelectorAll('main .idea .prose > p strong')].find(s => s.childNodes.length === 1 && s.textContent.length >= 12);
+          const s = [...document.querySelectorAll('main .idea .prose > p strong')].find(s => s.childNodes.length === 1 && s.textContent.length >= 12 && !s.closest('details:not([open])'));
           s.closest('p').setAttribute('data-ink', '1');
           s.setAttribute('data-ink-s', '1');
           s.scrollIntoView({ block: 'center' });
@@ -470,7 +475,7 @@ def main():
 
         # --- 5. comments (留言)
         # one comment Claude already answered, quoting a sentence that is on the page
-        quote = page.evaluate("""() => { const p = [...document.querySelectorAll('main .idea .prose > p:not([class])')].find(p => p.textContent.trim().length > 40); return p.textContent.trim().slice(5, 30); }""")
+        quote = page.evaluate("""() => { const p = [...document.querySelectorAll('main .idea .prose > p:not([class])')].find(p => p.textContent.trim().length > 40 && !p.closest('details:not([open])')); return p.textContent.trim().slice(5, 30); }""")
         gh2.issues.append({"number": 1, "title": "[l03] 這是什麼？", "state": "open", "user": {"login": "chihmingyang"},
                            "labels": [{"name": "comment"}, {"name": "answered"}],
                            "body": "<!-- cs2680:comment file=docs/l03.html anchor= -->\n頁面：x\n\n> " + quote + "\n\n這是什麼？"})
@@ -483,7 +488,7 @@ def main():
         check(page.locator("main .ed-cmt-badge").count() == 0, "comment badges live outside <main>, so a save never sees them")
         # select a few words of a later paragraph (a mouse drag does not select in headless Chromium)
         page.evaluate("""() => {
-          const p = [...document.querySelectorAll('main .idea .prose > p:not([class])')].filter(p => p.textContent.trim().length > 40)[3];
+          const p = [...document.querySelectorAll('main .idea .prose > p:not([class])')].filter(p => p.textContent.trim().length > 40 && !p.closest('details:not([open])'))[3];
           p.scrollIntoView({ block: 'center' });
           const t = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
           const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, Math.min(20, t.length));
@@ -559,6 +564,11 @@ def main():
         p9.goto(f"{base}/l03.html?edit=now", wait_until="load")
         p9.wait_for_selector(".ed-bar")
         state = lambda: p9.evaluate("() => ({ text: document.querySelector('main').textContent, n: document.querySelectorAll('main *').length })")
+        # app.js splits titles into two lines in reading mode only (2026-12-20), so each mode has its own baseline
+        p9.keyboard.press("Escape")
+        reading = state()
+        p9.keyboard.press("e")
+        p9.wait_for_selector(".ed-bar:not([hidden])")
         orig = state()
         check(p9.locator(".ed-hist").first.is_disabled(), "↶ starts disabled")
         p9.evaluate("""(ch) => [...document.querySelectorAll(ch + ' .prose > p:not([class])')].filter(p => p.getClientRects().length).forEach((p, i) => p.setAttribute('data-u', i))""", CH)
@@ -621,7 +631,7 @@ def main():
         p9.wait_for_selector(".ed-leave")
         p9.locator(".ed-leave .ed-discard").click()
         check(p9.locator(".ed-bar:not([hidden])").count() == 0, "丟掉修改 ends edit mode")
-        check(p9.locator(".ed-dirty, .ed-deleted, [data-ed-new]").count() == 0 and state() == orig, "丟掉修改 puts the page back exactly as it was")
+        check(p9.locator(".ed-dirty, .ed-deleted, [data-ed-new]").count() == 0 and state() == reading, "丟掉修改 puts the page back exactly as it was")
         check(not gh9.puts, "丟掉修改 sends nothing")
 
         # 存了再結束

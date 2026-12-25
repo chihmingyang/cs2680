@@ -54,7 +54,9 @@ def v7_secs(s):
     2026-11-17, James: good exercises moved to 整合題).
     查閱 is the chapter whose h3 has no idea-no (the old numbered 目錄 chapter). The 核心觀念 link
     stays, hidden by CSS, so app.js keeps the chapters as the subs of one tracked section.
-    add_lecture.py uses it too, so a new v7 page gets this block on its first wiring (2026-11-06)."""
+    add_lecture.py uses it too, so a new v7 page gets this block on its first wiring (2026-11-06).
+    docs/edit.js v7Secs() is a JS copy that runs on every web save: change both, then run
+    tools/test_editor.py (2026-12-25: the 回到開頭 link was added here only, and a save dropped it)."""
     ideas = s[s.index('id="s-ideas"'):s.index('id="wrap"')]
     parts = re.split(r'(?=<div class="idea" id="i\d+">)', ideas)[1:]
     subs, refs = [], []

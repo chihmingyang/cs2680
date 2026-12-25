@@ -760,6 +760,8 @@
       return '<a class="sn-sec" href="#' + href + '" data-spy data-short="' + label + '">' + num + '<span class="sn-t">' + label + '</span></a>';
     }
     refs.push(['wrap', '原文出處']);
+    /* 2026-12-25: 結論在 section.recap，側欄在查閱那一行最前面連到它 */
+    if (src.slice(a, b).indexOf('id="recap-h"') >= 0) refs.unshift(['recap-h', '回到開頭']);
     return '<li>' + link('tldr-h', '導讀', 0) + '</li>' +
       '<li class="sn-ideas">' + link('s-ideas', '核心觀念') + '<ol class="sn-subs">' + subs.join('') + '</ol></li>' +
       '<li class="sn-refs"><ol class="sn-refrow">' +
