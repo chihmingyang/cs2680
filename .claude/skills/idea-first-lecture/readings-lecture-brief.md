@@ -9,7 +9,7 @@
 - **來源檔更重要。** `guide/sources/lXX.md` 每一篇記：作者、日期（含版本）、網址、讀到哪一層（只讀摘要／讀了 html 的哪幾節）、用到的原文數字、哪些句子是本文的推論。只讀到摘要的論文，正文不寫摘要沒有的細節。
 - 清單上的論文不必每一篇都用。和這堂的決定無關、或讀不到全文的，不進正文，寫進回報。
 - 清單是 2026 年秋天排的。用 WebSearch 查一次 2026 年下半年有沒有改變結論的東西（新的攻擊、產品預設值改了、論文被推翻或有後續版本），有就補，並記進來源檔。
-- 頁面骨架已經建好（`tools/new_lecture.py`，和有 slides 的講次同一種）。頁首不寫篇數、不連 readings 頁，`p.fineprint` 第一句連到首頁〈來源〉，照這個句型補完（範例 `docs/l08c.html`）。
+- 頁面骨架已經建好（`tools/new_lecture.py`，和有 slides 的講次同一種）。頁首不寫篇數、不連 readings 頁，`p.fineprint` 照骨架的第一句補完（範例 `docs/l08c.html`）。
 - 正文不寫「readings 列了…」「課程指定…」，理由和〈不提 slides 怎麼寫〉一樣。
 
 ## 2. `new-lecture-brief.md` 作廢的段落（以 `guide/STYLE_ARTICLE.md` 第 0、2 節為準）

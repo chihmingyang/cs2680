@@ -70,7 +70,7 @@ git show HEAD:docs/lXX.html > notes/lXX/old.html
 python3 -I tools/anchor_map.py list docs/lXX.html > notes/lXX/incoming.txt   # 改之前跑：哪些 id 有別頁連進來
 ```
 
-每章一個片段 `notes/lXX/i1.html`、`i2.html`…（可以由 `notes/lXX/chN.py` 產生，方便重跑），加上 `head.html`（`section#s-ideas` 開頭、`header.part-head`、`nav.map`、`<div class="ideas">`，分鐘數寫 `__i1__`）、`tldr.html`、`fineprint.html`（第一句連到首頁〈來源〉，後面是但書與外部來源，句型照 L11）。然後：
+每章一個片段 `notes/lXX/i1.html`、`i2.html`…（可以由 `notes/lXX/chN.py` 產生，方便重跑），加上 `head.html`（`section#s-ideas` 開頭、`header.part-head`、`nav.map`、`<div class="ideas">`，分鐘數寫 `__i1__`）、`tldr.html`、`fineprint.html`（第一句照骨架的，後面是但書與外部來源，句型照 L11）。然後：
 
 ```bash
 python3 -I tools/assemble_v7.py docs/lXX.html notes/lXX --base notes/lXX/old.html

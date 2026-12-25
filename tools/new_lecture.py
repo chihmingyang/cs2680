@@ -13,7 +13,7 @@ What you get (docs/lXX.html; refuses to overwrite unless --force):
   fineprint, scripts. Copied from docs/l05.html, the v7 template.
 
   No course shell (2026-12-24 James): no slides or readings link, no page count, no English course title, no
-  copyright line. The fineprint opens with one link to the home page's 〈來源〉. The options that filled those
+  copyright line. The home page has no 〈來源〉 section to link to (2026-12-25). The options that filled those
   (--en, --date, --pdf, --pages, --deck-date, --readings, --count, --note) are gone.
 
 Then write the fragments in notes/lXX/ (head.html, i1.html…, tldr.html, fineprint.html, and the whole
@@ -124,7 +124,7 @@ def main():
 {readmark}      </section>
 
       <nav class="pager" aria-label="上一堂與下一堂"></nav>
-      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。（待寫：這一堂的但書與外部來源）</p>
+      <p class="fineprint">標明「本文」的段落是本站的判斷。（待寫：這一堂的但書與外部來源）</p>
     </div>
   </div>
 </main>

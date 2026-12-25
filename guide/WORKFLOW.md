@@ -108,7 +108,7 @@ This is a lecture slide deck (PDF). Write page-by-page study notes so a student 
    python3 -I tools/new_lecture.py l09 --title "標題"
    cp docs/l09.html notes/l09/base.html
    ```
-   先把這一堂放進 `tools/course.py`（B5）。骨架從 `docs/l05.html`（v7 範本）複製 head、topbar、側欄、pager；沒有 Slides 連結、頁數、英文原題，頁尾第一句連到首頁〈來源〉（2026-12-24）。
+   先把這一堂放進 `tools/course.py`（B5）。骨架從 `docs/l05.html`（v7 範本）複製 head、topbar、側欄、pager；沒有 Slides 連結、頁數、英文原題，頁尾不寫站台來源（2026-12-25）。
 2. 依 `STYLE_ARTICLE.md` 寫片段放 `notes/l09/`：`head.html`、`i1.html`…、`tldr.html`、`fineprint.html`，以及整段的 `wrap.html`（2026-11-17 起沒有動手試試）。組回頁面：`python3 -I tools/assemble_v7.py docs/l09.html notes/l09 --base notes/l09/base.html`。
 3. 頁面很長，分章寫。交給 subagent 時（好幾堂同時寫時一堂一個），每個 subagent 把 HTML 寫進檔案（片段放 `notes/lXX/`），只回報路徑和要主線確認的事，不要把 HTML 貼在回報裡：HTML 貼在回報裡，同一段就會生成兩次（subagent 一次、主線 Edit 一次），而生成是 session 裡最慢的部分。好幾堂同時寫時，簡報是 `.claude/skills/idea-first-lecture/new-lecture-brief.md`：共用同一個 checkout（新頁面不改既有檔案，所以不需要 worktree），每個 subagent 只寫自己的 `docs/lXX.html`、`notes/lXX/`、`guide/sources/lXX.md`；跨新講次的連結先只連頁面，主線整合時補錨點（2026-11-06 L9–L11 這樣做）。
 

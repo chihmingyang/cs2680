@@ -74,7 +74,7 @@ James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂�
 
 - `head.html`：`section#s-ideas` 開頭、`header.part-head`（kicker「1 · 核心觀念」、h2、`p.lede`）、`nav.map`（分鐘數寫 `__i1__`）、`<div class="ideas">`。
 - `tldr.html`：整個 `section.tldr.tldr-case`（2026-12-25 起只有案例、一張畫出案例結果的圖、這堂的問題：案例寫到結果，不寫原因，出乎意料的那一句放大成 `p.tldr-turn`；有前置要求才加一行 `p.readhow`。不放 `<strong>`，紅字審查過了才標）。三條判斷不在這裡，寫成 `section.tldr.recap`〈回到開頭〉，放在〈查閱〉那一章的片段最前面（沒有〈查閱〉就放在最後一章的片段最後面）。兩處的寫法見 STYLE_ARTICLE 第 3 節第 6 點（圖的畫法在〈排版與插圖〉），範例看 `docs/l08.html`、`docs/l12.html`。
-- `fineprint.html`：整個 `p.fineprint`。第一句照骨架的（連到首頁〈來源〉），後面寫這一堂的但書與外部來源，句型照 L11。
+- `fineprint.html`：整個 `p.fineprint`。第一句照骨架的，後面寫這一堂的但書與外部來源，句型照 L11。
 - `wrap.html`：整個 `section#wrap`（2026-11-17 起沒有 `try.html`）。
 
 ```bash
