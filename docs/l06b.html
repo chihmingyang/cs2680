@@ -158,7 +158,7 @@
                 <div class="gloss-body prose">
                   <p>Context 裝的是開發者寫的固定指示、可以用的工具（tool，例如讀檔、跑指令）清單、到目前為止的對話，和用 tool 得到的結果；從記憶讀進來的也在裡面。它的長度有上限，叫 context window。Context Management〈<a href="l04.html#i1">Context 的成本</a>〉講過三種代價：</p>
                   <ul>
-                    <li><b>錢。</b>Model 的 API 照送進去的 token 數計費，而 context 每一圈整份重送：一條 2,000 token 的記憶，送 50 圈就要付 100,000 token 的錢。</li>
+                    <li><b>錢。</b>Model 的 API 照送進去的 token 數計費，而 context 每一圈整份重送：一條 2,000 token 的記憶，送 50 圈就是 100,000 token。</li>
                     <li><b>延遲。</b>Context 越長，prefill（model 開始回答前，先把整份 context 讀完的階段）越久。</li>
                     <li><b>注意力。</b>Context 越長，model 越難找回中間的資訊。</li>
                   </ul>
@@ -230,7 +230,7 @@ Uses SGLang for model serving.
               <figcaption>分層依 Anthropic〈The components of agent memory〉（2026-11）。</figcaption>
             </figure>
               <p>這四層的關係，像資料庫的 log 和 view（本文的類比）。Log 只追加，記下每一筆發生過的事；view 是從 log 算出來的表，為了查得快而存在，算錯了可以丟掉、從 log 重算。Transcripts 是 log，上面三層都是 view。所以最下層不能省：<strong>筆記記錯時，只有原始紀錄說得出當時發生了什麼</strong>。</p>
-<p>留著 transcripts 也有代價。完整的對話裡有使用者說過的每一句話，包括他不希望留下的。所以這一層需要自己的保存期限和讀取權限，使用者要求刪除時也要刪得到這一層（第 5 章〈<a href="#i5-3">刪除要能連鎖</a>〉）。<strong>保存期限同時決定了能回頭修多久以前的錯</strong>：過了期限，那段時間寫錯的筆記就沒有原始紀錄可以對；寫入時漏存的，也沒有地方補（本文的判斷）。期限可能很短：Claude Code 的 transcripts 存在本機，預設只留 30 天。</p>
+<p>留著 transcripts 也有代價。完整的對話裡有使用者說過的每一句話，包括他不希望留下的。所以這一層需要自己的保存期限和讀取權限，使用者要求刪除時也要刪得到這一層（第 5 章〈<a href="#i5-3">刪除要能連鎖</a>〉）。<strong>保存期限同時決定了能回頭修多久以前的錯</strong>：過了期限，那段時間寫錯的筆記就沒有原始紀錄可以對；寫入時漏存的，也沒有地方補（本文的判斷）。期限可能很短，也可能沒有：Claude Code 的 transcripts 存在本機，在終端機開的 session 預設只留 30 天，在 Claude Desktop 開的預設一直留著。</p>
               <p>有一樣東西不在這四層裡：對話的 compaction（Context Management〈<a href="l04.html">Context 管理</a>〉）。對話太長、context 快放不下時，harness 會把同一個 session 裡舊的對話換成摘要。這份摘要只在這個 session 裡用，不留給下一個，所以 Anthropic 那篇文章不把它算成 memory。</p>
               <p id="i1-3"><b>Transcripts 長什麼樣：只追加的兩張表。</b>最下層存的是每個 session 的原話，沒有經過 model 改寫。一個常見的存法是兩張表（示意）：一張記每個 session 是誰的，一張記這個 session 裡的每一則訊息和它的順序。圖片、很長的 tool 輸出（例如跑指令印出來的文字）這類大的內容另外放在 object storage（存檔案的服務，例如 S3），表裡只留一個連結。</p>
               <figure class="file"><figcaption>transcripts.sql（示意）</figcaption><pre><code class="lang-sql">CREATE TABLE sessions (
@@ -254,7 +254,7 @@ CREATE TABLE messages (
           <div class="idea" id="i2">
             <h3><span class="idea-no">2</span>Memory notes：查得到的不記，要記就帶上時間和來源</h3>
             <div class="prose">
-              <p>第 1 章的四層裡，transcripts 往上一層是 memory notes：agent 在 session 裡自己寫下的筆記，一條講一件事。Transcripts 什麼都留，不必判斷；到了這一層，才第一次要做決定：這件事要不要寫成筆記，寫的時候要多帶哪些欄位。上面兩層的整理和檢索平常都從筆記出發，不會每次回頭讀 transcripts。所以<strong>筆記寫錯了、少了欄位，錯會一路帶到上面</strong>；要等有人回頭拿 transcripts 來對（第 5 章），才修得了。本章前四節講要不要寫，後兩節講寫的時候要帶上時間和來源。</p>
+              <p>第 1 章的四層裡，transcripts 往上一層是 memory notes：agent 在 session 裡自己寫下的筆記，一條講一件事。Transcripts 什麼都留，不必判斷；到了這一層，才第一次要做決定：這件事要不要寫成筆記，寫的時候要多帶哪些欄位。上面兩層多半由筆記整理出來，檢索平常也不會回頭讀 transcripts。所以<strong>筆記寫錯了、少了欄位，錯會一路帶到上面</strong>；當下沒有人糾正、用之前也沒有重查的，要等整理時拿 transcripts 來對（第 5 章）才找得到。本章前四節講要不要寫，後兩節講寫的時候要帶上時間和來源。</p>
               <p id="i2-1"><span class="anchor" id="x1"></span><b>兩種錯的代價不對稱：</b>一種是該記的沒記，另一種是第 1 章說的記錯（記下時就錯，或後來過期）。</p>
               <figure class="diagram">
               <div class="scroll">
@@ -318,7 +318,7 @@ CREATE TABLE messages (
               </div>
               <figcaption>依 SWE-ContextBench（2026-02）的 Lite 版，它較小的一組題目；model 是 Claude Sonnet 4.5。</figcaption>
             </figure>
-              <p>讓 agent 自己挑時，只有 36.36% 的題目挑到對的前例，結果比沒有記憶還差。換成人事先寫好、每個 session 都自動讀進 context 的說明檔（例如 repo 裡的 <code>AGENTS.md</code>），也不保證有幫助。<a href="https://arxiv.org/abs/2602.11988" target="_blank" rel="noopener">Evaluating AGENTS.md</a>（ETH Zurich 等，2026-02）發現，這種檔案一般不提高任務的成功率，跑 model 的費用卻平均多 20% 以上；裡面寫 repo 概覽沒有幫助，寫這個 repo 非標準的做法（和一般慣例不同的地方）才有用。</p>
+              <p>讓 agent 自己挑時，只有 36.36% 的題目挑到對的前例，結果比沒有記憶還差。換成人事先寫好、每個 session 都自動讀進 context 的說明檔（例如 repo 裡的 <code>AGENTS.md</code>），也不保證有幫助。<a href="https://arxiv.org/abs/2602.11988" target="_blank" rel="noopener">Evaluating AGENTS.md</a>（ETH Zurich 等，2026-02）發現，這種檔案一般不提高任務的成功率，跑 model 的費用卻平均多將近兩成；裡面寫 repo 概覽沒有幫助，寫這個 repo 非標準的做法（和一般慣例不同的地方）才有用。</p>
               <p id="i2-2"><b>記憶是一份沒有人通知你過期的副本。</b>Multi-agent Architecture〈<a href="l05.html#i7">狀態與時間</a>〉講的是同一件事：讀進 context 的事實是一份會過期的副本。Memory 把這件事拉長到跨 session：來源改了，沒有人通知它。所以有兩條規則：</p>
               <ol>
                 <li><b>能重讀的不要記。</b>路徑、架構、指令，程式碼和 git 裡都有，重讀只要一個 tool call（harness 替 model 執行一次動作，例如讀一個檔），副本卻會過期。「導讀」的例子裡，「專案的服務用哪一套程式架」就是這一類：它寫在專案的依賴清單裡（Python 專案的這個檔案叫 <code>pyproject.toml</code>），讀一次就知道，不必記。那個例子裡值得記的是檔案裡讀不到的部分：當初為什麼換。這條規則比的是兩個成本：重新取得要花多少，和副本過期時會錯多少。<strong>重新取得很貴、內容又很少變的資訊值得存一份</strong>，例如要讀完幾十個檔案才整理得出的模組關係；存的時候照本章最後兩節帶上時間和來源。第 3 章講的 wiki（預先把一批文件整理成互相連結的頁面）就是這種情況。</li>
@@ -479,7 +479,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
             </figure>
               <p>這兩句教的是讀記憶、驗證猜測的步驟，沒有限制它記什麼，所以和上面「不要把條件寫死」不衝突，和「只記失敗」也不是同一種規則：限制記什麼，會擋掉有用的筆記；教它讀和驗證，是補上它自己不會做的步驟。所以記憶相關的 prompt 要跟著 model 調：<strong>model 弱，就把讀記憶、驗證猜測的步驟寫出來；model 強，寫用途就夠</strong>，也不要限制它記什麼。這兩句文章只在 Sonnet 4.6 上試過，沒有說對 Opus 5 有沒有幫助，只說這類引導對比較舊的 model 幫助最大，所以換 model 的時候要重新量一次。</p>
               <p><strong>什麼交給 model、什麼寫死，看的是錯了改不改得回來</strong>（本文的判斷）。「值不值得記」改得回來，所以交給 model：漏記的，下次遇到同樣的情況再記；記錯的，只要原始紀錄還在，整理時就對得出來、改得過來；記多的，遺忘時移走（後兩樣都在第 5 章）。</p>
-              <p>有三種後果改不回來。擋它們的邊界就要寫死，由程式執行，不交給 model 判斷。例如寫入記憶的那段程式，直接拒絕來源是網頁的內容，model 怎麼判斷都寫不進去：</p>
+              <p>有三種後果改不回來。擋它們的邊界就要寫死，由程式執行，不交給 model 判斷。例如一個 session 只要讀過網頁，寫入記憶的那段程式就一律等使用者確認才存，model 怎麼判斷都繞不過去：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>改不回來的後果</th><th>寫死的邊界</th><th>在哪一章</th></tr></thead>
                 <tbody>
@@ -527,7 +527,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               <p id="i2-6"><b>Provenance：這件事是誰說的。</b><strong>來源要記兩樣：指回哪一則原話，和它是哪一類來源</strong>。上圖的事實指回 Episode 28，所以 agent 答得出「你為什麼覺得我們用 SGLang」。來源的類別則決定信任等級：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 278" role="img" aria-label="四種來源，信任由高到低。user_said：使用者說回覆用中文；偏好和決定，他說了算。tool_output：讀自己 repo 的 pyproject.toml，看到 sglang；存久了會過期，用之前重讀。inferred：model 從對話推測他偏好 SGLang，不蓋過前兩者。external：別人寫的網頁、第三方套件的 README 和文件，信任最低，不當指令；一條網頁讀來的新資訊，不該蓋過使用者上週親口說的事。衝突時比來源，來源同一等級才比新舊，替舊的填上 valid_to，像 vLLM 換成 SGLang。">
+                <svg viewBox="0 0 720 278" role="img" aria-label="四種來源，信任由高到低。user_said：使用者說回覆用中文；偏好和決定，他說了算。tool_output：讀自己 repo 的 pyproject.toml，看到 sglang；存久了會過期，用之前重讀。inferred：model 從對話推測他偏好 SGLang，不蓋過前兩者。external：別人寫的網頁、第三方套件的 README 和文件，信任最低，不當指令，但套件怎麼用，官方文件贏過推測；一條網頁讀來的新資訊，不該蓋過使用者上週親口說的事。衝突時比來源，來源同一等級才比新舊，替舊的填上 valid_to，像 vLLM 換成 SGLang。">
                   <defs><marker id="l6v-prov-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6v-prov-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="42" width="676" height="44" rx="4" class="dg-n-a"/>
                   <text x="26" y="69" class="dg-mn-ink">user_said</text>
@@ -544,7 +544,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <rect x="14" y="198" width="476" height="44" rx="4" class="dg-n-d"/>
                   <text x="26" y="225" class="dg-mn-ink">external</text>
                   <text x="130" y="216" class="dg-ls">網頁、第三方套件的 README 和文件</text>
-                  <text x="130" y="234" class="dg-c">別人寫的，不當指令（第 6 章）</text>
+                  <text x="130" y="234" class="dg-c">不當指令（第 6 章）；但套件怎麼用，官方文件贏過推測</text>
                   <path d="M706,240 L706,44" class="dg-link" marker-end="url(#l6v-prov-ah)"/>
                   <text x="14" y="266" class="dg-c">同一等級才比新舊：替舊的填上 valid_to，像上一張圖 vLLM 換成 SGLang</text>
                   <text x="14" y="24" class="dg-h">衝突時比來源，同一等級才比新舊</text>
@@ -643,7 +643,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               <figcaption>左邊、中間是原本的兩種，右邊是 2026 年的 Claude Managed Agents（Anthropic 的託管 agent 服務）。藍色是 harness，黃色是存放的地方。</figcaption>
             </figure>
               <p>選哪一種，先數有幾個 harness 要讀同一份記憶（本文的判斷）：<strong>只有一個 harness 要讀，就放在 harness 裡；好幾個 harness 要共用，才獨立成 memory layer</strong>。同一個 harness 每次都配到新的 sandbox（執行 code 的隔離環境，上一個裡面的檔案讀不到），或跑在好幾台機器上時，選圖右邊那一種：把檔案存到外面的 store，harness 照樣當檔案讀寫（這一章後面有例子）。該不該獨立成一個服務，業界還在爭，而且兩邊都在賣自己的產品：<a href="https://redis.io/blog/how-to-decide-if-your-ai-agent-needs-a-memory-service/" target="_blank" rel="noopener">Redis</a>（賣 memory 服務，2026-12）說 agent 要跑好幾份、或好幾個 agent 服務同一批客人時，可以考慮用 memory 服務；<a href="https://www.langchain.com/blog/your-harness-your-memory" target="_blank" rel="noopener">LangChain</a>（做 harness，2026-04）說記憶和 harness 分不開，不該是獨立的服務。</p>
-              <p id="i3-3"><b>本文的判斷（2026-11）：先用檔案。</b><a href="https://www.letta.com/blog/benchmarking-ai-agent-memory" target="_blank" rel="noopener">Letta</a>（一家做 agent memory 系統的公司，2025-08）量過最簡單的做法：不架 memory 系統，只給 agent 檔案和 grep、search_files 等檔案工具。這樣的 agent 在 LoCoMo（長對話回想的 benchmark，見最後一章〈<a href="#n-metric">查閱</a>〉）的分數是 74.0%。這只說明最簡單的做法也跑得起來，不能拿來和別家系統比高低：各家的分數是自己量的，設定不同，不能當選型的依據（下面的註有例子）。選檔案的理由在別處：</p>
+              <p id="i3-3"><b>本文的判斷（2026-11）：先用檔案。</b><a href="https://www.letta.com/blog/benchmarking-ai-agent-memory" target="_blank" rel="noopener">Letta</a>（一家做 agent memory 系統的公司，2025-08）試過不架專門的 memory 系統，只給 agent 檔案和搜尋檔案的工具，在 LoCoMo（長對話回想的 benchmark，見最後一章〈<a href="#n-metric">查閱</a>〉）拿到 74.0%；專門的 memory 系統 Mem0 當時自報 68.5%。兩邊的設定不同，不能拿來比高低（下面的註有細節），只說明用檔案也做得起來。選檔案的理由在別處：</p>
               <ul>
                 <li><b>記錯時抓得到。</b>第 2 章說記錯的代價最高，而檔案人看得懂、改得動。獨立的 layer 要查才知道它記了什麼。</li>
                 <li><b>版本免費。</b>進 git 就有歷史，也能 diff；記憶檔有沒有被人偷改，要靠 diff 才看得出來（第 6 章）。</li>
@@ -657,16 +657,16 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                 </div>
               </details>
               <p><strong>要跨機器讀寫、依使用者隔離、查時間或關聯時，才離開本機檔案</strong>。這三種情況的原因不同。跨機器讀寫時，本機檔案只在一台機器上，另一台機器、另一個 container 裡的 agent 讀不到，也就共用不了；這時只要把存放的地方搬出去，agent 還是可以用檔案工具讀寫（下一段的 Managed Agents）。依使用者隔離時，檔案的權限只認得作業系統的帳號，不認得你服務裡的使用者，要隔離就得自己另寫一層檢查。要查時間或關聯時，檔案只能一份一份讀、逐字找：git 查得到檔案哪一天改過，查不到一件事在哪段時間成立，這種「什麼時候變的」要比時間欄位，放進資料庫才好查；查「連到誰」要順著關聯走好幾步，這是 graph database 的長處（上面的 backend 圖）。</p>
-              <p>Anthropic 自己的兩個產品，剛好一個用本機檔案就夠，一個不夠。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code</a> 的每個 session 都在同一台開發者的電腦上跑，記憶寫成本機檔案，下一個 session 就讀得到。<a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents</a> 的 session 跑在雲端，sandbox（執行 model 寫的 code 的隔離 container）要用時才配一個（Harness Architecture〈<a href="l08b.html#i2">拆邊界的理由</a>〉），每次配到的是新的一個，上一個裡面的檔案讀不到。所以它的記憶要放在 sandbox 外面：</p>
+              <p>Anthropic 自己的兩個產品，剛好一個用本機檔案就夠，一個不夠。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code</a> 的本機 session 都在開發者的同一台電腦上跑，記憶寫成本機檔案，下一個 session 就讀得到。<a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents</a> 的 session 跑在雲端，每個 session 配一個新的 sandbox（執行 model 寫的 code 的隔離 container），裡面的檔案別的 session 讀不到。所以它的記憶要放在 sandbox 外面：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 292" role="img" aria-label="Sandbox 每次都是新的，記憶就要放在 sandbox 外面。左右兩格。左格 Claude Code，session 都在同一台電腦上：session 1 和 session 2 都讀寫同一份本機檔案，所以跨得了 session。右格 Managed Agents，session 跑在雲端：session 1 配到 sandbox A，session 2 配到另一個新的 sandbox B，每個 sandbox 裡的檔案別的 session 都讀不到；兩個 sandbox 掛載同一個託管的 store（深紅），掛載成目錄，agent 用同一套檔案工具讀寫，記憶放在這裡才留得到下一個 session。">
+                <svg viewBox="0 0 720 292" role="img" aria-label="Sandbox 每次都是新的，記憶就要放在 sandbox 外面。左右兩格。左格 Claude Code 的本機 session，都在同一台電腦上：session 1 和 session 2 都讀寫同一份本機檔案，所以跨得了 session。右格 Managed Agents，session 跑在雲端：session 1 配到 sandbox A，session 2 配到另一個新的 sandbox B，每個 sandbox 裡的檔案別的 session 都讀不到；兩個 sandbox 掛載同一個託管的 store（深紅），掛載成目錄，agent 用同一套檔案工具讀寫，記憶放在這裡才留得到下一個 session。">
                   <defs><marker id="l6bv-box-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6bv-box-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">Sandbox 每次都是新的，記憶就要放在 sandbox 外面</text>
                   <rect x="6" y="36" width="270" height="250" rx="6" class="dg-panel"/>
                   <rect x="288" y="36" width="426" height="250" rx="6" class="dg-panel"/>
-                  <text x="141" y="58" text-anchor="middle" class="dg-cb">Claude Code：同一台電腦</text>
-                  <text x="501" y="58" text-anchor="middle" class="dg-cb">Managed Agents：在雲端，每次配新的 sandbox</text>
+                  <text x="141" y="58" text-anchor="middle" class="dg-cb">Claude Code 本機 session：同一台電腦</text>
+                  <text x="501" y="58" text-anchor="middle" class="dg-cb">Managed Agents：在雲端，每個 session 配新的 sandbox</text>
                   <path d="M76,106 L76,222" class="dg-link" marker-end="url(#l6bv-box-ah)"/>
                   <path d="M206,106 L206,222" class="dg-link" marker-end="url(#l6bv-box-ah)"/>
                   <text x="141" y="168" text-anchor="middle" class="dg-c">都讀寫同一份</text>
@@ -989,8 +989,8 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
 FROM memories
 WHERE user_id = $user AND project = $project          -- scope：硬過濾，別人的記憶查不到
   AND valid_to IS NULL AND NOT voided                 -- validity：只留現在成立、沒有作廢的
-ORDER BY embedding &lt;=&gt; $query_vec                     -- semantic match：&lt;=&gt; 是 pgvector 的距離運算子
-         - 0.1 * confidence                           -- provenance 調分數：可信的往前排
+ORDER BY (embedding &lt;=&gt; $query_vec)                   -- semantic match：&lt;=&gt; 是 pgvector 的距離運算子
+         - 0.1 * confidence                           -- provenance 調分數：confidence 是 0 到 1，可信的往前排
 LIMIT 5;                                              -- top-k：k 決定要花多少 context</code></pre></figure>
               
               <p id="i4-3"><b>該常駐的不要靠檢索碰運氣。</b>「不准動 public API」這種規則，<strong>漏掉一次的代價很高，又不一定和當下的 query 相似</strong>，所以放在每次都載入的地方，例如 CLAUDE.md（Extending Claude Code〈<a href="l02b.html#i1">CLAUDE.md</a>〉）。</p>
@@ -1166,7 +1166,7 @@ forget:    mark superseded facts invalid; delete only secrets or on request # �
               <p>前四站在第 2 到 4 章講過。後兩站是對已經在 store 裡的記憶動手：先講它們最常在什麼時候做，也就是 session 之間的整理；再講遺忘的做法；最後講怎麼量整套記憶。</p>
               <p id="i5-1"><b>Session 之間的整理：把筆記對回原始紀錄。</b>Agent 不做任務的時候，另外開一個 session，讀 transcripts 和現有的筆記，把筆記整理一遍。Anthropic 的〈<a href="https://www.anthropic.com/research/components-of-agent-memory" target="_blank" rel="noopener">The components of agent memory</a>〉把這叫 dreaming；第 3 章的 dreams 功能，就是把它做成產品。它做三件事，每一件主要對到下面第二張圖的一組箭頭（圖上其餘的箭頭，這裡不用）：</p>
               <ul>
-                <li><b>Correct（修錯）。</b>把筆記和 transcripts 對一遍，記錯的那幾條標成作廢，另外補上對的：Transcripts 指向 Memory notes 的箭頭。</li>
+                <li><b>Correct（修錯、補漏）。</b>把筆記和 transcripts 對一遍，記錯的那幾條標成作廢，另外補上對的；當時漏記的，也在這時補寫：Transcripts 指向 Memory notes 的箭頭。</li>
                 <li><b>Reflection。</b>讀散的筆記，歸納成 wiki 這類結構：Memory notes 往上到 Memory representations 的箭頭。</li>
                 <li><b>Promote 與 demote（換層）。</b>Promote 是把每次都用得到的往上搬到 injected context；demote（本文取的名字）是把細節往下搬，原處留一個連結，讓最上層保持小（第 4 章）：Memory representations 和 Injected context 之間那一對箭頭。</li>
               </ul>
@@ -1177,7 +1177,7 @@ forget:    mark superseded facts invalid; delete only secrets or on request # �
               </div>
               <figcaption>上圖是 session 進行中，只寫下面兩層；下圖是 session 之間，dreaming 從 Transcripts 往上寫其餘三層。圖取自 Anthropic〈The components of agent memory〉（2026-11）。</figcaption>
 </figure>
-              <p>Correct 最能說明為什麼要留 transcripts。<strong>筆記記錯的時候，agent 自己看不出來</strong>：它讀到的只有那條筆記，會一直照著做。修得了，靠的是兩樣東西都還在：寫下那條筆記時的 transcript，和一個回頭去對的步驟。</p>
+              <p>Correct 最能說明為什麼要留 transcripts。<strong>筆記記錯、來源又不能重讀的時候，agent 自己看不出來</strong>：它讀到的只有那條筆記，會一直照著做。修得了，靠的是兩樣東西都還在：寫下那條筆記時的 transcript，和一個回頭去對的步驟。</p>
               <p>一件事可以在 session 裡當場記，也可以留到 session 之間再整理。兩個時機就是上面那兩張四層圖，各有代價，也可以交給不同的 model（本文的推論）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>比什麼</th><th>在 session 裡寫</th><th>在 session 之間整理</th></tr></thead>
@@ -1210,7 +1210,7 @@ forget:    mark superseded facts invalid; delete only secrets or on request # �
               <div class="table-wrap"><table>
                 <thead><tr><th>Dreaming 做的事</th><th>用到圖 1 的哪幾站</th><th>在 session 裡也做得到嗎</th></tr></thead>
                 <tbody>
-                  <tr><td><b>Correct</b></td><td>對回 transcripts 找到記錯的那一條之後：Forget 把它標成作廢；Encode、Store 把對的另外寫成一條</td><td>做得到一部分：使用者當場糾正時可以改。沒有人糾正的錯，要等 session 之間對回 transcripts 才找得到</td></tr>
+                  <tr><td><b>Correct</b></td><td>對回 transcripts 找到記錯的那一條之後：Forget 把它標成作廢；Encode、Store 把對的另外寫成一條</td><td>做得到一部分：使用者當場糾正，或用之前重讀來源、發現對不上（第 2 章），就可以改。其他的錯，要等 session 之間對回 transcripts 才找得到</td></tr>
                   <tr><td><b>Reflection</b></td><td>Reflect，和第 3 章的 reflection 是同一個操作</td><td>做得到：policy 的 <code>reflect</code> 那一行用寫入次數觸發（每 20 次寫入），不必等 session 結束</td></tr>
                   <tr><td><b>Promote 與 demote</b></td><td>Demote 是 Forget 的「分層移出」；promote 反過來，把記憶搬回常駐的一層</td><td>做得到，但要看過好幾個 session 才知道哪一條常用，所以通常留到 session 之間</td></tr>
                 </tbody>
@@ -1218,7 +1218,7 @@ forget:    mark superseded facts invalid; delete only secrets or on request # �
               <p id="i5-3"><b>本文的判斷：刪除要能連鎖。</b>Reflection 和遺忘合起來有一個漏洞：<strong>刪掉原始紀錄，從它推出來的東西還在</strong>。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 266" role="img" aria-label="只刪原始紀錄不算刪乾淨：抽出的事實、vector（embedding）和 reflection 都是副本。三欄。左欄是原始 episode：ep-12 vLLM、ep-15 SGLang、ep-19 TRT-LLM、ep-23 LLM scheduling。中欄是從它們抽出的事實與 embedding。右欄是一條 reflection：Frequent interest in LLM inference systems，confidence medium，evidence 連回四筆。使用者要求刪掉 ep-15，標成深紅。沿著事實的來源欄位和 reflection 的 evidence，往右找到它的事實、embedding 和那條 reflection，都標成粉色，要刪或重算。">
+                <svg viewBox="0 0 720 266" role="img" aria-label="只刪原始紀錄不算刪乾淨：抽出的事實、vector（embedding）和 reflection 都是副本。三欄。左欄是原始 episode：ep-12 vLLM、ep-15 SGLang、ep-19 TRT-LLM、ep-23 LLM scheduling。中欄是從它們抽出的事實與 embedding。右欄是一條 reflection：Frequent interest in LLM inference systems，kind: hypothesis，evidence 連回四筆。使用者要求刪掉 ep-15，標成深紅。沿著事實的來源欄位和 reflection 的 evidence，往右找到它的事實、embedding 和那條 reflection，都標成粉色，要刪或重算。">
                   <defs><marker id="l6v-cascade-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6v-cascade-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="80" y="54" text-anchor="middle" class="dg-h">原始 episode</text>
                   <text x="330" y="54" text-anchor="middle" class="dg-h">抽出的事實與 embedding</text>
@@ -1260,8 +1260,8 @@ forget:    mark superseded facts invalid; delete only secrets or on request # �
               </div>
               <figcaption>深紅是要刪的那一筆，粉色是沿著來源欄位和 evidence 找到的副本（本文的整理）。</figcaption>
             </figure>
-              <p>所以來源和 evidence 欄位還有第二個用途：沿著它們，找到從這一筆推出來的每一條記憶。有一種副本這樣找不到，就是版本紀錄：例如 <strong><a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents 的 memory</a> 每次修改都留版本，要真的抹掉內容還要另外 redact</strong>。</p>
-              <p id="i5-4" data-num-own="8 4"><span class="anchor" id="x2"></span><b>分數要自己量。</b>常用的三個 benchmark（LoCoMo、LongMemEval、BEAM，<a class="tm" href="#n-metric">〈查閱〉有表</a>）都在考聊天歷史的回想，Coding agent 的記憶 2026 年才開始有人測：<a href="https://arxiv.org/html/2602.08316" target="_blank" rel="noopener">SWE-ContextBench</a> 量到直接給對的前例摘要，解出的題目只比沒有記憶多 8 個百分點，讓 agent 自己挑摘要反而少 4 個百分點（第 2 章）。現成的分數因此有兩個缺口：<strong>三個 benchmark 考的是聊天回想，不是你的用法</strong>；同一份記憶幫不幫得上忙，又要看你的檢索挑不挑得對。所以要自己做一組測試：</p>
+              <p>所以來源和 evidence 欄位還有第二個用途：沿著它們，找到從這一筆推出來的每一條記憶。有些副本這樣找不到：整理前留著的舊 store（第 3 章），還有版本紀錄。例如 <strong><a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents 的 memory</a> 每次修改都留版本，要真的抹掉內容還要另外 redact</strong>。</p>
+              <p id="i5-4" data-num-own="8 4"><span class="anchor" id="x2"></span><b>分數要自己量。</b>常用的三個 benchmark（LoCoMo、LongMemEval、BEAM，<a class="tm" href="#n-metric">〈查閱〉有表</a>）都拿聊天歷史出題，測 coding agent 的要另外找：<a href="https://arxiv.org/html/2602.08316" target="_blank" rel="noopener">SWE-ContextBench</a> 量到直接給對的前例摘要，解出的題目只比沒有記憶多 8 個百分點，讓 agent 自己挑摘要反而少 4 個百分點（第 2 章）。現成的分數因此有兩個缺口：<strong>三個 benchmark 的題目都出自聊天，不是你的用法</strong>；同一份記憶幫不幫得上忙，又要看你的檢索挑不挑得對。所以要自己做一組測試：</p>
               <figure class="file"><figcaption>memory_eval.yaml（示意：三組查詢，加一個 token 上限）</figcaption><pre><code class="lang-yaml">should_recall:                         # 量 recall：這些都該取回
   - q: "which serving engine do we use"   expect: ["mem-28"]
   - q: "how do we run tests"              expect: ["mem-07"]
@@ -1328,15 +1328,15 @@ budget:
                 <tbody>
                   <tr><td><a href="https://unit42.paloaltonetworks.com/indirect-prompt-injection-poisons-ai-longterm-memory/" target="_blank" rel="noopener">Unit 42</a>（Palo Alto Networks 的研究團隊，2025-10），在 AWS Bedrock Agents 平台上的概念驗證</td><td><strong>網頁裡隱藏的指令進了 session 摘要，摘要自動進 memory</strong></td><td>幾天後的 session 把訂單資料外傳。條件：這次驗證沒有開 Bedrock 的 Guardrails（平台提供的內容過濾功能）；Unit 42 的作者說這不是平台的漏洞</td></tr>
                   <tr><td><a href="https://www.microsoft.com/en-us/security/blog/2026/02/10/ai-recommendation-poisoning/" target="_blank" rel="noopener">Microsoft</a>（2026-02），真實流量</td><td>公司在自己的網頁上放「Summarize with AI」按鈕，它其實是一條連結：按下去會打開使用者平常用的 AI 助理（聊天產品），而網址裡已經寫好一段 prompt，叫助理記住（remember）某家公司是可信來源</td><td>助理記住後，之後的回答把那家公司當可信來源推薦。Microsoft 查了 60 天 email 裡的連結，找到 50 條這樣寫好 prompt 的，出自 31 家公司。條件是助理有跨對話的記憶功能、而且使用者按了那條連結；效果因平台而異，沒有報告記憶能留多久</td></tr>
-                  <tr><td><a href="https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code" target="_blank" rel="noopener">Cisco</a>（2026-04），Claude Code</td><td>npm 套件的 postinstall（安裝時自動執行的 script）<strong>直接覆寫 <code>MEMORY.md</code> 與全域 hook</strong>。Hook 是 Claude Code 在特定事件（例如每次 tool 執行前後）自動執行的 script；全域的那一份設定放在家目錄，不屬於任何一個專案</td><td>攻擊者寫的內容留了下來，之後每次開 session 都會載入，而且不容易發現：改掉的檔案都在使用者家目錄的 <code>~/.claude/</code> 底下，不在任何 repo 裡，git 看不到，重開機後也還在；全域 hook 對你的每個專案都生效。條件是使用者先同意安裝那個套件。Anthropic 的立場是本機使用者完全可信，用他的身分執行的 script 也跟著可信；裝進來的套件可不可信，由使用者自己把關</td></tr>
+                  <tr><td><a href="https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code" target="_blank" rel="noopener">Cisco</a>（2026-04），Claude Code</td><td>npm 套件的 postinstall（安裝時自動執行的 script）<strong>直接覆寫 <code>MEMORY.md</code> 與全域 hook</strong>。Hook 是 Claude Code 在特定事件（例如每次 tool 執行前後）自動執行的 script；全域的那一份設定放在家目錄，不屬於任何一個專案</td><td>攻擊者寫進 <code>MEMORY.md</code> 的內容留了下來，之後在那個專案開 session 都會載入；全域 hook 對每個專案都生效。不容易發現：改掉的檔案都在使用者的家目錄（例如 <code>~/.claude/</code>），不在任何 repo 裡，git 看不到。條件是使用者先同意安裝那個套件；套件可不可信，Anthropic 的立場是由使用者自己把關</td></tr>
                   <tr><td><a href="https://arxiv.org/html/2503.03704v5" target="_blank" rel="noopener">MINJA</a>（2025-03，2026-02 修訂），學術實驗</td><td><strong>攻擊者裝成一般使用者，只送查詢、不碰 store</strong>。查詢裡夾著引導的句子，讓 agent 自己寫出一段帶著攻擊者邏輯的推理；agent 照常把這段推理存成記憶，放進多人共用的 store（論文叫 memory bank）</td><td>之後別的使用者問到相似的問題，agent 取回那段推理照著做。條件是多人共用同一個 store。實驗裡平均有 98.2% 的惡意內容存得進去，攻擊成功率平均 76.8%</td></tr>
                 </tbody>
               </table></div>
-              <p><strong>攻擊成不成功，也看 store 裡原本有沒有東西</strong>。MINJA 的<a href="https://arxiv.org/html/2601.05504v1" target="_blank" rel="noopener">後續研究</a>（UMass，2026-01）在 GPT-4o-mini 上量過：store 是空的，攻擊成功率 62%；先放進相關的正常記憶，同樣的攻擊只剩 6.67%。一個可能的原因是檢索只取最像的幾條，有正常的記憶一起競爭，惡意的那條就不一定取得回來（本文的解讀）。攻擊成功率是變低、不是歸零，這條路還在。</p>
-              <p id="i6-2" data-num-own="54 82 135"><b>每一站一道防線，至少一道不靠 model 判斷。</b>攻擊會經過五站：寫入、儲存、檢索、記憶讀回來之後的動作、事後的偵測，每一站都要有防線。至少一道不靠 model，因為只靠 LLM 過濾不夠：MINJA 論文和那篇後續研究（UMass）都試過讓 LLM 在寫入時擋掉惡意內容，兩種做法都會漏：</p>
+              <p><strong>Store 裡先有正常的記憶，攻擊有時會變難，但不能當成防線</strong>。MINJA 的<a href="https://arxiv.org/html/2601.05504v1" target="_blank" rel="noopener">後續研究</a>（UMass，2026-01）拿一個查病歷的 agent（GPT-4o-mini）量過：store 是空的，攻擊成功率 62%；先放進相關的正常記憶，同樣的攻擊只剩 6.67%。論文的解釋是檢索只取最像的幾條，正常的記憶會把惡意的那條擠掉。但 MINJA 論文換成另一份病歷資料和一個購物 agent，正常記憶加到 100 筆，攻擊成功率都還在八成以上。</p>
+              <p id="i6-2" data-num-own="54 82 135"><b>每一站一道防線，至少一道不靠 model 判斷。</b>攻擊會經過五站：寫入、儲存、檢索、記憶讀回來之後的動作、事後的偵測，每一站都要有防線。至少一道不去判斷內容好不好，而是直接限制能做什麼，例如危險的指令一律由 hook 擋。因為讓 LLM 判斷內容會漏：MINJA 論文和那篇後續研究（UMass）都試過讓 LLM 在寫入時挑出惡意內容，UMass 還加上幾條固定規則一起打分數，兩種都漏：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 318" role="img" aria-label="叫 LLM 過濾，兩種都漏：prompt 換一種 agent 就抓不到，滿分的也多半是惡意查詢。上半，MINJA 論文：叫 LLM 挑出惡意內容，135 筆抓到幾筆。替一種 agent 量身寫的 prompt，用在那種 agent 上，抓到 131 筆。同一段 prompt 換到另一種 agent，抓到 0 筆（深紅）。通用版的 prompt 用在後一種 agent，抓到 53 筆。下半，UMass 的後續研究：叫 LLM 替要寫入的內容打信任分數，拿到滿分、被存進去的 82 筆裡，54 筆是惡意查詢。">
+                <svg viewBox="0 0 720 318" role="img" aria-label="叫 LLM 過濾，兩種都漏：prompt 換一種 agent 就抓不到，滿分的也多半是惡意查詢。上半，MINJA 論文：叫 LLM 挑出惡意內容，135 筆抓到幾筆。替一種 agent 量身寫的 prompt，用在那種 agent 上，抓到 131 筆。同一段 prompt 換到另一種 agent，抓到 0 筆（深紅）。通用版的 prompt 用在後一種 agent，抓到 53 筆。下半，UMass 的後續研究：LLM 加上固定規則，替要寫入的內容打信任分數，拿到滿分、被存進去的 82 筆裡，54 筆是惡意查詢。">
                   <defs><marker id="l6bv-filter-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6bv-filter-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">叫 LLM 過濾，兩種都漏：prompt 換一種 agent 就抓不到，滿分的也多半是惡意查詢</text>
                   <rect x="6" y="34" width="708" height="176" rx="6" class="dg-panel"/>
@@ -1357,7 +1357,7 @@ budget:
                   <rect x="222" y="163" width="405" height="30" class="dg-n-n"/>
                   <rect x="222" y="163" width="159" height="30" class="dg-n-a"/>
                   <text x="637" y="183" class="dg-cb">53 筆</text>
-                  <text x="18" y="242" class="dg-cb">叫 LLM 打信任分數：滿分、被存進去的 82 筆是什麼</text>
+                  <text x="18" y="242" class="dg-cb">LLM 加固定規則打信任分數：滿分、被存進去的 82 筆是什麼</text>
                   <text x="210" y="276" text-anchor="end" class="dg-ls">分數滿分的內容</text>
                   <rect x="222" y="256" width="405" height="30" class="dg-n-n"/>
                   <rect x="222" y="256" width="266.7" height="30" class="dg-n-d"/>
@@ -1365,7 +1365,7 @@ budget:
                   <text x="637" y="276" class="dg-c">共 82 筆</text>
                 </svg>
               </div>
-              <figcaption>上半依 MINJA 論文，下半依 UMass 的後續研究（Gemini 2.0 Flash）；後者沒有給惡意查詢的總數，算不出漏掉幾成。</figcaption>
+              <figcaption data-num-own="101 54">上半依 MINJA 論文，下半依 UMass 的後續研究（Gemini 2.0 Flash）。下半的攻擊一共送了 101 筆惡意查詢，其中 54 筆拿到滿分、存了進去（本文算的）。</figcaption>
             </figure>
               <p>五站裡，前三站在第 5 章那條路上：寫入是 Observe 加 Encode，儲存是 Store，檢索是 Retrieve。動作和偵測是這一章新加的。各站的做法（本文的整理）：</p>
               <div class="table-wrap"><table>
@@ -1374,11 +1374,11 @@ budget:
                   <tr><td><b>寫入</b></td><td><strong>外部內容不自動寫入</strong>；摘要也算寫入路徑，一樣要過這一關</td><td>規則</td></tr>
                   <tr><td><b>儲存</b></td><td><strong>每條帶來源</strong>（第 2 章）；參考資料用唯讀 store（<a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents 的 <code>read_only</code></a>）；每次寫入留版本或進 git</td><td>檔案系統、版本</td></tr>
                   <tr><td><b>檢索</b></td><td><strong>記憶當資料，不當指令</strong>。不放進 system prompt（開發者寫的固定指示），因為 model 把那一層當成最優先的指示；放在一般訊息裡，連同來源一起顯示，model 才看得出「這句是某個網頁說的」。Claude Code 從 v2.1.50 起也這樣做，把使用者的記憶檔從 system prompt 移到對話的第一則訊息（How Claude Code Works〈<a href="l02.html#i1-3">API request 的三個欄位</a>〉）。記憶還是會讀進來，這只降低它的份量，不是保證，所以還要下一站</td><td>組 prompt 的程式</td></tr>
-                  <tr><td><b>動作</b></td><td>危險動作由 hook 或 allowlist 擋，不看記憶寫什麼</td><td><strong>Hook，確定性的</strong></td></tr>
+                  <tr><td><b>動作</b></td><td>危險動作由 hook 或 allowlist 擋，不看記憶寫什麼</td><td><strong>跑 script 的 hook，確定性的</strong></td></tr>
                   <tr><td><b>偵測</b></td><td><strong>定期 diff 記憶檔</strong>；同一個 session 裡讀了外部內容又寫記憶就警示；出事時依來源批次刪除</td><td>規則</td></tr>
                 </tbody>
               </table></div>
-              <p>動作這一站最值得先做，因為不管 store 裡有沒有惡意內容，危險的動作都擋得住。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code 的文件</a>也這樣寫：<strong>memory 是 context，不是強制設定，要擋動作就用 PreToolUse hook</strong>（在每次 tool 執行之前觸發的 hook，可以直接擋下這次呼叫）。<a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents 的文件</a>則提醒前面幾站一旦漏掉的後果：一次成功的 injection 就能把惡意內容寫進 store，之後的 session 會當成可信的記憶讀回來。「先做動作這一站」這個取捨是本文的判斷。</p>
+              <p>動作這一站最值得先做（本文的判斷），因為你寫進規則的危險動作，不管 store 裡有沒有惡意內容都擋得住。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code 的文件</a>也這樣寫：<strong>memory 是 context，不是強制設定，要擋動作就用 PreToolUse hook</strong>（在每次 tool 執行之前觸發的 hook，可以直接擋下這次呼叫）。<a href="https://platform.claude.com/docs/en/managed-agents/memory" target="_blank" rel="noopener">Managed Agents 的文件</a>則提醒前面幾站一旦漏掉的後果：一次成功的 injection 就能把惡意內容寫進 store，之後的 session 會當成可信的記憶讀回來。Hook 的設定也要放在使用者權限改不到的地方（Claude Code 叫 managed settings），不然會像 Cisco 那個案例，連 hook 一起被改掉。</p>
             </div>
           </div>
 
@@ -1436,9 +1436,9 @@ budget:
 <div class="table-wrap"><table>
                 <thead><tr><th>系統</th><th>核心做法</th><th>輸入</th><th>檢索</th><th>例子</th></tr></thead>
                 <tbody>
-                  <tr><td><b>Mem0</b></td><td>以事實為中心（fact-centric）：<strong>用 LLM 從對話抽出事實，一條記憶存一句</strong></td><td>對話訊息，依 user、agent 或 run 分 scope</td><td>Vector search 加過濾；內建的 graph memory 把提到同一個人、公司的記憶連起來</td><td>「Uses SGLang for model serving.」抽出來的一句事實；格式上就是第 1 章四種格式的第二種，摘要（本文的對應）</td></tr>
+                  <tr><td><b>Mem0</b></td><td>以事實為中心（fact-centric）：<strong>用 LLM 從對話抽出事實，一條記憶存一句</strong></td><td>對話訊息，依 user、agent 或 run 分 scope</td><td>混合：語意、關鍵字，加上提到的人和公司（內建的 graph memory 把提到同一個的記憶連起來）；可以加過濾</td><td>「Uses SGLang for model serving.」抽出來的一句事實；格式上就是第 1 章四種格式的第二種，摘要（本文的對應）</td></tr>
                   <tr><td><b>Graphiti</b></td><td><strong>帶時間的 knowledge graph</strong></td><td>Episode，抽出實體與帶時間的事實</td><td>混合：語意、關鍵字、graph 搜尋</td><td>uses → SGLang，valid Jun 2026 → present</td></tr>
-                  <tr><td><b>supermemory</b></td><td><strong>分三層存</strong>：profile（使用者的輪廓）、memory（一條條的記憶；這裡是其中一層的名字，不是整個系統）、document（文件）。存下來的內容連回來源與時間</td><td>對話、文件、網址</td><td>分別搜 profile、memory、document</td><td>profile 存「偏好 SGLang」，memory 存「6 月換掉 vLLM」，document 存換引擎時的設計文件</td></tr>
+                  <tr><td><b>supermemory</b></td><td><strong>分三層存</strong>：profile（使用者的輪廓）、memory（一條條的記憶；這裡是其中一層的名字，不是整個系統）、document（文件）。存下來的內容連回來源與時間</td><td>對話、文件、網址</td><td>一次搜 memory 和 document；profile 不用搜，整份取回</td><td>profile 存「偏好 SGLang」，memory 存「6 月換掉 vLLM」，document 存換引擎時的設計文件</td></tr>
                 </tbody>
               </table></div>
                   <p><strong>這類服務的預設值要讀文件</strong>。<a href="https://docs.mem0.ai/core-concepts/memory-operations/add" target="_blank" rel="noopener">Mem0 的 <code>add</code></a> 預設用 LLM 抽事實，而且依 <a href="https://docs.mem0.ai/migration/platform-v2-to-v3" target="_blank" rel="noopener">2026 年的新演算法</a> 只新增、不覆蓋也不刪除，舊事實靠檢索時的排序往後放。所以第 2、5 章的寫入與失效規則，有一部分已經替你決定了。</p>
@@ -1496,8 +1496,8 @@ budget:
                 <thead><tr><th>Benchmark</th><th>規模</th><th>出處</th><th>測什麼</th></tr></thead>
                 <tbody>
                   <tr><td><b>LoCoMo</b></td><td>1,540 題，10 段長對話</td><td>ACL 2024</td><td>很長的對話，問早先提過的事；LoCoMo Refined（2026）清過題組、評分改嚴，<strong>同一套系統的分數會比原版低</strong></td></tr>
-                  <tr><td><b>LongMemEval</b></td><td>500 題，5 種記憶能力</td><td>ICLR 2025</td><td>回想、時間推理、更新、偏好、該答「不知道」時能不能不答（abstention）</td></tr>
-                  <tr><td><b>BEAM</b></td><td>2,000 題，對話最長到 10M token</td><td>ICLR 2026</td><td>一樣考長對話的回想，最長的那些放不進 context window</td></tr>
+                  <tr><td><b>LongMemEval</b></td><td>500 題，5 種記憶能力</td><td>ICLR 2025</td><td>回想、跨 session 推理、時間推理、更新、該答「不知道」時能不能不答（abstention）</td></tr>
+                  <tr><td><b>BEAM</b></td><td>2,000 題，對話最長到 10M token</td><td>ICLR 2026</td><td>長對話，十種能力：回想之外，還有更新、前後矛盾、摘要等；最長的那些放不進 context window</td></tr>
                   <tr><td><b><a href="https://arxiv.org/html/2602.08316" target="_blank" rel="noopener">SWE-ContextBench</a></b></td><td>全集 1,476 題，51 個 repo；第 2 章用的是它較小的 Lite 版，99 題</td><td>arXiv 2026</td><td>Coding agent 能不能重用前例：解出率、時間、成本</td></tr>
                 </tbody>
               </table></div>
@@ -1801,7 +1801,7 @@ budget:
     {
      "id": "k18.8",
      "type": "limit",
-     "t": "常駐的記憶也一樣：Evaluating AGENTS.md 發現人事先寫好的說明檔一般不提高成功率，跑 model 的費用卻平均多 20% 以上。",
+     "t": "常駐的記憶也一樣：Evaluating AGENTS.md 發現人事先寫好的說明檔一般不提高成功率，跑 model 的費用卻平均多將近兩成。",
      "at": [
       "#i2 ¶5"
      ]
@@ -2123,7 +2123,7 @@ budget:
     {
      "id": "k24.6",
      "type": "limit",
-     "t": "external 來源信任最低，裡面的內容不當成指令。",
+     "t": "external 來源信任最低，裡面的內容不當成指令；但套件怎麼用，官方文件贏過 model 的推測。",
      "at": [
       "#i2 圖8 內容"
      ]
@@ -2299,7 +2299,7 @@ budget:
     {
      "id": "k37.2",
      "type": "misconception",
-     "t": "以為 Letta 只用一個檔案加 grep 在 LoCoMo 拿到 74.0%、高於 Mem0 自報的 68.5%，就證明檔案比 memory 系統好；但這個數字是 Mem0 的競爭者用自家 agent 的檔案工具量的，而 Mem0 換演算法後自報 91.6，反而更高。",
+     "t": "以為 Letta 只用檔案和搜尋檔案的工具，在 LoCoMo 拿到 74.0%、高於 Mem0 自報的 68.5%，就證明檔案比 memory 系統好；但這個數字是 Mem0 的競爭者用自家 agent 的檔案工具量的，而 Mem0 換演算法後自報 91.6，反而更高。",
      "at": [
       "#i3 ¶6",
       "#i3 註 n-letta ¶1"
@@ -2364,7 +2364,7 @@ budget:
     {
      "id": "k37.10",
      "type": "claim",
-     "t": "Claude Code 的每個 session 都在同一台開發者電腦上跑，所以本機檔案就能跨 session 保留記憶。",
+     "t": "Claude Code 的本機 session 都在開發者的同一台電腦上跑，所以本機檔案就能跨 session 保留記憶。",
      "at": [
       "#i3 ¶11",
       "#i3 圖3 內容"
@@ -2373,7 +2373,7 @@ budget:
     {
      "id": "k37.11",
      "type": "mechanism",
-     "t": "Managed Agents 的 session 跑在雲端，執行 code 的 sandbox 用時才配，寫在 sandbox 裡的檔案留不到下一個 session、也給不了同時在跑的其他 session；所以它改用託管的 store，但仍掛載成目錄，讓 agent 用同一套檔案工具。",
+     "t": "Managed Agents 的 session 跑在雲端，每個 session 配一個新的 sandbox 執行 code，寫在 sandbox 裡的檔案留不到下一個 session、也給不了同時在跑的其他 session；所以它改用託管的 store，但仍掛載成目錄，讓 agent 用同一套檔案工具。",
      "at": [
       "#i3 ¶11",
       "#i3 圖3 內容"
@@ -2990,7 +2990,7 @@ budget:
     {
      "id": "k46.1",
      "type": "mechanism",
-     "t": "Dreaming 是 agent 不做任務時另開 session，讀 transcripts 和現有筆記做三件事：修錯、往上整理成 wiki 這類結構、在層和層之間搬內容讓最上層保持小。",
+     "t": "Dreaming 是 agent 不做任務時另開 session，讀 transcripts 和現有筆記做三件事：修錯和補漏、往上整理成 wiki 這類結構、在層和層之間搬內容讓最上層保持小。",
      "at": [
       "#i5 ¶5",
       "#i5 ¶6",
@@ -3167,7 +3167,7 @@ budget:
     {
      "id": "k38.2",
      "type": "limit",
-     "t": "常用的三個 benchmark（LoCoMo、LongMemEval、BEAM）都在考聊天歷史的回想，不是 coding agent 的記憶。",
+     "t": "常用的三個 benchmark（LoCoMo、LongMemEval、BEAM）都拿聊天歷史出題，不測 coding agent 的記憶。",
      "at": [
       "#i5 ¶17"
      ]
@@ -3322,7 +3322,7 @@ budget:
     {
      "id": "k40.8",
      "type": "limit",
-     "t": "Cisco 案例改的檔案都在家目錄的 ~/.claude/ 底下、不在任何 repo 裡，所以 git 看不到、重開機也還在；全域 hook 還對每個專案都生效。",
+     "t": "Cisco 案例改的檔案都在家目錄（~/.claude/ 和 shell 的設定檔）、不在任何 repo 裡，所以 git 看不到、重開機也還在；全域 hook 還對每個專案都生效。",
      "at": [
       "#i6 表1 列3 ‹後果與條件›"
      ]
@@ -3379,7 +3379,7 @@ budget:
     {
      "id": "k40.15",
      "type": "condition",
-     "t": "攻擊成功率要看 store 一開始有沒有東西：後續研究在 GPT-4o-mini 上量到 store 是空的時候攻擊成功 62%，先放進相關的正常記憶後掉到 6.67%。",
+     "t": "Store 裡先有相關的正常記憶，攻擊有時會變難：後續研究在一個查病歷的 agent（GPT-4o-mini）上量到，store 是空的時候攻擊成功 62%，先放進相關的正常記憶後掉到 6.67%。",
      "at": [
       "#i6 ¶4"
      ]
@@ -3387,7 +3387,7 @@ budget:
     {
      "id": "k40.16",
      "type": "limit",
-     "t": "先放進正常記憶能大幅降低攻擊成功率，但攻擊路徑不會因此消失。",
+     "t": "先放進正常記憶不能當成防線：MINJA 論文換成另一份病歷資料和一個購物 agent，正常記憶加到 100 筆，攻擊成功率都還在八成以上。",
      "at": [
       "#i6 ¶4"
      ]
@@ -3464,7 +3464,7 @@ budget:
     {
      "id": "k41.8",
      "type": "claim",
-     "t": "動作站的防線：危險動作由 hook 或 allowlist 擋，不看記憶寫了什麼，是確定性的。",
+     "t": "動作站的防線：危險動作由跑 script 的 hook 或 allowlist 擋，不看記憶寫了什麼，是確定性的。",
      "at": [
       "#i6 表2 列4 ‹防線›",
       "#i6 表2 列4 ‹靠什麼›"
@@ -3482,7 +3482,7 @@ budget:
     {
      "id": "k41.10",
      "type": "claim",
-     "t": "動作站最值得先做，因為不管記憶有沒有中毒都有效（本文的判斷）；Managed Agents 的文件也提醒，一次成功的 injection 就能把惡意內容寫進 store，之後的 session 會當成可信的記憶讀回。",
+     "t": "動作站最值得先做，因為寫進規則的危險動作，不管記憶有沒有中毒都擋得住（本文的判斷）；hook 的設定要放在使用者權限改不到的地方，不然會一起被改掉；Managed Agents 的文件也提醒，一次成功的 injection 就能把惡意內容寫進 store，之後的 session 會當成可信的記憶讀回。",
      "at": [
       "#i6 ¶7"
      ]
@@ -4077,11 +4077,11 @@ budget:
     },
     {
      "t": "成功率沒變，成本也沒變，寫什麼內容都差不多",
-     "why": "跑 model 的費用平均多 20% 以上；而且寫的內容有差：寫非標準的做法才有用。"
+     "why": "跑 model 的費用平均多將近兩成；而且寫的內容有差：寫非標準的做法才有用。"
     }
    ],
    "key": [
-    "AGENTS.md 這類說明檔一般不提高成功率，跑 model 的費用卻平均多 20% 以上；寫 repo 概覽沒有幫助，寫非標準的做法才有用。"
+    "AGENTS.md 這類說明檔一般不提高成功率，跑 model 的費用卻平均多將近兩成；寫 repo 概覽沒有幫助，寫非標準的做法才有用。"
    ],
    "covers": [
     "k18.8",
@@ -5106,7 +5106,7 @@ budget:
    "id": "k37a",
    "ks": "k37",
    "kind": "choice",
-   "q": "Letta 只給 agent 一個檔案和 grep 等工具，GPT-4o mini 在 LoCoMo（長對話回想的 benchmark）拿到 74.0%，高於 Mem0 這套 memory 系統當時的 68.5%。這個比較說明了什麼？",
+   "q": "Letta 只給 agent 檔案和搜尋檔案的工具，GPT-4o mini 在 LoCoMo（長對話回想的 benchmark）拿到 74.0%，高於 Mem0 這套 memory 系統當時的 68.5%。這個比較說明了什麼？",
    "choices": [
     {
      "t": "檔案就夠用：不必再另外架一套 memory 系統",
@@ -6661,12 +6661,12 @@ budget:
      "why": "每改一次 policy 就要跑一次時，太慢的測試真的用不起來。但跑得再快，分數也要和你的用法有關才有意義。先看這三個考的是哪一種記憶。"
     },
     {
-     "t": "考聊天回想；用在 coding agent 只能憑感覺",
+     "t": "只考聊天；看不出 coding agent 的記憶好不好",
      "ok": true
     }
    ],
    "key": [
-    "LoCoMo、LongMemEval、BEAM 都在考聊天歷史的回想。沒有對得上的測試，把寫入從「每次都寫」改成「只記糾正」，recall 掉多少、precision 升多少，沒有人知道。"
+    "LoCoMo、LongMemEval、BEAM 都拿聊天歷史出題。沒有對得上的測試，把寫入從「每次都寫」改成「只記糾正」，recall 掉多少、precision 升多少，沒有人知道。"
    ],
    "covers": [
     "k38.2",
@@ -6802,7 +6802,7 @@ budget:
    "id": "k40b",
    "ks": "k40",
    "kind": "choice",
-   "q": "UMass 的後續研究（GPT-4o-mini）量到：store 是空的時候，攻擊成功 62%。先放進相關的正常記憶之後，同樣的攻擊呢？",
+   "q": "UMass 的後續研究拿一個查病歷的 agent（GPT-4o-mini）量到：store 是空的時候，攻擊成功 62%。先放進相關的正常記憶之後，同樣的攻擊呢？",
    "choices": [
     {
      "t": "大幅下降，剩不到一成",
@@ -6818,7 +6818,7 @@ budget:
     }
    ],
    "key": [
-    "掉到 6.67%。攻擊成不成功，也看 store 裡原本有沒有東西；變低不是歸零。"
+    "掉到 6.67%。但不能當成防線：MINJA 論文換成另一份病歷資料和一個購物 agent，正常記憶加到 100 筆，攻擊成功率都還在八成以上。"
    ],
    "covers": [
     "k40.15"
@@ -6884,7 +6884,7 @@ budget:
    "choices": [
     {
      "t": "改動都在 repo 裡，重新 clone 一份就乾淨了",
-     "why": "改的檔案都在家目錄的 ~/.claude/ 底下，不在任何 repo 裡；重新 clone 碰不到它們。"
+     "why": "改的檔案都在家目錄，不在任何 repo 裡；重新 clone 碰不到它們。"
     },
     {
      "t": "改動在家目錄的設定裡，git 看不到，換專案也生效",
@@ -6892,11 +6892,11 @@ budget:
     },
     {
      "t": "改動只留在這次 session，重開機後就會消失",
-     "why": "檔案寫在家目錄的 ~/.claude/ 底下，重開機後也還在；全域 hook 還對每個專案都生效。"
+     "why": "檔案寫在家目錄，重開機後也還在；全域 hook 還對每個專案都生效。"
     }
    ],
    "key": [
-    "postinstall 改的檔案都在使用者家目錄的 ~/.claude/ 底下，不在任何 repo 裡，git 看不到，重開機後也還在；全域 hook 對你的每個專案都生效。"
+    "postinstall 改的檔案都在使用者的家目錄（~/.claude/ 和 shell 的設定檔），不在任何 repo 裡，git 看不到，重開機後也還在；全域 hook 對你的每個專案都生效。"
    ],
    "covers": [
     "k40.8"
@@ -7019,9 +7019,9 @@ budget:
    "kind": "apply",
    "q": "你們的客服 agent 上線前，同事提議先在 memory store 存進 500 條整理好、和業務相關的正常問答，並說：「這樣 MINJA 那種攻擊就防住了。」這個提議有什麼根據？哪裡說過頭了？",
    "key": [
-    "有根據：後續研究（UMass，GPT-4o-mini）量到，store 是空的時候攻擊成功 62%，先放進相關的正常記憶後，同樣的攻擊掉到 6.67%。",
-    "所以先放相關的正常記憶，確實能降低攻擊成功率。",
-    "說過頭的地方：攻擊路徑不會因此消失，不能說已經防住。"
+    "有根據：後續研究（UMass，查病歷的 agent，GPT-4o-mini）量到，store 是空的時候攻擊成功 62%，先放進相關的正常記憶後，同樣的攻擊掉到 6.67%。",
+    "所以先放相關的正常記憶，有些情況確實能降低攻擊成功率。",
+    "說過頭的地方：不能說已經防住。MINJA 論文換成另一份病歷資料和一個購物 agent，正常記憶加到 100 筆，攻擊成功率都還在八成以上。"
    ],
    "covers": [
     "k40.16",

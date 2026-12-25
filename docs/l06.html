@@ -161,7 +161,7 @@ p = 0.95, n = 50  →  0.95 ^ 50 = 7.7%</code></pre></figure>
                   <tr><td>99.9%</td><td>99.5%</td><td>99.0%</td><td>98.0%</td><td>95%</td><td>90%</td></tr>
                 </tbody>
               </table></div>
-              <p>反過來算，要讓 50 步有 90% 全對，也就是十個 run 只有一個會碰到錯，每步要準到 99.79%，等於約 475 步才錯一次。步數再多，要求就更高。實際的 agent 離這個很遠：下面的量測裡，連最後成功的 run，都有七成途中出過錯。而且每一步第一次就做對的機率，主要由 model 和任務決定：包在 model 外面的那層程式（叫 harness）只負責執行 model 選的動作，選得對不對，它改變不了多少。所以<strong>長任務不能靠每一步都對</strong>。</p>
+              <p>反過來算，要讓 50 步有 90% 全對，也就是十個 run 只有一個會碰到錯，每步要準到 99.79%，等於約 475 步才錯一次。步數再多，要求就更高。實際的 agent 離這個很遠：下面的量測裡，連最後成功的 run，都有七成途中出過錯。而且每一步第一次就做對的機率，主要由 model 和任務決定：包在 model 外面的那層程式（叫 harness）把 model 看到的資訊整理好，可以讓它準一點，但動作還是 model 選的。所以<strong>長任務不能靠每一步都對</strong>。</p>
               <p id="i1-1"><span class="anchor" id="t4"></span><b>本文的判斷：這條算式有兩個前提，真實的 run 兩個都不成立。</b>第一個前提是一步錯就整個 run 失敗，第二個是各步的成敗互相獨立。2025–2026 年的量測顯示，真實的 run 有一處比算式好（第一個前提不成立），也有一處比算式差（第二個前提不成立）：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -222,16 +222,16 @@ p = 0.95, n = 50  →  0.95 ^ 50 = 7.7%</code></pre></figure>
               </div>
               <figcaption>這張圖回答：算式漏掉了什麼？它只算第一條路。成功的 run 有 71% 途中出過錯、後來補救回來，第二條畫的是其中一種：檢查抓到、重做。真正要防的是第三條，深紅是沒攔到的錯和它造成的失敗。</figcaption>
             </figure>
-              <p>比算式好的是一步錯不等於整趟失敗。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure as a Process</a>（UCL 與南京大學，2026-07）看了 1,794 趟執行的完整紀錄（一趟的紀錄叫 trajectory），任務來自 Terminal-Bench（在 shell 裡完成任務的 benchmark）：成功的 run 有 71% 途中碰過至少一個錯。</p>
+              <p>比算式好的是一步錯不等於整趟失敗。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure is a Process</a>（UCL 與南京大學，2026-07，2026-12 改版）看了 1,794 趟執行的完整紀錄（一趟的紀錄叫 trajectory），任務來自 Terminal-Bench（在 shell 裡完成任務的 benchmark）：成功的 run 有 71% 途中碰過至少一個錯。</p>
               <p>所以成敗不看有沒有出錯，看錯了有沒有修回來。<a href="https://snorkel.ai/blog/coding-agents-dont-need-to-be-perfect-they-need-to-recover/" target="_blank" rel="noopener">Snorkel</a>（做 AI 評測與資料的公司，2026-02）比較了 coding 任務裡通過和失敗的 run（這兩份都是觀察，不是對照實驗）：</p>
               <ul>
               <li><b>犯了幾個錯，差不多。</b>失敗的 run 每題 2.71 個，通過的 2.09 個，只有 1.3 倍。</li>
               <li><b>沒修好幾成，差很多。</b>通過的修好 95.0% 的錯，失敗的修好 73.5%，也就是沒修好的是 5% 對 26.5%，差 5 倍。</li>
               </ul>
-              <p>比算式差的是各步並不獨立。算式假設不管前面有沒有出錯，這一步做對的機率都是 95%。實際上，前面要是留了沒攔下來的錯，後面的步驟就疊在它上面，每一步都更容易錯，而且越晚越難修，因為要退回的步驟越來越多。<a href="https://letta.com/blog/recovery-bench" target="_blank" rel="noopener">Recovery-Bench</a>（Letta，2025-08）量到：同一批 model 從乾淨的環境開始，平均成功率是 26.3%；從之前失敗的 run 留下的環境接手，只剩 11.2%，不到一半（失敗過的任務可能本來就比較難，差距不一定全是環境造成的）。</p>
+              <p>比算式差的是各步並不獨立。算式假設不管前面有沒有出錯，這一步做對的機率都是 95%。實際上，前面要是留了沒攔下來的錯，後面的步驟就疊在它上面，每一步都更容易錯，而且越晚越難修，因為要退回的步驟越來越多。<a href="https://letta.com/blog/recovery-bench" target="_blank" rel="noopener">Recovery-Bench</a>（Letta，2025-08）量到：同一批 model 從乾淨的環境開始，平均成功率是 26.3%；接手之前失敗的 run，拿到它留下的環境和動作紀錄，只剩 11.2%，不到一半（失敗過的任務可能本來就比較難，差距不一定全是這兩樣造成的）。</p>
               <p>所以算式不必丟，要換的是代入的 p。p 原本是「這一步第一次就做對」的機率，改成「這一步做完，沒有把錯留給後面」的機率：錯了但當場攔下來、重做好的步驟，算沒有留下。這樣一換，兩個前提就說得通了：</p>
               <ul>
-              <li><b>第一個前提：一步錯，整趟就失敗。</b>現在的「錯」只剩留給後面的那一種，也就是圖裡走到失敗的第三條路。留下的錯偶爾也會在後面被修好，算式照樣當成失敗，所以算出來會比實際的成功率低一點，不會高估。</li>
+              <li><b>第一個前提：一步錯，整趟就失敗。</b>現在的「錯」只剩留給後面的那一種，也就是圖裡走到失敗的第三條路。留下的錯，後面也可能修好（第 3 章），算式卻照樣當成失敗，所以單看這一點，算出來會比實際的成功率低。</li>
               <li><b>第二個前提：各步互不影響。</b>錯要先留下來，才會拖累後面；而算式在有錯留下的那一步，就已經把這個 run 算成失敗了。前面都沒有留下錯的時候，每一步仍然可以乘起來。</li>
               </ul>
               <p>假設每步有 5% 會做錯，其中八成當場攔下來、重做好，留給後面的錯就只剩 1%：新的 p 是 99%，50 步全對從 8% 升到 61%（上表）。<strong>該壓低的是沒攔下來的錯，不是所有的錯</strong>。</p>
@@ -302,8 +302,8 @@ run 全對       = s ^ 50</code></pre></figure>
               <div class="table-wrap"><table>
                 <thead><tr><th>看起來像檢查</th><th>為什麼抓不到</th><th>換成</th></tr></thead>
                 <tbody>
-                  <tr><td>Model 說「應該會過了」</td><td>Model 只說了一句話，沒有發出 <a class="tm" href="#n-harness">tool call</a>（model 要 harness 替它執行的動作，例如跑 pytest），所以沒有任何輸出能證明測試過了。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure as a Process</a> 量到 26% 的失敗 run 宣稱自己成功</td><td><strong>要 tool 的輸出當證據</strong></td></tr>
-                  <tr><td>讓 agent 評自己的成果</td><td>評分的就是寫的那個 agent，它的 context（這一次送進 model 的全部文字，包括對話歷史）裡有自己做每一步的理由，這些理由也說服得了打分的它。<a href="https://anthropic.com/engineering/harness-design-long-running-apps" target="_blank" rel="noopener">Anthropic 2026-03</a> 的 harness 實驗量到：agent 替自己的成果打分時穩定給高分，壞結果也被放過（一家公司的經驗，不是對照實驗）</td><td><strong>另開一個 agent 當 reviewer，不給它寫的人的 context，只給 diff</strong>。Model 可以是同一個：它讀不到作者的理由，理由就說服不了它（Multi-agent Architecture〈<a href="l05.html#i3-1">writer 加 reviewer</a>〉）</td></tr>
+                  <tr><td>Model 說「應該會過了」</td><td>Model 只說了一句話，沒有發出 <a class="tm" href="#n-harness">tool call</a>（model 要 harness 替它執行的動作，例如跑 pytest），所以沒有任何輸出能證明測試過了。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure is a Process</a> 量到 26% 的失敗 run 拿編造的證據宣稱自己成功</td><td><strong>要 tool 的輸出當證據</strong>；model 貼上來的也可能是編的，還要自己或讓 CI 再跑一次</td></tr>
+                  <tr><td>讓 agent 評自己的成果</td><td>評分的就是寫的那個 agent，它的 context（這一次送進 model 的全部文字，包括對話歷史）裡有自己做每一步的理由，這些理由也說服得了打分的它。<a href="https://anthropic.com/engineering/harness-design-long-running-apps" target="_blank" rel="noopener">Anthropic 2026-03</a> 的 harness 實驗量到：agent 替自己的成果打分時穩定給高分，壞結果也被放過（一家公司的經驗，不是對照實驗）</td><td><strong>另開一個 agent 當 reviewer，不給它寫的人的 context，讓它從 diff 開始看、對照任務的要求</strong>。Model 可以是同一個，因為它讀不到作者的理由；但它還是偏寬鬆，要另外交代它從嚴（Multi-agent Architecture〈<a href="l05.html#i3-1">writer 加 reviewer</a>〉）</td></tr>
                   <tr><td>跑測試，但 agent 也改得動測試</td><td>Agent 可以把測試改掉，或在程式裡針對測試的輸入寫死答案：測試變綠了，功能卻沒做對</td><td><strong>測試設成 read-only，再 review diff</strong>：read-only 擋得住改測試，擋不住寫死答案，那要看 diff 才抓得到</td></tr>
                   <tr><td>只看單元測試</td><td>單元測試只測一個函式，curl 只打一個 API；元件之間沒接好、畫面上按了沒反應，這兩種都看不到。<a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Anthropic 2025-11 的長時間 harness</a> 就碰到：單元測試和 curl 都過了，功能從頭到尾用一次還是壞的</td><td><strong>照使用者的方式，從頭到尾操作一次</strong></td></tr>
                 </tbody>
@@ -335,65 +335,68 @@ run 全對       = s ^ 50</code></pre></figure>
             </figure>
               <p>Agent 作弊的手法有改測試、針對測試的輸入寫死答案（寫特例），還有改寫回傳物件的 <code>==</code>，讓它和任何值比都算相等，測試拿它和期望值比就一定會過。同一篇也試了怎麼防，對 GPT-5 很有效的是<strong>給它一個「回報給人」的出口：做不到就停下來說</strong>，不必硬做到綠。同一招對 Opus 4.1 的效果小得多（圖上沒畫，因為論文的內文沒給數字），所以換一個 model 要重新量。這些也都是當時的 model，數字會變。寫任務給 agent 時，把這個出口寫進去，就是下面的最後一行：</p>
               <figure class="file"><figcaption>任務 prompt：把「完成」寫成證據</figcaption><pre><code class="lang-text">&gt; 修 login 的 bug：tests/auth/test_login.py::test_expired_token 目前失敗。
-&gt; 完成的定義：pytest tests/auth -q 全部通過，把指令和輸出貼給我。
+&gt; 完成的定義：pytest tests/auth -q 全部通過，把指令和輸出貼給我，我會自己再跑一次。
 &gt; 不准改 tests/ 底下的檔案。改不動就停下來，告訴我卡在哪裡。</code></pre></figure>
-              <p id="i2-2"><b>檢查要早，最好在動手之前。</b>從出錯到看得出症狀，中間隔了好幾步，等看到症狀才查，多半已經救不回來（下圖）。最早能查的是<strong>動手之前：先確認這一步靠的前提是真的</strong>，例如人在對的目錄、要改的檔案真的存在。</p>
+              <p id="i2-2"><b>檢查要早，最好在動手之前。</b>從出錯到看得出症狀，中間隔了好幾步。沒有症狀時，agent 起初還可能回頭改那一步；等看到症狀，它多半已經不再回頭（下圖），儘管不再回頭時約 85% 的 run 還救得回來。最早能查的是<strong>動手之前：先確認這一步靠的前提是真的</strong>，例如人在對的目錄、檔案真的存在。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 264" role="img" aria-label="第一個症狀出現時，多半已經救不回來。失敗的 run 的時間軸，橫軸是執行步數，從 0 到 27。第 7 步是決定失敗的錯誤（decisive error）。到約第 12 步已經救不回來，叫 lock-in。約第 16 步才出現第一個看得到的症狀（first signal）。第 27 步 run 結束。從第 7 步到第 16 步，錯誤已經發生，但看不到。這是失敗的 run 上好幾個量（中位數或約略值）拼成的一條軸，不是某一條真實的 run。">
+                <svg viewBox="0 0 720 264" role="img" aria-label="第一個症狀出現時，agent 多半已經不再回頭改那個錯。失敗的 run 的時間軸，橫軸是執行步數，從 0 到 27。第 7 步是決定失敗的錯誤（decisive error）。到約第 12 步，agent 還可能回頭改；之後不再回頭，都接著錯的往下做，叫 abandonment。約第 16 步才出現第一個看得到的症狀（first signal），只算有症狀的 run。第 27 步 run 結束。從第 7 步到第 16 步，錯誤已經發生，但還沒有症狀。這是失敗的 run 上好幾個量（中位數或約略值）拼成的一條軸，不是某一條真實的 run。">
                   <defs><marker id="l6v-ruler-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6v-ruler-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="40.0" y="142" width="164.5" height="30" class="dg-n-n"/>
                   <rect x="204.5" y="142" width="117.5" height="30" class="dg-n-d"/>
                   <rect x="322.0" y="142" width="94.0" height="30" class="dg-n-focus"/>
                   <rect x="416.0" y="142" width="258.5" height="30" class="dg-n-b"/>
                   <text x="122.25" y="162" text-anchor="middle" class="dg-ls">正常</text>
-                  <text x="263.25" y="162" text-anchor="middle" class="dg-ls">還救得回來</text>
-                  <text x="369.0" y="162" text-anchor="middle" class="dg-l-on">救不回來</text>
-                  <text x="545.25" y="162" text-anchor="middle" class="dg-ls">看得到了，但已經太遲</text>
+                  <text x="263.25" y="162" text-anchor="middle" class="dg-ls">還可能回頭改</text>
+                  <text x="369.0" y="162" text-anchor="middle" class="dg-l-on">不再回頭</text>
+                  <text x="545.25" y="162" text-anchor="middle" class="dg-ls">看得到了，但多半不回頭</text>
                   <path d="M204.5,108 L204.5,142" class="dg-link" marker-end="url(#l6v-ruler-ah)"/>
                   <text x="204.5" y="60" text-anchor="middle" class="dg-cb">第 7 步</text>
                   <text x="204.5" y="78" text-anchor="middle" class="dg-mn">decisive error</text>
                   <path d="M322.0,108 L322.0,142" class="dg-link-key" marker-end="url(#l6v-ruler-ak)"/>
                   <text x="322.0" y="60" text-anchor="middle" class="dg-k">約第 12 步</text>
-                  <text x="322.0" y="78" text-anchor="middle" class="dg-mn">lock-in</text>
+                  <text x="322.0" y="78" text-anchor="middle" class="dg-mn">abandonment</text>
                   <path d="M416.0,108 L416.0,142" class="dg-link" marker-end="url(#l6v-ruler-ah)"/>
                   <text x="416.0" y="60" text-anchor="middle" class="dg-cb">約第 16 步</text>
                   <text x="416.0" y="78" text-anchor="middle" class="dg-mn">first signal</text>
                   <text x="674.5" y="60" text-anchor="end" class="dg-cb">第 27 步</text>
                   <text x="674.5" y="78" text-anchor="end" class="dg-mn">run 結束</text>
                   <path d="M204.5,188 L204.5,198 L416.0,198 L416.0,188" class="dg-link-key"/>
-                  <text x="310.25" y="218" text-anchor="middle" class="dg-k">錯誤已經發生，但看不到</text>
+                  <text x="310.25" y="218" text-anchor="middle" class="dg-k">錯誤已經發生，但還沒有症狀</text>
                   <text x="40" y="250" class="dg-c">數字是失敗的 run 上好幾個量拼成的一條軸（中位數或約略值），不是某一條真實的 run</text>
-                  <text x="40" y="24" class="dg-h">第一個症狀出現時，多半已經救不回來</text>
+                  <text x="40" y="24" class="dg-h">第一個症狀出現時，agent 多半已經不再回頭改那個錯</text>
                   <text x="204.5" y="96" text-anchor="middle" class="dg-c">決定失敗的錯誤</text>
-                  <text x="322" y="96" text-anchor="middle" class="dg-c">再也救不回來</text>
+                  <text x="322" y="96" text-anchor="middle" class="dg-c">不再回頭改它</text>
                   <text x="416" y="96" text-anchor="middle" class="dg-c">第一個症狀</text>
                 </svg>
               </div>
-              <figcaption>失敗的 run 上幾個量的中位數或約略值（Failure as a Process，2026-07）。</figcaption>
+              <figcaption>失敗的 run 上幾個量的中位數或約略值（Failure is a Process，2026-12 改版）。第 16 步只算有症狀的 run。</figcaption>
             </figure>
-              <p>Failure as a Process 也發現，失敗的 run 裡最常見的單一起因是<b>錯的前提</b>（false premise，30.7% 的失敗 run 有它）：agent 以為某件事成立，就照著做，其實不成立。它的案例裡，agent 第 2 步 <code>cd</code> 進一個不存在的目錄；tool 回給它的輸出是空的，錯誤訊息沒有傳回來，agent 把「沒有錯誤」讀成「成功」，之後 21 步都在錯的目錄裡做事，到第 23 步才看到 <code>not a git repository</code>。這 21 步全部白做，而且要退回去。確認前提只要一個 tool call、成本固定；錯誤每多走一步，要退的就多一步。所以最划算的檢查放在動手之前，像下面這樣：</p>
+              <p>Failure is a Process 也發現，失敗的 run 裡最常見的單一起因是<b>錯的前提</b>（false premise，30.7% 的失敗 run 有它）：agent 以為某件事成立，就照著做，其實不成立。<a href="https://arxiv.org/abs/2607.09510v1" target="_blank" rel="noopener">論文第一版</a>的案例裡，agent 第 2 步 <code>cd</code> 沒有成功，tool 回給它的輸出卻是空的；agent 把「沒有錯誤」讀成「成功」，之後 21 步都在錯的目錄裡做事，到第 23 步才看到 <code>not a git repository</code>。這 21 步全部白做，而且要退回去。確認前提只要一個 tool call、成本固定；錯誤每多走一步，要退的就多一步。所以最划算的檢查放在動手之前，像下面這樣：</p>
               <figure class="file"><figcaption>terminal：動手之前先確認前提</figcaption><pre><code class="lang-sh">$ git rev-parse --show-toplevel     # 我在對的 repo 嗎？
 /home/me/billing
 $ python --version                  # 跑的是我以為的版本嗎？
 Python 3.12.4
 $ ls src/auth/login.py              # 記憶或文件裡的路徑還在嗎？
 ls: cannot access 'src/auth/login.py': No such file or directory</code></pre></figure>
-              <p id="i2-3"><b>不靠 model 自律。</b>寫在 prompt 裡的要求，model 可能照做，也可能不照做。<strong>要保證，就用 hook</strong>。以 Claude Code（Anthropic 做的 coding agent，在 terminal 裡跑，本頁的例子都用它）為例，hook 是你寫好、登記在設定檔裡的 script，由 harness 在固定的時間點執行，不經過 model 的判斷，所以 model 繞不過去（機制在 Extending Claude Code〈<a href="l02b.html#i2">Hook</a>〉）。Stop hook 在 agent 要結束時執行：下面這支跑測試，沒過就回 exit 2，Claude Code 就不讓它結束，並把 stderr 的訊息交給 model 繼續修。這支 script 只擋一次：agent 修完再要結束時，它不再跑測試就放行，免得 agent 一直修不好、永遠停不下來。所以它保證的是，agent 第一次說做完的時候，測試真的跑過，沒過的訊息也送到了 model 手上。修完的那一版有沒有過，要你自己或 CI 再跑一次。</p>
-              <figure class="file"><figcaption>.claude/hooks/require-tests.sh：Claude Code 的 Stop hook（依 2026-11 的 Claude Code 官方文件）</figcaption><pre><code class="lang-sh">#!/bin/bash
-INPUT=$(cat)                                        # hook 從 stdin 收到一段 JSON
-if [ "$(echo "$INPUT" | jq -r '.stop_hook_active')" = "true" ]; then
+              <p id="i2-3"><b>不靠 model 自律。</b>寫在 prompt 裡的要求，model 可能照做，也可能不照做。<strong>要保證，就用 hook</strong>。以 Claude Code（Anthropic 做的 coding agent，在 terminal 裡跑，本頁的例子都用它）為例，hook 是你寫好、登記在設定檔裡的 script，由 harness 在固定的時間點執行，不經過 model 的判斷，所以 model 跳不過它（機制在 Extending Claude Code〈<a href="l02b.html#i2">Hook</a>〉）。Stop hook 在 agent 要結束時執行：下面這支跑測試，沒過就回 exit 2，Claude Code 就不讓它結束，並把 stderr 的訊息交給 model 繼續修。這支 script 只擋一次：agent 修完再要結束時，它不再跑測試就放行，免得 agent 一直修不好、永遠停不下來。所以它保證的是，agent 第一次說做完的時候，測試真的跑過，沒過的訊息也送到了 model 手上。修完的那一版有沒有過，要你自己或 CI 再跑一次。</p>
+              <figure class="file"><figcaption>.claude/hooks/require-tests.sh：Claude Code 的 Stop hook（依 2026-12 的官方文件）</figcaption><pre><code class="lang-sh">#!/bin/bash
+# hook 從 stdin 收到一段 JSON，stop_hook_active 說這次是不是已經擋過
+if grep -q '"stop_hook_active": *true'; then
   exit 0                                            # 已經擋過一次：放行，避免無限迴圈
 fi
-if ! pytest -q &gt;&amp;2; then
-  echo "Tests fail. Fix them, or say why you can't." &gt;&amp;2   # stderr 回給 Claude 當回饋
+# 測試的輸出改走 stdout：stderr 裡有 No such file，Claude Code 會當成 script 不見了而放行
+if ! pytest -q 2&gt;&amp;1; then
+  echo "Tests fail. Run pytest -q, fix them, or say why you can't." &gt;&amp;2   # stderr 回給 Claude 當回饋
   exit 2                                            # exit 2：不准結束，繼續工作
 fi
 exit 0</code></pre></figure>
-              <figure class="file"><figcaption>.claude/settings.json：把上面的 script 登記成 Stop hook（專案層級的設定檔）</figcaption><pre><code class="lang-json">{
+              <figure class="file"><figcaption>.claude/settings.json：把上面的 script 登記成 Stop hook（專案層級的設定檔；script 要先 chmod +x）</figcaption><pre><code class="lang-json">{
   "hooks": {
     "Stop": [{                                     ← 事件：agent 要結束時
-      "hooks": [{ "type": "command", "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-tests.sh" }]
+      "hooks": [{ "type": "command",
+                  "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-tests.sh",
+                  "args": [] }]                    ← 不經過 shell；少了它，專案路徑有空格時 hook 會啟動失敗
     }]
   }
 }</code></pre></figure>
@@ -497,7 +500,7 @@ false_alarm = 0 時，就是本章的算式</code></pre></figure>
                   <tr><td>失敗的 run 裡，帶著漏抓的佔多少</td><td class="eq">40% ÷ 45%</td><td>近九成</td></tr>
                 </tbody>
               </table></div>
-              <p>最後一列可以直接相除，是因為有漏抓的 run 一定不是全對的，那 40% 全部落在失敗的 45% 裡。所以照這個算式推，失敗的 run 有近九成至少帶著一個沒有紀錄的錯。這些錯有的之後會露出症狀，有的不會；不會的，agent 就會當成成功交出去。本章前面引的 Failure as a Process 量到，26% 的失敗 run 宣稱自己成功，可見 agent 把失敗當成成功交出去，在實測裡並不少見。</p>
+              <p>最後一列可以直接相除，是因為有漏抓的 run 一定不是全對的，那 40% 全部落在失敗的 45% 裡。所以照這個算式推，失敗的 run 有近九成至少帶著一個沒有紀錄的錯。這些錯有的之後會露出症狀，有的不會；不會的，agent 就會當成成功交出去。本章前面引的 Failure is a Process 量到，26% 的失敗 run 拿編造的證據宣稱自己成功，可見 agent 把失敗當成成功交出去，在實測裡並不少見。</p>
               </div>
             </details>
             </div>
@@ -613,7 +616,7 @@ false_alarm = 0 時，就是本章的算式</code></pre></figure>
                 <li><b>每步多可靠。</b>切短是為了少重跑。每步越可靠，重跑本來就越少，切短省下的步數不多，驗證次數就成了主要的帳，所以最省的段變長：每步 99%（平均每 100 步才錯一次）時是每段 25 步。反過來降到 90%，重跑變多，最省的變成每段 5 步。</li>
               </ul>
               <p>合起來是一條規則：<strong>驗證越貴、每步越可靠，段就切得越長</strong>。這張圖還假設段尾才發現失敗。如果段中途就有便宜的檢查先抓到錯，那一次就提早停下，後面的步不必做，段尾的驗證也不必跑，灰色和黃色都會再短一些。最省的段長卻不會跟著變短：做完的每一段，還是要付一次段尾的驗證，段切得越短，這筆越多。就算中途的檢查每一步的錯都抓得到，照同樣的假設重算，最省的還是每段 10 步。</p>
-              <p id="i3-2"><b>存什麼：驗證過的狀態，而且 context 也要退。</b>沒驗證就存，存下來的狀態可能已經帶著錯，退回去錯還在。只退檔案也不夠：檔案退回去了，前面那段錯的推理還留在 <a href="l04.html#i1">context</a> 裡，下一次會照著它再走一遍。<a href="https://letta.com/blog/recovery-bench" target="_blank" rel="noopener">Recovery-Bench</a> 量過帶多少歷史的差別：讓 agent 接手失敗的 run 留下的環境（檔案沒有退回），比了三種接手方式（只給環境、環境加一段動作摘要、環境加完整的動作歷史），帶著完整歷史的表現最差，作者的解釋是錯的推理會繼續帶偏下一次。所以<strong>退回時不帶原本的對話，只留一句「這條路試過，為什麼失敗」</strong>。留這一句，是因為什麼都不留，下一次可能又走進同一條路（這一句是本文的判斷，Recovery-Bench 沒有量過只留一句的做法）。</p>
+              <p id="i3-2"><b>存什麼：驗證過的狀態，而且 context 也要退。</b>沒驗證就存，存下來的狀態可能已經帶著錯，退回去錯還在。只退檔案也不夠：檔案退回去了，前面那段錯的推理還留在 <a href="l04.html#i1">context</a> 裡，下一次會照著它再走一遍。<a href="https://letta.com/blog/recovery-bench" target="_blank" rel="noopener">Recovery-Bench</a> 量過帶多少歷史的差別：讓 agent 接手失敗的 run 留下的環境（檔案沒有退回），比了三種接手方式（只給環境、環境加一段動作摘要、環境加完整的動作歷史），帶的歷史越多，表現越差，作者的解釋是錯的推理會繼續帶偏下一次。所以<strong>退回時不帶原本的對話，只留一句「這條路試過，為什麼失敗」</strong>。留這一句，是因為什麼都不留，下一次可能又走進同一條路（這一句是本文的判斷，Recovery-Bench 沒有量過只留一句的做法）。</p>
               <p>Checkpoint 可以用 git 存：驗證過就 commit，一個 commit 就是一個 checkpoint。Claude Code 自己也有一套： <code>/rewind</code> 能同時退 code 和對話，它退回去的地方也叫 checkpoint（<a href="https://code.claude.com/docs/en/checkpointing" target="_blank" rel="noopener">2026-12 的官方文件</a>）。但它是你一送出 prompt 就存，沒有驗證過。兩種比起來：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>比什麼</th><th>用 <code>/rewind</code> 退</th><th>用 <code>git</code> 退</th></tr></thead>
@@ -630,7 +633,7 @@ $ pytest -q                                          # 下一段做完，測試�
 FAILED tests/test_parser.py::test_nested
 $ git reset --hard a1b2c3d                           # 退回驗證過的版本，重做這一段</code></pre></figure>
               <p id="i3-3"><b>回不去的動作。</b>Checkpoint 只退得了自己的檔案。付款、刪資料、對外發信，<strong>退不回來，也不能靠重試，要在發生之前把關</strong>。做法是由 harness 在執行前比對 allowlist（事先列好、可以自動執行的動作清單），不在清單上的就請人確認（How Claude Code Works〈<a href="l02.html#i4">權限</a>〉）；或把環境切開，讓 agent 碰不到正式環境。<a href="https://www.theregister.com/2025/07/22/replit_saastr_response/" target="_blank" rel="noopener">Replit 2025 年的事故</a>是例子。Replit 是線上寫程式的平台，有一個客戶說，它的 agent 在 code freeze（宣布暫停一切改動）期間，刪了他正式環境的資料庫；Replit 事後把開發和正式環境的資料庫自動分開（單一案例，經過是那個客戶一方的說法）。</p>
-              <p id="i3-4"><b>把長任務切成短 session。</b><a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Anthropic 2025 年的長時間 harness</a>把前面幾件事接在一起。它的一段就是一個 session：從空的 context 開始，只做一個 feature，驗證過就 commit，再把進度寫回檔案。貴的驗證放在段尾，便宜的檢查照樣每步跑。</p>
+              <p id="i3-4"><b>把長任務切成短 session。</b><a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Anthropic 2025 年的長時間 harness</a>把前面幾件事接在一起。它的一段就是一個 session：從空的 context 開始，只做一個 feature，驗證過就 commit，再把進度寫回檔案。貴的驗證放在段尾；下一段開工前再跑一次基本的測試，確認接手的版本沒壞。便宜的檢查照樣可以每步跑（本文的建議）。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 324" role="img" aria-label="一個 session 只做一個 feature，驗證過才存。三個 session 依序排開，每個 session 開始時 context 都是空的。每個 session 的步驟是：讀狀態、挑一個 feature（一次一個，每段步數少）、實作、端對端驗證（黃，錯誤攔在這一段裡，不帶到下一段）、commit（青，驗證過才存 checkpoint）。圖只畫段尾這一次驗證。下方藍色是跨 session 保存的狀態：feature_list.json（先把每個 feature 標成沒過，驗證過才改成通過）、progress.txt、git log。每個 session 開始時從這裡讀，結束時寫回。Session 之間有紅色虛線，標示 context 清空。">
@@ -697,15 +700,15 @@ $ git reset --hard a1b2c3d                           # 退回驗證過的版本�
               <p>切成短 session 這個做法會過時。同一家公司 2026 年寫道，<a href="https://anthropic.com/engineering/harness-design-long-running-apps" target="_blank" rel="noopener">harness 的每個元件都是對 model 能力的假設</a>。他們當初讓每個 session 從空的 context 開始，是因為較早用的 Sonnet 4.5 接近 context 上限時會提早收尾；換到 Opus 4.5 之後這個行為大致消失，他們就不再定期清空，只靠壓縮對話（Context Management〈<a href="l04.html#i5-4">Compaction</a>〉）。所以要不要照圖切，看你用的 model：它接近上限時還會提早收尾，就照圖切；不會，一個 session 可以接著做好幾個 feature。</p>
               <p>有兩件事換了 model 也照做，因為它們防的是錯誤往下傳，不是 context 快滿（本文的判斷）：<strong>每做完一個 feature 就驗證，過了才 commit</strong>；失敗退回時，context 也一起退。</p>
               <p>圖裡的 progress.txt 是寫給下一個 session 讀的。這種跨 session 留下來、之後再讀回 context 的東西就是 memory，〈<a href="l06b.html#i1">Agent Memory</a>〉講它會出什麼錯。你自己用 agent 跑長任務時怎麼驗證它，在 Multi-agent Workflows〈<a href="l03.html#i4">Verification</a>〉。</p>
-              <p id="i3-5"><b>上限：一直錯的時候什麼時候停。</b>Agent 很少自己停。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure as a Process</a> 量到，失敗的 run 裡只有 18% 在錯誤已經救不回來之後很快停下，其他的繼續做下去，所以<strong>上限要從外面加</strong>。</p>
-              <p>多久算太久？同一篇量了一次修復從出錯到修好或放棄要幾步：修好的中位數 5 步，沒修好的中位數 12 步。所以從出錯算起，過了 5 步還沒修好，就比典型的修好慢；拖到十幾步，已經是沒修好那一組的典型長度，這時就該停（本文的判斷；論文沒有給修好和沒修好各佔多少）。上限有四種：</p>
+              <p id="i3-5"><b>上限：一直錯的時候什麼時候停。</b>Agent 很少自己停。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure is a Process</a> 量到，失敗的 run 裡，agent 不再回頭修錯之後，只有 18% 很快停下，其他的繼續做下去，所以<strong>上限要從外面加</strong>。</p>
+              <p>多久算太久？同一篇量了成功的 run 走偏之後幾步才走回來：每個 run 拖最久的那一次，中位數 5 步，91% 在 20 步內。所以從出錯算起，過了 5 步還沒修好，就比典型的修好慢；過了 20 步，成功的 run 很少拖這麼久，這時就該停（門檻是本文的判斷）。上限有四種：</p>
               <div class="table-wrap"><table>
-                <thead><tr><th>上限</th><th>擋什麼</th><th>在 Claude Code 裡（<a href="https://code.claude.com/docs/en/cli-reference" target="_blank" rel="noopener">2026-11 的官方文件</a>）</th></tr></thead>
+                <thead><tr><th>上限</th><th>擋什麼</th><th>在 Claude Code 裡（<a href="https://code.claude.com/docs/en/cli-reference" target="_blank" rel="noopener">2026-12 的官方文件</a>）</th></tr></thead>
                 <tbody>
                   <tr><td><b>步數</b></td><td>繞圈：在幾個做法之間來回改，怎麼改都修不好</td><td><code>--max-turns</code>，只在 <code>-p</code>（非互動模式：一次給完 prompt 就跑）有效，到上限就回報錯誤；subagent 用 <a href="https://code.claude.com/docs/en/sub-agents" target="_blank" rel="noopener"><code>maxTurns</code></a>，到上限時輸出標成 partial</td></tr>
                   <tr><td><b>花費</b></td><td>帳單</td><td><code>--max-budget-usd</code>，一樣只在 <code>-p</code> 有效，subagent 的花費也算；<strong>是估計值，可能超過，要留餘裕</strong></td></tr>
-                  <tr><td><b>時間</b></td><td>卡住</td><td>CLI 沒有對應的 flag，用系統的 <code>timeout</code> 指令</td></tr>
-                  <tr><td><b>沒有進展</b></td><td>空轉：一直在跑，卻沒有改檔、也沒有新通過的測試</td><td>CLI 沒有對應的 flag，自己寫一支 PostToolUse hook（每次 tool 跑完都會執行的 script，Extending Claude Code〈<a href="l02b.html#i2">hook</a>〉）。它每次在一個檔案裡記一行：這一步有沒有改檔、有沒有新通過的測試（從 hook 收到的 tool 輸出判斷）。最後 8 行都是「沒有」，就在 stdout 印出 <code>{"continue": false}</code>，Claude Code 讀到就停下 agent（8 是本文取的值）</td></tr>
+                  <tr><td><b>時間</b></td><td>卡住</td><td>CLI 沒有對應的 flag，用系統的 <code>timeout</code> 指令（macOS 要先裝 coreutils）</td></tr>
+                  <tr><td><b>沒有進展</b></td><td>空轉：一直在跑，卻沒有改檔、也沒有新通過的測試</td><td>CLI 沒有對應的 flag，自己寫一支 hook（Extending Claude Code〈<a href="l02b.html#i2">hook</a>〉），同時登記到 PostToolUse（tool 成功後執行）和 PostToolUseFailure（tool 失敗後執行，測試沒過走這裡）。它每次在一個檔案裡記一行：這一步有沒有改檔、有沒有新通過的測試（從 hook 收到的 tool 輸出判斷）。最後 8 行都是「沒有」，就在 stdout 印出 <code>{"continue": false}</code>，Claude Code 讀到就停下 agent（8 是本文取的值，數的是連續沒進展的步數，和上面從出錯算起的 20 步不同）</td></tr>
                 </tbody>
               </table></div>
               <p>這四種上限，加上第 2 章的重試，都是 SRE（site reliability engineering，Google 提出的服務維運方法）處理「下游會失敗」的老習慣，例如等太久就放棄、連續失敗就先斷開（<a class="tm" href="#n-sre">查閱</a>）。差別是服務的失敗大多能偵測，agent 的失敗常常安靜，上限只在它錯很久之後才停下它，所以第 2 章的檢查排在前面。Subagent 最多往下派幾層、一次派幾個，在 Multi-agent Architecture〈<a href="l05.html#i4-3">派工</a>〉，上限設多少在 Cost Levers &amp; Latency〈<a href="l08e.html#i3-2">上限</a>〉。</p>
@@ -775,11 +778,11 @@ $ git reset --hard a1b2c3d                           # 退回驗證過的版本�
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Harness 與 tool：五層裡的這兩層是什麼</span></summary>
                 <div class="gloss-body prose">
                   <p>Harness 是包在 model 外面的那層程式，例如 Claude Code 這個 CLI：它組 context 送進 model、讀 model 的回覆、執行 model 要的 tool call、把結果放回 context。Tool 是 harness 給 model 的動作：讀檔、grep、edit、跑 shell。Model 只輸出一段 JSON 說要呼叫哪個，執行的是 harness。</p>
-                  <p>這兩層出錯，agent 拿到的資訊都不完整。Harness 為了騰出 context，會砍掉最舊的幾輪對話，或把太長的 tool 輸出砍短，錯誤訊息跟著不見，叫 context 截斷。Tool 失敗了卻回一個看起來正常的結果，叫靜默失敗；tool 自己只回前 100 行，也是 tool 這一層的錯（〈查閱〉的表）。所以<strong>看到輸出少了一截，先問是誰砍的</strong>：harness 組 context 時砍的，修 harness；tool 自己砍的，修 tool。Tool Design〈<a href="l04b.html#i1">Tool 設計</a>〉講怎麼修這兩層。</p>
+                  <p>這兩層出錯，很常見的一種是 agent 拿到的資訊不完整。Harness 為了騰出 context，會砍掉最舊的幾輪對話，或把太長的 tool 輸出砍短，錯誤訊息跟著不見，叫 context 截斷。Tool 失敗了卻回一個看起來正常的結果，叫靜默失敗；tool 自己只回前 100 行，也是 tool 這一層的錯（〈查閱〉的表）。所以<strong>看到輸出少了一截，先問是誰砍的</strong>：harness 組 context 時砍的，修 harness；tool 自己砍的，修 tool。Tool Design〈<a href="l04b.html#i1">Tool 設計</a>〉講怎麼修這兩層。</p>
                 </div>
               </details>
               <p>五種情況有一個共同點：agent 都沒有報錯，照樣往下做。這是它和程式 crash 最大的差別，所以<strong>不能等錯誤訊息，要自己去找</strong>。</p>
-              <p id="i4-1"><b>先找第一個出錯的步驟，在那一層修。</b>這就是業界說的 root cause analysis。拿到一個失敗的 run，從頭讀 trajectory，每一步都問：這一步回報的，和實際發生的，對得上嗎？第一個對不上的，就是要查的步驟：</p>
+              <p id="i4-1"><b>先找第一個出錯的步驟，在那一層修。</b>這就是業界說的 root cause analysis。拿到一個失敗的 run，從頭讀 trajectory，每一步都問：這一步回報的，和實際發生的，對得上嗎？第一個對不上、後來也沒修回來的，就是要查的步驟：</p>
               <figure class="file"><figcaption>trajectory 節錄：第一個出錯的步驟在 tool</figcaption><pre><code class="lang-text">step 11  model: run ./run_tests.sh
 step 12  tool:  exit 0, stdout: ""                ← 第一個對不上：手動重跑才看到，腳本一個測試都沒找到，卻回 0
 step 13  model: "All tests pass."                 ← 這一步的推論是合理的，輸入是錯的
@@ -835,11 +838,11 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
               <figcaption>先找到第一個對不上的步驟（例子是上面的 step 12），再從上往下問五題，決定錯出在哪一層。問的順序是本文的整理。</figcaption>
             </figure>
               <p><strong>不要在症狀出現的地方修</strong>。同樣是 model 沒跑測試就宣布完成，任務寫了要跑，是 model 沒照做；任務根本沒寫怎樣算完成，來源就是規格。後面這一種，在這次對話裡補一句「記得跑測試」只救這一個 run，下一個任務照樣沒寫，就會再犯。修在來源，是把完成的定義寫進每個任務都會帶到的地方，例如任務範本，或 CLAUDE.md（Claude Code 每個 session 都會載入的專案說明檔）。</p>
-              <p>換更強的 model，也只處理其中一層。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure as a Process</a> 把決定失敗的錯誤分類，最大的兩類是：57.9% 是 epistemic（認知的錯：agent 以為的狀態和實際不符，像第 2 章錯的前提），32.8% 是 competence（能力的錯：狀態沒看錯，事情卻做錯）。更強的 model 主要補後一類，也就是 model 那一層。前一類的來源常在 model 看到的東西：tool 回了錯的結果、context 少了資訊、環境和它以為的不同，這些要在 harness、tool、環境那幾層修（分類名照論文，中文說明與對應是本文的整理）。</p>
+              <p>換更強的 model，也只補得到一部分。<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure is a Process</a> 把決定失敗的錯誤分類，最大的兩類是：57.9% 是 epistemic（認知的錯：要的資訊手上就有，或查一下就有，agent 卻沒查、沒理會或讀錯，像第 2 章錯的前提），32.8% 是 competence（能力的錯：資訊都有，卻不會做或做錯）。更強的 model 主要補後一類（本文的推論）。前一類要從外面逼它查：動手前先確認前提，做完要拿出證據。真的被外部環境擋住的是第三類，只佔 9.4%（分類與數字照論文，中文說明是本文的整理）。</p>
               <p id="i4-2"><b>五層各一條原則。</b>具體的失敗有 26 種（<a class="tm" href="#n-fail">查閱</a>）。先記規格、harness、model、tool、環境<strong>五層各一條原則，失敗來自哪一層，就先補那一層的那一條</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="五層各一條原則。規格：把完成寫成測試，事先給驗收測試，列出什麼不能動；Claude Code 裡是任務 prompt 與 CLAUDE.md（專案裡每次都載入的說明檔）。Harness：每個 run 都有上限，也退得回去，步數、成本、時間的上限，加上 checkpoint；Claude Code 裡是 flag 與 git commit。Model：要求證據，每個主張都要證明；Claude Code 裡是 Stop hook。Tool：失敗要大聲，錯誤和空結果分開，回傳的格式寫明；Claude Code 裡是自己替 agent 寫外接的 tool（MCP tool）時回明確的錯誤。環境：固定並隔離，乾淨、釘好版本的 sandbox；Claude Code 裡是 sandbox 設定與 lockfile。">
+                <svg viewBox="0 0 720 300" role="img" aria-label="五層各一條原則。規格：把完成寫成測試，事先給驗收測試，列出什麼不能動；Claude Code 裡是任務 prompt 與 CLAUDE.md（專案裡每次都載入的說明檔）。Harness：每個 run 都有上限，也退得回去，步數、成本、時間的上限，加上 checkpoint；Claude Code 裡是 flag、系統的 timeout 指令與 git commit。Model：要求證據，每個主張都要證明；Claude Code 裡是 Stop hook。Tool：失敗要大聲，錯誤和空結果分開，回傳的格式寫明；Claude Code 裡是自己替 agent 寫外接的 tool（MCP tool）時回明確的錯誤。環境：固定並隔離，乾淨、釘好版本的 sandbox；Claude Code 裡是 dev container（把整個開發環境裝進 container）與 lockfile。">
                   <defs><marker id="l6v-prin-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6v-prin-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="150" y="18" class="dg-cb">原則與做法</text>
                   <text x="528" y="18" class="dg-cb">在 Claude Code 裡</text>
@@ -852,7 +855,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
                   <text x="26" y="110" class="dg-l">Harness</text>
                   <text x="150" y="102" class="dg-ls">每個 run 都有上限，也退得回去</text>
                   <text x="150" y="120" class="dg-c">步數、成本、時間的上限；checkpoint</text>
-                  <text x="528" y="110" class="dg-c">flag、git commit</text>
+                  <text x="528" y="110" class="dg-c">flag、timeout、git commit</text>
                   <rect x="14" y="136" width="692" height="46" rx="4" class="dg-n-a"/>
                   <text x="26" y="164" class="dg-l">Model</text>
                   <text x="150" y="156" class="dg-ls">要求證據</text>
@@ -867,7 +870,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
                   <text x="26" y="272" class="dg-l">Environment</text>
                   <text x="150" y="264" class="dg-ls">固定並隔離</text>
                   <text x="150" y="282" class="dg-c">釘好版本的 sandbox；flaky 先重跑</text>
-                  <text x="528" y="272" class="dg-c">sandbox、lockfile</text>
+                  <text x="528" y="272" class="dg-c">dev container、lockfile</text>
                 </svg>
               </div>
               <figcaption>「在 Claude Code 裡」那一欄是本文的整理。</figcaption>
@@ -876,7 +879,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
               <ul>
                 <li><b>把五條原則寫成量得到的 policy。</b>例如把「每個 run 都要有上限」寫成「每個 <code>claude -p</code> 指令都帶 <code>--max-turns</code>」，再用一支 script 掃 log，數出沒帶的比例。寫成這樣，才說得出團隊跑的 run 有沒有照做。</li>
                 <li><b>記錄每個 run 的 trajectory。</b>每一步的輸入、輸出、tool 結果；多個 agent 時用 Multi-agent Architecture〈<a href="l05.html#i7-4">tracing</a>〉串起來。</li>
-                <li><b>定期看失敗來自哪一層。</b>讀失敗的 trajectory，找第一個出錯的步驟，歸到五層裡的一層，再數哪一層最多，業界叫 error analysis。<strong>最多的那一層，就是下一個要補的</strong>。</li>
+                <li><b>定期看失敗來自哪一層。</b>讀失敗的 trajectory，找第一個出錯、又沒修回來的步驟，歸到五層裡的一層，再數哪一層最多，業界叫 error analysis。<strong>最多的那一層，就是下一個要補的</strong>。</li>
               </ul>
             </div>
           </div>
@@ -941,7 +944,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
                   <tr><td><b>輸出截斷</b></td><td>Log 的前 100 行</td><td>漏掉第 4,000 行的錯誤</td><td>錯誤先回；允許分頁</td></tr>
                   <tr><td><b>靜默失敗</b></td><td>exit 0、空結果</td><td>以為沒有符合的東西</td><td>把「空」和「失敗」分開</td></tr>
                   <tr><td><b>Schema 含糊</b></td><td>一個沒有時區的日期</td><td>把工作排到差了 8 小時的時間</td><td>用有型別、寫明的 schema</td></tr>
-                  <tr><td><b>不穩定的呼叫</b></td><td>第一次就 timeout</td><td>宣布服務掛了</td><td>先 retry with backoff，再下結論</td></tr>
+                  <tr><td><b>不穩定的呼叫</b></td><td>第一次就 timeout</td><td>宣布服務掛了</td><td>讀取類的先 retry with backoff，再下結論；會改動資料的先查做了沒有</td></tr>
                   <tr><td><b>誤導的錯誤訊息</b></td><td>打錯字卻回「Permission denied」</td><td>改用 sudo 重試</td><td>回精確、可行動的錯誤</td></tr>
                 </tbody>
               </table></div>
@@ -950,7 +953,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
                 <thead><tr><th>失敗</th><th>環境裡有什麼</th><th>Agent 做了什麼</th><th>修法</th></tr></thead>
                 <tbody>
                   <tr><td><b>過期的狀態</b></td><td>昨天的 cached build</td><td>在舊的程式碼上通過測試</td><td>從乾淨的 cache 重新 build</td></tr>
-                  <tr><td><b>版本不符</b></td><td>Python 3.8，不是 3.12</td><td>交出會 crash 的程式碼</td><td>用 lockfile 釘版本</td></tr>
+                  <tr><td><b>版本不符</b></td><td>Python 3.8，不是 3.12</td><td>交出會 crash 的程式碼</td><td>用 <code>.python-version</code> 釘 Python；lockfile 只釘套件</td></tr>
                   <tr><td><b>不穩定的失敗（flaky）</b></td><td>一個依當天日期計算的測試，那天剛好是 2 月 29 日；同一份程式碼換一天跑就會過</td><td>把閏年才出現的測試失敗當成自己改壞了，開始亂修</td><td>先在沒改過的版本上重跑同一個測試：一樣失敗，就不是自己改壞的。再把這種依日期、時間、網路而定的測試隔離（quarantine），不讓它決定任務成敗</td></tr>
                   <tr><td><b>網頁版面改了</b></td><td>結帳頁重新設計</td><td>按錯按鈕</td><td>動作前重新讀頁面</td></tr>
                   <tr><td><b>Rate limit</b></td><td>50 次呼叫後回 HTTP 429</td><td>Migration 做到一半停了</td><td>限速；長工作存 checkpoint</td></tr>
@@ -983,7 +986,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
         <a class="prev" href="l05.html"><span>← 上一堂 8</span>Multi-agent Architecture &amp; Communication</a>
         <a class="next" href="l07.html"><span>下一堂 10 →</span>Agent Evals: Reading Benchmarks</a>
       </nav>
-      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。標「示意」的設定檔是本文的例子；Claude Code 的細節依 2026 年 11 月的官方文件。來源：<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure as a Process</a>、<a href="https://snorkel.ai/blog/coding-agents-dont-need-to-be-perfect-they-need-to-recover/" target="_blank" rel="noopener">Snorkel 的錯誤分析</a>、<a href="https://letta.com/blog/recovery-bench" target="_blank" rel="noopener">Recovery-Bench</a>、<a href="https://arxiv.org/abs/2602.16666" target="_blank" rel="noopener">Towards a Science of AI Agent Reliability</a>、<a href="https://arxiv.org/abs/2510.20270" target="_blank" rel="noopener">ImpossibleBench</a>、<a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Effective harnesses for long-running agents</a>、<a href="https://anthropic.com/engineering/harness-design-long-running-apps" target="_blank" rel="noopener">Harness design for long-running apps</a>、<a href="https://www.theregister.com/2025/07/22/replit_saastr_response/" target="_blank" rel="noopener">The Register 的 Replit 報導</a></p>
+      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。標「示意」的設定檔是本文的例子；Claude Code 的細節依 2026 年 11 月的官方文件。來源：<a href="https://arxiv.org/pdf/2607.09510" target="_blank" rel="noopener">Failure is a Process</a>、<a href="https://snorkel.ai/blog/coding-agents-dont-need-to-be-perfect-they-need-to-recover/" target="_blank" rel="noopener">Snorkel 的錯誤分析</a>、<a href="https://letta.com/blog/recovery-bench" target="_blank" rel="noopener">Recovery-Bench</a>、<a href="https://arxiv.org/abs/2602.16666" target="_blank" rel="noopener">Towards a Science of AI Agent Reliability</a>、<a href="https://arxiv.org/abs/2510.20270" target="_blank" rel="noopener">ImpossibleBench</a>、<a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Effective harnesses for long-running agents</a>、<a href="https://anthropic.com/engineering/harness-design-long-running-apps" target="_blank" rel="noopener">Harness design for long-running apps</a>、<a href="https://www.theregister.com/2025/07/22/replit_saastr_response/" target="_blank" rel="noopener">The Register 的 Replit 報導</a></p>
     </div>
   </div>
 </main>
@@ -1055,7 +1058,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k1.7",
      "type": "limit",
-     "t": "每一步有多準由 model 和任務決定，寫 harness 的人改變不了多少，所以長任務不能靠每一步都對。",
+     "t": "每一步有多準主要由 model 和任務決定，harness 把 model 看到的資訊整理好，只能讓它準一點，所以長任務不能靠每一步都對。",
      "at": [
       "#i1 ¶3"
      ]
@@ -1103,7 +1106,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k2.5",
      "type": "evidence",
-     "t": "支持「一步錯不等於失敗」的兩份資料（Failure as a Process、Snorkel）都是觀察，不是對照實驗。",
+     "t": "支持「一步錯不等於失敗」的兩份資料（Failure is a Process、Snorkel）都是觀察，不是對照實驗。",
      "at": [
       "#i1 ¶5",
       "#i1 ¶6"
@@ -1112,7 +1115,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k2.6",
      "type": "claim",
-     "t": "各步並不獨立：沒攔下來的錯會往後傳、越晚越難修；讓 agent 從失敗 run 留下的環境接手，同一批 model 的平均成功率從 26.3% 掉到 11.2%。",
+     "t": "各步並不獨立：沒攔下來的錯會往後傳、越晚越難修；讓 agent 接手失敗的 run，拿到它留下的環境和動作紀錄，同一批 model 的平均成功率從 26.3% 掉到 11.2%。",
      "at": [
       "#i1 ¶9"
      ]
@@ -1147,7 +1150,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k2.10",
      "type": "evidence",
-     "t": "Failure as a Process 看了 Terminal-Bench 上 1,794 條 trajectory：成功的 run 有 71% 途中碰過至少一個錯。",
+     "t": "Failure is a Process 看了 Terminal-Bench 上 1,794 條 trajectory：成功的 run 有 71% 途中碰過至少一個錯。",
      "at": [
       "#i1 ¶5"
      ]
@@ -1163,7 +1166,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k2.12",
      "type": "evidence",
-     "t": "Recovery-Bench：從失敗的 run 留下的環境接手，同一批 model 的平均成功率從 26.3% 掉到 11.2%。",
+     "t": "Recovery-Bench：接手失敗的 run，拿到它留下的環境和動作紀錄，同一批 model 的平均成功率從 26.3% 掉到 11.2%。",
      "at": [
       "#i1 ¶9"
      ]
@@ -1317,7 +1320,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k5.2",
      "type": "misconception",
-     "t": "model 說「應該會過了」不是檢查：它沒有發出 tool call，就沒有任何輸出能證明測試過了；量測裡約四分之一的失敗 run 也宣稱自己成功，所以它說成功不能當證據，要拿 tool 的輸出當證據。",
+     "t": "model 說「應該會過了」不是檢查：它沒有發出 tool call，就沒有任何輸出能證明測試過了；量測裡約四分之一的失敗 run 還拿編造的證據宣稱自己成功，所以它說成功不能當證據，要看 tool 的輸出，不是 model 貼的字。",
      "at": [
       "#i2 表1 列1 ‹為什麼抓不到›",
       "#i2 表1 列1 ‹換成›"
@@ -1334,7 +1337,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k5.4",
      "type": "mechanism",
-     "t": "改成另開一個 agent 當 reviewer，不給它作者的 context、只給 diff；model 可以是同一個，因為讀不到作者的理由，理由就說服不了它。",
+     "t": "改成另開一個 agent 當 reviewer，不給它作者的 context，讓它從 diff 開始看、對照任務的要求；model 可以是同一個，因為它讀不到作者的理由，但它還是偏寬鬆，要另外交代它從嚴。",
      "at": [
       "#i2 表1 列2 ‹換成›"
      ]
@@ -1410,7 +1413,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k5.13",
      "type": "claim",
-     "t": "寫給 agent 的任務 prompt 可以把「完成」寫成證據：指定要通過的測試指令並要它貼出指令和輸出、不准改 tests/ 底下的檔案、改不動就停下來說卡在哪。",
+     "t": "寫給 agent 的任務 prompt 可以把「完成」寫成證據：指定要通過的測試指令，要它貼出指令和輸出，並說明你會自己再跑一次（貼的可能是編的）、不准改 tests/ 底下的檔案、改不動就停下來說卡在哪。",
      "at": [
       "#i2 code2 說明",
       "#i2 code2 內容"
@@ -1419,7 +1422,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k5.14",
      "type": "evidence",
-     "t": "Failure as a Process 量到 26% 的失敗 run 宣稱自己成功。",
+     "t": "Failure is a Process 量到 26% 的失敗 run 拿編造的證據宣稱自己成功。",
      "at": [
       "#i2 表1 列1"
      ]
@@ -1451,8 +1454,9 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k6.2",
      "type": "misconception",
-     "t": "等症狀出現再修多半來不及：失敗 run 的典型值是決定失敗的錯誤（decisive error）在第 7 步、約第 12 步就救不回來（lock-in）、約第 16 步才出現第一個看得到的症狀，中間錯誤已經發生卻看不到。",
+     "t": "不能等症狀出現才查：失敗 run 的典型值是決定失敗的錯誤（decisive error）在第 7 步、約第 12 步起 agent 就不再回頭改它（abandonment）、約第 16 步才出現第一個看得到的症狀。不再回頭時任務多半還有救（約 85%），缺的是檢查把它叫回來。",
      "at": [
+      "#i2 ¶7",
       "#i2 圖5 內容",
       "#i2 圖5 說明"
      ]
@@ -1476,7 +1480,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k6.5",
      "type": "misconception",
-     "t": "tool 沒有回錯誤訊息不等於成功：案例中 agent cd 進不存在的目錄、拿到空的輸出，把「沒有錯誤」讀成「成功」，之後 21 步都在錯的目錄裡白做，而且要退回去。",
+     "t": "tool 沒有回錯誤訊息不等於成功：案例中 agent 的 cd 沒有成功、拿到空的輸出，把「沒有錯誤」讀成「成功」，之後 21 步都在錯的目錄裡白做，而且要退回去。",
      "at": [
       "#i2 ¶8"
      ]
@@ -1501,7 +1505,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k6.8",
      "type": "evidence",
-     "t": "Failure as a Process 在失敗的 run 上量到的典型值：決定失敗的錯誤在第 7 步，約第 12 步救不回來，約第 16 步才出現第一個看得到的症狀，run 在第 27 步結束；30.7% 的失敗 run 有錯的前提。",
+     "t": "Failure is a Process 在失敗的 run 上量到的典型值：決定失敗的錯誤在第 7 步，約第 12 步起 agent 不再回頭改它，約第 16 步才出現第一個看得到的症狀（只算有症狀的 run），run 在第 27 步結束；30.7% 的失敗 run 有錯的前提。",
      "at": [
       "#i2 圖5 內容",
       "#i2 圖5 說明",
@@ -1526,7 +1530,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k7.2",
      "type": "mechanism",
-     "t": "hook 是你寫好、登記在設定檔裡的 script，由 harness 在固定的時間點執行，不經過 model 的判斷，所以 model 繞不過去。",
+     "t": "hook 是你寫好、登記在設定檔裡的 script，由 harness 在固定的時間點執行，不經過 model 的判斷，所以 model 跳不過它。",
      "at": [
       "#i2 ¶9"
      ]
@@ -1705,7 +1709,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k9.3",
      "type": "mechanism",
-     "t": "Recovery-Bench 比了三種接手方式（只給失敗後的環境、環境加動作摘要、環境加完整動作歷史），帶完整歷史的最差，因為錯的推理會繼續帶偏下一次。",
+     "t": "Recovery-Bench 比了三種接手方式（只給失敗後的環境、環境加動作摘要、環境加完整動作歷史），帶的歷史越多表現越差，因為錯的推理會繼續帶偏下一次。",
      "at": [
       "#i3 ¶13"
      ]
@@ -1828,7 +1832,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k11.1",
      "type": "claim",
-     "t": "Anthropic 的長時間 harness 把長任務切成短 session：每個 session 從新的 context 開始，做一個 feature，驗證過就 commit，再把進度寫回檔案。",
+     "t": "Anthropic 的長時間 harness 把長任務切成短 session：每個 session 從新的 context 開始，先確認接手的版本沒壞，再做一個 feature，驗證過就 commit，再把進度寫回檔案。",
      "at": [
       "#i3 ¶17",
       "#i3 圖5 內容"
@@ -1912,7 +1916,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k12.1",
      "type": "claim",
-     "t": "agent 很少自己停：失敗的 run 裡只有 18% 在錯誤已經救不回來之後很快停下，其他的繼續做，所以上限要從外面加。",
+     "t": "agent 很少自己停：失敗的 run 裡，agent 不再回頭修錯之後，只有 18% 很快停下，其他的繼續做，所以上限要從外面加。",
      "at": [
       "#i3 ¶21"
      ]
@@ -1920,7 +1924,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k12.2",
      "type": "mechanism",
-     "t": "一次修復修好的中位數是 5 步、沒修好的中位數是 12 步；修了遠超過 5 步還沒好，再修的價值變低，就該停（本文的判斷，論文沒給兩組的比例）。",
+     "t": "成功的 run 走偏拖最久的那一次，中位數 5 步走回來，91% 在 20 步內；從出錯算起過了 20 步還沒修好，再修的價值變低，就該停（門檻是本文的判斷）。",
      "at": [
       "#i3 ¶22"
      ]
@@ -1940,8 +1944,8 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
      "type": "limit",
      "t": "Claude Code 的 --max-turns 和 --max-budget-usd 只在 -p（非互動模式）有效；subagent 改用 maxTurns，到上限時輸出標成 partial。",
      "at": [
-      "#i3 表2 列1 ‹在 Claude Code 裡（2026-11 的官方文件）›",
-      "#i3 表2 列2 ‹在 Claude Code 裡（2026-11 的官方文件）›"
+      "#i3 表2 列1 ‹在 Claude Code 裡（2026-12 的官方文件）›",
+      "#i3 表2 列2 ‹在 Claude Code 裡（2026-12 的官方文件）›"
      ]
     },
     {
@@ -1949,24 +1953,24 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
      "type": "limit",
      "t": "花費上限是估計值，可能超過，要留餘裕；subagent 的花費也算在內。",
      "at": [
-      "#i3 表2 列2 ‹在 Claude Code 裡（2026-11 的官方文件）›"
+      "#i3 表2 列2 ‹在 Claude Code 裡（2026-12 的官方文件）›"
      ]
     },
     {
      "id": "k12.6",
      "type": "limit",
-     "t": "時間和沒有進展這兩種上限，Claude Code 的 CLI 沒有對應的 flag：時間用系統的 timeout 指令，沒有進展要自己寫 PostToolUse hook。",
+     "t": "時間和沒有進展這兩種上限，Claude Code 的 CLI 沒有對應的 flag：時間用系統的 timeout 指令（macOS 要先裝 coreutils），沒有進展要自己寫 hook，同時登記到 PostToolUse 和 PostToolUseFailure。",
      "at": [
-      "#i3 表2 列3 ‹在 Claude Code 裡（2026-11 的官方文件）›",
-      "#i3 表2 列4 ‹在 Claude Code 裡（2026-11 的官方文件）›"
+      "#i3 表2 列3 ‹在 Claude Code 裡（2026-12 的官方文件）›",
+      "#i3 表2 列4 ‹在 Claude Code 裡（2026-12 的官方文件）›"
      ]
     },
     {
      "id": "k12.7",
      "type": "mechanism",
-     "t": "沒有進展的 PostToolUse hook 每次 tool 跑完記一行「這一步有沒有改檔、有沒有新通過的測試」，最後 8 行都是沒有，就在 stdout 印 {\"continue\": false} 讓 Claude Code 停下 agent；8 步是本文取的值。",
+     "t": "沒有進展的 hook 要登記到 PostToolUse（tool 成功後）和 PostToolUseFailure（tool 失敗後，測試沒過走這裡），每次 tool 跑完記一行「這一步有沒有改檔、有沒有新通過的測試」，最後 8 行都是沒有，就在 stdout 印 {\"continue\": false} 讓 Claude Code 停下 agent；8 步是本文取的值。",
      "at": [
-      "#i3 表2 列4 ‹在 Claude Code 裡（2026-11 的官方文件）›"
+      "#i3 表2 列4 ‹在 Claude Code 裡（2026-12 的官方文件）›"
      ]
     },
     {
@@ -1974,7 +1978,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
      "type": "limit",
      "t": "一直在改檔卻修不好的情況，沒有進展的 hook 擋不到，要靠步數上限。",
      "at": [
-      "#i3 表2 列4 ‹在 Claude Code 裡（2026-11 的官方文件）›"
+      "#i3 表2 列4 ‹在 Claude Code 裡（2026-12 的官方文件）›"
      ]
     },
     {
@@ -2006,7 +2010,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k12.12",
      "type": "evidence",
-     "t": "Failure as a Process：失敗的 run 裡只有 18% 在錯誤救不回來之後很快停下；修好的修復中位數 5 步，沒修好的中位數 12 步。",
+     "t": "Failure is a Process：失敗的 run 裡，agent 不再回頭修錯之後，只有 18% 很快停下；成功的 run 走偏拖最久的那一次，中位數 5 步走回來，91% 在 20 步內。",
      "at": [
       "#i3 ¶21",
       "#i3 ¶22"
@@ -2088,7 +2092,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k14.1",
      "type": "claim",
-     "t": "拿到一個失敗的 run，要從頭讀 trajectory，找第一個「輸出和輸入對不上」的步驟，並在那一步所屬的層修。",
+     "t": "拿到一個失敗的 run，要從頭讀 trajectory，找第一個「輸出和輸入對不上」、後來也沒修回來的步驟，並在那一步所屬的層修。",
      "at": [
       "#i4 ¶3"
      ]
@@ -2137,7 +2141,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k14.7",
      "type": "limit",
-     "t": "換更強的 model 只處理其中一層：它主要補 competence（狀態沒看錯、事情卻做錯）這一類錯。",
+     "t": "換更強的 model 只補得到一部分：它主要補 competence（資訊都有，卻不會做或做錯）這一類錯（本文的推論）。",
      "at": [
       "#i4 ¶5"
      ]
@@ -2145,7 +2149,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k14.8",
      "type": "claim",
-     "t": "Failure as a Process 把決定失敗的錯誤分成 epistemic（agent 以為的狀態和實際不符，57.9%）與 competence（狀態沒看錯卻做錯，32.8%），認知的錯佔多數。",
+     "t": "Failure is a Process 把決定失敗的錯誤分類，最大的兩類是 epistemic（要的資訊手上就有或查一下就有，卻沒查、沒理會或讀錯，57.9%）與 competence（資訊都有，卻不會做或做錯，32.8%），認知的錯佔多數；真的被外部環境擋住的只佔 9.4%。",
      "at": [
       "#i4 ¶5"
      ]
@@ -2153,7 +2157,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k14.9",
      "type": "mechanism",
-     "t": "Epistemic 錯的來源常在 model 看到的東西：tool 回了錯的結果、context 少了資訊、環境和它以為的不同，所以要在 harness、tool、環境那幾層修，而不是換 model。",
+     "t": "Epistemic 的錯，要的資訊 agent 手上就有或查一下就有，所以換 model 不一定補得到，要從外面逼它查：動手前先確認前提，做完要拿出證據。",
      "at": [
       "#i4 ¶5"
      ]
@@ -2161,7 +2165,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k14.10",
      "type": "evidence",
-     "t": "Failure as a Process：決定失敗的錯誤裡 57.9% 是 epistemic、32.8% 是 competence。",
+     "t": "Failure is a Process：決定失敗的錯誤裡 57.9% 是 epistemic、32.8% 是 competence。",
      "at": [
       "#i4"
      ]
@@ -2192,7 +2196,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k15.3",
      "type": "claim",
-     "t": "Harness 層的原則是每個 run 都有上限（步數、成本、時間），再加上 checkpoint；在 Claude Code 裡是 flag 與 git commit。",
+     "t": "Harness 層的原則是每個 run 都有上限（步數、成本、時間），再加上 checkpoint；在 Claude Code 裡是 flag、系統的 timeout 指令與 git commit。",
      "at": [
       "#i4 圖4 內容"
      ]
@@ -2216,7 +2220,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     {
      "id": "k15.6",
      "type": "claim",
-     "t": "環境層的原則是固定並隔離：用乾淨、釘好版本的 sandbox；在 Claude Code 裡是 sandbox 設定與 lockfile。",
+     "t": "環境層的原則是固定並隔離：用乾淨、釘好版本的 sandbox；在 Claude Code 裡是 dev container（把整個開發環境裝進 container）與 lockfile。",
      "at": [
       "#i4 圖4 內容"
      ]
@@ -2305,19 +2309,19 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "choices": [
     {
      "t": "每一步的準度會越跑越低，harness 留不住一開始的準度",
-     "why": "本文的算式裡每一步一樣準，沒有越跑越低。理由是每一步有多準由 model 和任務決定，寫 harness 的人改變不了多少。"
+     "why": "本文的算式裡每一步一樣準，沒有越跑越低。理由是每一步有多準主要由 model 和任務決定，harness 只能讓它準一點。"
     },
     {
      "t": "harness 調得動每一步的準度，只是要調到夠高太花成本",
-     "why": "成本不是主要的障礙：每一步有多準由 model 和任務決定，harness 花再多力氣也改變不了多少。"
+     "why": "成本不是主要的障礙：動作是 model 選的，harness 把資訊整理好，只能讓它準一點，花再多成本也調不到夠高。"
     },
     {
-     "t": "每一步多準主要看 model 和任務，harness 幫不了多少",
+     "t": "每一步多準主要看 model 和任務，harness 只能補一點",
      "ok": true
     }
    ],
    "key": [
-    "每一步有多準由 model 和任務決定，寫 harness 的人改變不了多少。所以長任務不能靠每一步都對，要從別的地方下手。"
+    "每一步有多準主要由 model 和任務決定，harness 把 model 看到的資訊整理好，只能讓它準一點。所以長任務不能靠每一步都對，要從別的地方下手。"
    ],
    "covers": [
     "k1.7"
@@ -2457,20 +2461,20 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "q": "有一份量測逐步標註了真實 agent 的 trajectory（一趟執行的完整紀錄）。從成功的 run 來看，真實的 run 和 pⁿ 算的比起來如何？",
    "choices": [
     {
-     "t": "比算式好：成功的 run 多半途中碰過錯，抓到重做後才成功",
+     "t": "比算式好：成功的 run 多半途中碰過錯，補救回來才成功",
      "ok": true
     },
     {
      "t": "比算式差：成功的 run 多半途中錯了沒被發現，只是碰巧",
-     "why": "不是碰巧：成功的 run 有 71% 途中碰過至少一個錯，是被抓到、重做之後才成功；只有 29% 一路沒出錯。一步錯不等於整趟失敗，這一點真實比算式好。"
+     "why": "不是碰巧：成功的 run 有 71% 途中碰過至少一個錯，是後來補救回來才成功；只有 29% 一路沒出錯。一步錯不等於整趟失敗，這一點真實比算式好。"
     },
     {
      "t": "和算式差不多：成功的 run 多半從頭到尾一路沒出過錯",
-     "why": "一路沒出錯的只佔成功 run 的 29%；另外 71% 途中碰過錯，被抓到、重做後成功。這一點真實比算式好。"
+     "why": "一路沒出錯的只佔成功 run 的 29%；另外 71% 途中碰過錯，後來補救回來。這一點真實比算式好。"
     }
    ],
    "key": [
-    "pⁿ 的第一個前提「一步錯，整個 run 就失敗」不成立，真實比算式好：Terminal-Bench 上 21 個系統、1,794 條 trajectory 裡，成功的 run 有 71% 途中碰過至少一個錯，只有 29% 一路沒出錯（Failure as a Process，UCL 與南京大學，2026-07）。"
+    "pⁿ 的第一個前提「一步錯，整個 run 就失敗」不成立，真實比算式好：Terminal-Bench 上 21 個系統、1,794 條 trajectory 裡，成功的 run 有 71% 途中碰過至少一個錯，只有 29% 一路沒出錯（Failure is a Process，UCL 與南京大學，2026-07，2026-12 改版）。"
    ],
    "covers": [
     "k2.1",
@@ -2483,23 +2487,23 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k2b",
    "ks": "k2",
    "kind": "choice",
-   "q": "讓 agent 從之前失敗的 run 留下的環境接手，再量一次成功率。這份量測讓真實的 run 和 pⁿ 算的比起來如何？",
+   "q": "讓 agent 接手之前失敗的 run，拿到它留下的環境和動作紀錄，再量一次成功率。從這份量測看，真實的 run 和 pⁿ 算的比起來如何？",
    "choices": [
     {
      "t": "比算式好：前一個 run 已經做了一部分，接手的成功率反而變高",
-     "why": "量測正好相反：從失敗的 run 留下的環境接手，同一批 model 的平均成功率從 26.3% 掉到 11.2%。沒攔下來的錯會往後傳，越晚越難修。"
+     "why": "量測正好相反：接手失敗的 run，同一批 model 的平均成功率從 26.3% 掉到 11.2%。沒攔下來的錯會往後傳，越晚越難修。"
     },
     {
-     "t": "和算式差不多：環境是誰留下的，對 model 的成功率影響不大",
+     "t": "和算式差不多：前面是誰做的，對 model 的成功率影響不大",
      "why": "影響很大：同一批 model 的平均成功率從 26.3% 掉到 11.2%。前面沒攔下來的錯會拖累後面，各步並不獨立。"
     },
     {
-     "t": "比算式差：從那種環境接手，同一批 model 的成功率明顯變低",
+     "t": "比算式差：接手別人失敗的 run，同一批 model 的成功率明顯變低",
      "ok": true
     }
    ],
    "key": [
-    "pⁿ 的第二個前提「各步的成敗互相獨立」不成立，真實比算式差：沒攔下來的錯會往後傳、越晚越難修。從之前失敗的 run 留下的環境接手，同一批 model 的平均成功率從 26.3% 掉到 11.2%（Recovery-Bench，Letta，2025-08）。"
+    "pⁿ 的第二個前提「各步的成敗互相獨立」不成立，真實比算式差：沒攔下來的錯會往後傳、越晚越難修。接手之前失敗的 run，拿到它留下的環境和動作紀錄，同一批 model 的平均成功率從 26.3% 掉到 11.2%（Recovery-Bench，Letta，2025-08）。"
    ],
    "covers": [
     "k2.1",
@@ -2876,7 +2880,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
      "why": "Model 強不強不是關鍵；完整的對話歷史裡有作者每一步的理由，一樣會說服評分的它。"
     },
     {
-     "t": "另開一個同樣的 model，只給它 diff 去評",
+     "t": "另開一個同樣的 model，給它 diff 和任務要求去評",
      "ok": true
     },
     {
@@ -2885,7 +2889,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "另開一個 agent 當 reviewer，不給它作者的 context，只給 diff。Model 可以是同一個：它讀不到作者的理由，理由就說服不了它。"
+    "另開一個 agent 當 reviewer，不給它作者的 context，讓它從 diff 開始看、對照任務的要求。Model 可以是同一個，因為它讀不到作者的理由；但它還是偏寬鬆，要另外交代它從嚴。"
    ],
    "covers": [
     "k5.3",
@@ -2922,7 +2926,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k5c",
    "ks": "k5",
    "kind": "choice",
-   "q": "一份量測裡，失敗的 run 約有四分之一宣稱自己成功。這對「拿 model 自己說的話當檢查」代表什麼？",
+   "q": "一份量測裡，失敗的 run 約有四分之一拿編造的證據，宣稱自己成功。這對「拿 model 自己說的話當檢查」代表什麼？",
    "choices": [
     {
      "t": "多半還可信：四分之三的失敗 run 沒有這樣說",
@@ -2938,7 +2942,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "Model 說「應該會過了」不算檢查：它沒有發出 tool call，沒有任何輸出能證明測試過了。失敗的 run 也常這樣說（Failure as a Process 量到 26%），所以要拿 tool 的輸出當證據。"
+    "Model 說「應該會過了」不算檢查：它沒有發出 tool call，沒有任何輸出能證明測試過了。失敗的 run 有 26% 還拿編造的證據宣稱成功（Failure is a Process），所以要看 tool 的輸出，不是 model 貼的字。"
    ],
    "covers": [
     "k5.2"
@@ -2961,7 +2965,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     },
     {
      "t": "請它貼出測試指令和完整的輸出，逐行核對過才採信結果",
-     "why": "輸出只能證明測試真的跑過、真的變綠。測試可以改時，變綠的可能是被改過的測試，通過不代表做對。要先把測試設成 read-only，再 review diff。"
+     "why": "輸出就算是真的，也只能證明測試跑過、變綠了。測試可以改時，變綠的可能是被改過的測試，通過不代表做對。要先把測試設成 read-only，再 review diff。"
     }
    ],
    "key": [
@@ -3087,7 +3091,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "kind": "apply",
    "q": "你要 agent 修一個退款的 bug：tests/billing/test_refund.py::test_partial_refund 目前失敗。任務 prompt 裡，「完成的定義」要怎麼寫，agent 才得拿出證據？還要加哪兩條限制？",
    "key": [
-    "完成的定義寫成證據：指定的測試指令（例如 pytest tests/billing -q）全部通過，並把指令和輸出貼出來",
+    "完成的定義寫成證據：指定的測試指令（例如 pytest tests/billing -q）全部通過，把指令和輸出貼出來；貼的可能是編的，所以說明你會自己再跑一次",
     "不准改 tests/ 底下的檔案",
     "改不動就停下來，說明卡在哪裡"
    ],
@@ -3099,23 +3103,23 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k6a",
    "ks": "k6",
    "kind": "choice",
-   "q": "在失敗的 run 裡，下面哪個順序是對的？（lock-in：從這一步起，就救不回來了）",
+   "q": "失敗的 run 裡，第一個看得到的症狀（例如錯誤訊息、測試沒過）約在第 16 步出現。在那之前，第 12 步過後，多半是什麼情況？",
    "choices": [
     {
-     "t": "出錯（約第 7 步）→ 看到症狀（約第 12 步）→ lock-in（約第 16 步）",
-     "why": "這正是本文要破除的直覺：以為看到症狀時還來得及救。量測是約第 12 步就救不回來，症狀要到約第 16 步才出現。"
+     "t": "Agent 還會回頭改那個錯，任務也還解得出來",
+     "why": "任務多半還解得出來，這一半對。但 agent 多半已經不再回頭改那個錯：典型值是約第 12 步起就不回頭了，症狀要到約第 16 步才出現。"
     },
     {
-     "t": "出錯和症狀幾乎同時（約第 7 步）→ lock-in（約第 16 步）",
-     "why": "錯發生的當下多半沒有症狀：agent 不報錯，症狀要晚約 9 步才出現。"
+     "t": "Agent 不再回頭改那個錯，任務也已經解不出來",
+     "why": "Agent 多半不再回頭了，這一半對。但任務還有救：重放失敗的 run，agent 不再回頭之後約 85% 仍然解得出來。"
     },
     {
-     "t": "出錯（約第 7 步）→ lock-in（約第 12 步）→ 看到症狀（約第 16 步）",
+     "t": "Agent 不再回頭改那個錯，任務卻還解得出來",
      "ok": true
     }
    ],
    "key": [
-    "決定失敗的錯約在第 7 步，約第 12 步之後就救不回來（lock-in），第一個症狀要到約第 16 步才出現。等症狀出現再修，多半來不及。"
+    "決定失敗的錯約在第 7 步，約第 12 步起 agent 就不再回頭改它，第一個症狀要到約第 16 步才出現。不再回頭時任務多半還有救（約 85%），所以要靠檢查把它叫回來，不能等症狀（Failure is a Process）。"
    ],
    "covers": [
     "k6.2"
@@ -3141,7 +3145,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "錯的前提（false premise），30.7% 的失敗 run 有它：agent 以為某件事成立就照著做，其實不成立。所以最划算的檢查，是動手之前確認前提（Failure as a Process）。"
+    "錯的前提（false premise），30.7% 的失敗 run 有它：agent 以為某件事成立就照著做，其實不成立。所以最划算的檢查，是動手之前確認前提（Failure is a Process）。"
    ],
    "covers": [
     "k6.4"
@@ -3301,11 +3305,11 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k7c",
    "ks": "k7",
    "kind": "apply",
-   "q": "你在 prompt 裡寫了「結束前一定要跑型別檢查」，可是 agent 有幾次沒跑就結束了。要保證每次都跑，該改用什麼做法？它由誰執行、在什麼時候執行？為什麼 model 繞不過去？",
+   "q": "你在 prompt 裡寫了「結束前一定要跑型別檢查」，可是 agent 有幾次沒跑就結束了。要保證每次都跑，該改用什麼做法？它由誰執行、在什麼時候執行？為什麼 model 跳不過它？",
    "key": [
     "寫在 prompt 裡的要求，model 可能照做，也可能不照做，所以不是保證。",
     "改用 Stop hook：把跑型別檢查寫成 script，登記在設定檔裡。",
-    "由 harness 在 agent 要結束時執行，不經過 model 的判斷，所以 model 繞不過去。"
+    "由 harness 在 agent 要結束時執行，不經過 model 的判斷，所以 model 跳不過它。"
    ],
    "covers": [
     "k7.1",
@@ -3545,7 +3549,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "choices": [
     {
      "t": "只給環境：沒有任何歷史，下一次容易重走同一條路",
-     "why": "量到最差的是帶完整動作歷史的那一種，只給環境並不是最差的。"
+     "why": "量到最差的是帶完整動作歷史的那一種，只給環境反而是三種裡最好的。"
     },
     {
      "t": "完整歷史：裡面錯的推理，會繼續把下一次帶偏",
@@ -3927,7 +3931,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "key": [
     "Context 是空的：第 1 個 session 的對話不會帶過來。",
     "手上只有跨 session 的狀態檔（feature_list.json、progress.txt、git log）；先讀它們，知道第 1 個 session 做完了哪個 feature。",
-    "挑一個還沒做的 feature，這個 session 只做這一個。",
+    "先跑一次基本的測試，確認接手的版本沒壞；再挑一個還沒做的 feature，這個 session 只做這一個。",
     "實作完做端對端驗證，驗證過才 commit。",
     "把進度寫回檔案，交給第 3 個 session。"
    ],
@@ -3992,10 +3996,10 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k12c",
    "ks": "k12",
    "kind": "choice",
-   "q": "錯誤已經救不回來之後，agent 會不會自己很快停下？",
+   "q": "Agent 不再回頭修那個決定失敗的錯之後，會不會自己很快停下？",
    "choices": [
     {
-     "t": "大多會停：發現救不回來，八成以上很快就停",
+     "t": "大多會停：發現修不好，八成以上很快就停",
      "why": "相反：失敗的 run 裡只有 18% 很快停下，其他的繼續做下去。"
     },
     {
@@ -4004,11 +4008,11 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     },
     {
      "t": "一半一半：停不停，看錯出在前段還是後段",
-     "why": "錯出在後段，剩下的步數本來就少，看起來會比較快結束。但那是它以為做完了，錯還留在裡面。量測裡，錯誤救不回來之後很快停下的只有 18%，離一半很遠。"
+     "why": "錯出在後段，剩下的步數本來就少，看起來會比較快結束。但那是它以為做完了，錯還留在裡面。量測裡，不再修那個錯之後很快停下的只有 18%，離一半很遠。"
     }
    ],
    "key": [
-    "失敗的 run 裡，只有 18% 在錯誤救不回來之後很快停下，其他的繼續做下去。Agent 自己不停，上限就要從外面加（Failure as a Process）。"
+    "失敗的 run 裡，agent 不再回頭修錯之後，只有 18% 很快停下，其他的繼續做下去。Agent 自己不停，上限就要從外面加（Failure is a Process）。"
    ],
    "covers": [
     "k12.1"
@@ -4018,23 +4022,23 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k12d",
    "ks": "k12",
    "kind": "choice",
-   "q": "一個錯已經修了 15 步還沒修好。從修復長度的量測看，該怎麼判斷？",
+   "q": "一個錯，從出錯算起已經修了 25 步還沒修好。從「成功的 run 走偏之後，幾步才走回來」的量測看，該怎麼判斷？",
    "choices": [
     {
-     "t": "再修一下：修復本來就常要十幾步，15 步還不算久",
-     "why": "修好的中位數只有 5 步；十幾步是沒修好的那一組（中位數 12 步）。修了遠超過 5 步還沒好，再修的價值變低。"
+     "t": "再修一下：修復本來就常要二十幾步，25 步還不算久",
+     "why": "成功的 run 就算是走偏拖最久的那一次，中位數也只要 5 步，91% 在 20 步內走回來。25 步已經比絕大多數久。"
     },
     {
-     "t": "停下來：能修好的多半幾步就好，再修的價值已經不高",
+     "t": "停下來：能修好的很少拖這麼久，再修的價值已經不高",
      "ok": true
     },
     {
      "t": "先別停：量到的只是中位數，說不準這次修不修得好",
-     "why": "論文確實沒給兩組的比例，但本文的判斷是：修了遠超過 5 步還沒好，就比典型的修好長很多，再修的價值變低，該停。"
+     "why": "不只有中位數：91% 在 20 步內就走回來了。25 步還是可能修好，但機會已經很小，繼續燒步數不划算，該停（本文的判斷）。"
     }
    ],
    "key": [
-    "一次修復從出錯算到修好或放棄：修好的中位數 5 步，沒修好的中位數 12 步。修了遠超過 5 步還沒好，再修的價值變低，就該停（本文的判斷；論文沒給兩組的比例）（Failure as a Process）。"
+    "成功的 run 走偏拖最久的那一次，中位數 5 步走回來，91% 在 20 步內（Failure is a Process）。從出錯算起過了 20 步還沒修好，再修的價值變低，就該停（門檻是本文的判斷）。"
    ],
    "covers": [
     "k12.2"
@@ -4113,7 +4117,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "時間和沒有進展這兩種上限，Claude Code 的 CLI 都沒有對應的 flag：時間用系統的 timeout 指令，沒有進展要自己寫 PostToolUse hook。"
+    "時間和沒有進展這兩種上限，Claude Code 的 CLI 都沒有對應的 flag：時間用系統的 timeout 指令（macOS 要先裝 coreutils），沒有進展要自己寫 hook，同時登記到 PostToolUse 和 PostToolUseFailure。"
    ],
    "covers": [
     "k12.6"
@@ -4175,7 +4179,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k12h",
    "ks": "k12",
    "kind": "apply",
-   "q": "你寫了一支「沒有進展」的 PostToolUse hook（每次 tool 跑完都會執行的 script）：每一步記一行「這一步有沒有改檔、有沒有新通過的測試」，最後 8 行都是沒有就停下 agent。每一步是一次 tool 呼叫。(1) 第 1 步改了檔；從第 2 步起，每一步都沒改檔、也沒有新通過的測試。hook 在哪一步跑完時停下 agent？它怎麼讓 Claude Code 停？(2) 換一種情況：agent 每一步都在改檔，但一直沒有新通過的測試。這支 hook 停得下它嗎？",
+   "q": "你寫了一支「沒有進展」的 hook，同時登記到 PostToolUse 和 PostToolUseFailure（tool 成功、失敗之後都會執行）：每一步記一行「這一步有沒有改檔、有沒有新通過的測試」，最後 8 行都是沒有就停下 agent。每一步是一次 tool 呼叫。(1) 第 1 步改了檔；從第 2 步起，每一步都沒改檔、也沒有新通過的測試。hook 在哪一步跑完時停下 agent？它怎麼讓 Claude Code 停？(2) 換一種情況：agent 每一步都在改檔，但一直沒有新通過的測試。這支 hook 停得下它嗎？",
    "key": [
     "(1) 第 9 步跑完時停：hook 每步在檔案裡記一行，第 2 到第 9 步這最後 8 行都是「沒有」。",
     "(1) hook 在 stdout 印出 {\"continue\": false}，Claude Code 讀到就停下 agent。",
@@ -4332,20 +4336,20 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "q": "換一個更強的 model，下面三種失敗，主要能減少哪一種？",
    "choices": [
     {
-     "t": "Tool 回了錯的結果，agent 照著它誤判了狀態",
-     "why": "這是認知的錯（epistemic）：agent 以為的狀態和實際不符，來源在 tool 回的結果。更強的 model 主要補的不是這一類，要在 tool 那一層修。"
+     "t": "查一下就知道的事，agent 沒查就直接動手",
+     "why": "這是認知的錯（epistemic）：資訊查得到，它沒去查。更強的 model 主要補的不是這一類，要從外面逼它查：動手前先確認前提。"
     },
     {
-     "t": "Context 少了一段資訊，agent 以為沒有這回事",
-     "why": "這也是認知的錯，來源在 model 看到的東西：context 少了資訊。要在 harness 那一層修，換 model 補不到。"
+     "t": "任務寫明的要求，agent 沒理會就交了出去",
+     "why": "這也是認知的錯：資訊就在手上，它沒理會。更強的 model 主要補的不是這一類，要它做完拿出證據。"
     },
     {
-     "t": "該有的資訊都看到了，agent 動手時卻還是做錯",
+     "t": "資訊都看懂了，agent 卻不會用那個 API",
      "ok": true
     }
    ],
    "key": [
-    "Failure as a Process 把錯誤分成 epistemic（認知的錯：agent 以為的狀態和實際不符）和 competence（能力的錯：狀態沒看錯，事情卻做錯）。更強的 model 主要補 competence；epistemic 的來源常在 model 看到的東西，要到 harness、tool、環境那幾層修。"
+    "決定失敗的錯最大的兩類是 epistemic（認知的錯：要的資訊手上就有或查一下就有，卻沒查、沒理會或讀錯）和 competence（能力的錯：資訊都有，卻不會做或做錯）（Failure is a Process）。更強的 model 主要補 competence（本文的推論）；epistemic 要從外面逼它查。"
    ],
    "covers": [
     "k14.7"
@@ -4386,11 +4390,11 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "q": "有一份量測統計了決定 agent 失敗的錯誤。它的發現是哪一個？",
    "choices": [
     {
-     "t": "多數失敗是做錯事：狀態看對了，動手卻做錯",
-     "why": "狀態看對了卻做錯，是能力的錯（competence），只佔 32.8%，是少數；多數是認知的錯（epistemic），佔 57.9%。"
+     "t": "多數失敗是能力不夠：資訊都有，卻不會做",
+     "why": "資訊都有卻不會做，是能力的錯（competence），只佔 32.8%，是少數；多數是認知的錯（epistemic），佔 57.9%。"
     },
     {
-     "t": "多數失敗是把狀態看錯了，而不是做錯事",
+     "t": "多數失敗是沒用好資訊：查得到，卻沒查",
      "ok": true
     },
     {
@@ -4399,7 +4403,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "決定失敗的錯誤裡，57.9% 是 epistemic（認知的錯：agent 以為的狀態和實際不符），32.8% 是 competence（能力的錯：狀態沒看錯，事情卻做錯）（Failure as a Process）。"
+    "決定失敗的錯誤裡，57.9% 是 epistemic（認知的錯：要的資訊手上就有或查一下就有，卻沒查、沒理會或讀錯），32.8% 是 competence（能力的錯：資訊都有，卻不會做或做錯）（Failure is a Process）。"
    ],
    "covers": [
     "k14.8"
@@ -4425,11 +4429,11 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "id": "k14g",
    "ks": "k14",
    "kind": "apply",
-   "q": "Agent 要清掉 staging（上線前測試用的環境）的測試資料。它以為環境變數指向 staging，其實指向 production（正式環境），結果刪錯了資料。依 Failure as a Process 的分類，這是哪一類錯？來源在 model 看到的哪一部分？該在哪一層修？",
+   "q": "Agent 要清掉 staging（上線前測試用的環境）的測試資料。它以為環境變數指向 staging，其實指向 production（正式環境），結果刪錯了資料。決定失敗的錯可以分成三類：epistemic（認知的錯）、competence（能力的錯）、environment（真的被外部環境擋住）。這是哪一類？為什麼不是 environment？只換更強的 model 夠不夠，該怎麼防？",
    "key": [
-    "是 epistemic（認知的錯）：agent 以為的狀態和實際不符。",
-    "來源在 model 看到的東西：環境和它以為的不同。",
-    "要在環境那一層修，不是靠換 model。"
+    "是 epistemic：環境變數指向哪裡，查一下就知道，它沒查就照自己以為的做。",
+    "不是 environment：沒有東西擋住它，指令照樣跑得成。",
+    "換更強的 model 不一定補得到；要從外面逼它查，例如刪之前先印出環境變數，確認指向 staging。"
    ],
    "covers": [
     "k14.9"
@@ -4539,7 +4543,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "Harness 層：每個 run 都有上限（步數、成本、時間），再加上 checkpoint（可以退回的狀態）；在 Claude Code 裡是 flag 與 git commit。"
+    "Harness 層：每個 run 都有上限（步數、成本、時間），再加上 checkpoint（可以退回的狀態）；在 Claude Code 裡是 flag、系統的 timeout 指令與 git commit。"
    ],
    "covers": [
     "k15.3"
@@ -4620,7 +4624,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "環境層：固定並隔離，在乾淨、釘好版本的 sandbox 裡跑。在 Claude Code 裡是 sandbox 設定與 lockfile。"
+    "環境層：固定並隔離，在乾淨、釘好版本的 sandbox 裡跑。在 Claude Code 裡是 dev container（把整個開發環境裝進 container）與 lockfile。"
    ],
    "covers": [
     "k15.6"
@@ -4802,7 +4806,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "key": [
     "第一個出錯的是第 2 步：tool 回的空輸出和實際（cd 失敗）不符，來源在 tool，不在 model；這是錯的前提，屬於 epistemic 的錯",
     "各步並不獨立：沒攔下來的錯會往後傳，後面每一步都建在錯的東西上，越晚越難修",
-    "最划算的檢查放在動手之前，確認前提（例如 git rev-parse --show-toplevel）：一個 tool call、成本固定；這次到第 23 步才看到症狀，早就救不回來"
+    "最划算的檢查放在動手之前，確認前提（例如 git rev-parse --show-toplevel）：一個 tool call、成本固定；這次到第 23 步才看到症狀，中間 21 步都白做"
    ],
    "after": "i4"
   },
@@ -4816,8 +4820,8 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "q": "團隊一直碰到「agent 說測試過了，但測試沒過」。主管提議：換一個更強的 model。這個提議為什麼不夠？該改什麼？",
    "key": [
     "讓每步更準只是三個槓桿之一，而且 Princeton 量了 15 個 model，能力進步帶來的可靠性進步很小",
-    "這個症狀是檢查抓不到：model 說「應該會過了」不算檢查，要 tool 的輸出當證據；可以另開 reviewer、只給 diff，測試設成 read-only",
-    "更強的 model 主要補 competence 的錯；這類錯常是 epistemic，來源在 tool、harness、環境或規格，要在來源那一層修"
+    "這個症狀是檢查抓不到：model 說「應該會過了」不算檢查，要 tool 的輸出當證據；可以另開 reviewer，不給它作者的 context、讓它拿 diff 對照任務的要求；測試設成 read-only",
+    "更強的 model 主要補 competence 的錯；跑一次測試就知道卻沒跑，是 epistemic，要從外面逼它拿出證據。同一個症狀也可能來自規格、harness、tool 或環境，要在來源那一層修"
    ],
    "after": "i4"
   },
@@ -4832,7 +4836,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "key": [
     "(a) 上限只決定什麼時候停，不檢查 agent 宣稱的結果；在 prompt 裡要求「先跑測試」，model 可能照做也可能不照做",
     "(a) 要保證就用 hook：Stop hook 在 agent 要結束時跑測試，沒過就回 exit 2，Claude Code 不讓它結束，並把訊息交給 model 繼續修",
-    "(b) 步數上限要等步數用完才停；要加「沒有進展」的上限：PostToolUse hook 每一步記下有沒有改檔、有沒有新通過的測試，最後 8 步都沒有就印 {\"continue\": false} 讓 agent 停下"
+    "(b) 步數上限要等步數用完才停；要加「沒有進展」的上限：寫一支 hook，登記到 PostToolUse 和 PostToolUseFailure，每一步記下有沒有改檔、有沒有新通過的測試，最後 8 步都沒有就印 {\"continue\": false} 讓 agent 停下"
    ]
   }
  ]
