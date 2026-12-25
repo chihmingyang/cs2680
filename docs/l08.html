@@ -1158,13 +1158,13 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                   <text x="608" y="268" class="dg-c">重做</text>
                 </svg>
               </div>
-              <figcaption>數字是本文假設的，換算成 base input token。</figcaption>
+              <figcaption>數字是本文假設的，換算成 base input token。重做的每一步都當作讀 40K，沒有算新結果留在 context 裡越積越多，所以 11 步是低估的。</figcaption>
             </figure>
 <p>第一條是 cache 還沒過期、摘要也夠好的情況。第二條是摘要漏了細節：agent 得多走 10 步，把壓掉的事重做一遍，重做的每一步都要讀 cache、再把新的 tool 結果寫進 cache。橫軸數的是省得到錢的步：不壓也要走，壓了之後變便宜。重做的 10 步不壓就不必走，走了沒有省到，只是多付，所以步數不算在橫軸上，錢加在「一次付的」那一邊，重做完之後要走更多步才回本。在這個例子裡，漏細節的代價比 compaction 本身還貴。</p>
-<p>另一個變化是閒置太久、cache 過期了才壓。這時產生摘要的那次 call 讀不到 cache，整段 context 要照 base input 的原價算，第一筆變成原來的 10 倍（本文假設這次 call 不再把整段寫進 cache，因為它馬上要被摘要換掉）。不過比較的對象也跟著變了：cache 過期之後就算不壓，下一步也要把整段 context 重新寫進 cache，照 cache write 收（第 3 章〈<a href="#i3-4">TTL</a>〉）。兩條路都要先付一筆大的：</p>
+<p>另一個變化是閒置太久、cache 過期了才壓。這時產生摘要的那次 call 讀不到 cache，整段 context 要照 base input 的原價算，第一筆變成原來的 10 倍（本文假設這次 call 不再把整段寫進 cache，因為它馬上要被摘要換掉）。留著的 system prompt 和 tool 定義（壓完的 40K 裡，它們佔一半）也不在 cache 裡了，要和另外一半的摘要、重讀的檔案一起重新寫進去，所以第三筆變成兩倍。不過比較的對象也跟著變了：cache 過期之後就算不壓，下一步也要把整段 context 重新寫進 cache，照 cache write 收（第 3 章〈<a href="#i3-4">TTL</a>〉）。把過期前壓、過期後壓、過期後不壓放在一起比，壓的都假設摘要夠好：</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 328" role="img" aria-label="三條照比例的橫條，橫軸是眼前要先付多少，單位 K base input token。第一條，cache 還沒過期時壓：讀整段 context 20K、摘要的 output 15K、cache write 25K，共 60K。第二條，cache 過期了才壓：讀整段 context 沒有 cache，照 base input 的原價算，200K × 1 = 200K，加上 output 15K、cache write 25K，共 240K，比過期前多 180K，全是沒有 cache 可讀的那一段；壓完之後每步只讀 40K。第三條，cache 過期了、不壓：下一步把整段 context 重寫進 cache，200K × 1.25 = 250K，而且之後每步還是讀 200K。過期的兩條先付的差不多，壓了之後每步少讀 160K，所以任務還要繼續就壓。">
+                <svg viewBox="0 0 720 328" role="img" aria-label="三條照比例的橫條，橫軸是眼前要先付多少，單位 K base input token。第一條，cache 還沒過期時壓：讀整段 context 20K、摘要的 output 15K、cache write 25K，共 60K。第二條，cache 過期了才壓：讀整段 context 沒有 cache，照 base input 的原價算，200K × 1 = 200K，加上 output 15K、cache write 50K（摘要和重讀的檔案 20K，加上也過期了的 system prompt 和 tool 定義 20K，共 40K × 1.25），共 265K，比過期前多 205K；壓完之後每步只讀 40K。第三條，cache 過期了、不壓：下一步把整段 context 重寫進 cache，200K × 1.25 = 250K，而且之後每步還是讀 200K。壓的兩條都假設摘要夠好。過期的兩條先付的差不多，壓的多付 15K，之後每步省 16K，再走一步就追平，所以任務還要繼續就壓。">
                   <defs><marker id="l8c-ce-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8c-ce-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="24" y="22" class="dg-h">Cache 過期了，任務還要繼續就壓：先付的差不多，之後每步少讀 160K</text>
                   <text x="24" y="50" class="dg-cb">Cache 還沒過期時壓</text>
@@ -1176,19 +1176,21 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                   <text x="118.0" y="76" text-anchor="middle" class="dg-mn-ink">25K</text>
                   <text x="152.0" y="76" class="dg-cb">共 60K</text>
                   <text x="24" y="116" class="dg-cb">Cache 過期了才壓</text>
-                  <text x="150" y="116" class="dg-k">比過期前多付 180K：讀整段 context 從 20K 變成 200K</text>
+                  <text x="150" y="116" class="dg-k">比過期前多付 205K：讀整段多 180K，重寫 system 和 tools 多 25K</text>
                   <rect x="24.0" y="124" width="398.0" height="28" class="dg-n-d"/>
                   <text x="223.0" y="142" text-anchor="middle" class="dg-ls">讀整段 context，沒有 cache：200K × 1 = 200K</text>
                   <rect x="424.0" y="124" width="28.0" height="28" class="dg-n-c"/>
-                  <rect x="454.0" y="124" width="48.0" height="28" class="dg-n-b"/>
-                  <text x="512.0" y="136" class="dg-cb">共 240K</text>
-                  <text x="512" y="152" class="dg-c">之後每步只讀 40K</text>
+                  <text x="438.0" y="142" text-anchor="middle" class="dg-mn-ink">15K</text>
+                  <rect x="454.0" y="124" width="98.0" height="28" class="dg-n-b"/>
+                  <text x="503.0" y="142" text-anchor="middle" class="dg-mn-ink">50K</text>
+                  <text x="562.0" y="136" class="dg-cb">共 265K</text>
+                  <text x="562" y="152" class="dg-c">之後每步只讀 40K</text>
                   <text x="24" y="182" class="dg-cb">Cache 過期了，不壓</text>
                   <rect x="24.0" y="190" width="498.0" height="28" class="dg-n-d"/>
                   <text x="273.0" y="208" text-anchor="middle" class="dg-ls">下一步把整段 context 重寫進 cache：200K × 1.25 = 250K</text>
                   <text x="532.0" y="202" class="dg-cb">共 250K</text>
                   <text x="532.0" y="218" class="dg-c">之後每步仍讀 200K</text>
-                  <path d="M24,236 L524.0,236" class="dg-link"/>
+                  <path d="M24,236 L554.0,236" class="dg-link"/>
                   <path d="M24.0,236 L24.0,241" class="dg-link"/>
                   <text x="24.0" y="256" text-anchor="middle" class="dg-mn">0</text>
                   <path d="M124.0,236 L124.0,241" class="dg-link"/>
@@ -1209,20 +1211,20 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                   <rect x="24" y="309" width="12" height="12" rx="2" class="dg-n-c"/>
                   <text x="42" y="320" class="dg-c">摘要的 output</text>
                   <rect x="250" y="309" width="12" height="12" rx="2" class="dg-n-b"/>
-                  <text x="268" y="320" class="dg-c">cache write：摘要、重讀的檔案</text>
+                  <text x="268" y="320" class="dg-c">cache write：摘要、重讀的檔案；過期後再加 system 和 tools</text>
                 </svg>
               </div>
-              <figcaption>數字是本文假設的。粉色是過期之後不管壓不壓都要先付的那一筆：整段 context 沒有 cache 可讀。</figcaption>
+              <figcaption>數字是本文假設的。粉色是整段 context 沒有 cache 可讀的那一筆，過期之後壓不壓都逃不掉。</figcaption>
             </figure>
 <p>本文的判斷：<strong>compaction 是剩下的步數夠多才回本的投資</strong>。上面的例子裡，摘要夠好，走 4 步就回本；漏了細節，重做完還要再走 11 步。所以壓不壓，看剩下的步數和 cache 過期了沒：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>情況</th><th>怎麼做</th><th>為什麼</th></tr></thead>
                 <tbody>
-                  <tr><td>任務快結束，剩下的步數比回本步數少</td><td>不壓</td><td>一次付的錢還沒省回來，任務就結束了</td></tr>
+                  <tr><td>Cache 還沒過期，任務快結束，剩下的步數比回本步數少</td><td>不壓</td><td>一次付的錢還沒省回來，任務就結束了</td></tr>
                   <tr><td>要換任務</td><td>用 Claude Code 的 <code>/clear</code> 清掉整段對話，下一則訊息從空的 context 開始</td><td>不需要 model 寫摘要，所以<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">官方文件</a>說它不花錢；代價是之前的內容全部不見</td></tr>
                   <tr><td>剩下的步數比回本步數多，cache 還沒過期</td><td>現在壓</td><td>產生摘要的那次 call 還讀得到 cache，一次付的最少</td></tr>
                   <tr><td>剩下的步數比回本步數多，但自己要離開一陣子</td><td>離開前壓（本文的推論）</td><td>等到 cache 過期了才壓，產生摘要的那次 call 讀不到 cache，整段 context 要照原價重算。上圖的例子裡，光是讀 context 這一筆的花費，就從 20K 變成 200K 個 base input token</td></tr>
-                  <tr><td>Cache 已經過期，任務還要繼續</td><td>壓</td><td>壓和不壓先付的差不多，壓了之後每一步少讀 160K</td></tr>
+                  <tr><td>Cache 已經過期，任務還要繼續</td><td>壓</td><td>壓和不壓先付的差不多：上圖的例子裡，摘要夠好時，壓的只多付 15K，之後每一步省 16K，再走一步就追平</td></tr>
                 </tbody>
               </table></div>
 <p>上面的例子照 cache read 0.1× 算，較新的 model 更低，例如 Opus 5.5 是 0.05×。倍率從 0.1 降到 0.05 時，每步省的減半，一次付的卻只少一點（三筆裡只有讀 context 那一筆跟著變便宜），所以回本要走的步數變多。<b><span style="color: var(--key)">Cache read 越便宜，縮小 context 的回報越小，保住 hit rate 的回報越大</span></b>。</p>
@@ -3030,7 +3032,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k22.6",
      "type": "evidence",
-     "t": "兩張圖的算例：cache 還沒過期、摘要夠好共 60K、走 4 步回本；摘要漏了細節多走 10 步（10 步 × (40K × 0.1 + 5K × 1.25) = 102.5K）共 162.5K，重做的 10 步另計、再走 11 步回本，漏細節的代價比 compaction 本身還貴；cache 過期了才壓，讀整段 context 是 200K × 1 = 200K，共 240K，比過期前多 180K；cache 過期了不壓，下一步重寫整段是 200K × 1.25 = 250K，之後每步仍讀 200K。",
+     "t": "兩張圖的算例：cache 還沒過期、摘要夠好共 60K、走 4 步回本；摘要漏了細節多走 10 步（10 步 × (40K × 0.1 + 5K × 1.25) = 102.5K）共 162.5K，重做的 10 步另計、再走 11 步回本，漏細節的代價比 compaction 本身還貴；cache 過期了才壓，讀整段 context 是 200K × 1 = 200K，system prompt 和 tool 定義的 20K 也要重新寫進 cache（cache write 從 25K 變成 50K），共 265K，比過期前多 205K；cache 過期了不壓，下一步重寫整段是 200K × 1.25 = 250K，之後每步仍讀 200K。",
      "at": [
       "#i4 ¶14",
       "#i4 圖4 內容",
@@ -3040,7 +3042,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k22.7",
      "type": "mechanism",
-     "t": "Cache 已經過期時，比較的對象要換：就算不壓，下一步也要把整段 context 重新寫進 cache，所以壓和不壓先付的差不多；壓了之後每一步讀得少，任務還要繼續就該壓。",
+     "t": "Cache 已經過期時，比較的對象要換：就算不壓，下一步也要把整段 context 重新寫進 cache，所以壓和不壓先付的差不多（摘要夠好時，算例是 265K 對 250K）；壓了之後每一步省 16K，再走一步就追平，任務還要繼續就該壓。",
      "at": [
       "#i4 ¶15",
       "#i4 表1 列5 ‹怎麼做›",
@@ -3051,7 +3053,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k22.8",
      "type": "claim",
-     "t": "Compaction 是剩下的步數夠多才回本的投資：剩下的步數比回本步數少，壓了就是虧，所以任務快結束時不要壓。",
+     "t": "Compaction 是剩下的步數夠多才回本的投資：cache 還沒過期、剩下的步數又比回本步數少時，壓了就是虧，所以這時任務快結束就不要壓。",
      "at": [
       "#i4 ¶16",
       "#i4 表1 列1 ‹怎麼做›",
@@ -5462,11 +5464,11 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "id": "k22a",
    "ks": "k22",
    "kind": "choice",
-   "q": "同一次 compaction，趁 cache 還沒過期時做，和閒置到 cache 過期才做，一次要付的幾筆裡哪一筆不一樣？",
+   "q": "同一次 compaction，趁 cache 還沒過期時做，或閒置到 cache 過期才做，後者貴很多。多付的錢大半在哪一筆？",
    "choices": [
     {
      "t": "摘要寫進 cache 的那一筆：cache 過期之後，cache write 的倍率會變高",
-     "why": "Cache write 的倍率不變，算例裡摘要和重讀的檔案兩種情況都是 (3K + 17K) × 1.25 = 25K。變的是產生摘要的那次 call：整段 context 讀不到 cache，要照 base input 的原價算，這一筆從 20K 變成 200K，合計從 60K 變成 240K。"
+     "why": "Cache write 的倍率不變。這一筆確實會多一點，因為 system prompt 和 tool 定義也過期了，要一起重寫，算例從 25K 變成 50K。大半的錢在產生摘要的那次 call：整段 context 讀不到 cache，要照 base input 的原價算，從 20K 變成 200K。"
     },
     {
      "t": "產生摘要的那次 call：讀不到 cache，整段 context 要照原價算",
@@ -5474,11 +5476,11 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     },
     {
      "t": "丟掉的檔案重讀的那一筆：cache 過期之後，需要重讀回來的檔案會變多",
-     "why": "重讀多少看摘要丟掉了什麼（算例是 17K），和 cache 有沒有過期無關。變的是產生摘要的那次 call：整段 context 讀不到 cache，要照 base input 的原價算，這一筆從 20K 變成 200K。"
+     "why": "重讀多少看摘要丟掉了什麼（算例是 17K），和 cache 有沒有過期無關。多付的大半在產生摘要的那次 call：整段 context 讀不到 cache，要照 base input 的原價算，這一筆從 20K 變成 200K。"
     }
    ],
    "key": [
-    "一次要付三筆：產生摘要的 call 讀整段 context、摘要的 output、摘要和重讀的檔案寫進 cache。Cache 過期才壓，第一筆從 20K 變成 200K，合計 60K 變 240K，多付的 180K 全是那一次重讀；所以要繼續的長任務趁 cache 還沒過期時壓。"
+    "一次要付三筆：產生摘要的 call 讀整段 context、摘要的 output、摘要和重讀的檔案寫進 cache。Cache 過期才壓，第一筆從 20K 變成 200K，多付 180K；system prompt 和 tool 定義也要重寫，再多 25K，合計從 60K 變成 265K。所以要繼續的長任務趁 cache 還沒過期時壓。"
    ],
    "covers": [
     "k22.1",
@@ -6005,7 +6007,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "key": [
     "Compaction 改了 messages 中間的內容，那一點之後全部要重算，這一筆避不開",
     "但產生摘要的那一次 call，送的仍是原來那段 context，開頭沒變；cache 還沒過期時它是 cache hit，照 cache read 收（例子裡 200K × 0.1 = 20K）",
-    "Cache 過期才壓，摘要那次 call 讀不到 cache，整段 context 要照 base input 的原價算，例子裡這一筆從 20K 變成 200K，同一次 compaction 多付 180K",
+    "Cache 過期才壓，摘要那次 call 讀不到 cache，整段 context 要照 base input 的原價算，例子裡這一筆從 20K 變成 200K，多付 180K（system prompt 和 tool 定義的 20K 也過期了，重寫再多 25K）",
     "所以能選的是時機：避不開的重算照付，可以避開的那一筆趁 cache 還沒過期時省下來"
    ]
   },
