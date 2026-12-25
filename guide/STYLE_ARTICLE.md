@@ -335,6 +335,8 @@ James：「其實沒人會去看延伸閱讀，光看完原文就花時間了。
     - **標記用工具加，不手寫**：`python3 -I tools/steps.py list docs/lXX.html N` 列出第 N 張圖的元素編號，寫一份 spec（哪幾個元素在哪一步、每一步一句話），`steps.py apply` 寫回頁面（可重跑），`steps.py check` 檢查步數、句子、滑桿對得上，`verify.sh` 會跑。Spec 的格式在 `steps.py` 開頭。
     - **什麼圖值得做**：同上面〈什麼時候用〉。這一批做的是時序（lease 與 fencing token、冪等、MCP tool call、agent loop）、佔用時間（continuous batching、head-of-line blocking、warp 切換）、一輪一輪累積的狀態（KV cache、ring attention、copy-on-write、speculative decoding 的 verify、compaction、FlashAttention 的分塊）。結構圖、比大小的圖、決策流程圖不做。
     - **每一步一句完整的話**，句子取代正文或圖說裡「先…然後…」的敘述；圖說只留顏色的意思、來源與假設。播完的畫面就是 HTML 裡的靜態圖，回到最後一步時 SVG 要和原始碼一個字都不差。亮、暗、390px 都看。
+    - **只畫了結果的圖，先補畫中間狀態再標**（2026-12-25，state 與 KV cache、optimistic locking、thrashing 三張）：把每個時間點畫成一列或一格（時間由上往下），最後一步的靜態圖就是整段過程，沒有 JS 也讀得懂；只有同一個位置的字會換掉時才用 `until`（state 裡現在加了哪幾個 token）。兩個角色搶同一份東西的過程畫成三欄：兩邊各一個角色，中間是共用的狀態在每個時間點的樣子。量測的長條留在同一張圖的下半，排在機制後面的步驟。
+    - **窄螢幕看得到的只有左半**（390px 寬大約是 viewBox 左邊 420 單位）：主要的圖畫在左半，說明放右半。`calc.js` 會把畫面捲到這一步新出現的元素，新元素比畫面寬就從它們的左邊開始看。
 
 ## 6b. Code snippet（`figure.file`）
 

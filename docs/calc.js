@@ -415,7 +415,7 @@
     /* the default (last frame, the text's example) is the source SVG, byte for byte */
     function show() {
       var def = params.every(function (p) { return p.value === p.defaultValue; });
-      if (!raf && cur >= END && def) restore();
+      if (!raf && cur >= END && def) { restore(); follow(state()); }
       else render();
     }
     function stop() {
@@ -483,8 +483,25 @@
     [].forEach.call(box.querySelectorAll('.calc-says [data-s]'), function (e) { says[+e.getAttribute('data-s')] = e.textContent; });
     for (var k = 0; k <= END; k++) ev.push(k);
     function at(t) { return Math.floor(t + 1e-9); }
+    /* 窄螢幕上圖會左右捲：這一步新出現的元素不在畫面裡時，捲過去。回傳要放在畫面中間的 x（viewBox 單位）。
+       新元素比畫面寬就從它們的左邊開始看。 */
+    function xOf(t) {
+      var k = at(t), svg = fig.querySelector('svg'), sc = fig.querySelector('.scroll');
+      if (k < 1 || !svg || !sc) return 0;
+      var lo = Infinity, hi = -Infinity;
+      [].forEach.call(svg.querySelectorAll('[data-s="' + k + '"]'), function (e) {
+        if (e.getAttribute('display') === 'none' || !e.getBBox) return;
+        var b = e.getBBox();
+        if (!b.width) return;
+        lo = Math.min(lo, b.x); hi = Math.max(hi, b.x + b.width);
+      });
+      if (lo > hi) return NaN;
+      var vbw = +(svg.getAttribute('viewBox') || '0 0 720 0').split(/\s+/)[2] || 720;
+      var view = sc.clientWidth / (svg.getBoundingClientRect().width || 1) * vbw;
+      return hi - lo > view - 32 ? lo - 16 + view / 2 : (lo + hi) / 2;
+    }
     return makePlayer(fig, box, {
-      speed: 4, hold: +box.getAttribute('data-hold') || 2200,
+      speed: 4, hold: +box.getAttribute('data-hold') || 2200, x: xOf,
       apply: function (svg, t) {
         var k = at(t);
         [].forEach.call(svg.querySelectorAll('[data-s], [data-e]'), function (e) {
