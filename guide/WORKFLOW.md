@@ -206,7 +206,7 @@ git push origin main
 - **改了正文就先過 I 的可讀性審查**（2026-11-06 起）：BLOCK 清零才 push。
 - push 後 GitHub Pages 約 1–2 分鐘更新。用 WebFetch 打開 `https://chihmingyang.github.io/cs2680/l09.html` 抽查一次。
 - 直接 push 到 `main`，不開 PR（只有 James 一個維護者）。
-- push 後 CI（J）自動對全站跑 `verify.sh all`，約 2 分鐘：`gh run list -R chihmingyang/cs2680 -w verify.yml -L 1`。紅的就修，不要等 James 收到信。
+- push 後 CI（J）自動對全站跑 `verify.sh all` 和 `test_editor.py`，約 2 分鐘：`gh run list -R chihmingyang/cs2680 -w verify.yml -L 1`。紅的就修，不要等 James 收到信。
 
 ---
 
@@ -369,7 +369,8 @@ James 問：每次改一章，能不能像 CI 的 regression test 一樣，確�
 
 - 觸發：push 到 `main` 且動到 `docs/`、`tools/`；「問 Claude」跑完（它用 `GITHUB_TOKEN` push，GitHub 不會因此觸發 `on: push`，所以改掛 `workflow_run`，main 沒動就跳過）；手動 `gh workflow run verify.yml -R chihmingyang/cs2680`。
 - 只亮燈、不擋。push 已經進 `main`，Pages 照常部署；沒過時 commit 旁打 ✗，GitHub 寄信給觸發的人。不擋的原因：網頁編輯存檔後若檢查沒過、頁面不更新，James 會以為沒存到。
-- 輸出在該次 run 的 summary。本機重現：`bash tools/verify.sh all`（約 30 秒）。
+- 兩個 job 平行跑：`verify.sh all`，和網頁編輯器的測試 `test_editor.py`（2026-12-25 加；之前只有手動跑，改正文或側欄弄壞編輯器、測試過時，都要等下次有人跑才知道）。`test_editor.py` 紅了先看是哪一種：編輯器真的壞了就修 `edit.js`；L3 改寫後測試選不到它要的段落，就修測試。
+- 輸出在該次 run 的 summary。本機重現：`bash tools/verify.sh all`（約 30 秒）、`python3 -I tools/test_editor.py`（約 30 秒）。
 - 雜訊實驗（第 2、3 層能不能擋的前提，2026-11-07）：L6 第 2–4 章沒改，三個新審查者各審一次，BLOCK 13／17／15；21 個單位被標過，11 個三次都標。結論：不比總數，比多數決的單位集合。細節在 `REVIEW_READABILITY.md`〈審查者的雜訊〉，比對用 `tools/review_noise.py`。
 
 ---

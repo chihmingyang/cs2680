@@ -1,4 +1,4 @@
-# 第 1 層 CI：每次內容或工具有變，對全站跑一次機械檢查（tools/verify.sh all）。
+# 第 1 層 CI：每次內容或工具有變，對全站跑一次機械檢查（tools/verify.sh all）和網頁編輯器的測試（tools/test_editor.py）。
 # 只亮燈、不擋：push 已經進 main、Pages 照常部署；沒過時 commit 旁打 ✗，GitHub 寄信給觸發的人。
 # 為什麼有 workflow_run：「問 Claude」用 GITHUB_TOKEN push，GitHub 不會因為那種 push 觸發 on: push，
 # 所以改在 Ask Claude 跑完時檢查一次（main 沒動就跳過）。設計與後兩層見 guide/WORKFLOW.md J。
@@ -23,8 +23,18 @@ concurrency:
 jobs:
   verify:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 兩個檢查各開一台平行跑，一個沒過另一個照樣跑完
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: verify.sh all
+            run: bash tools/verify.sh all
+          - name: test_editor.py
+            run: python -I tools/test_editor.py
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,11 +64,11 @@ jobs:
           fc-cache -f >/dev/null
           fc-match sans-serif; fc-match 'Noto Sans TC'
 
-      - name: verify.sh all
+      - name: 跑檢查
         if: steps.gate.outputs.skip != '1'
         run: |
           set -o pipefail
-          bash tools/verify.sh all 2>&1 | tee verify.txt
+          ${{ matrix.run }} 2>&1 | tee verify.txt
           rc=${PIPESTATUS[0]}
           { echo '```'; cat verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
