@@ -63,11 +63,19 @@ def lectures():
     return sorted(out, key=lambda m: C.POS[m["key"]])
 
 
+def sn_name(m):
+    """Number and title cells of one sidenav row. 選讀 leaves the number cell empty, so the left edge holds
+    numbers only, and says 選讀 in small type after the title; styles.css dims the row from the empty cell.
+    <small>, not <span>: rebuild_sidenav matches the title up to the first </span>."""
+    opt = "" if m["no"] else ' <small class="sn-opt">選讀</small>'
+    return (f'<span class="sn-no">{m["no"] or ""}</span>'
+            f'<span class="sn-t">{H.escape(m["title"], quote=False)}{opt}</span>')
+
+
 def row(m, here_block=None):
     if here_block:
         return here_block
-    return (f'<li class="sn-lec"><a class="sn-row" href="{m["key"]}.html"><span class="sn-no">{m["no"] or "選讀"}</span>'
-            f'<span class="sn-t">{H.escape(m["title"], quote=False)}</span><span class="sn-ck" data-read-key="{m["key"]}" '
+    return (f'<li class="sn-lec"><a class="sn-row" href="{m["key"]}.html">{sn_name(m)}<span class="sn-ck" data-read-key="{m["key"]}" '
             f'title="已讀" hidden>✓</span></a></li>')
 
 
@@ -93,7 +101,7 @@ def here_block(m):
     """Expanded sidenav block for a lecture page, built from its own sections."""
     s = read(m["path"])
     hdr = (f'<li class="sn-lec is-here"><a class="sn-row" href="{m["key"]}.html" aria-current="page">'
-           f'<span class="sn-no">{m["no"] or "選讀"}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>'
+           f'{sn_name(m)}'
            f'<span class="sn-ck" data-read-key="{m["key"]}" title="已讀" hidden>✓</span></a><ol class="sn-secs">')
     if 'id="s-arch"' not in s:
         # 2026-11-06: v7 pages (no 架構 section) get the same block assemble_v7.py builds, so a new
@@ -131,7 +139,7 @@ def here_block(m):
         sec("wrap", str(k), "原文出處") + "</li>",  # 2026-11-09: 問題討論 removed; 2026-11-17: 動手試試 removed
     ]
     return (f'<li class="sn-lec is-here"><a class="sn-row" href="{m["key"]}.html" aria-current="page">'
-            f'<span class="sn-no">{m["no"] or "選讀"}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>'
+            f'{sn_name(m)}'
             f'<span class="sn-ck" data-read-key="{m["key"]}" title="已讀" hidden>✓</span></a>'
             f'<ol class="sn-secs">{"".join(parts)}</ol></li>')
 
@@ -162,7 +170,7 @@ def rebuild_sidenav(page_name, s, lecs, new_key):
                 ln = here_block(m) if (m["key"] == new_key or fn not in own) else own[fn]
                 # title and number of the page's own row follow the page, its section list is kept
                 ln = re.sub(r'<span class="sn-no">.*?</span><span class="sn-t">.*?</span>',
-                            lambda _: f'<span class="sn-no">{m["no"] or "選讀"}</span><span class="sn-t">{H.escape(m["title"], quote=False)}</span>',
+                            lambda _: sn_name(m),
                             ln, count=1)
                 body.append(ln)
             else:
