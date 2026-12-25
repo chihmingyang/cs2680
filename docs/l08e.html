@@ -125,32 +125,34 @@
             <div class="prose">
 <p>長任務的成本由 model call 的次數決定：每呼叫一次，整個 context 就重送一次（Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉）。所以<strong>最有效的省法是少呼叫幾次，最徹底的做法是一次都不呼叫</strong>。</p>
 <details class="gloss" id="n-l08">
-                <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂直接用的詞：model 與 harness、tool call、subagent、session、turn、step、run 與 trace、每個成功任務的成本、context 重送、三種 token、prefix cache、TTL、prefill、request 的結構、net savings、TraceLab、兩篇常引的文章</span></summary>
+                <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂直接用的詞：model 與 harness、tool call、Claude Code 與它的 model、subagent、session、turn、step、run 與 trace、每個成功任務的成本、context 重送、三種 token、prefix cache、TTL、prefill、request 的結構、net savings、TraceLab、兩篇常引的文章</span></summary>
                 <div class="gloss-body prose">
-                  <p>每個詞這裡先講一句，細節多數在 <a href="l08.html">Cost &amp; Prefix Cache</a>，前兩列在更前面的兩堂：</p>
+                  <p>每個詞這裡先講一句，細節多數在 <a href="l08.html">Cost &amp; Prefix Cache</a>，前三列在更前面的兩堂：</p>
                   <div class="table-wrap"><table>
                     <thead><tr><th>詞</th><th>一句話</th><th>在哪裡</th></tr></thead>
                     <tbody>
-                      <tr><td>Model、LLM、harness、tool call</td><td>Model 就是 LLM（語言模型），它只輸出文字。每一步它提出一個 tool call：要用哪個 tool（讀檔、跑指令這類動作）、帶什麼參數。包在 model 外面的程式叫 harness，由它執行 tool，把結果接回 context。Claude Code 是 Anthropic 的 coding agent，這堂拿它當 harness 的例子；例子裡的 Opus、Haiku、Fable 是 Anthropic 的 model，Opus 是貴的大 model，Haiku 是便宜的小 model</td><td><a href="l02.html">How Claude Code Works</a></td></tr>
+                      <tr><td>Model、LLM、harness、tool call</td><td>Model 就是 LLM（語言模型），它只輸出文字。每一步它提出一個 tool call：要用哪個 tool（讀檔、跑指令這類動作）、帶什麼參數。包在 model 外面的程式叫 harness，由它執行 tool，把結果接回 context</td><td><a href="l02.html">How Claude Code Works</a></td></tr>
+                      <tr><td>Claude Code、Opus、Haiku、Fable</td><td>Claude Code 是 Anthropic 的 coding agent。一個 agent 就是 harness 加上 model，這堂拿 Claude Code 當 harness 的例子。Opus、Haiku、Fable 是 Anthropic 的 model：Haiku 是便宜的小 model，Opus 是貴的大 model，Fable 比 Opus 更貴</td><td><a href="l02.html">How Claude Code Works</a>；單價在 Cost &amp; Prefix Cache〈<a href="l08.html#t2">單價註</a>〉</td></tr>
                       <tr><td>Subagent</td><td>主 agent 另開的一個 agent：從乾淨的 context 開始做一件子任務，做完只把結果交回來</td><td>Multi-agent Workflows〈<a href="l03.html#i6">Subagent</a>〉</td></tr>
                       <tr><td>Session、turn、step</td><td>Session 是使用者和 agent 的一段對話。Turn 從使用者送出一則訊息開始，到 agent 回覆為止。Step 是一次 model call 加上它要求的 tool call；一個 turn 通常有好幾個 step，成本的帳算在 step 上</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i1-1">定義</a>〉</td></tr>
                       <tr><td>Run、trace</td><td>Run 是一個任務從頭到尾跑一次，同一個任務可以跑很多次。Trace 是一次 run 留下的紀錄：每一次 model call 與 tool call、用了多少 token、花了多久</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉</td></tr>
                       <tr><td>每個成功任務的成本（c ÷ p）</td><td>每次 run 的平均花費 c 除以成功率 p。<strong>失敗的 run 也要付錢，所以只看每次花費會選錯</strong>。比兩個設定時比差額：多花的錢除以多做成的任務數，叫 marginal cost</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉、〈<a href="l08.html#i1-4">Marginal cost</a>〉</td></tr>
-                      <tr><td>Context 重送</td><td>Model 沒有記憶，所以 agent 每一步都把整個 context 重送一次。長任務的成本因此由 model call 的次數決定，重送的總量隨 turn 數的平方成長，換成 step 數也一樣</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉</td></tr>
-                      <tr><td>三種 token、base input</td><td>Token 是 model 計費的單位，英文大約 4 個字母一個。Input 是送給 model 的內容，output 是 model 產生的內容。帳單上的 token 有三種，倍數以 base input（沒有 cache 時 input 的原價）為 1：cache read 是讀 cache 裡的舊內容，約 0.1 倍；cache write 是內容第一次寫進 cache，1.25 倍；output 是 5 倍，量最少，約佔花費的一成。較新的 model 把 cache read 收得更低，第 2 章用的 Opus 5.5 是 0.05 倍</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉</td></tr>
+                      <tr><td>Context 重送</td><td>Model 沒有記憶，所以 agent 每一步都把整個 context 重送一次，而 context 每一步都比上一步長。次數變多，每次送的量也變多，所以重送的總量隨 turn 數的平方成長，換成 step 數也一樣；長任務的成本因此由 model call 的次數決定</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉</td></tr>
+                      <tr><td>Token、input、output</td><td>Token 是 model 計費的單位，英文大約 4 個字母一個。Input 是送給 model 的內容，output 是 model 產生的內容</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉</td></tr>
+                      <tr><td>三種 token、base input</td><td>有 cache 之後，帳單上每一步的 token 分成 cache read、cache write、output 三種。單價都拿 base input（沒有 cache 時 input 的原價）當 1 倍來比：cache read 是讀 cache 裡的舊內容，約 0.1 倍（較新的 model 收得更低，第 2 章用的 Opus 5.5 是 0.05 倍）；cache write 是內容第一次寫進 cache，1.25 倍；output 是 5 倍，但量最少，約佔花費的一成</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉</td></tr>
                       <tr><td>Prefix cache、cache hit、TTL</td><td>Provider（提供 model 的廠商）把你送過的開頭存起來。下一步送出的開頭和上一次一字不差，這一段就是 cache hit，照 cache read 收。Cache 有壽命，叫 TTL，預設 5 分鐘；過期之後整段要照 cache write 重算。每個 model 各有一份 cache</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉</td></tr>
-                      <tr><td>Prefill、request 的結構</td><td>送給 model 的 request 依序是 tool 定義、system prompt（harness 每次都放在對話前面的固定指示）、messages（對話紀錄）。Model 讀進這些 input 的計算叫 prefill，讀完才開始產生 output。Prefix cache 從開頭比對，所以改了前面的 tool 定義或 system prompt，後面的 messages 全部要重新 prefill</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i3-1">比對規則</a>〉、〈<a href="l08.html#i3-7">單價的來源</a>〉</td></tr>
+                      <tr><td>Prefill、request 的結構</td><td>送給 model 的 request 依序是 tool 定義、system prompt（harness 每次都放在對話前面的固定指示）、messages（對話紀錄）。Model 讀進這些 input 的計算叫 prefill，讀完才開始產生 output；cache 留下來的就是這段計算的結果。Prefix cache 從開頭比對，所以改了前面的 tool 定義或 system prompt，後面的 messages 就算一字沒改也不算 cache hit，要照 cache write 重新 prefill 一次</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i3-1">比對規則</a>〉、〈<a href="l08.html#i3-7">單價的來源</a>〉</td></tr>
                       <tr><td>Net savings</td><td>一個省法省下的那一筆（gross savings），扣掉它之後多付的那一筆（added cost）。比兩個設定要用同一組任務、每題跑多次</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i4">Net savings</a>〉</td></tr>
                       <tr><td>TraceLab</td><td>華盛頓大學的一份研究，量真實 coding agent 的 session：錢花在哪種 token、一個 turn 走幾步、時間花在 model 還是 tool</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i2-3">Cache 過期</a>〉</td></tr>
-                      <tr><td>Uber 的文章、Anthropic 的文章</td><td>這堂引了好幾次的兩篇。Uber 的工程團隊寫他們內部大量跑 coding agent 時怎麼控制花費；Anthropic 的文章講在 Claude API 上降低成本的做法，附 effort 各級的分數與花費</td><td><a href="#wrap">原文出處</a></td></tr>
+                      <tr><td>Uber 的文章、Anthropic 的文章</td><td>這堂引了好幾次的兩篇。Uber 的工程團隊寫他們內部大量跑 coding agent 時怎麼控制花費；Anthropic 的文章講在 Claude API 上降低成本的做法，附 effort（model 回答前想多少的設定，第 2 章講）各級的分數與花費</td><td><a href="#wrap">原文出處</a></td></tr>
                     </tbody>
                   </table></div>
                 </div>
               </details>
-<p id="i1-1"><b>先問這一步需要 LLM 嗎。</b>這是所有槓桿裡最大的一個：拿掉一步，等於這一步的成本歸零，而且沒有 model 的不確定性。</p>
+<p id="i1-1"><b>先問這一步需要 LLM 嗎。</b>這是最大的一個省法：拿掉一步，等於這一步的成本歸零；而且程式每次跑的結果都一樣，沒有 model 的不確定性。</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 288" role="img" aria-label="四個問題各接一個做法。每次的步驟都一樣？寫成 script，LLM 寫一次程式，之後只要執行。輸入的格式固定？用 regex 或 parser，每次呼叫都不花錢。只要一個窄的標籤或分數？訓練小的分類器，比每次問 LLM 便宜幾個數量級。流程固定、幾乎不用推理？寫成 workflow script，只在需要推理的步驟呼叫 LLM。最下面的結論：只在需要推理的步驟用 LLM。">
+                <svg viewBox="0 0 720 288" role="img" aria-label="四個問題各接一個做法。每次的步驟都一樣？寫成 script，LLM 寫一次程式，之後只要執行。輸入的格式固定？用 regex 或 parser，每次呼叫都不花錢。只要一個窄的標籤或分數？訓練小的分類器，比每次問 LLM 便宜幾個數量級。流程固定，只有幾步要推理？寫成 workflow script，只在需要推理的步驟呼叫 LLM。最下面的結論：只在需要推理的步驟用 LLM。">
                   <defs><marker id="l8v-need-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8v-need-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M244,34 L290,34" class="dg-link" marker-end="url(#l8v-need-ah)"/>
                   <rect x="14" y="10" width="230" height="48" rx="4" class="dg-n-b"/>
@@ -172,7 +174,7 @@
                   <text x="452" y="155" class="dg-c">比每次問 LLM 便宜幾個數量級</text>
                   <path d="M244,208 L290,208" class="dg-link" marker-end="url(#l8v-need-ah)"/>
                   <rect x="14" y="184" width="230" height="48" rx="4" class="dg-n-b"/>
-                  <text x="129" y="213.0" text-anchor="middle" class="dg-ls">流程固定、幾乎不用推理？</text>
+                  <text x="129" y="213.0" text-anchor="middle" class="dg-ls">流程固定，只有幾步要推理？</text>
                   <rect x="290" y="184" width="150" height="48" rx="4" class="dg-n-a"/>
                   <text x="365" y="213.0" text-anchor="middle" class="dg-ls">workflow script</text>
                   <text x="452" y="213" class="dg-c">只在需要推理的步驟呼叫 LLM</text>
@@ -180,7 +182,7 @@
                   <text x="360" y="267.0" text-anchor="middle" class="dg-l-on">只在需要推理的步驟用 LLM</text>
                 </svg>
               </div>
-              <figcaption>這一步需要 LLM 嗎？四個問題只要有一個答「是」，這一步就改用程式或小的分類器做，不呼叫 LLM。少一次 LLM call，這個 turn 的 step 就少一個，這一步的 token 也不用付。</figcaption>
+              <figcaption>這一步需要 LLM 嗎？四個問題只要有一個答「是」，這一步就改用程式或小的分類器做，LLM 只留給要推理的地方。少一次 LLM call，這個 turn 的 step 就少一個，這一步的 token 也不用付。</figcaption>
             </figure>
 <figure class="file"><figcaption>terminal：把一件重複的事從 model 手上拿走</figcaption><pre><code># 第一次：請 agent 把規則寫成程式，只花這一次的 token
 $ claude -p "讀 ci-logs/ 的範例，寫 triage.py：依錯誤訊息分類，分不出來的印到 unknown.txt"
@@ -190,17 +192,17 @@ $ python triage.py ci-logs/today/ &gt; report.txt
 
 # 只有規則分不出來的那幾筆才問 model
 $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)"</code></pre></figure>
-<p>Claude Code 的 <a href="l02b.html#i2">hook</a> 就是這種步驟放的地方。Hook 是你在設定檔裡登記的 shell 指令，harness 在固定的時機自動執行它，例如每次編輯檔案之後、agent 要結束回合之前。<strong>格式化、跑測試、擋危險指令寫成 hook</strong>，就由 harness 直接跑指令，不必問 model。</p>
+<p>Claude Code 的 <a href="l02b.html#i2">hook</a> 就是這種步驟放的地方。Hook 是你在設定檔裡登記的 shell 指令，harness 在固定的時機自動執行它，例如每次編輯檔案之後、agent 要結束這個 turn 之前。<strong>格式化、跑測試、擋危險指令寫成 hook</strong>，就由 harness 直接跑指令，不必問 model。</p>
 <p id="i1-2"><b>讓使用者少追問：</b>使用者每回來追問一次，就多一個 turn，整段歷史又重送一次。Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉算過，重送的總量隨 turn 數的平方成長：一個 100 turn 的 session，重送的總量將近十個 10 turn session 的十倍。使用者會回來追問，通常是下面三個原因，目標是同一句話：<strong>agent 一次做完，不需要使用者中途介入</strong>。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>為什麼回來</th><th>解法</th><th>對應的工具</th></tr></thead>
                 <tbody>
                   <tr><td>沒有計畫，做到一半發現方向錯</td><td><strong>先確認目標與計畫，再動手</strong></td><td><a href="l02.html">How Claude Code Works</a> 的 <a href="l02.html#i4">plan mode</a></td></tr>
-                  <tr><td>Agent 太早停，使用者說「繼續」</td><td><strong>拆成子任務，每個附 done check</strong></td><td><a href="l03.html">Multi-agent Workflows</a> 的 <code>/goal</code></td></tr>
+                  <tr><td>Agent 太早停，使用者說「繼續」</td><td><strong>拆成子任務，每個附 done check</strong>（檢查得了的完成條件，沒過就繼續做）</td><td><a href="l03.html">Multi-agent Workflows</a> 的 <code>/goal</code>：你給一個做完的條件，agent 每次準備停下來就檢查，沒成立就繼續做</td></tr>
                   <tr><td>沒檢查結果，使用者跑了才發現壞掉</td><td><strong>交回之前先跑測試、檢查輸出</strong></td><td><a href="l02b.html">Extending Claude Code</a> 的 Stop hook</td></tr>
                 </tbody>
               </table></div>
-<p id="i1-3"><b>優化 tool call scheduling：</b>Cost &amp; Prefix Cache〈<a href="l08.html#i2-3">Cache 過期</a>〉引的 TraceLab 研究（量的是真實 coding agent 的 session）量到，使用者每送出一個請求（一則訊息，也就是一個 turn），agent 平均自己走 8.8 步，每一步是一次 model call。每多一步就多重讀一次整個 context，所以<strong>互相獨立的 tool call 要在同一步一起發出</strong>：</p>
+<p id="i1-3"><b>優化 tool call scheduling：</b>Cost &amp; Prefix Cache〈<a href="l08.html#i2-3">Cache 過期</a>〉引的 TraceLab 研究（量的是真實 coding agent 的 session）量到，使用者每送出一個請求（一則訊息，也就是一個 turn），agent 平均自己走 8.8 步，每一步是一次 model call。每多一步，整個 context 就多重送一次，model 也多重讀一次（下面的圖都寫「重讀」），所以<strong>互相獨立的 tool call 要在同一步一起發出</strong>：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 176" role="img" aria-label="兩條時間軸。上面是一次 model call 一個 tool call：三個 tool 一個一個跑，前後共 4 次 model call，重讀 812K。下面是先規劃再批次：第 1 次 model call 之後三個 tool 平行執行，再接第 2 次 model call，共 2 次 model call，重讀 406K。">
@@ -237,7 +239,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="556" y="146" class="dg-k">重讀 406K</text>
                 </svg>
               </div>
-              <figcaption>同樣三個 tool call，model call 可以少幾次？每次 model call 都重讀整個 context。重讀量假設 context 從 200K token 開始，每個 tool 結果加 2K。下面那條也比較快。</figcaption>
+              <figcaption>同樣三個 tool call，model call 可以少幾次？重讀量假設 context 從 200K token 開始，每個 tool 結果加 2K。下面那條也比較快。</figcaption>
             </figure>
 <figure class="file"><figcaption>一次 model call 發出三個 tool call（格式照 Claude API）</figcaption><pre><code class="lang-json">// model 的回覆：同一則 assistant 訊息裡有三個 tool_use
 {"role": "assistant", "content": [
@@ -252,7 +254,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
   {"type": "tool_result", "tool_use_id": "call_03", "content": "src/auth/retry.ts:12: ..."}
 ]}</code></pre></figure>
 <p>條件是這些 tool call 互相獨立：一個的結果不影響另一個的參數。檔案也是同樣的道理：<strong>任務一定會用到的檔案，在第一步一起讀進來</strong>，不要做到一半才一個一個補。</p>
-<p>為什麼提早讀比較省？舉個例子：context 已經有 200K token，有一個 5K token 的檔案，再走 10 步才會用到。下面的費用都換算成 base input 的價格；cache read 每個 token 的價格是 base input 的 0.1 倍（Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉）。</p>
+<p>為什麼提早讀比較省？做到一半才補讀，要為它多走一步，也就是多一次 model call；一開始就讀，可以併進第一步那一批 tool call，不必多走。舉個例子：context 已經有 200K token，有一個 5K token 的檔案，再走 10 步才會用到。下面的費用都換算成 base input 的價格；cache read 每個 token 的價格是 base input 的 0.1 倍（Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉）。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 196" role="img" aria-label="兩列照比例的橫條，比較同一個 5K 的檔案兩種讀法各多重讀多少 token，檔案再走 10 步才會用到。用到時才補讀：多一次 model call，把 200K 的 context 整個重讀一遍，200K × 0.1 = 20K 個 base input token。現在就一起讀：檔案在 context 裡多待 10 步，每一步多重讀它的 5K，5K × 10 × 0.1 = 5K 個 base input token。">
@@ -286,8 +288,8 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
           <div class="idea" id="i2">
             <h3><span class="idea-no">2</span>Model ：錯了也便宜的步驟才值得省</h3>
             <div class="prose">
-<p>少走幾步之後，剩下的每一步還可以問三件事：用多強的 model、想多久、寫多長。三個都能省錢，也都可能讓成功率掉下來，所以這一章的判準只有一條：<strong>錯了也便宜的步驟才值得省</strong>。</p>
-<p id="i2-1"><span class="anchor" id="t3"></span><b>Model Routing 三種方式：開始前選、失敗才升級、每一步重選。</b>大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一：找檔案、整理格式不需要最強的 model，規劃和除錯才需要。Routing 就是依步驟選 model：</p>
+<p>第 1 章講少走幾步。剩下的每一步還可以問三件事：用多強的 model、想多久、寫多長。三個都能省錢，也都可能讓成功率掉下來，所以這一章的判準只有一條：<strong>錯了也便宜的步驟才值得省</strong>。</p>
+<p id="i2-1"><span class="anchor" id="t3"></span><b>Model Routing 三種方式：開始前選、失敗才升級、每一步重選。</b>大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一：找檔案、整理格式不需要最強的 model，規劃和除錯才需要。Routing 就是把不同難度的工作交給不同的 model，差別在什麼時候選。下圖的 router 是負責選 model 的程式，verifier 是檢查小 model 做出來的結果的程式：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 246" role="img" aria-label="三種 routing 時機。開始前選：router 在 turn 開始時選定一個 model，整個 turn 都用它，猜錯就整個 turn 用錯。失敗才升級：先用小 model，verifier 檢查，沒過才交給大 model，失敗那次的錢白付。每一步重選：小 model、大 model、小 model 依序交替，之間是深紅色箭頭，每換一次 model，context 要重新 prefill。">
@@ -326,10 +328,10 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="562" y="208" class="dg-k">context 重新 prefill</text>
                 </svg>
               </div>
-              <figcaption>Routing 什麼時候選 model？三種時機，風險不同：第一列 router 選錯 model，整個 turn 都用錯；第二列失敗那次的錢白付；第三列每換一次 model（深紅箭頭），cache 都帶不走。</figcaption>
+              <figcaption>Routing 什麼時候選 model？三種時機，代價不同：第一列 router 選錯 model，整個 turn 都用錯；第二列失敗那次的錢白付；第三列每換一次 model（深紅箭頭），cache 都帶不走。</figcaption>
             </figure>
-<p>三種時機都把一部分工作交給便宜的 model，所以都有同一個風險，一句話就是：便宜的 model 規劃錯一次，後面很多步都白走。所以<strong>規劃留給大 model，routing 只省執行的步驟</strong>。Uber 的做法指向同一邊：主 model 負責拆解與評估，subagent 預設用便宜的 model，<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">作者說</a>這個預設是他們影響最大的槓桿，但沒有單獨列出它省了多少（一家公司的經驗，不是對照實驗）。該不該換，用Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉的 c ÷ p 在自己的任務上算：換成便宜的 model，c 少了多少、p 掉了多少。</p>
-<p id="i2-2"><b>換 model 時機, 選在 context 還小的時候。</b>Cache 綁 model，每個 model 各有一份；換 model 時，整段 context 要照新 model 的 cache write 單價重算。換回原 model 時，原來那份 cache 若還沒過期（5 分鐘內），只要寫入換走之後新增的部分；若已過期，又要全部重算。下表代入 2026-11-03 的單價（Cost &amp; Prefix Cache〈<a href="l08.html#t2">單價註</a>〉）。表裡的「全部重算」都照 cache write 收：Opus 5.5 是 $5 / M；Haiku 5.5 的單價依 prompt 長度分兩級，超過 100K 是 $0.625 / M，100K 以內是 $0.125 / M。</p>
+<p>除了各自的代價，三種時機都把一部分工作交給便宜的 model，所以還有同一個風險：便宜的 model 規劃錯一次，後面很多步都白走。所以<strong>規劃留給大 model，routing 只省執行的步驟</strong>。Uber 的做法指向同一邊：拆解與評估這類規劃的工作留給主 model，subagent 預設用便宜的 model，<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">作者說</a>這個預設是他們影響最大的一項做法，但沒有單獨列出它省了多少（一家公司的經驗，不是對照實驗）。該不該換，用Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉的 c ÷ p 在自己的任務上算：換成便宜的 model，c 少了多少、p 掉了多少。</p>
+<p id="i2-2"><b>換 model 時機, 選在 context 還小的時候。</b>Cache 綁 model，每個 model 各有一份；換 model 時，整段 context 要照新 model 的 cache write 單價重算，context 越大這一筆越貴，所以要換就趁 context 還小。換回原 model 時，原來那份 cache 若還沒過期（5 分鐘內），只要寫入換走之後新增的部分；若已過期，又要全部重算。下表代入 2026-11-03 的單價（Cost &amp; Prefix Cache〈<a href="l08.html#t2">單價註</a>〉）算一個例子，$ / M 是每一百萬 token 的價格。Haiku 5.5 的 cache write 單價依 prompt（這一次 request 送進去的全部 input）的長度分兩級，以 100K token 為界。</p>
 <ul>
   <li>對話已經累積到 200K，一直用 Opus 5.5，所以這 200K 都在 Opus 的 cache 裡。</li>
   <li>每一列只算「下一步」這一次 request 的 input 花費。</li>
@@ -338,25 +340,25 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>做法</th><th>這一步誰讀</th><th>讀多少</th><th>其中 cache read</th><th>這一步的 input 花費</th></tr></thead>
                 <tbody>
-                  <tr><td>留在 Opus 5.5</td><td>Opus</td><td>200K</td><td>200K</td><td>200K × $0.20 / M = <b>$0.04</b></td></tr>
-                  <tr><td>同一段對話換到 Haiku 5.5（prompt 超過 100K）</td><td>Haiku</td><td>200K</td><td>0：Haiku 沒有這段對話的 cache</td><td>200K × $0.625 / M = <b>$0.125</b></td></tr>
-                  <tr><td>在 Haiku 做了幾步，超過 5 分鐘才換回 Opus 5.5</td><td>Opus</td><td>205K</td><td>0：這段時間沒有 request 送給 Opus，它的 cache 已過期</td><td>205K × $5 / M = <b>$1.025</b></td></tr>
-                  <tr><td>在 Haiku 做了幾步，5 分鐘內就換回 Opus 5.5</td><td>Opus</td><td>205K</td><td>200K；在 Haiku 新增的 5K 要寫入</td><td>200K × $0.20 / M + 5K × $5 / M = <b>$0.065</b></td></tr>
-                  <tr><td>開一個 Haiku 5.5 的 subagent，context 20K</td><td>Haiku（另開的一段新對話）</td><td>20K</td><td>0</td><td>20K × $0.125 / M = <b>$0.0025</b>（20K 沒有超過 100K，Haiku 用低的那一級單價）；主對話留在 Opus，它的 cache 不受影響</td></tr>
+                  <tr><td>留在 Opus 5.5</td><td>Opus</td><td>200K</td><td>200K</td><td>200K × cache read $0.20 / M = <b>$0.04</b></td></tr>
+                  <tr><td>同一段對話換到 Haiku 5.5（prompt 超過 100K）</td><td>Haiku</td><td>200K</td><td>0：Haiku 沒有這段對話的 cache</td><td>200K × cache write $0.625 / M = <b>$0.125</b></td></tr>
+                  <tr><td>在 Haiku 做了幾步，超過 5 分鐘才換回 Opus 5.5</td><td>Opus</td><td>205K</td><td>0：這段時間沒有 request 送給 Opus，它的 cache 已過期</td><td>205K × cache write $5 / M = <b>$1.025</b></td></tr>
+                  <tr><td>在 Haiku 做了幾步，5 分鐘內就換回 Opus 5.5</td><td>Opus</td><td>205K</td><td>200K；在 Haiku 新增的 5K 要寫入</td><td>200K × cache read $0.20 / M + 5K × cache write $5 / M = <b>$0.065</b></td></tr>
+                  <tr><td>開一個 Haiku 5.5 的 subagent，context 20K</td><td>Haiku（另開的一段新對話）</td><td>20K</td><td>0</td><td>20K × cache write $0.125 / M = <b>$0.0025</b>（20K 沒有超過 100K，Haiku 用低的那一級單價）；主對話沒有換 model，Opus 那份 cache 還能用（subagent 要在 5 分鐘內交回，不然一樣會過期）</td></tr>
                 </tbody>
               </table></div>
 <p>第 3、4 列都是讀 205K，差別只在 Opus 的 cache 還在不在，花費差了約 16 倍。單價會變，算法不變：<strong>大 model 的 cache read 可能比小 model 的 cache write 還便宜</strong>，換走太久再換回來更貴。所以「每一步重選」要算得過才用，<strong>便宜的工作交給一個乾淨 context 的 subagent 最划算</strong>。</p>
-<p id="i2-3"><b>Effort：thinking 也算 output，分數的最後幾個百分點最貴。</b>做法是<strong>依工作的性質調 <a class="tm" href="#n-effort">effort</a>：查找、整理格式用 low，規劃、除錯用 high</strong>；中途怎麼換才不打斷 cache，見下面的〈Per-turn effort〉。Anthropic 的<a href="https://claude.com/resources/articles/reducing-cost-and-improving-performance-with-claude-platform" target="_blank" rel="noopener">文章</a>給了兩組數字，本文用Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉的算法算一次（分數當成功率的近似，文章沒有明說）：</p>
+<p id="i2-3"><b>Effort：thinking 也算 output，分數的最後幾個百分點最貴。</b>能推理的 model 回答前會先產生一段 thinking token，在裡面推理；<a class="tm" href="#n-effort">effort</a> 這個參數決定它想多少，從 low 到 max 分幾級。Thinking token 照 output 的價格計費，所以想得越多越貴。做法是<strong>依工作的性質調 effort：查找、整理格式用 low，規劃、除錯用 high</strong>；中途怎麼換才不打斷 cache，見下面的〈Per-turn effort〉。Anthropic 的<a href="https://claude.com/resources/articles/reducing-cost-and-improving-performance-with-claude-platform" target="_blank" rel="noopener">文章</a>給了兩個 benchmark 在 low 和 max 兩級的分數與花費，本文用 Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉的算法算一次（本文把分數當成成功率來算，文章沒有說兩者相等）：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>Benchmark</th><th>Effort</th><th>分數</th><th>每題花費</th><th>每個成功</th><th>多成功一次</th></tr></thead>
                 <tbody>
-                  <tr><td rowspan="2">FrontierCode Diamond<br><small>Fable 5</small></td><td>low</td><td>11.5%</td><td>$5.35</td><td>$46.5</td><td rowspan="2"><strong>$70</strong></td></tr>
+                  <tr><td rowspan="2">FrontierCode Diamond<br><small>最難的 50 題；Fable 5</small></td><td>low</td><td>11.5%</td><td>$5.35</td><td>$46.5</td><td rowspan="2"><strong>$70</strong></td></tr>
                   <tr><td>max</td><td>30.9%</td><td>$19.00</td><td>$61.5</td></tr>
                   <tr><td rowspan="2">Humanity's Last Exam<br><small>Fable 5.1，無 tool</small></td><td>low</td><td>約 53%</td><td>約 $0.30</td><td>$0.57</td><td rowspan="2"><strong>$24</strong></td></tr>
                   <tr><td>max</td><td>約 61%</td><td>約 $2.23</td><td>$3.66</td></tr>
                 </tbody>
               </table></div>
-<p>兩個 benchmark 都是平均看 low 划算，但 max 多解的那些題每題要多花 $24 到 $70，值不值得看那一題值多少。文章也說 Humanity's Last Exam 最後一級只多半分、多花 46%，落在雜訊範圍內。這些是廠商自己的數字，當方向看。實務上的折衷可以看 Uber：預設 effort 是 medium，理由是 thinking 算在最貴的 output 裡，而 medium 對大多數任務的成本和品質已經平衡。</p>
+<p>兩個 benchmark 都是平均看 low 划算，但 max 多解的那些題每題要多花 $24 到 $70，值不值得看那一題值多少。文章也說 Humanity's Last Exam 升到 max 的最後一級只多約半分（0.5 個百分點）、多花 46%，多的分數落在雜訊範圍內。這些是廠商自己的數字，當方向看。實務上的折衷可以看 Uber：預設 effort 是 medium，理由是 thinking 算在最貴的 output 裡，而 medium 對大多數任務的成本和品質已經平衡。</p>
 <p class="h-minor"><b>Per-turn effort：換 effort 不要改 request 最上層的值。</b>Request 最上層的 effort 設定寫在 messages 前面，一改，cache 就斷（Cost &amp; Prefix Cache〈<a href="l08.html#n-breakers">七種會打斷 cache 的動作</a>〉）。<strong>Claude API 有兩種換法，都只在 messages 尾端加東西</strong>：</p>
 <ul>
                 <li><b>Per-message effort（beta，下圖）。</b>你送出的訊息後面，緊接一則只帶 effort 設定、沒有文字的訊息。它在 API 上的 role 寫 <code>system</code>，和排在前面的 system prompt 是兩回事。這個 turn 的回覆就用新的等級，之後的 turn 沿用，直到下一則這種訊息。</li>
@@ -424,17 +426,18 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <p><a href="l04b.html">Tool Design</a> 講過 reasoning model：回答前先產生一段 thinking token，在裡面推理，再寫答案。能推理的 model 多半有一個 effort 參數，例如 Claude 的 <code>output_config.effort</code>，有的 API 用 thinking token 的預算。Thinking token 以 output 的價格計費。<code>max_tokens</code> 是一次回應最多能產生幾個 output token 的上限，thinking 也算在裡面，所以<strong>想得越多，留給答案的額度越少</strong>。Claude Code 用 <code>/effort</code> 調整。</p>
                 </div>
               </details>
-<p id="i2-4"><b>Output：量最少、單價最高，但不要從這裡開始。</b>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉算過，<strong>output 只佔花費的一成上下，就算少一半，總花費也只少 5% 左右</strong>（<a href="l03b.html">Plugin Case Studies</a> 也用這個帳討論過<a href="l03b.html#x1">回答寫短值不值得</a>）。四層手段收在下表；第 4 層 effort 上一節講過，前三層裡第 3 層對 agent 最有用：schema 由 API 強制，不像 prompt 只是請求，而 tool call 周圍的散文是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。</p>
+<p id="i2-4"><b>Output：量最少、單價最高，但不要從這裡開始。</b>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉算過，<strong>output 只佔花費的一成上下，就算少一半，總花費也只少 5% 左右</strong>（<a href="l03b.html">Plugin Case Studies</a> 也用這個帳討論過<a href="l03b.html#x1">回答寫短值不值得</a>）。手段有四層，收在下表；第 4 層 effort 上一節講過。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>層</th><th>手段</th><th>省在哪裡</th><th>陷阱</th></tr></thead>
                 <tbody>
                   <tr><td>1 Prompt</td><td>在 prompt 寫明長度、格式、略過什麼</td><td>多餘的解釋、重述</td><td><strong>只是請求，model 可以不照做</strong></td></tr>
                   <tr><td>2 上限</td><td>設 <code>max_tokens</code></td><td>失控的長回覆</td><td><strong>回覆會斷在句子中間</strong>；thinking 也算在額度裡</td></tr>
-                  <tr><td>3 Schema</td><td>用 structured output 規定 JSON schema：只留需要的欄位、用 enum、禁止多加欄位</td><td>Tool call 周圍的散文</td><td><strong>格式太嚴可能傷推理</strong></td></tr>
+                  <tr><td>3 Schema</td><td>用 structured output 規定 JSON schema：只留需要的欄位、用 enum、禁止多加欄位</td><td>Tool call 周圍的散文</td><td><strong>格式太嚴可能傷推理</strong>：<a href="https://arxiv.org/abs/2408.02442" target="_blank" rel="noopener">Let Me Speak Freely?</a>（2024）量到，限制輸出格式（例如只准 JSON）之後，model 在推理題上的表現明顯變差，限制越嚴掉越多</td></tr>
                   <tr><td>4 Effort</td><td>調 effort：查找用 low，規劃與除錯用 high</td><td>不必要的 thinking</td><td><strong>太低會答錯</strong>，多走的步數把省下的錢吃回去</td></tr>
                 </tbody>
               </table></div>
-<p>直接呼叫 API 時，回應裡的 <code>stop_reason</code> 欄位說明 model 為什麼停下來：正常寫完是 <code>end_turn</code>，<strong>撞到上限是 <code>max_tokens</code>，表示回覆在中途斷掉了，程式要檢查它</strong>，不能把半截的回覆當成答案。</p>
+<p>前三層裡對 agent 最有用的是第 3 層，用 schema 規定輸出的格式：model 的整個回覆就是一個照 schema 填的 JSON，例如 <code>{"action": "search", "argument": "KV cache"}</code>，這個 JSON 本身就是它要做的動作，前後沒有地方寫別的字。Schema 由 API 強制，不像 prompt 只是請求。省掉的是 tool call 周圍的散文，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。</p>
+<p>第 2 層設了上限，就要檢查回覆有沒有被切斷。直接呼叫 API 時，回應裡的 <code>stop_reason</code> 欄位說明 model 為什麼停下來：正常寫完是 <code>end_turn</code>，<strong>撞到上限是 <code>max_tokens</code>，表示回覆在中途斷掉了，程式要檢查它</strong>，不能把半截的回覆當成答案。</p>
             </div>
           </div>
 
@@ -558,7 +561,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <tr><td>Retry</td><td>2 次</td><td>沒有現成的欄位，要從 trace 自己數：同一個 tool call 失敗之後又重跑幾次，第一次不算。上限 2 次，就是連第一次最多跑 3 次</td></tr>
                 </tbody>
               </table></div>
-<p id="i3-3"><b>到上限之前也要有進度檢查。</b>上限是最後一道防線，前面還要能發現沒有進展。<strong>停下來交摘要的任務，比失控的任務便宜</strong>。可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉，這裡只談數字怎麼訂。</p>
+<p id="i3-3"><b>到上限之前也要有進度檢查。</b>下圖的停止規則在每一步之後檢查有沒有進展，沒有就停下來交摘要：<strong>停下來交摘要的任務，比失控的任務便宜</strong>（可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉）。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="停止規則的流程。Model 跑完一步後依序問：verifier 通過嗎？是就完成。連續 N 步沒有新的測試通過嗎？同一個錯誤重複出現嗎？碰到任一上限嗎？這三個只要有一個是，就停下，交摘要：做了什麼、卡在哪裡、建議下一步。四個都否，就回去跑下一步。">
@@ -597,7 +600,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
               </div>
               <figcaption>什麼時候該停？每一步之後問四件事，上限是最後一道。停下來要交摘要，接手的人才不用從頭來。</figcaption>
             </figure>
-<p id="i3-4"><b>硬上限給沒人看的任務，互動 session 給可見度。</b>上面講的是每個任務的上限。Uber <a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">選了另一條路</a>：不設嚴格的上限，改用 statusline 即時顯示花費、在預期花費的 50%、80%、100% 發 Slack 提醒，dashboard 自動標出 16 種浪費的模式。兩者不衝突：互動時有人在看，硬上限只會打斷工作；<strong>沒人看的批次和排程任務才會失控到天亮，一定要有硬上限</strong>。</p>
+<p id="i3-4"><b>硬上限給沒人看的任務，互動 session 給可見度。</b>Uber <a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">選了另一條路</a>：不設嚴格的上限，改用 statusline 即時顯示花費、在預期花費的 50%、80%、100% 發 Slack 提醒，dashboard 自動標出 16 種浪費的模式。兩者不衝突：互動時有人在看，硬上限只會打斷工作；<strong>沒人看的批次和排程任務才會失控到天亮，一定要有硬上限</strong>。</p>
             </div>
           </div>
 
@@ -605,7 +608,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
             <h3><span class="idea-no">4</span>完成時間（latency）：看 critical path</h3>
             <div class="prose">
 <p>前面都在講錢。時間是另一本帳：<strong>錢把每條分支加起來，時間只看最長的那一條</strong>。工作只有一條鏈時，兩本帳算的是同一串步驟，少一步就同時省錢又省時間，所以快和省常常同向。工作拆成平行的分支之後，兩本帳才分開：加分支可能變快，但每條分支都要重讀共用的內容，錢通常變多。</p>
-<p id="i4-1"><span class="anchor" id="t4"></span><b>Critical path：最長的相依鏈決定完成時間。</b>序列執行時，完成時間約等於每一步相加：排隊、環境準備、prefill、推理、tool 執行。平行執行時，把任務畫成相依圖，最長的那條路徑叫 critical path，它決定總時間，這個名字來自專案管理。</p>
+<p id="i4-1"><span class="anchor" id="t4"></span><b>Critical path：最長的相依鏈決定完成時間。</b>序列執行時，完成時間約等於每一步的時間相加，一步的時間又分成排隊、環境準備、prefill、model 生成、tool 執行幾段。平行執行時，把任務畫成相依圖，最長的那條路徑叫 critical path，它決定總時間，這個名字來自專案管理。</p>
 <figure class="diagram" data-calc="cpath">
               <div class="scroll">
                 <svg viewBox="0 0 720 206" role="img" aria-label="同一個任務的兩種排法，橫軸是時間，0 到 60 秒，照比例畫。上排序列：plan 5 秒、A 20 秒、B 30 秒、merge 5 秒接連執行，共 60 秒。下排平行：plan 5 秒後 A 與 B 同時開始；A 20 秒後做完，等 B 10 秒；B 做完再 merge 5 秒，共 40 秒。深紅色標出 critical path：plan、B、merge。">
@@ -722,23 +725,23 @@ $ claude -p "跑測試並修好失敗的那一個"
 # claude_code.tool_result：tool_name、duration_ms、success
 # claude_code.api_request：duration_ms、cost_usd、cache_read_tokens、cache_creation_tokens</code></pre></figure>
 <p>把 <code>duration_ms</code> 依 <code>tool_name</code> 加總，就知道該先動哪一個 tool。常見的做法是快取重複的 read 和 search；重的計算（build、跑整套測試）從筆電搬到更快的遠端機器上跑；卡住的呼叫設 timeout（fail fast）。</p>
-<p id="i4-3"><span class="anchor" id="x2"></span><b>加速手段總表：每一招對時間和錢的影響。</b>把加速的手段依「時間」和「錢」兩欄排開，就看得出哪些是白賺、哪些是買的：</p>
+<p id="i4-3"><span class="anchor" id="x2"></span><b>加速手段總表：每一招對時間和錢的影響。</b>看「時間」和「錢」兩欄，就知道哪些是白賺、哪些是買的：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>手段</th><th>時間</th><th>錢</th><th>條件或代價</th></tr></thead>
                 <tbody>
                   <tr><td>Cache hit、少走幾步、少送 token</td><td>通常快</td><td>省</td><td>條件見 <a href="l08.html">Cost &amp; Prefix Cache</a> 與這一堂第 1 章。Cache hit 對第一個 token 的等待不一定有幫助，Cost &amp; Prefix Cache〈<a href="l08.html#i3-2">Hit rate</a>〉的對照實驗從快 31% 到慢 9% 都有，要自己量</td></tr>
                   <tr><td>一步裡批次獨立的 tool call</td><td>快</td><td>省</td><td>動作要互相獨立</td></tr>
-                  <tr><td>持久的 shell 或 browser</td><td>快</td><td>不變</td><td>代價是前一步留下的狀態（目前目錄、環境變數、開著的分頁）會帶到下一步。oh-my-pi（Pi 改出來的 harness，見 Harness Architecture〈<a href="l08b.html#i4">八個 harness</a>〉）就這樣做</td></tr>
-                  <tr><td>串流中就開始 tool call</td><td>快</td><td>不變</td><td>Tool call 的 JSON 一完整就執行</td></tr>
+                  <tr><td>持久的 shell 或 browser</td><td>快</td><td>不變</td><td>同一個 shell 或 browser 一直開著，不必每一步重開；代價是前一步留下的狀態（目前目錄、環境變數、開著的分頁）會帶到下一步，下一步的結果可能因此不同。oh-my-pi（Harness Architecture〈<a href="l08b.html#i4">八個 harness</a>〉裡的一個）就這樣做</td></tr>
+                  <tr><td>串流中就開始 tool call</td><td>快</td><td>不變</td><td>不等 model 把整則回覆寫完；條件是這個 tool call 的 JSON 已經收完整</td></tr>
                   <tr><td>Tool 和 model 放在一起</td><td>快</td><td>不變</td><td>省一段網路來回；和 model 的幾秒比起來很小（Harness Architecture〈<a href="l08b.html#i3-2">跨服務的代價</a>〉）</td></tr>
                   <tr><td>快取 tool 結果、fail fast</td><td>快</td><td>不變或省</td><td>快取要能判斷過期</td></tr>
-                  <tr><td>Fast mode</td><td><b>output 最多快 2.5 倍</b></td><td><strong>單價 2 倍</strong></td><td>第一個 token 不會變快；開啟時 cache 重來一次</td></tr>
+                  <tr><td>Fast mode（Claude API 加價換 output 速度的選項）</td><td><b>output 最多快 2.5 倍</b></td><td><strong>單價 2 倍</strong></td><td>第一個 token 不會變快；開啟時 cache 重來一次</td></tr>
                   <tr><td>小 model</td><td>每個 token 快</td><td>單價低</td><td>多走幾步時，兩邊都可能變差</td></tr>
                   <tr><td>平行 subagent</td><td>快</td><td><strong>多花</strong></td><td>只對獨立的工作有效；每個都重讀共用內容</td></tr>
-                  <tr><td>Speculation</td><td>快</td><td><strong>多花</strong></td><td>猜中率要高，動作要沒有副作用</td></tr>
+                  <tr><td>Speculation（先猜 model 的下一個動作、先跑，下一節講）</td><td>快</td><td><strong>多花</strong></td><td>猜中率要高，動作要沒有副作用</td></tr>
                 </tbody>
               </table></div>
-<p>表裡的 fast mode、平行 subagent、speculation 三列是用錢買時間。平行的代價有量過的例子：Claude Code 的 agent team 同時開幾個 Claude Code，各有自己的 context，一起做同一件事；<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">官方文件</a>說隊友都在 plan mode 時，它約用一般 session 的 7 倍 token。<a href="l05.html">Multi-agent Architecture</a> 引用的 Anthropic 研究系統讓幾個 agent 平行查資料，token 約是一般聊天的 15 倍。所以<strong>優化時間時，花費要一起量</strong>，反過來也一樣。</p>
+<p>表裡的 fast mode、平行 subagent、speculation 三列是用錢買時間。平行的代價有量過的例子：Claude Code 的 agent team 同時開幾個 Claude Code，各有自己的 context，一起做同一件事；<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">官方文件</a>說它約用一般 session 的 7 倍 token（官方文件量的是隊友都在 plan mode 的情況）。所以<strong>優化時間時，花費要一起量</strong>，反過來也一樣。</p>
 <p id="i4-4"><b>Speculation：先猜、先跑、再比對。</b>平行只能用在已知獨立的工作上。Speculation（<a class="tm" href="#n-specdec">名字</a>來自 CPU 的 speculative execution）再往前一步：model 還沒決定的下一個動作，也先猜先跑，等 model 決定了再比對，猜中就直接用結果。研究很活躍，猜什麼、靠什麼猜，都收在〈查閱〉；決策上只要記住條件：<strong>speculation 只適合猜中率高、沒有副作用的動作</strong>。猜中率低，多付的錢換不到時間；有副作用的動作（寫檔、付款），猜錯了收不回來（寫檔可以先寫在副本上，猜錯就丟掉）。猜中和猜錯各會怎樣：</p>
 <figure class="diagram">
               <div class="scroll">
@@ -781,12 +784,12 @@ $ claude -p "跑測試並修好失敗的那一個"
               </div>
               <figcaption>Speculation 拿多付的錢換時間：猜中才省下等 tool 的時間，猜錯就白付。</figcaption>
             </figure>
-<p>還有一個開放問題：GPU、CPU、API 的預算有限時，怎麼排程這些投機的呼叫，讓省下的 critical path 時間大於白做的工。還沒有定論，所以它目前是研究方向，先做完上表的前幾列。</p>
+<p>還有一個問題沒有定論：GPU、CPU、API 的預算有限時，怎麼排程 speculation 的這些呼叫，讓省下的 critical path 時間大於白做的工。所以 speculation 目前是研究方向，先做完上表的前幾列。</p>
 <details class="gloss" id="n-specdec">
                 <summary><span class="gloss-k">背景</span><span class="gloss-t">Speculative：這個名字從 CPU 和 speculative decoding 來</span></summary>
                 <div class="gloss-body prose">
                   <p>Speculative execution 是 CPU 的老技巧：遇到分支時先猜一邊執行，猜錯就丟掉結果。Speculative decoding 把它搬到 LLM serving：一個小的 draft model 先猜後面幾個 token，大 model 一次驗證整串。<a href="l13.html">Speculative Decoding</a> 專門講它。</p>
-                  <p>Speculative action 是同一個想法再往上一層：猜的對象從 token 變成 agent 的下一個動作。三者<strong>共同的代價都是猜錯時白做的工，共同的條件都是猜錯要能丟掉</strong>。</p>
+                  <p>正文講的 speculation，論文叫 speculative action，是同一個想法再往上一層：猜的對象從 token 變成 agent 的下一個動作。三者<strong>共同的代價都是猜錯時白做的工，共同的條件都是猜錯要能丟掉</strong>。</p>
                 </div>
               </details>
             </div>
@@ -899,7 +902,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k26.2",
      "type": "claim",
-     "t": "「這一步需要 LLM 嗎」是所有槓桿裡最大的一個：拿掉一步，這一步的成本就歸零。",
+     "t": "「這一步需要 LLM 嗎」是最大的一個省法：拿掉一步，這一步的成本就歸零。",
      "at": [
       "#i1 ¶2"
      ]
@@ -932,7 +935,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k26.6",
      "type": "mechanism",
-     "t": "每次的步驟都一樣，就寫成 script：LLM 只寫一次程式，之後只要執行；流程固定、幾乎不用推理，就寫成 workflow script，只在需要推理的步驟呼叫 LLM。",
+     "t": "每次的步驟都一樣，就寫成 script：LLM 只寫一次程式，之後只要執行；流程固定、只有幾步要推理，就寫成 workflow script，只在需要推理的步驟呼叫 LLM。",
      "at": [
       "#i1 圖1 內容"
      ]
@@ -957,7 +960,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k26.9",
      "type": "mechanism",
-     "t": "Claude Code 的 hook 是在設定檔裡登記的 shell 指令，harness 在固定的時機自動執行它，例如每次編輯檔案之後、agent 要結束回合之前。",
+     "t": "Claude Code 的 hook 是在設定檔裡登記的 shell 指令，harness 在固定的時機自動執行它，例如每次編輯檔案之後、agent 要結束這個 turn 之前。",
      "at": [
       "#i1 ¶3"
      ]
@@ -1154,7 +1157,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k31.2",
      "type": "mechanism",
-     "t": "Routing 是依步驟選 model：大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一，找檔案、整理格式不需要最強的 model，規劃和除錯才需要。",
+     "t": "Routing 是把不同難度的工作交給不同的 model：大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一，找檔案、整理格式不需要最強的 model，規劃和除錯才需要。",
      "at": [
       "#i2 ¶2"
      ]
@@ -1213,7 +1216,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k31.9",
      "type": "evidence",
-     "t": "Uber 的做法是主 model 負責拆解與評估、subagent 預設用便宜的 model，作者說這個預設是他們影響最大的槓桿，但沒有單獨列出它省了多少；這是一家公司的經驗，不是對照實驗。",
+     "t": "Uber 的做法是主 model 負責拆解與評估、subagent 預設用便宜的 model，作者說這個預設是他們影響最大的一項做法，但沒有單獨列出它省了多少；這是一家公司的經驗，不是對照實驗。",
      "at": [
       "#i2 ¶3"
      ]
@@ -1303,7 +1306,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k33.8",
      "type": "mechanism",
-     "t": "Subagent 用便宜 model 的帳，解釋了 Uber「subagent 預設用便宜的 model」這個槓桿為什麼有效。",
+     "t": "Subagent 用便宜 model 的帳，解釋了 Uber「subagent 預設用便宜的 model」這個做法為什麼有效。",
      "at": [
       "#i2 ¶3",
       "#i2 ¶8"
@@ -1448,6 +1451,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
      "t": "縮短 output 有四層手段：prompt、上限、schema、effort；前三層裡 schema 這一層對 agent 最有用。",
      "at": [
       "#i2 ¶15",
+      "#i2 ¶16",
       "#i2 表3 列1 ‹層›",
       "#i2 表3 列2 ‹層›",
       "#i2 表3 列3 ‹層›",
@@ -1459,7 +1463,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
      "type": "mechanism",
      "t": "Schema 由 API 的 structured output 強制 model 照著輸出（只留需要的欄位、用 enum、不准多加欄位）；在 prompt 裡講清楚長度、格式、略過什麼只是請求，沒有保證。",
      "at": [
-      "#i2 ¶15",
+      "#i2 ¶16",
       "#i2 表3 列1 ‹手段›",
       "#i2 表3 列1 ‹省在哪裡›",
       "#i2 表3 列1 ‹陷阱›",
@@ -1471,7 +1475,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
      "type": "mechanism",
      "t": "Schema 省掉的是 tool call 周圍的散文，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。",
      "at": [
-      "#i2 ¶15",
+      "#i2 ¶16",
       "#i2 表3 列3 ‹省在哪裡›"
      ]
     },
@@ -1508,7 +1512,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
      "type": "mechanism",
      "t": "直接呼叫 API 時，回應裡的 stop_reason 說明 model 為什麼停下來：正常寫完是 end_turn，撞到上限是 max_tokens，表示回覆在中途斷掉了。",
      "at": [
-      "#i2 ¶16"
+      "#i2 ¶17"
      ]
     },
     {
@@ -1516,7 +1520,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
      "type": "condition",
      "t": "設了 output 上限，程式就要檢查 stop_reason，不能把半截的回覆當成答案。",
      "at": [
-      "#i2 ¶16"
+      "#i2 ¶17"
      ]
     }
    ]
@@ -1839,7 +1843,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k41.4",
      "type": "mechanism",
-     "t": "序列執行時，完成時間約等於每一步相加：排隊、環境準備、prefill、推理、tool 執行。",
+     "t": "序列執行時，完成時間約等於每一步的時間相加，一步的時間又分成排隊、環境準備、prefill、model 生成、tool 執行幾段。",
      "at": [
       "#i4 ¶2"
      ]
@@ -2082,7 +2086,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k44.11",
      "type": "evidence",
-     "t": "Fast mode 的 output 最多快 2.5 倍、單價 2 倍；cache hit 對第一個 token 的對照實驗從快 31% 到慢 9% 都有；Claude Code 的 agent team 在隊友都在 plan mode 時約用一般 session 的 7 倍 token（官方文件）；Anthropic 研究系統讓幾個 agent 平行查資料，token 約是一般聊天的 15 倍。",
+     "t": "Fast mode 的 output 最多快 2.5 倍、單價 2 倍；cache hit 對第一個 token 的對照實驗從快 31% 到慢 9% 都有；Claude Code 的 agent team 在隊友都在 plan mode 時約用一般 session 的 7 倍 token（官方文件）。",
      "at": [
       "#i4 ¶7",
       "#i4 表1 列1 ‹條件或代價›",
@@ -2160,7 +2164,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     {
      "id": "k45.7",
      "type": "limit",
-     "t": "GPU、CPU、API 的預算有限時，怎麼排程投機的呼叫讓省下的 critical path 時間大於白做的工，還沒有定論；所以 speculation 目前是研究方向，要先做完加速手段表的前幾列。",
+     "t": "GPU、CPU、API 的預算有限時，怎麼排程 speculation 的呼叫讓省下的 critical path 時間大於白做的工，還沒有定論；所以 speculation 目前是研究方向，要先做完加速手段表的前幾列。",
      "at": [
       "#i4 ¶9"
      ]
@@ -2226,11 +2230,11 @@ tool_call: search(q)                          ← 推理走完、真的發出時
    "id": "k26a",
    "ks": "k26",
    "kind": "choice",
-   "q": "一個長任務的 agent 每個 turn 都走很多步，帳單太高。槓桿最大的是哪一種做法，理由是什麼？",
+   "q": "一個長任務的 agent 每個 turn 都走很多步，帳單太高。省最多的是哪一種做法，理由是什麼？",
    "choices": [
     {
      "t": "把每一步的 output 寫短：output 的單價最高，每一步少寫一點，累積起來最多",
-     "why": "文章說長任務的成本由 model call 的次數決定，所以最大的槓桿是少呼叫幾次。Output 寫短，每一步還是要呼叫一次、重讀一次 context；拿掉一步，這一步的成本整個歸零。"
+     "why": "文章說長任務的成本由 model call 的次數決定，所以最有效的省法是少呼叫幾次。Output 寫短，每一步還是要呼叫一次、重讀一次 context；拿掉一步，這一步的成本整個歸零。"
     },
     {
      "t": "把每一步換成便宜一級的 model：單價打了折，步數越多，省下的總額就越大",
@@ -2242,7 +2246,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     }
    ],
    "key": [
-    "長任務的成本由 model call 的次數決定，所以最有效的省法是少呼叫幾次，最徹底的是一次都不呼叫。「這一步需要 LLM 嗎」是最大的槓桿：拿掉一步，這一步的成本歸零。"
+    "長任務的成本由 model call 的次數決定，所以最有效的省法是少呼叫幾次，最徹底的是一次都不呼叫。「這一步需要 LLM 嗎」是最大的一個省法：拿掉一步，這一步的成本歸零。"
    ],
    "covers": [
     "k26.1",
@@ -2354,7 +2358,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     }
    ],
    "key": [
-    "Hook 是在設定檔裡登記的 shell 指令，harness 在固定的時機自動執行（例如每次編輯檔案之後、agent 要結束回合之前）。格式化、跑測試、擋危險指令寫成 hook，就不必問 model。"
+    "Hook 是在設定檔裡登記的 shell 指令，harness 在固定的時機自動執行（例如每次編輯檔案之後、agent 要結束這個 turn 之前）。格式化、跑測試、擋危險指令寫成 hook，就不必問 model。"
    ],
    "covers": [
     "k26.9",
@@ -2756,7 +2760,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
    "id": "k33d",
    "ks": "k33",
    "kind": "choice",
-   "q": "Uber 把 subagent 預設成便宜的 model，說這是他們影響最大的槓桿。同樣是把便宜的工作交給小 model，「開 subagent」為什麼比「把主對話換過去」划算？",
+   "q": "Uber 把 subagent 預設成便宜的 model，說這是他們影響最大的一項做法。同樣是把便宜的工作交給小 model，「開 subagent」為什麼比「把主對話換過去」划算？",
    "choices": [
     {
      "t": "subagent 可以和主對話平行跑，總時間縮短，主對話少付等待期間的費用",
@@ -2772,7 +2776,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     }
    ],
    "key": [
-    "換 model 要選在 context 小的時候，因為整段 context 要照新 model 重算。開一個 context 20K 的 Haiku 5.5 subagent 只要 $0.0025，主對話的 cache 不動；把 200K 的主對話換過去是 $0.125。所以便宜的工作交給乾淨 context 的 subagent 最划算，這也解釋了 Uber 那個槓桿為什麼有效。"
+    "換 model 要選在 context 小的時候，因為整段 context 要照新 model 重算。開一個 context 20K 的 Haiku 5.5 subagent 只要 $0.0025，主對話的 cache 不動；把 200K 的主對話換過去是 $0.125。所以便宜的工作交給乾淨 context 的 subagent 最划算，這也解釋了 Uber 那個做法為什麼有效。"
    ],
    "covers": [
     "k33.1",
@@ -3535,15 +3539,15 @@ tool_call: search(q)                          ← 推理走完、真的發出時
    "id": "k41d",
    "ks": "k41",
    "kind": "choice",
-   "q": "一個 agent 只有一條鏈，一步接一步做。團隊把每一步 model 推理的時間加起來，只有實際完成時間的一半。另一半該去哪裡找？",
+   "q": "一個 agent 只有一條鏈，一步接一步做。團隊把每一步 model 生成的時間加起來，只有實際完成時間的一半。另一半該去哪裡找？",
    "choices": [
     {
      "t": "最慢的那一步：序列執行的完成時間，是由最長的那一步決定的",
-     "why": "看最長的是平行執行時的 critical path。序列執行時每一步接在前一步後面，完成時間約等於每一步相加：排隊、環境準備、prefill、推理、tool 執行。"
+     "why": "看最長的是平行執行時的 critical path。序列執行時每一步接在前一步後面，完成時間約等於每一步的時間相加，一步裡有排隊、環境準備、prefill、model 生成、tool 執行。"
     },
     {
-     "t": "量測的誤差：推理以外的那幾項都很小，加起來不會到一半",
-     "why": "本文把排隊、環境準備、prefill、tool 執行和推理並列，序列執行的完成時間是這幾項每一步相加，沒有說哪一項小到可以略過。"
+     "t": "量測的誤差：model 生成以外的那幾項都很小，加起來不會到一半",
+     "why": "本文把排隊、環境準備、prefill、tool 執行和 model 生成並列，序列執行的完成時間是這幾項每一步相加，沒有說哪一項小到可以略過。"
     },
     {
      "t": "每一步的排隊、環境準備、prefill 和 tool 執行",
@@ -3551,12 +3555,12 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     }
    ],
    "key": [
-    "序列執行時，完成時間約等於每一步相加，而每一步不只有推理：還有排隊、環境準備、prefill、tool 執行。"
+    "序列執行時，完成時間約等於每一步相加，而每一步不只有 model 生成：還有排隊、環境準備、prefill、tool 執行。"
    ],
    "covers": [
     "k41.4"
    ],
-   "closed_ok": "常識：一步的時間除了推理還有排隊、環境準備、prefill 和 tool 執行，序列執行是各項相加，是延遲分析的常識"
+   "closed_ok": "常識：一步的時間除了 model 生成還有排隊、環境準備、prefill 和 tool 執行，序列執行是各項相加，是延遲分析的常識"
   },
   {
    "id": "k41e",
@@ -3930,7 +3934,7 @@ tool_call: search(q)                          ← 推理走完、真的發出時
    "choices": [
     {
      "t": "排第一項：它同時省時間和錢，比其他的加速手段都划算",
-     "why": "表上 speculation 的錢是「多花」，它是用錢買時間。而且預算有限時怎麼排程投機的呼叫、讓省下的 critical path 時間大於白做的工，還沒有定論。"
+     "why": "表上 speculation 的錢是「多花」，它是用錢買時間。而且預算有限時怎麼排程 speculation 的呼叫、讓省下的 critical path 時間大於白做的工，還沒有定論。"
     },
     {
      "t": "排在後面：先做其他成熟的加速手段，它的排程還沒有定論",
@@ -3938,11 +3942,11 @@ tool_call: search(q)                          ← 推理走完、真的發出時
     },
     {
      "t": "先不排：等 model 的單價再降，負責猜的成本夠低才值得做",
-     "why": "本文的理由不是單價。開放的問題是 GPU、CPU、API 的預算有限時，怎麼排程這些投機的呼叫；所以它目前是研究方向，先做完加速手段表的前幾列。"
+     "why": "本文的理由不是單價。開放的問題是 GPU、CPU、API 的預算有限時，怎麼排程 speculation 的這些呼叫；所以它目前是研究方向，先做完加速手段表的前幾列。"
     }
    ],
    "key": [
-    "GPU、CPU、API 的預算有限時，怎麼排程投機的呼叫，讓省下的 critical path 時間大於白做的工，還沒有定論。所以 speculation 目前是研究方向，先做完加速手段表的前幾列。"
+    "GPU、CPU、API 的預算有限時，怎麼排程 speculation 的呼叫，讓省下的 critical path 時間大於白做的工，還沒有定論。所以 speculation 目前是研究方向，先做完加速手段表的前幾列。"
    ],
    "covers": [
     "k45.7"
