@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225f">
+<link rel="stylesheet" href="styles.css?v=20261225g">
 </head>
 <body>
 <header class="topbar">
@@ -188,82 +188,155 @@
                 </tbody>
               </table></div>
               <p>29 ms 一個 token，等於<strong>一個 request 每秒最多約 34 個 token，算力再強也一樣</strong>（推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。多張 GPU 各讀一部分、同時讀，這個下限才有機會往下降；實際降多少，第 5 章會拿量測來看。</p>
-              <p id="i1-3"><b>Parallelism 的五種切法：切 request、矩陣、層、expert、token。</b>把工作分給多張 GPU 叫 parallelism。分法有五種，差別在切的是什麼：</p>
-              <figure class="diagram">
+              <p id="i1-3"><b>Parallelism 的五種切法：切 request、矩陣、層、expert、token。</b>把工作分給多張 GPU 叫 parallelism。分法有五種，差別在切的是什麼。下圖把整份工作畫成一塊方塊，高是層，寬是每一層的矩陣，深是一批 request：</p>
+              <figure class="diagram" data-calc="split5">
               <div class="scroll">
-                <svg viewBox="0 0 720 290" role="img" aria-label="五個小圖，各畫一種切法，四種顏色代表 4 張 GPU。前三格的方塊是一個 model：高是層數，寬是每一層的矩陣。Data parallelism：四個完整的小方塊，每張 GPU 一份完整的 model，不切 model，切的是 request。Tensor parallelism：一個方塊直切成四條，每一層的矩陣都切成 4 份，每一層都由 4 張一起算。Pipeline parallelism：一個方塊橫切成四段，每張 GPU 拿連續的幾層。Expert parallelism：八個 MoE expert 的小格子，每兩個一種顏色，每張 GPU 放幾個 expert。Context parallelism：一條很長的 prompt 的 token 切成四段，每張 GPU 拿一段。">
-                  <defs><marker id="l12bv-cuts-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-cuts-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="14" y="10" width="132" height="216" rx="6" class="dg-panel"/>
-                  <text x="80" y="32" text-anchor="middle" class="dg-l">Data</text>
-                  <text x="80" y="50" text-anchor="middle" class="dg-c">parallelism</text>
-                  <rect x="30" y="64" width="46" height="46" rx="4" class="dg-n-a"/>
-                  <rect x="84" y="64" width="46" height="46" rx="4" class="dg-n-b"/>
-                  <rect x="30" y="118" width="46" height="46" rx="4" class="dg-n-c"/>
-                  <rect x="84" y="118" width="46" height="46" rx="4" class="dg-n-d"/>
-                  <text x="80" y="190" text-anchor="middle" class="dg-cb">切 request</text>
-                  <rect x="154" y="10" width="132" height="216" rx="6" class="dg-panel"/>
-                  <text x="220" y="32" text-anchor="middle" class="dg-l">Tensor</text>
-                  <text x="220" y="50" text-anchor="middle" class="dg-c">parallelism</text>
-                  <rect x="170" y="64" width="25" height="100" class="dg-n-a"/>
-                  <rect x="195" y="64" width="25" height="100" class="dg-n-b"/>
-                  <rect x="220" y="64" width="25" height="100" class="dg-n-c"/>
-                  <rect x="245" y="64" width="25" height="100" class="dg-n-d"/>
-                  <text x="220" y="190" text-anchor="middle" class="dg-cb">切每一層的矩陣</text>
-                  <rect x="294" y="10" width="132" height="216" rx="6" class="dg-panel"/>
-                  <text x="360" y="32" text-anchor="middle" class="dg-l">Pipeline</text>
-                  <text x="360" y="50" text-anchor="middle" class="dg-c">parallelism</text>
-                  <rect x="310" y="64" width="100" height="25" class="dg-n-a"/>
-                  <rect x="310" y="89" width="100" height="25" class="dg-n-b"/>
-                  <rect x="310" y="114" width="100" height="25" class="dg-n-c"/>
-                  <rect x="310" y="139" width="100" height="25" class="dg-n-d"/>
-                  <text x="360" y="190" text-anchor="middle" class="dg-cb">切層</text>
-                  <rect x="434" y="10" width="132" height="216" rx="6" class="dg-panel"/>
-                  <text x="500" y="32" text-anchor="middle" class="dg-l">Expert</text>
-                  <text x="500" y="50" text-anchor="middle" class="dg-c">parallelism</text>
-                  <rect x="451" y="76" width="23" height="34" rx="4" class="dg-n-a"/>
-                  <text x="462.5" y="98.0" text-anchor="middle" class="dg-ms">E0</text>
-                  <rect x="451" y="116" width="23" height="34" rx="4" class="dg-n-a"/>
-                  <text x="462.5" y="138.0" text-anchor="middle" class="dg-ms">E1</text>
-                  <rect x="476" y="76" width="23" height="34" rx="4" class="dg-n-b"/>
-                  <text x="487.5" y="98.0" text-anchor="middle" class="dg-ms">E2</text>
-                  <rect x="476" y="116" width="23" height="34" rx="4" class="dg-n-b"/>
-                  <text x="487.5" y="138.0" text-anchor="middle" class="dg-ms">E3</text>
-                  <rect x="501" y="76" width="23" height="34" rx="4" class="dg-n-c"/>
-                  <text x="512.5" y="98.0" text-anchor="middle" class="dg-ms">E4</text>
-                  <rect x="501" y="116" width="23" height="34" rx="4" class="dg-n-c"/>
-                  <text x="512.5" y="138.0" text-anchor="middle" class="dg-ms">E5</text>
-                  <rect x="526" y="76" width="23" height="34" rx="4" class="dg-n-d"/>
-                  <text x="537.5" y="98.0" text-anchor="middle" class="dg-ms">E6</text>
-                  <rect x="526" y="116" width="23" height="34" rx="4" class="dg-n-d"/>
-                  <text x="537.5" y="138.0" text-anchor="middle" class="dg-ms">E7</text>
-                  <text x="500" y="190" text-anchor="middle" class="dg-cb">切 MoE 的 expert</text>
-                  <rect x="574" y="10" width="132" height="216" rx="6" class="dg-panel"/>
-                  <text x="640" y="32" text-anchor="middle" class="dg-l">Context</text>
-                  <text x="640" y="50" text-anchor="middle" class="dg-c">parallelism</text>
-                  <rect x="590" y="100" width="25" height="28" class="dg-n-a"/>
-                  <rect x="615" y="100" width="25" height="28" class="dg-n-b"/>
-                  <rect x="640" y="100" width="25" height="28" class="dg-n-c"/>
-                  <rect x="665" y="100" width="25" height="28" class="dg-n-d"/>
-                  <text x="640" y="90" text-anchor="middle" class="dg-c">一個很長的 prompt</text>
-                  <text x="640" y="190" text-anchor="middle" class="dg-cb">切 prompt 的 token</text>
-                  <rect x="150" y="244" width="14" height="14" rx="2" class="dg-n-a"/>
-                  <text x="170" y="256" class="dg-c">GPU 0</text>
-                  <rect x="260" y="244" width="14" height="14" rx="2" class="dg-n-b"/>
-                  <text x="280" y="256" class="dg-c">GPU 1</text>
-                  <rect x="370" y="244" width="14" height="14" rx="2" class="dg-n-c"/>
-                  <text x="390" y="256" class="dg-c">GPU 2</text>
-                  <rect x="480" y="244" width="14" height="14" rx="2" class="dg-n-d"/>
-                  <text x="500" y="256" class="dg-c">GPU 3</text>
-                  <text x="14" y="256" class="dg-c">顏色 = 哪一張 GPU</text>
-                  <text x="80" y="209" text-anchor="middle" class="dg-c">每張一份 model</text>
-                  <text x="220" y="209" text-anchor="middle" class="dg-c">每層 4 張一起算</text>
-                  <text x="360" y="209" text-anchor="middle" class="dg-c">每張負責連續幾層</text>
-                  <text x="500" y="209" text-anchor="middle" class="dg-c">每張放幾個</text>
-                  <text x="640" y="209" text-anchor="middle" class="dg-c">每張拿一段</text>
-                  <text x="14" y="280" class="dg-c">前三格的方塊是一個 model：高 = 層數，寬 = 每一層的矩陣</text>
+                <svg viewBox="0 0 720 464" role="img" aria-label="六個立體方塊，標題是同一塊工作分給 4 張 GPU，五種切法，深紅的面要傳資料。第一塊還沒切：高是層，寬是每一層的矩陣，深是 request，正面是整份 weights。其餘五塊各切給 4 張 GPU，一種顏色一張。Data parallelism 切深：每張 GPU 一整份 model，沒有深紅的面，不用傳。Tensor parallelism 切寬，切每一層的矩陣：三個直的深紅切面穿過每一層，每一層都要傳。Pipeline parallelism 切高，每張 GPU 負責連續幾層：三個橫的深紅切面，只在這 3 個交界傳。Expert parallelism 切寬，切的是 8 個 MoE expert，每張 GPU 放 2 個：三個直的深紅切面，token 送去 expert 再送回。Context parallelism 切深，但這塊的深是一個 prompt 的 token：三個深紅的切面在前後兩片之間，後面的 token 要讀別張 GPU 上的 K、V。">
+                  <text x="14" y="22" class="dg-h">同一塊工作分給 4 張 GPU：五種切法，深紅的面要傳資料</text>
+                  <polygon points="76,83.8 155.7,101.1 185.7,81.6 106,64.4" class="dg-n-n f3 f3-t"/>
+                  <polygon points="155.7,175.2 185.7,155.8 185.7,81.6 155.7,101.1" class="dg-n-n f3 f3-r"/>
+                  <polygon points="76,158 155.7,175.2 155.7,101.1 76,83.8" class="dg-n-n f3"/>
+                  <path d="M76,148.7 L155.7,166 M155.7,166 L185.7,146.5 M76,139.5 L155.7,156.7 M155.7,156.7 L185.7,137.2 M76,130.2 L155.7,147.4 M155.7,147.4 L185.7,128 M76,120.9 L155.7,138.1 M155.7,138.1 L185.7,118.7 M76,111.6 L155.7,128.9 M155.7,128.9 L185.7,109.4 M76,102.4 L155.7,119.6 M155.7,119.6 L185.7,100.1 M76,93.1 L155.7,110.3 M155.7,110.3 L185.7,90.9" class="f3-ln"/>
+                  <text x="70" y="125.9" text-anchor="end" class="dg-cb">高：層</text>
+                  <text x="111.8" y="184.6" text-anchor="middle" class="dg-cb">寬：矩陣</text>
+                  <text x="177.7" y="175.6" class="dg-cb">深：request</text>
+                  <text x="14" y="206" class="dg-c">正面 = 整份 weights</text>
+                  <polygon points="349.5,47.8 429.2,65 436.7,60.2 357,42.9" class="dg-n-d f3 f3-t"/>
+                  <polygon points="429.2,139.2 436.7,134.4 436.7,60.2 429.2,65" class="dg-n-d f3 f3-r"/>
+                  <polygon points="349.5,122 429.2,139.2 429.2,65 349.5,47.8" class="dg-n-d f3"/>
+                  <polygon points="331,59.8 410.7,77.1 418.2,72.2 338.5,55" class="dg-n-c f3 f3-t"/>
+                  <polygon points="410.7,151.2 418.2,146.4 418.2,72.2 410.7,77.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="331,134 410.7,151.2 410.7,77.1 331,59.8" class="dg-n-c f3"/>
+                  <polygon points="312.5,71.8 392.2,89.1 399.7,84.2 320,67" class="dg-n-b f3 f3-t"/>
+                  <polygon points="392.2,163.2 399.7,158.4 399.7,84.2 392.2,89.1" class="dg-n-b f3 f3-r"/>
+                  <polygon points="312.5,146 392.2,163.2 392.2,89.1 312.5,71.8" class="dg-n-b f3"/>
+                  <polygon points="294,83.8 373.7,101.1 381.2,96.2 301.5,79" class="dg-n-a f3 f3-t"/>
+                  <polygon points="373.7,175.2 381.2,170.4 381.2,96.2 373.7,101.1" class="dg-n-a f3 f3-r"/>
+                  <polygon points="294,158 373.7,175.2 373.7,101.1 294,83.8" class="dg-n-a f3"/>
+                  <text x="254" y="190" class="dg-cb">Data parallelism</text>
+                  <text x="254" y="208" class="dg-c">切深：每張一整份 model</text>
+                  <text x="254" y="226" class="dg-c">不用傳</text>
+                  <polygon points="534,83.8 553.9,88.1 583.9,68.7 564,64.4" class="dg-n-a f3 f3-t"/>
+                  <polygon points="553.9,162.3 583.9,142.8 583.9,68.7 553.9,88.1" class="dg-n-a f3 f3-r"/>
+                  <polygon points="534,158 553.9,162.3 553.9,88.1 534,83.8" class="dg-n-a f3"/>
+                  <polygon points="553.9,162.3 583.9,142.8 583.9,68.7 553.9,88.1" class="dg-n-focus f3"/>
+                  <path d="M534,148.7 L553.9,153 M534,139.5 L553.9,143.8 M534,130.2 L553.9,134.5 M534,120.9 L553.9,125.2 M534,111.6 L553.9,115.9 M534,102.4 L553.9,106.7 M534,93.1 L553.9,97.4" class="f3-ln"/>
+                  <polygon points="564.3,90.4 584.2,94.7 614.2,75.2 594.3,70.9" class="dg-n-b f3 f3-t"/>
+                  <polygon points="584.2,168.9 614.2,149.4 614.2,75.2 584.2,94.7" class="dg-n-b f3 f3-r"/>
+                  <polygon points="564.3,164.6 584.2,168.9 584.2,94.7 564.3,90.4" class="dg-n-b f3"/>
+                  <polygon points="584.2,168.9 614.2,149.4 614.2,75.2 584.2,94.7" class="dg-n-focus f3"/>
+                  <path d="M564.3,155.3 L584.2,159.6 M564.3,146 L584.2,150.3 M564.3,136.7 L584.2,141 M564.3,127.5 L584.2,131.8 M564.3,118.2 L584.2,122.5 M564.3,108.9 L584.2,113.2 M564.3,99.7 L584.2,104" class="f3-ln"/>
+                  <polygon points="594.6,96.9 614.5,101.2 644.5,81.8 624.6,77.5" class="dg-n-c f3 f3-t"/>
+                  <polygon points="614.5,175.4 644.5,156 644.5,81.8 614.5,101.2" class="dg-n-c f3 f3-r"/>
+                  <polygon points="594.6,171.1 614.5,175.4 614.5,101.2 594.6,96.9" class="dg-n-c f3"/>
+                  <polygon points="614.5,175.4 644.5,156 644.5,81.8 614.5,101.2" class="dg-n-focus f3"/>
+                  <path d="M594.6,161.8 L614.5,166.1 M594.6,152.6 L614.5,156.9 M594.6,143.3 L614.5,147.6 M594.6,134 L614.5,138.3 M594.6,124.8 L614.5,129.1 M594.6,115.5 L614.5,119.8 M594.6,106.2 L614.5,110.5" class="f3-ln"/>
+                  <polygon points="624.9,103.5 644.9,107.8 674.9,88.3 654.9,84" class="dg-n-d f3 f3-t"/>
+                  <polygon points="644.9,182 674.9,162.5 674.9,88.3 644.9,107.8" class="dg-n-d f3 f3-r"/>
+                  <polygon points="624.9,177.7 644.9,182 644.9,107.8 624.9,103.5" class="dg-n-d f3"/>
+                  <path d="M624.9,168.4 L644.9,172.7 M624.9,159.1 L644.9,163.4 M624.9,149.9 L644.9,154.2 M624.9,140.6 L644.9,144.9 M624.9,131.3 L644.9,135.6 M624.9,122 L644.9,126.3 M624.9,112.8 L644.9,117.1" class="f3-ln"/>
+                  <text x="494" y="190" class="dg-cb">Tensor parallelism</text>
+                  <text x="494" y="208" class="dg-c">切寬：每一層的矩陣</text>
+                  <text x="494" y="226" class="dg-k">每一層都要傳</text>
+                  <polygon points="54,339.5 133.7,356.7 163.7,337.2 84,320" class="dg-n-a f3 f3-t"/>
+                  <polygon points="133.7,375.2 163.7,355.8 163.7,337.2 133.7,356.7" class="dg-n-a f3 f3-r"/>
+                  <polygon points="54,358 133.7,375.2 133.7,356.7 54,339.5" class="dg-n-a f3"/>
+                  <polygon points="54,339.5 133.7,356.7 163.7,337.2 84,320" class="dg-n-focus f3"/>
+                  <path d="M54,348.7 L133.7,366" class="f3-ln"/>
+                  <polygon points="54,311.6 133.7,328.9 163.7,309.4 84,292.2" class="dg-n-b f3 f3-t"/>
+                  <polygon points="133.7,347.4 163.7,328 163.7,309.4 133.7,328.9" class="dg-n-b f3 f3-r"/>
+                  <polygon points="54,330.2 133.7,347.4 133.7,328.9 54,311.6" class="dg-n-b f3"/>
+                  <polygon points="54,311.6 133.7,328.9 163.7,309.4 84,292.2" class="dg-n-focus f3"/>
+                  <path d="M54,320.9 L133.7,338.1" class="f3-ln"/>
+                  <polygon points="54,283.8 133.7,301.1 163.7,281.6 84,264.4" class="dg-n-c f3 f3-t"/>
+                  <polygon points="133.7,319.6 163.7,300.1 163.7,281.6 133.7,301.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="54,302.4 133.7,319.6 133.7,301.1 54,283.8" class="dg-n-c f3"/>
+                  <polygon points="54,283.8 133.7,301.1 163.7,281.6 84,264.4" class="dg-n-focus f3"/>
+                  <path d="M54,293.1 L133.7,310.3" class="f3-ln"/>
+                  <polygon points="54,256 133.7,273.2 163.7,253.8 84,236.5" class="dg-n-d f3 f3-t"/>
+                  <polygon points="133.7,291.8 163.7,272.3 163.7,253.8 133.7,273.2" class="dg-n-d f3 f3-r"/>
+                  <polygon points="54,274.6 133.7,291.8 133.7,273.2 54,256" class="dg-n-d f3"/>
+                  <path d="M54,265.3 L133.7,282.5" class="f3-ln"/>
+                  <text x="14" y="390" class="dg-cb">Pipeline parallelism</text>
+                  <text x="14" y="408" class="dg-c">切高：每張連續幾層</text>
+                  <text x="14" y="426" class="dg-k">只在 3 個交界傳</text>
+                  <polygon points="294,283.8 304,286 334,266.5 324,264.4" class="dg-n-a f3 f3-t"/>
+                  <polygon points="304,360.2 334,340.7 334,266.5 304,286" class="dg-n-a f3 f3-r"/>
+                  <polygon points="294,358 304,360.2 304,286 294,283.8" class="dg-n-a f3"/>
+                  <polygon points="305.7,286.4 315.7,288.5 345.7,269 335.7,266.9" class="dg-n-a f3 f3-t"/>
+                  <polygon points="315.7,362.7 345.7,343.2 345.7,269 315.7,288.5" class="dg-n-a f3 f3-r"/>
+                  <polygon points="305.7,360.5 315.7,362.7 315.7,288.5 305.7,286.4" class="dg-n-a f3"/>
+                  <polygon points="315.7,362.7 345.7,343.2 345.7,269 315.7,288.5" class="dg-n-focus f3"/>
+                  <polygon points="324.3,290.4 334.3,292.5 364.3,273.1 354.3,270.9" class="dg-n-b f3 f3-t"/>
+                  <polygon points="334.3,366.7 364.3,347.2 364.3,273.1 334.3,292.5" class="dg-n-b f3 f3-r"/>
+                  <polygon points="324.3,364.6 334.3,366.7 334.3,292.5 324.3,290.4" class="dg-n-b f3"/>
+                  <polygon points="336,292.9 346,295.1 376,275.6 366,273.4" class="dg-n-b f3 f3-t"/>
+                  <polygon points="346,369.2 376,349.8 376,275.6 346,295.1" class="dg-n-b f3 f3-r"/>
+                  <polygon points="336,367.1 346,369.2 346,295.1 336,292.9" class="dg-n-b f3"/>
+                  <polygon points="346,369.2 376,349.8 376,275.6 346,295.1" class="dg-n-focus f3"/>
+                  <polygon points="354.6,296.9 364.6,299.1 394.6,279.6 384.6,277.5" class="dg-n-c f3 f3-t"/>
+                  <polygon points="364.6,373.3 394.6,353.8 394.6,279.6 364.6,299.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="354.6,371.1 364.6,373.3 364.6,299.1 354.6,296.9" class="dg-n-c f3"/>
+                  <polygon points="366.3,299.5 376.3,301.6 406.3,282.2 396.3,280" class="dg-n-c f3 f3-t"/>
+                  <polygon points="376.3,375.8 406.3,356.3 406.3,282.2 376.3,301.6" class="dg-n-c f3 f3-r"/>
+                  <polygon points="366.3,373.6 376.3,375.8 376.3,301.6 366.3,299.5" class="dg-n-c f3"/>
+                  <polygon points="376.3,375.8 406.3,356.3 406.3,282.2 376.3,301.6" class="dg-n-focus f3"/>
+                  <polygon points="384.9,303.5 394.9,305.6 424.9,286.2 414.9,284" class="dg-n-d f3 f3-t"/>
+                  <polygon points="394.9,379.8 424.9,360.4 424.9,286.2 394.9,305.6" class="dg-n-d f3 f3-r"/>
+                  <polygon points="384.9,377.7 394.9,379.8 394.9,305.6 384.9,303.5" class="dg-n-d f3"/>
+                  <polygon points="396.6,306 406.6,308.2 436.6,288.7 426.6,286.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="406.6,382.3 436.6,362.9 436.6,288.7 406.6,308.2" class="dg-n-d f3 f3-r"/>
+                  <polygon points="396.6,380.2 406.6,382.3 406.6,308.2 396.6,306" class="dg-n-d f3"/>
+                  <text x="254" y="390" class="dg-cb">Expert parallelism</text>
+                  <text x="254" y="408" class="dg-c">切寬：MoE 的 expert</text>
+                  <text x="254" y="426" class="dg-k">token 送去 expert 再送回</text>
+                  <polygon points="589.5,247.8 669.2,265 676.7,260.2 597,242.9" class="dg-n-d f3 f3-t"/>
+                  <polygon points="669.2,339.2 676.7,334.4 676.7,260.2 669.2,265" class="dg-n-d f3 f3-r"/>
+                  <polygon points="589.5,322 669.2,339.2 669.2,265 589.5,247.8" class="dg-n-d f3"/>
+                  <polygon points="589.5,322 669.2,339.2 669.2,265 589.5,247.8" class="dg-n-focus f3"/>
+                  <polygon points="571,259.8 650.7,277.1 658.2,272.2 578.5,255" class="dg-n-c f3 f3-t"/>
+                  <polygon points="650.7,351.2 658.2,346.4 658.2,272.2 650.7,277.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="571,334 650.7,351.2 650.7,277.1 571,259.8" class="dg-n-c f3"/>
+                  <polygon points="571,334 650.7,351.2 650.7,277.1 571,259.8" class="dg-n-focus f3"/>
+                  <polygon points="552.5,271.8 632.2,289.1 639.7,284.2 560,267" class="dg-n-b f3 f3-t"/>
+                  <polygon points="632.2,363.2 639.7,358.4 639.7,284.2 632.2,289.1" class="dg-n-b f3 f3-r"/>
+                  <polygon points="552.5,346 632.2,363.2 632.2,289.1 552.5,271.8" class="dg-n-b f3"/>
+                  <polygon points="552.5,346 632.2,363.2 632.2,289.1 552.5,271.8" class="dg-n-focus f3"/>
+                  <polygon points="534,283.8 613.7,301.1 621.2,296.2 541.5,279" class="dg-n-a f3 f3-t"/>
+                  <polygon points="613.7,375.2 621.2,370.4 621.2,296.2 613.7,301.1" class="dg-n-a f3 f3-r"/>
+                  <polygon points="534,358 613.7,375.2 613.7,301.1 534,283.8" class="dg-n-a f3"/>
+                  <text x="494" y="390" class="dg-cb">Context parallelism</text>
+                  <text x="494" y="408" class="dg-c">切深：這塊的深是 token</text>
+                  <text x="494" y="426" class="dg-k">要讀別張的 K、V</text>
+                  <text x="14" y="452" class="dg-c">顏色 = 哪一張 GPU</text>
+                  <rect x="140" y="441" width="12" height="12" class="dg-n-a"/>
+                  <text x="158" y="452" class="dg-c">GPU 0</text>
+                  <rect x="216" y="441" width="12" height="12" class="dg-n-b"/>
+                  <text x="234" y="452" class="dg-c">GPU 1</text>
+                  <rect x="292" y="441" width="12" height="12" class="dg-n-c"/>
+                  <text x="310" y="452" class="dg-c">GPU 2</text>
+                  <rect x="368" y="441" width="12" height="12" class="dg-n-d"/>
+                  <text x="386" y="452" class="dg-c">GPU 3</text>
+                  <rect x="458" y="441" width="12" height="12" class="dg-n-focus"/>
+                  <text x="476" y="452" class="dg-k">深紅的面 = GPU 之間要傳資料</text>
                 </svg>
               </div>
-              <figcaption>Data parallelism 不切 model；其餘四種都把同一次運算拆到幾張 GPU 上。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按下一步，一種一種切</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row"><label for="s5-t">切法</label>
+                  <input type="range" id="s5-t" min="0" max="5" step="0.05" value="5" data-k="t">
+                  <output for="s5-t" data-v="t">第 5 種，共 5 種</output></div>
+                <div class="calc-row"><label for="s5-v">視角</label>
+                  <input type="range" id="s5-v" min="15" max="45" step="1" value="30" data-k="v" data-view>
+                  <output for="s5-v" data-v="v">30°</output></div>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">Context parallelism 切深，但這一塊的深是同一個 prompt 的 token，不是 request。後面的 token 要讀前面 token 的 K、V，那些在別張 GPU 上，所以要傳。</output>
+                  <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
+              </div>
+              <figcaption>Data parallelism 的每張 GPU 各做各的 request；其餘四種，一個 request 要用到好幾張 GPU，所以要傳資料。</figcaption>
             </figure>
               <p>每一種都對得上一個你用過的設計（表裡的 G 是 GPU 的張數）：</p>
               <div class="table-wrap"><table data-no-figure>
@@ -1416,6 +1489,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
 </div>
 <script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
+<script src="calc3d.js"></script>
 <script src="calc.js"></script>
 </body>
 </html>

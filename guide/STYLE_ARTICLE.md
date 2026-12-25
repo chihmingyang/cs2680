@@ -333,10 +333,17 @@ James：「其實沒人會去看延伸閱讀，光看完原文就花時間了。
     - **逐步圖** `figure[data-calc="steps"]`：SVG 最上層的元素加 `data-s="k"`，表示第 k 步才出現；還沒走到的留一層很淡的影子（讀者看得到整張圖的範圍），同一個位置先放別的字時用 `data-ghost="0"` 完全藏起來。只在中間幾步出現的元素加 `data-e` 和 `display="none"`（例：copy-on-write 複製前的 reference count）。每一步的句子在 `div.calc-says[hidden] > span[data-s]`，第 0 句是還沒按播放時的開場。
     - **時間軸圖** `figure[data-calc="sweep"]`：圖本來就有橫的時間軸（Gantt、佔用時間）。`data-sw` 的元素由播放頭從左到右露出來，`data-at="t"` 的元素在時間 t 才出現；`div.calc` 的 `data-x0`、`data-x1` 是時間軸兩端在 SVG 裡的 x。
     - **標記用工具加，不手寫**：`python3 -I tools/steps.py list docs/lXX.html N` 列出第 N 張圖的元素編號，寫一份 spec（哪幾個元素在哪一步、每一步一句話），`steps.py apply` 寫回頁面（可重跑），`steps.py check` 檢查步數、句子、滑桿對得上，`verify.sh` 會跑。Spec 的格式在 `steps.py` 開頭。
-    - **什麼圖值得做**：同上面〈什麼時候用〉。這一批做的是時序（lease 與 fencing token、冪等、MCP tool call、agent loop）、佔用時間（continuous batching、head-of-line blocking、warp 切換）、一輪一輪累積的狀態（KV cache、ring attention、copy-on-write、speculative decoding 的 verify、compaction、FlashAttention 的分塊）。結構圖、比大小的圖、決策流程圖不做。
+    - **什麼圖值得做**：同上面〈什麼時候用〉。這一批做的是時序（lease 與 fencing token、冪等、MCP tool call、agent loop）、佔用時間（continuous batching、head-of-line blocking、warp 切換）、一輪一輪累積的狀態（KV cache、ring attention、copy-on-write、speculative decoding 的 verify、compaction、FlashAttention 的分塊）。結構圖、比大小的圖、決策流程圖不做（例外：第三個維度本身就是內容的圖，見下面〈立體圖〉）。
     - **每一步一句完整的話**，句子取代正文或圖說裡「先…然後…」的敘述；圖說只留顏色的意思、來源與假設。播完的畫面就是 HTML 裡的靜態圖，回到最後一步時 SVG 要和原始碼一個字都不差。亮、暗、390px 都看。
     - **只畫了結果的圖，先補畫中間狀態再標**（2026-12-25，state 與 KV cache、optimistic locking、thrashing 三張）：把每個時間點畫成一列或一格（時間由上往下），最後一步的靜態圖就是整段過程，沒有 JS 也讀得懂；只有同一個位置的字會換掉時才用 `until`（state 裡現在加了哪幾個 token）。兩個角色搶同一份東西的過程畫成三欄：兩邊各一個角色，中間是共用的狀態在每個時間點的樣子。量測的長條留在同一張圖的下半，排在機制後面的步驟。
     - **窄螢幕看得到的只有左半**（390px 寬大約是 viewBox 左邊 420 單位）：主要的圖畫在左半，說明放右半。`calc.js` 會把畫面捲到這一步新出現的元素，新元素比畫面寬就從它們的左邊開始看。
+- **立體圖（2026-12-25，七張）**：James：「檢視全站圖表 找出可以用成 3d 方式動畫呈現的案例 目的是會更深刻 更好吸收的知識」，看過四個案例後「全部直接做」。
+  - **什麼時候用**：三個方向各是一個量，讀者要同時看到三個才懂。四種：體積 = 運算量、厚度 = 每個 byte 用幾次（L9 2.2 `matmul`、L10 3.3 `batch3`、L10 3.5 `moe3`）；一塊資料從哪個方向長、切掉哪一邊（L13b 1.1 `kvgrow`、1.5 `kvcut`）；一件工作往哪個方向切（L12b 1.3 `split5`）；一層包一層，要走進去看（L10 4.2 `gpuzoom`）。
+  - **什麼時候不用**：只有一兩個量的圖（長條、折線、roofline）加了厚度只會讓長短更難比；流程圖、時序圖、狀態機的深度沒有意思；一格一格要讀字的圖，斜著看反而看不清。這些照平面畫。
+  - **第一句就說三個方向各是什麼**：寫在圖內標題或緊貼著那一面的標籤（「右側 = X」「厚度 256」），圖說再講一次體積或厚度是什麼。厚度照比例的寫「照比例」，示意的寫「示意」。
+  - **畫法在 `docs/calc3d.js`**（頁面在 `calc.js` 前面載入）：`Cam` 是正投影，`box`、`ghost`（原本的大小，虛線）、`grid`、`poly` 畫方塊，`lift` 讓方塊轉動時不壓到下面的字。後面的先畫。看得到的永遠是正面、右側、上面。三個面用同一個色名，`styles.css` 的 `.f3-t`、`.f3-r` 調亮、調暗，不另外配色。字一律是平的，不跟著方塊斜。
+  - **其他照動畫圖**：`FRAMES`、`CALCS`、`div.calc`、`DEFAULTS` 四樣，`anim_static.js --write` 寫靜態圖。`cfg.glide: true` 讓「下一步」滑過去，讀者才看得到方塊從哪裡長出來；`prefers-reduced-motion` 時直接跳。視角滑桿加 `data-view`：只換看的角度，時間留在原地，範圍 15–45 度。
+  - **最後一格要能單獨讀**：走進去的那種，最後一格是每一站並排，不是停在最裡面。
 
 ## 6b. Code snippet（`figure.file`）
 

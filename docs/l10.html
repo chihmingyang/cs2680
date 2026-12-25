@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225f">
+<link rel="stylesheet" href="styles.css?v=20261225g">
 </head>
 <body>
 <header class="topbar">
@@ -781,46 +781,84 @@
               <ul>
                 <li><b>Batch。</b>一步同時算 B 個請求，一份 weights 讀一次給 B 個 token 用，weights 的 intensity 變成約 B。怎麼排 batch 是後面的講次（batching、paging、parallelism）的主題。</li>
                 <li><b>降低精度。</b>Weights 從 2 bytes 變成 1 byte 或半個 byte，同樣的 FLOP 少搬一半以上的 bytes。這是 quantization，後面的講次會講。</li>
-                <li><b>減少 KV cache 的讀取。</b>Batch 1 時要讀的幾乎全是 weights，但 batch 加大、context 變長之後，大宗會換成 KV cache（下面兩節），這時要減的是它。GQA 這類架構讓每個 token 的 KV cache 變小（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</li>
+                <li><b>減少 KV cache 的讀取。</b>Batch 1 時要讀的幾乎全是 weights，但 batch 加大、前文變長之後，大宗會換成 KV cache（下面兩節），這時要減的是它。GQA 這類架構讓每個 token 的 KV cache 變小（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</li>
               </ul>
-              <p id="i3-3"><b>Batching 的效果：分攤得了 weights，分攤不了 KV cache。</b>Weights 是所有請求共用的，KV cache 是每個請求自己的，所以 batch 對兩者的效果不同：</p>
-              <figure class="diagram">
+              <p id="i3-3"><b>Batching 的效果：分攤得了 weights，分攤不了 KV cache。</b>Weights 是所有請求共用的，KV cache 是每個請求自己的，所以 batch 對兩者的效果不同。下圖的一塊是一份要讀的資料：正面是它的 bytes（大小是示意），厚度是每個 byte 讀進來之後用幾次（照比例）：</p>
+              <figure class="diagram" data-calc="batch3">
               <div class="scroll">
-                <svg viewBox="0 0 720 348" role="img" aria-label="折線圖，橫軸是 batch size，從 0 到 256；縱軸是 arithmetic intensity，0 到 300 FLOP/B，BF16。Weights 讀一份，batch 裡每個 token 都用，所以它的線從 batch 1 的 1 一路直線上升，到 batch 256 是 256，在 batch 約 206 時碰到 ridge。Ridge 是一條灰色的水平虛線，在 206。Decode attention 是兩條深紅色的平線，每個請求讀的是自己的 KV cache，別人用不到，所以 batch 變大也不動：實線是 GQA（Llama 3 70B，8 個 query head 共用一份 K、V），約 8；虛線是 MHA（每個 query head 各有一份），約 1，貼著橫軸。">
-                  <defs><marker id="l10v-bt-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-bt-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <path d="M70,252 L600,252" class="dg-link"/>
-                  <path d="M70,252 L70,30" class="dg-link"/>
-                  <text x="62" y="256.0" text-anchor="end" class="dg-mn">0</text>
-                  <text x="62" y="182.0" text-anchor="end" class="dg-mn">100</text>
-                  <text x="62" y="108.0" text-anchor="end" class="dg-mn">200</text>
-                  <text x="62" y="34.0" text-anchor="end" class="dg-mn">300</text>
-                  <text x="72.0703125" y="270" text-anchor="middle" class="dg-mn">1</text>
-                  <text x="202.5" y="270" text-anchor="middle" class="dg-mn">64</text>
-                  <text x="335.0" y="270" text-anchor="middle" class="dg-mn">128</text>
-                  <text x="467.5" y="270" text-anchor="middle" class="dg-mn">192</text>
-                  <text x="600.0" y="270" text-anchor="middle" class="dg-mn">256</text>
-                  <text x="335.0" y="292" text-anchor="middle" class="dg-c">batch size（同時 decode 的請求數）；縱軸是 arithmetic intensity</text>
-                  <text x="62" y="18" text-anchor="start" class="dg-c">FLOP/B</text>
-                  <path d="M70,99.6 L600,99.6" class="dg-soft-link dg-dash"/>
-                  <text x="608" y="103.56" class="dg-cb">ridge 206</text>
-                  <path d="M72.1,251.3 L600.0,62.6" class="dg-link"/>
-                  <text x="608.0" y="66.55999999999997" class="dg-cb">weights</text>
-                  <text x="608.0" y="82.55999999999997" class="dg-c">intensity ≈ batch</text>
-                  <circle cx="496.5" cy="99.6" r="5" class="dg-fill-link"/>
-                  <text x="488.484375" y="89.56" text-anchor="end" class="dg-c">batch ≈ 206 碰到 ridge</text>
-                  <path d="M72.1,246.1 L600.0,246.1" class="dg-link-key"/>
-                  <path d="M72.1,251.3 L600.0,251.3" class="dg-link-key dg-dash"/>
-                  <text x="608" y="220.08" class="dg-k">attention</text>
-                  <text x="608" y="236.08" class="dg-k">intensity 不變</text>
-                  <text x="336" y="142" text-anchor="end" class="dg-cb">weights：讀一份，整批 token 共用</text>
-                  <text x="596" y="236" text-anchor="end" class="dg-c">每個請求讀自己的 KV cache，別人用不到</text>
-                  <path d="M70,314 L100,314" class="dg-link-key"/>
-                  <text x="110" y="318" class="dg-c">GQA 約 8：8 個 query head 共用一份 K、V</text>
-                  <path d="M70,334 L100,334" class="dg-link-key dg-dash"/>
-                  <text x="110" y="338" class="dg-c">MHA 約 1：每個 query head 各有一份 K、V</text>
+                <svg viewBox="0 0 720 330" role="img" aria-label="立體圖，標題是 batch 加大，weights 那一塊變厚，KV cache 只是變多份。一塊是一份要讀的資料，正面是它的 bytes，厚度是每個 byte 用幾次，也就是 arithmetic intensity。左邊是 weights，整個 batch 共用一份，batch 256 時厚度是 256，過了虛線標的 ridge 206。右邊是 KV cache，每個請求各讀自己的一份，畫出 R1 到 R6，一共 256 份，每份都很薄：GQA 約 8，MHA 只有約 1，離虛線的 206 很遠。碰到 ridge 206 之前，時間都花在讀。">
+                  <text x="14" y="22" class="dg-h">Batch 加大：weights 那一塊變厚，KV cache 只是變多份</text>
+                  <text x="14" y="52" class="dg-cb">Weights：整個 batch 共用一份</text>
+                  <text x="14" y="70" class="dg-c">厚度 = 這一份用幾次 = batch</text>
+                  <polygon points="42.5,130.5 125.6,148.5 197.3,102 114.2,84" class="dg-n-a f3 f3-t"/>
+                  <polygon points="125.6,252.4 197.3,205.9 197.3,102 125.6,148.5" class="dg-n-a f3 f3-r"/>
+                  <polygon points="40,132.2 123.1,150.1 125.6,148.5 42.5,130.5" class="dg-n-c f3 f3-t"/>
+                  <polygon points="123.1,254 125.6,252.4 125.6,148.5 123.1,150.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="40,236 123.1,254 123.1,150.1 40,132.2" class="dg-n-c f3"/>
+                  <path d="M100.2,93.1 L183.3,111.1 L183.3,214.9" class="dg-link dg-dash"/>
+                  <text x="205.3" y="147.9" class="dg-cb">厚度 256</text>
+                  <text x="205.3" y="165.9" class="dg-c">過了 206</text>
+                  <text x="14" y="286" class="dg-c">正面 = 要讀的 weights</text>
+                  <text x="380" y="52" class="dg-cb">KV cache：每個請求各讀自己的一份</text>
+                  <text x="380" y="70" class="dg-c">厚度 = 每份用幾次，別人用不到</text>
+                  <path d="M598,224 L620.5,228.9 L620.5,149.1 L598,144.3 L598,224 M598,144.3 L658.2,105.2 L680.7,110.1 L620.5,149.1 M680.7,110.1 L680.7,189.8 L620.5,228.9" class="dg-ghost"/>
+                  <polygon points="600.5,142.6 623,147.5 625.3,146.1 602.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="623,227.2 625.3,225.8 625.3,146.1 623,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="598,144.3 620.5,149.1 623,147.5 600.5,142.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="620.5,228.9 623,227.2 623,147.5 620.5,149.1" class="dg-n-d f3 f3-r"/>
+                  <polygon points="598,224 620.5,228.9 620.5,149.1 598,144.3" class="dg-n-d f3"/>
+                  <text x="609.3" y="252" text-anchor="middle" class="dg-mn">R6</text>
+                  <polygon points="558.5,142.6 581,147.5 583.3,146.1 560.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="581,227.2 583.3,225.8 583.3,146.1 581,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="556,144.3 578.5,149.1 581,147.5 558.5,142.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="578.5,228.9 581,227.2 581,147.5 578.5,149.1" class="dg-n-d f3 f3-r"/>
+                  <polygon points="556,224 578.5,228.9 578.5,149.1 556,144.3" class="dg-n-d f3"/>
+                  <text x="567.3" y="252" text-anchor="middle" class="dg-mn">R5</text>
+                  <polygon points="516.5,142.6 539,147.5 541.3,146.1 518.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="539,227.2 541.3,225.8 541.3,146.1 539,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="514,144.3 536.5,149.1 539,147.5 516.5,142.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="536.5,228.9 539,227.2 539,147.5 536.5,149.1" class="dg-n-d f3 f3-r"/>
+                  <polygon points="514,224 536.5,228.9 536.5,149.1 514,144.3" class="dg-n-d f3"/>
+                  <text x="525.3" y="252" text-anchor="middle" class="dg-mn">R4</text>
+                  <polygon points="474.5,142.6 497,147.5 499.3,146.1 476.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="497,227.2 499.3,225.8 499.3,146.1 497,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="472,144.3 494.5,149.1 497,147.5 474.5,142.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="494.5,228.9 497,227.2 497,147.5 494.5,149.1" class="dg-n-d f3 f3-r"/>
+                  <polygon points="472,224 494.5,228.9 494.5,149.1 472,144.3" class="dg-n-d f3"/>
+                  <text x="483.3" y="252" text-anchor="middle" class="dg-mn">R3</text>
+                  <polygon points="432.5,142.6 455,147.5 457.3,146.1 434.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="455,227.2 457.3,225.8 457.3,146.1 455,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="430,144.3 452.5,149.1 455,147.5 432.5,142.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="452.5,228.9 455,227.2 455,147.5 452.5,149.1" class="dg-n-d f3 f3-r"/>
+                  <polygon points="430,224 452.5,228.9 452.5,149.1 430,144.3" class="dg-n-d f3"/>
+                  <text x="441.3" y="252" text-anchor="middle" class="dg-mn">R2</text>
+                  <polygon points="390.5,142.6 413,147.5 415.3,146.1 392.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="413,227.2 415.3,225.8 415.3,146.1 413,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="388,144.3 410.5,149.1 413,147.5 390.5,142.6" class="dg-n-d f3 f3-t"/>
+                  <polygon points="410.5,228.9 413,227.2 413,147.5 410.5,149.1" class="dg-n-d f3 f3-r"/>
+                  <polygon points="388,224 410.5,228.9 410.5,149.1 388,144.3" class="dg-n-d f3"/>
+                  <text x="399.3" y="252" text-anchor="middle" class="dg-mn">R1</text>
+                  <text x="706" y="252" text-anchor="end" class="dg-cb">… 共 256 份</text>
+                  <text x="380" y="286" class="dg-k">每份的厚度停在約 8（GQA）；MHA 只有約 1</text>
+                  <text x="14" y="318" class="dg-k">厚度就是 arithmetic intensity（FLOP/B）：碰到 ridge 206 之前，時間都花在讀</text>
                 </svg>
               </div>
-              <figcaption>GQA 那條線用 Llama 3 70B 算（g = 8）；8B 的 g 是 4，線會在 4。H200、BF16。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按下一步，batch 從 1 加到 256</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row"><label for="b3-t">batch</label>
+                  <input type="range" id="b3-t" min="1" max="256" step="1" value="256" data-k="t">
+                  <output for="b3-t" data-v="t">batch 256</output></div>
+                <div class="calc-row"><label for="b3-v">視角</label>
+                  <input type="range" id="b3-v" min="15" max="45" step="1" value="30" data-k="v" data-view>
+                  <output for="b3-v" data-v="v">30°</output></div>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">Batch 256：weights 的 intensity 是 256，過了 ridge。KV cache 要讀 256 份，每份還是只有約 8：batch 分攤不了它。</output>
+                  <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
+              </div>
+              <figcaption>H200、BF16。KV cache 只畫 6 份。GQA 用 Llama 3 70B 算（g = 8）；8B 的 g 是 4，厚度會是 4。</figcaption>
             </figure>
               <p>Weights 要讀的 bytes 不隨 batch 變，KV cache 要讀的 bytes 卻跟著 batch 等比例變多，所以 <strong>batch 加大之後，一步 decode 的時間會越來越由 KV cache 的讀取決定</strong>。</p>
               <p>用 Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉的例子來看：Llama 3 8B，每個請求的前文有 4K 個 token，batch 從 1 加到 32。Weights 還是只讀一份，每個請求的 KV cache 卻各要讀一份：</p>
@@ -899,64 +937,85 @@
               <figcaption>一步的時間 = 要讀的總 bytes ÷ 4.8 TB/s；Llama 3 8B、BF16、H200。</figcaption>
             </figure>
               <p>1 秒除以圖上每一步的時間，就是每個請求的速度上限（本文用同一組數字算的，實際會更慢）：1K 時每秒 263 個 token，32K 時只剩 57 個，這時一步要讀的 bytes 有八成是 KV cache。所以 長 context 的 decode，速度由要讀多少 KV cache 決定：時間花在讀記憶體，不在運算。Batch 和 context 都會加大每一步要讀的 bytes：<strong>要維持同樣的每步時間，context 變長，batch 就得調小</strong>。</p>
-              <p id="i3-5"><b>MoE 的 batching：batch 被分給各個 expert。</b>上面的分析假設每個 token 都用同一組 weights，一般的 model 是這樣。MoE（mixture of experts，Inference Basics〈<a href="l09.html#i5">MoE</a>〉）改的是 FFN（feed-forward network）：每一層在 attention 之後的那幾個大矩陣乘法，每個 token 各自算，占了 model 大部分的 weights。MoE 把每一層的 FFN 換成很多組，每一組叫一個 expert，每個 token 只送到其中幾組、只算這幾組，要算的 FLOP 比每一組都算少得多。</p>
-              <p>例如 DeepSeek-V3（DeepSeek 的開放 MoE model）每層有 256 個 expert，每個 token 用 8 個。所以一步 batch B 個 token，每個 expert 平均只分到 B × 8 ÷ 256 = B ÷ 32 個：</p>
-              <figure class="diagram">
+              <p id="i3-5"><b>MoE 的 batching：batch 被分給各個 expert。</b>上面的分析假設每個 token 都用同一組 weights，一般的 model 是這樣，叫 dense model。MoE（mixture of experts，Inference Basics〈<a href="l09.html#i5">MoE</a>〉）改的是 FFN（feed-forward network）：每一層在 attention 之後的那幾個大矩陣乘法，每個 token 各自算，占了 model 大部分的 weights。MoE 把每一層的 FFN 換成很多組，每一組叫一個 expert，每個 token 只送到其中幾組、只算這幾組，要算的 FLOP 比每一組都算少得多。</p>
+              <p>例如 DeepSeek-V3（DeepSeek 的開放 MoE model）每層有 256 個 expert，每個 token 用 8 個。所以一步 batch B 個 token，每個 expert 平均只分到 B × 8 ÷ 256 = B ÷ 32 個。下圖和前面那張一樣，正面是一份 weights，厚度是這一份用幾次：</p>
+              <figure class="diagram" data-calc="moe3">
               <div class="scroll">
-                <svg viewBox="0 0 720 268" role="img" aria-label="左右兩個面板。左邊是 dense model（不是 MoE 的一般 model）：256 個 token 都送進同一組 FFN weights，所以每個 weight 讀一次用 256 次，intensity 約 256，高於 ridge 206。右邊是 MoE，DeepSeek-V3 的設定：256 個 token 經過 router，每個 token 只送到 256 個 expert 裡的 8 個；畫出 E0 到 E7 和省略號，假設平均分配，每個 expert 只分到 256 × 8 ÷ 256 = 8 個 token，每個 weight 讀一次只用約 8 次，深紅色；intensity 約 8，低於 ridge 206，又回到 memory-bound。">
-                  <defs><marker id="l10v-me-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-me-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="8" y="8" width="252" height="252" rx="6" class="dg-panel"/>
-                  <rect x="276" y="8" width="436" height="252" rx="6" class="dg-panel"/>
-                  <text x="134" y="32" text-anchor="middle" class="dg-h">Dense：一般的 model</text>
-                  <text x="494" y="32" text-anchor="middle" class="dg-h">MoE：每個 token 用 256 個 expert 裡的 8 個</text>
-                  <rect x="34" y="50" width="200" height="36" rx="4" class="dg-n-n"/>
-                  <text x="134" y="73.0" text-anchor="middle" class="dg-ls">batch：256 tokens</text>
-                  <path d="M134,86 L134,118" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="34" y="120" width="200" height="48" rx="4" class="dg-n-c"/>
-                  <text x="134" y="141.0" text-anchor="middle" class="dg-l">FFN weights</text>
-                  <text x="134" y="158.0" text-anchor="middle" class="dg-c">一組，所有 token 共用</text>
-                  <text x="134" y="196" text-anchor="middle" class="dg-c">每個 weight 讀一次</text>
-                  <text x="134" y="216" text-anchor="middle" class="dg-cb">用 256 次 → intensity ≈ 256</text>
-                  <rect x="394" y="50" width="200" height="36" rx="4" class="dg-n-n"/>
-                  <text x="494" y="73.0" text-anchor="middle" class="dg-ls">batch：256 tokens</text>
-                  <path d="M494,86 L494,96" class="dg-link"/>
-                  <rect x="434" y="96" width="120" height="26" rx="4" class="dg-n-b"/>
-                  <text x="494" y="114.0" text-anchor="middle" class="dg-ls">router</text>
-                  <path d="M494,122 L494,132 M312,132 L676,132" class="dg-link"/>
-                  <path d="M312,132 L312,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="292" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="312" y="168.0" text-anchor="middle" class="dg-ls">E0</text>
-                  <path d="M360,132 L360,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="340" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="360" y="168.0" text-anchor="middle" class="dg-ls">E1</text>
-                  <path d="M408,132 L408,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="388" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="408" y="168.0" text-anchor="middle" class="dg-ls">E2</text>
-                  <path d="M456,132 L456,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="436" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="456" y="168.0" text-anchor="middle" class="dg-ls">E3</text>
-                  <path d="M504,132 L504,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="484" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="504" y="168.0" text-anchor="middle" class="dg-ls">E4</text>
-                  <path d="M552,132 L552,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="532" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="552" y="168.0" text-anchor="middle" class="dg-ls">E5</text>
-                  <path d="M600,132 L600,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="580" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="600" y="168.0" text-anchor="middle" class="dg-ls">E6</text>
-                  <path d="M648,132 L648,146" class="dg-link" marker-end="url(#l10v-me-ah)"/>
-                  <rect x="628" y="148" width="40" height="30" rx="4" class="dg-n-c"/>
-                  <text x="648" y="168.0" text-anchor="middle" class="dg-ls">E7</text>
-                  <text x="692" y="168" text-anchor="middle" class="dg-cb">…</text>
-                  <text x="494" y="198" text-anchor="middle" class="dg-k">每個 expert 平均分到 256 token × 8 ÷ 256 = 8 個</text>
-                  <text x="494" y="220" text-anchor="middle" class="dg-cb">每個 weight 讀一次只用約 8 次 → intensity ≈ 8</text>
-                  <text x="134" y="236" text-anchor="middle" class="dg-c">高於 ridge 206</text>
-                  <text x="494" y="242" text-anchor="middle" class="dg-cb">低於 ridge 206：又回到 memory-bound</text>
+                <svg viewBox="0 0 720 330" role="img" aria-label="立體圖，標題是 token 一樣多，dense 的一份 weights 用很多次，MoE 的 256 份各用幾次。一塊的正面是一份 weights，厚度是這一份用幾次。左邊是 dense，也就是一般的 model：256 個 token 都走同一組 FFN weights，厚度是 256，過了虛線標的 ridge 206。右邊是 MoE：router 替每個 token 挑 8 個 expert，每個 expert 各有自己的一份 weights，共 256 份，畫出 E0 到 E5；每個 expert 平均分到 256 × 8 ÷ 256 = 8 個 token，厚度只有 8。每份 weights 讀一次只用約 8 次，遠低於 ridge 206，又回到 memory-bound。">
+                  <text x="14" y="22" class="dg-h">Token 一樣多：dense 的一份 weights 用很多次，MoE 的 256 份各用幾次</text>
+                  <text x="14" y="52" class="dg-cb">Dense：每個 token 走同一組 FFN weights</text>
+                  <text x="14" y="70" class="dg-c">厚度 = 這一份用幾次 = 幾個 token</text>
+                  <polygon points="42.5,130.5 125.6,148.5 197.3,102 114.2,84" class="dg-n-a f3 f3-t"/>
+                  <polygon points="125.6,252.4 197.3,205.9 197.3,102 125.6,148.5" class="dg-n-a f3 f3-r"/>
+                  <polygon points="40,132.2 123.1,150.1 125.6,148.5 42.5,130.5" class="dg-n-c f3 f3-t"/>
+                  <polygon points="123.1,254 125.6,252.4 125.6,148.5 123.1,150.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="40,236 123.1,254 123.1,150.1 40,132.2" class="dg-n-c f3"/>
+                  <path d="M100.2,93.1 L183.3,111.1 L183.3,214.9" class="dg-link dg-dash"/>
+                  <text x="205.3" y="147.9" class="dg-cb">厚度 256</text>
+                  <text x="205.3" y="165.9" class="dg-c">過了 206</text>
+                  <text x="14" y="286" class="dg-c">正面 = 一組 FFN weights</text>
+                  <text x="380" y="52" class="dg-cb">MoE：router 替每個 token 挑 8 個 expert</text>
+                  <text x="380" y="70" class="dg-c">正面 = 一個 expert 自己的 weights，共 256 份</text>
+                  <path d="M598,224 L620.5,228.9 L620.5,149.1 L598,144.3 L598,224 M598,144.3 L658.2,105.2 L680.7,110.1 L620.5,149.1 M680.7,110.1 L680.7,189.8 L620.5,228.9" class="dg-ghost"/>
+                  <polygon points="600.5,142.6 623,147.5 625.3,146.1 602.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="623,227.2 625.3,225.8 625.3,146.1 623,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="598,144.3 620.5,149.1 623,147.5 600.5,142.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="620.5,228.9 623,227.2 623,147.5 620.5,149.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="598,224 620.5,228.9 620.5,149.1 598,144.3" class="dg-n-c f3"/>
+                  <text x="609.3" y="252" text-anchor="middle" class="dg-mn">E5</text>
+                  <polygon points="558.5,142.6 581,147.5 583.3,146.1 560.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="581,227.2 583.3,225.8 583.3,146.1 581,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="556,144.3 578.5,149.1 581,147.5 558.5,142.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="578.5,228.9 581,227.2 581,147.5 578.5,149.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="556,224 578.5,228.9 578.5,149.1 556,144.3" class="dg-n-c f3"/>
+                  <text x="567.3" y="252" text-anchor="middle" class="dg-mn">E4</text>
+                  <polygon points="516.5,142.6 539,147.5 541.3,146.1 518.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="539,227.2 541.3,225.8 541.3,146.1 539,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="514,144.3 536.5,149.1 539,147.5 516.5,142.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="536.5,228.9 539,227.2 539,147.5 536.5,149.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="514,224 536.5,228.9 536.5,149.1 514,144.3" class="dg-n-c f3"/>
+                  <text x="525.3" y="252" text-anchor="middle" class="dg-mn">E3</text>
+                  <polygon points="474.5,142.6 497,147.5 499.3,146.1 476.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="497,227.2 499.3,225.8 499.3,146.1 497,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="472,144.3 494.5,149.1 497,147.5 474.5,142.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="494.5,228.9 497,227.2 497,147.5 494.5,149.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="472,224 494.5,228.9 494.5,149.1 472,144.3" class="dg-n-c f3"/>
+                  <text x="483.3" y="252" text-anchor="middle" class="dg-mn">E2</text>
+                  <polygon points="432.5,142.6 455,147.5 457.3,146.1 434.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="455,227.2 457.3,225.8 457.3,146.1 455,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="430,144.3 452.5,149.1 455,147.5 432.5,142.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="452.5,228.9 455,227.2 455,147.5 452.5,149.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="430,224 452.5,228.9 452.5,149.1 430,144.3" class="dg-n-c f3"/>
+                  <text x="441.3" y="252" text-anchor="middle" class="dg-mn">E1</text>
+                  <polygon points="390.5,142.6 413,147.5 415.3,146.1 392.7,141.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="413,227.2 415.3,225.8 415.3,146.1 413,147.5" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="388,144.3 410.5,149.1 413,147.5 390.5,142.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="410.5,228.9 413,227.2 413,147.5 410.5,149.1" class="dg-n-c f3 f3-r"/>
+                  <polygon points="388,224 410.5,228.9 410.5,149.1 388,144.3" class="dg-n-c f3"/>
+                  <text x="399.3" y="252" text-anchor="middle" class="dg-mn">E0</text>
+                  <text x="706" y="252" text-anchor="end" class="dg-cb">… 共 256 份</text>
+                  <text x="380" y="286" class="dg-k">每個 expert 平均分到 256 × 8 ÷ 256 = 8 個 token</text>
+                  <text x="14" y="318" class="dg-k">每份 weights 讀一次只用約 8 次，遠低於 ridge 206：又回到 memory-bound</text>
                 </svg>
               </div>
-              <figcaption>DeepSeek-V3 的設定，畫出 256 個 expert 裡的 8 個；假設 token 平均分給各個 expert。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按下一步，一步的 token 從 32 個加到 256 個</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row"><label for="m3-t">token</label>
+                  <input type="range" id="m3-t" min="32" max="256" step="1" value="256" data-k="t">
+                  <output for="m3-t" data-v="t">256 個 token</output></div>
+                <div class="calc-row"><label for="m3-v">視角</label>
+                  <input type="range" id="m3-v" min="15" max="45" step="1" value="30" data-k="v" data-view>
+                  <output for="m3-v" data-v="v">30°</output></div>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">256 個 token：dense 的厚度是 256，過了 ridge 206。MoE 的 256 份 weights 都要讀，每份平均只給 8 個 token 用，厚度只有 8，時間又花在讀。</output>
+                  <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
+              </div>
+              <figcaption>DeepSeek-V3 的設定，畫出 256 個 expert 裡的 6 個；假設 token 平均分給各個 expert。</figcaption>
             </figure>
-              <p>要讀的 weights 卻沒有跟著變少：batch 64 時，64 個 token 各挑 8 個 expert，大多數 expert 都至少被挑到一次，weights 大半要讀進來，每個 expert 平均卻只算 2 個 token。</p>
+              <p>MoE 少算了很多 FLOP，要讀的 weights 卻沒有跟著變少：batch 64 時，64 個 token 各挑 8 個 expert，大多數 expert 都至少被挑到一次，weights 大半要讀進來，每個 expert 平均卻只算 2 個 token。</p>
               <p>照上面的 B ÷ 32，每個 expert 要分到約 206 個 token 才碰到 ridge，一步就要約 6,600 個 token。一張 GPU 的 batch 有上限（KV cache 要放得下、延遲不能太長），自己湊不到這麼多。做法是把 expert 分散放在很多張 GPU 上，每張 GPU 把自己 batch 裡選到某個 expert 的 token，送到放著那個 expert 的 GPU；一個 expert 收到的，來自很大的總 batch，也就是所有 GPU 上的請求加起來：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1080,7 +1139,7 @@
               </div>
               <figcaption>示意，黃色的格數不是實際的 token 數。</figcaption>
             </figure>
-              <p>DeepSeek 2025-02 公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>寫了同一個理由，他們 decode 時把 expert 分到 144 張 GPU 上，每個 token 送到放著它所選 expert 的 GPU。<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">Wang 等 2025-12 在 A100 上的量測</a>也看得到同一個方向：decode 時把 batch 加大，dense model 的 FFN intensity 隨 batch 一路往上，MoE model 的幾乎不動。</p>
+              <p>DeepSeek 2025-02 公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>寫了同一個理由，他們 decode 時把 expert 分到 144 張 GPU 上，每個 token 送到放著它所選 expert 的 GPU。<a href="https://arxiv.org/abs/2512.01644" target="_blank" rel="noopener">Wang 等 2025-12 在 A100 上的量測</a>也看得到同一個方向：decode 時把 batch 加大，dense model 的 FFN intensity 隨 batch 一路往上，MoE model 的幾乎不動；作者的解釋是 routing 讓每個 expert 分到的 batch 變小。論文沒寫 batch 加到多大，所以不能直接對回上面的 B ÷ 32。</p>
               <p>本文的判斷：<strong>MoE 要很大的總 batch 才吃得到 batching 的好處</strong>。它省下的是 FLOP，decode 卡住的卻是 bytes；bytes 要靠一份 weights 讀一次給很多 token 用，而 batch 分到各個 expert 之後，每個只剩一小部分。同時請求不多，或 GPU 少，總 batch 就湊不大。把 expert 分到很多張 GPU 上叫 expert parallelism，就是為了湊大總 batch。</p>
             </div>
           </div>
@@ -1089,7 +1148,7 @@
             <h3><span class="idea-no">4</span>GPU 晶片的內部：SM、Tensor Core、記憶體階層</h3>
             <div class="prose">
               <p>前三章只拿規格表上的數字看 GPU，主要是第 2 章三個規格裡的算力（peak）和頻寬。這一章打開晶片，看這兩個上限在什麼條件下才拿得到：<strong>peak 只屬於矩陣乘法，頻寬只屬於同時有夠多資料在路上的程式</strong>。「在路上」指已經發出讀取、還沒送到的資料，本章最後一節的 Little's law 會算要多少。</p>
-              <p id="i4-1"><b>H200 的組成：132 個 SM、L2、HBM。</b>H200 屬於 Hopper 這一代（和 H100 同一代）。132 個 SM 共用一個 L2 和六個 HBM stack，每個 SM 有自己的 registers 和 256 KB 的 SRAM（晶片上的靜態記憶體，比 HBM 快得多，也小得多）；這 256 KB 在後面放大一個 SM 的圖裡叫 L1／shared memory：</p>
+              <p id="i4-1"><b>H200 的組成：132 個 SM、L2、HBM。</b>H200 屬於 Hopper 這一代（和 H100 同一代）。132 個 SM 共用一個 L2 和六個 HBM stack（一個 stack 是好幾層記憶體晶片疊成的一疊），每個 SM 有自己的 registers 和 256 KB 的 SRAM（晶片上的靜態記憶體，比 HBM 快得多，也小得多）；這 256 KB 在後面放大一個 SM 的圖裡叫 L1／shared memory：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 358" role="img" aria-label="H200 的版面。中間是 132 個小方塊，排成 12 乘 11，代表 132 個 SM，其中一個是深紅色，標註每個 SM 有 registers 和 256 KB SRAM。SM 下面是所有 SM 共用的 L2 cache，50 MB。左右各三個 HBM3e stack，每個 24 GB，六個合計 141 GB 可用，頻寬 4.8 TB/s。最右邊是 NVLink，從 GPU 的運算晶片（die）接出去，900 GB/s，是兩個方向合計，每個方向 450 GB/s，連到其他 GPU。">
@@ -1266,71 +1325,143 @@
               <figcaption>NVLink 從 GPU 的運算晶片（die）接出去，不經過 HBM。依 Hopper whitepaper 與 H200 datasheet。</figcaption>
             </figure>
               <p>圖上的 4.8 TB/s 是所有 SM 一起分的，132 個同時讀時，平均一個 SM 只有約 36 GB/s。所以 <strong>HBM 的頻寬用滿之後，讓更多 SM 一起跑，整個程式也不會變快</strong>：總量不變，每個 SM 只是分到更少。</p>
-              <p id="i4-2"><b>SM 的結構：四個 partition，各有一個 warp scheduler 與一個 Tensor Core。</b>第 1 章說每個 SM 有 4 個 warp scheduler，它們各自帶著一份 register 和一組運算單元，就是四個 partition：</p>
-              <figure class="diagram">
+              <p id="i4-2"><b>SM 的結構：四個 partition，各有一個 warp scheduler 與一個 Tensor Core。</b>第 1 章說每個 SM 有 4 個 warp scheduler，它們各自帶著一份 register 和一組運算單元，就是四個 partition。下圖從上一節的整張 GPU 一路走進去：</p>
+              <figure class="diagram" data-calc="gpuzoom">
               <div class="scroll">
-                <svg viewBox="0 0 720 350" role="img" aria-label="一個 SM 分成四個 partition，左右並排。每個 partition 由上到下是：warp scheduler，每個 cycle 發一條 warp 指令，所以一個 SM 每個 cycle 最多發四條；64 KB registers；32 個 FP32 core，做矩陣乘法以外的運算；一個 Tensor Core，做矩陣乘法，深紅色。四個 partition 下面是共用的 L1／shared memory，256 KB。最上面註記：最多 64 個 warp、2,048 個 thread 常駐。">
-                  <defs><marker id="l10v-sp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-sp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <rect x="8" y="8" width="704" height="334" rx="6" class="dg-panel"/>
-                  <text x="360" y="32" text-anchor="middle" class="dg-h">1 個 SM：每個 cycle 最多發 4 條 warp 指令</text>
-                  <text x="360" y="52" text-anchor="middle" class="dg-c">最多 64 個 warp（2,048 個 thread）常駐</text>
-                  <rect x="22" y="62" width="160" height="224" rx="6" class="dg-panel"/>
-                  <text x="102" y="78" text-anchor="middle" class="dg-mn">partition 0</text>
-                  <rect x="32" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
-                  <text x="102" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <text x="102" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
-                  <rect x="32" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="102" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="32" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
-                  <text x="102" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <text x="102" y="216" text-anchor="middle" class="dg-c">其他運算</text>
-                  <rect x="32" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
-                  <text x="102" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <text x="102" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
-                  <rect x="194" y="62" width="160" height="224" rx="6" class="dg-panel"/>
-                  <text x="274" y="78" text-anchor="middle" class="dg-mn">partition 1</text>
-                  <rect x="204" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
-                  <text x="274" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <text x="274" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
-                  <rect x="204" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="274" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="204" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
-                  <text x="274" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <text x="274" y="216" text-anchor="middle" class="dg-c">其他運算</text>
-                  <rect x="204" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
-                  <text x="274" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <text x="274" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
-                  <rect x="366" y="62" width="160" height="224" rx="6" class="dg-panel"/>
-                  <text x="446" y="78" text-anchor="middle" class="dg-mn">partition 2</text>
-                  <rect x="376" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
-                  <text x="446" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <text x="446" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
-                  <rect x="376" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="446" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="376" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
-                  <text x="446" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <text x="446" y="216" text-anchor="middle" class="dg-c">其他運算</text>
-                  <rect x="376" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
-                  <text x="446" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <text x="446" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
-                  <rect x="538" y="62" width="160" height="224" rx="6" class="dg-panel"/>
-                  <text x="618" y="78" text-anchor="middle" class="dg-mn">partition 3</text>
-                  <rect x="548" y="88" width="140" height="46" rx="4" class="dg-n-b"/>
-                  <text x="618" y="107" text-anchor="middle" class="dg-ls">warp scheduler</text>
-                  <text x="618" y="124" text-anchor="middle" class="dg-c">每 cycle 發 1 條</text>
-                  <rect x="548" y="140" width="140" height="34" rx="4" class="dg-n-c"/>
-                  <text x="618" y="162" text-anchor="middle" class="dg-ls">64 KB registers</text>
-                  <rect x="548" y="180" width="140" height="46" rx="4" class="dg-n-a"/>
-                  <text x="618" y="199" text-anchor="middle" class="dg-ls">32 × FP32 core</text>
-                  <text x="618" y="216" text-anchor="middle" class="dg-c">其他運算</text>
-                  <rect x="548" y="232" width="140" height="46" rx="4" class="dg-n-focus"/>
-                  <text x="618" y="252" text-anchor="middle" class="dg-l-on">Tensor Core</text>
-                  <text x="618" y="269" text-anchor="middle" class="dg-c-on">矩陣乘法</text>
-                  <rect x="22" y="294" width="676" height="36" rx="4" class="dg-n-c"/>
-                  <text x="360" y="317" text-anchor="middle" class="dg-ls">L1 / shared memory · 256 KB（四個 partition 共用）</text>
+                <svg viewBox="0 0 720 356" role="img" aria-label="三個立體圖由左到右，一個比一個近，標題是從一張 GPU 走進一個 partition。左：一張 H200，中間的晶片上排著 132 個 SM，其中 1 個是深紅色，兩側是 6 個 HBM stack。中：放大那 1 個 SM，4 個一樣的 partition 站在共用的 L1／shared memory 上，256 KB；最多 64 個 warp、2,048 個 thread 待命；一個 SM 每 cycle 最多發 4 條指令。右：放大 1 個 partition，由上到下是 warp scheduler，每 cycle 發 1 條指令；64 KB registers；32 個 FP32 core，做其他運算；Tensor Core，做矩陣乘法，深紅色。最下面：132 個 SM × 4 個 partition × 32 個 FP32 core = 16,896 個 core。">
+                  <text x="14" y="22" class="dg-h">從一張 GPU 走進一個 partition</text>
+                  <path d="M128.1,186.4 L274.2,120.4 M130.2,196.2 L255.3,181.9 M414.1,153.1 L490.3,89.5 M397.3,204.8 L460.6,232.2" class="dg-soft-link dg-dash"/>
+                  <polygon points="2.6,159.8 170.5,221.5 233.4,162.3 65.5,100.6" class="dg-n-n f3 f3-t"/>
+                  <polygon points="170.5,224.7 233.4,165.5 233.4,162.3 170.5,221.5" class="dg-n-n f3 f3-r"/>
+                  <polygon points="2.6,163 170.5,224.7 170.5,221.5 2.6,159.8" class="dg-n-n f3"/>
+                  <polygon points="51.5,107.2 77.3,116.7 93.4,101.5 67.6,92.1" class="dg-n-c f3 f3-t"/>
+                  <polygon points="77.3,130.6 93.4,115.4 93.4,101.5 77.3,116.7" class="dg-n-c f3 f3-r"/>
+                  <polygon points="51.5,121.1 77.3,130.6 77.3,116.7 51.5,107.2" class="dg-n-c f3"/>
+                  <path d="M51.5,118.8 L77.3,128.2 M77.3,128.2 L93.4,113.1 M51.5,116.5 L77.3,125.9 M77.3,125.9 L93.4,110.8 M51.5,114.2 L77.3,123.6 M77.3,123.6 L93.4,108.5 M51.5,111.8 L77.3,121.3 M77.3,121.3 L93.4,106.2 M51.5,109.5 L77.3,119 M77.3,119 L93.4,103.9" class="f3-ln"/>
+                  <polygon points="31.2,126.3 57,135.8 73.1,120.6 47.3,111.2" class="dg-n-c f3 f3-t"/>
+                  <polygon points="57,149.6 73.1,134.5 73.1,120.6 57,135.8" class="dg-n-c f3 f3-r"/>
+                  <polygon points="31.2,140.2 57,149.6 57,135.8 31.2,126.3" class="dg-n-c f3"/>
+                  <path d="M31.2,137.9 L57,147.3 M57,147.3 L73.1,132.2 M31.2,135.6 L57,145 M57,145 L73.1,129.9 M31.2,133.2 L57,142.7 M57,142.7 L73.1,127.6 M31.2,130.9 L57,140.4 M57,140.4 L73.1,125.3 M31.2,128.6 L57,138.1 M57,138.1 L73.1,122.9" class="f3-ln"/>
+                  <polygon points="11,145.4 36.7,154.8 52.8,139.7 27,130.2" class="dg-n-c f3 f3-t"/>
+                  <polygon points="36.7,168.7 52.8,153.6 52.8,139.7 36.7,154.8" class="dg-n-c f3 f3-r"/>
+                  <polygon points="11,159.3 36.7,168.7 36.7,154.8 11,145.4" class="dg-n-c f3"/>
+                  <path d="M11,157 L36.7,166.4 M36.7,166.4 L52.8,151.3 M11,154.6 L36.7,164.1 M36.7,164.1 L52.8,149 M11,152.3 L36.7,161.8 M36.7,161.8 L52.8,146.6 M11,150 L36.7,159.5 M36.7,159.5 L52.8,144.3 M11,147.7 L36.7,157.2 M36.7,157.2 L52.8,142" class="f3-ln"/>
+                  <polygon points="45.9,167.1 135.5,200 190.1,148.6 100.5,115.8" class="dg-n-n f3 f3-t"/>
+                  <polygon points="135.5,203.2 190.1,151.9 190.1,148.6 135.5,200" class="dg-n-n f3 f3-r"/>
+                  <polygon points="45.9,170.3 135.5,203.2 135.5,200 45.9,167.1" class="dg-n-n f3"/>
+                  <path d="M97.1,121.8 L103.3,124.1 L107.4,120.3 L101.2,118ZM104.3,124.5 L110.5,126.7 L114.5,122.9 L108.4,120.7ZM111.5,127.1 L117.6,129.4 L121.7,125.6 L115.5,123.3ZM118.6,129.7 L124.8,132 L128.9,128.2 L122.7,125.9ZM125.8,132.4 L132,134.6 L136,130.8 L129.9,128.6ZM133,135 L139.1,137.3 L143.2,133.4 L137,131.2ZM140.1,137.6 L146.3,139.9 L150.3,136.1 L144.2,133.8ZM147.3,140.3 L153.5,142.5 L157.5,138.7 L151.4,136.4ZM154.5,142.9 L160.6,145.2 L164.7,141.3 L158.5,139.1ZM161.6,145.5 L167.8,147.8 L171.8,144 L165.7,141.7ZM168.8,148.2 L174.9,150.4 L179,146.6 L172.8,144.3ZM176,150.8 L182.1,153 L186.2,149.2 L180,147ZM92.4,126.3 L98.5,128.6 L102.6,124.8 L96.4,122.5ZM99.6,128.9 L105.7,131.2 L109.8,127.4 L103.6,125.1ZM106.7,131.6 L112.9,133.8 L116.9,130 L110.8,127.8ZM113.9,134.2 L120,136.5 L124.1,132.7 L117.9,130.4ZM121,136.8 L127.2,139.1 L131.3,135.3 L125.1,133ZM128.2,139.5 L134.4,141.7 L138.4,137.9 L132.3,135.7ZM135.4,142.1 L141.5,144.4 L145.6,140.6 L139.4,138.3ZM142.5,144.7 L148.7,147 L152.8,143.2 L146.6,140.9ZM149.7,147.4 L155.9,149.6 L159.9,145.8 L153.8,143.6ZM156.9,150 L163,152.3 L167.1,148.4 L160.9,146.2ZM164,152.6 L170.2,154.9 L174.2,151.1 L168.1,148.8ZM171.2,155.3 L177.4,157.5 L181.4,153.7 L175.3,151.4ZM87.6,130.8 L93.8,133.1 L97.8,129.2 L91.7,127ZM94.8,133.4 L101,135.7 L105,131.9 L98.9,129.6ZM102,136.1 L108.1,138.3 L112.2,134.5 L106,132.2ZM109.1,138.7 L115.3,140.9 L119.3,137.1 L113.2,134.9ZM116.3,141.3 L122.4,143.6 L126.5,139.8 L120.3,137.5ZM123.5,143.9 L129.6,146.2 L133.7,142.4 L127.5,140.1ZM130.6,146.6 L136.8,148.8 L140.8,145 L134.7,142.8ZM137.8,149.2 L143.9,151.5 L148,147.7 L141.8,145.4ZM144.9,151.8 L151.1,154.1 L155.2,150.3 L149,148ZM152.1,154.5 L158.3,156.7 L162.3,152.9 L156.2,150.7ZM159.3,157.1 L165.4,159.4 L169.5,155.6 L163.3,153.3ZM166.4,159.7 L172.6,162 L176.7,158.2 L170.5,155.9ZM82.9,135.3 L89,137.5 L93.1,133.7 L86.9,131.4ZM90,137.9 L96.2,140.2 L100.3,136.3 L94.1,134.1ZM97.2,140.5 L103.4,142.8 L107.4,139 L101.3,136.7ZM104.4,143.2 L110.5,145.4 L114.6,141.6 L108.4,139.3ZM111.5,145.8 L117.7,148.1 L121.7,144.2 L115.6,142ZM118.7,148.4 L124.9,150.7 L128.9,146.9 L122.8,144.6ZM125.9,151.1 L132,153.3 L136.1,149.5 L129.9,147.2ZM133,153.7 L139.2,155.9 L143.2,152.1 L137.1,149.9ZM140.2,156.3 L146.3,158.6 L150.4,154.8 L144.2,152.5ZM147.4,158.9 L153.5,161.2 L157.6,157.4 L151.4,155.1ZM154.5,161.6 L160.7,163.8 L164.7,160 L158.6,157.8ZM161.7,164.2 L167.8,166.5 L171.9,162.7 L165.7,160.4ZM78.1,139.7 L84.3,142 L88.3,138.2 L82.2,135.9ZM85.3,142.4 L91.4,144.6 L95.5,140.8 L89.3,138.6ZM92.4,145 L98.6,147.3 L102.7,143.4 L96.5,141.2ZM99.6,147.6 L105.8,149.9 L109.8,146.1 L103.7,143.8ZM106.8,150.3 L112.9,152.5 L117,148.7 L110.8,146.4ZM113.9,152.9 L120.1,155.2 L124.2,151.3 L118,149.1ZM121.1,155.5 L127.3,157.8 L131.3,154 L125.2,151.7ZM128.3,158.2 L134.4,160.4 L138.5,156.6 L132.3,154.3ZM135.4,160.8 L141.6,163.1 L145.6,159.2 L139.5,157ZM142.6,163.4 L148.8,165.7 L152.8,161.9 L146.7,159.6ZM149.8,166.1 L155.9,168.3 L160,164.5 L153.8,162.2ZM156.9,168.7 L163.1,170.9 L167.1,167.1 L161,164.9ZM73.4,144.2 L79.5,146.5 L83.6,142.7 L77.4,140.4ZM80.5,146.8 L86.7,149.1 L90.7,145.3 L84.6,143ZM87.7,149.5 L93.8,151.7 L97.9,147.9 L91.7,145.7ZM94.9,152.1 L101,154.4 L105.1,150.6 L98.9,148.3ZM102,154.7 L108.2,157 L112.2,153.2 L106.1,150.9ZM109.2,157.4 L115.3,159.6 L119.4,155.8 L113.2,153.6ZM116.3,160 L122.5,162.3 L126.6,158.4 L120.4,156.2ZM123.5,162.6 L129.7,164.9 L133.7,161.1 L127.6,158.8ZM130.7,165.3 L136.8,167.5 L140.9,163.7 L134.7,161.4ZM137.8,167.9 L144,170.2 L148.1,166.3 L141.9,164.1ZM145,170.5 L151.2,172.8 L155.2,169 L149.1,166.7ZM152.2,173.2 L158.3,175.4 L162.4,171.6 L156.2,169.3ZM68.6,148.7 L74.8,150.9 L78.8,147.1 L72.7,144.9ZM75.8,151.3 L81.9,153.6 L86,149.8 L79.8,147.5ZM82.9,154 L89.1,156.2 L93.1,152.4 L87,150.1ZM90.1,156.6 L96.3,158.8 L100.3,155 L94.2,152.8ZM97.3,159.2 L103.4,161.5 L107.5,157.7 L101.3,155.4ZM104.4,161.8 L110.6,164.1 L114.6,160.3 L108.5,158ZM111.6,164.5 L117.7,166.7 L121.8,162.9 L115.6,160.7ZM118.8,167.1 L124.9,169.4 L129,165.6 L122.8,163.3ZM125.9,169.7 L132.1,172 L136.1,168.2 L130,165.9ZM133.1,172.4 L139.2,174.6 L143.3,170.8 L137.1,168.6ZM140.2,175 L146.4,177.3 L150.5,173.4 L144.3,171.2ZM147.4,177.6 L153.6,179.9 L157.6,176.1 L151.5,173.8ZM63.9,153.2 L70,155.4 L74.1,151.6 L67.9,149.3ZM71,155.8 L77.2,158.1 L81.2,154.2 L75.1,152ZM78.2,158.4 L84.3,160.7 L88.4,156.9 L82.2,154.6ZM85.3,161.1 L91.5,163.3 L95.6,159.5 L89.4,157.2ZM92.5,163.7 L98.7,165.9 L102.7,162.1 L96.6,159.9ZM99.7,166.3 L105.8,168.6 L109.9,164.8 L103.7,162.5ZM106.8,169 L113,171.2 L117.1,167.4 L110.9,165.1ZM114,171.6 L120.2,173.8 L124.2,170 L118.1,167.8ZM121.2,174.2 L127.3,176.5 L131.4,172.7 L125.2,170.4ZM128.3,176.8 L134.5,179.1 L138.5,175.3 L132.4,173ZM135.5,179.5 L141.7,181.7 L145.7,177.9 L139.6,175.7ZM142.7,182.1 L148.8,184.4 L152.9,180.6 L146.7,178.3ZM59.1,157.6 L65.3,159.9 L69.3,156.1 L63.2,153.8ZM66.3,160.3 L72.4,162.5 L76.5,158.7 L70.3,156.5ZM73.4,162.9 L79.6,165.2 L83.6,161.3 L77.5,159.1ZM80.6,165.5 L86.7,167.8 L90.8,164 L84.6,161.7ZM87.8,168.2 L93.9,170.4 L98,166.6 L91.8,164.3ZM94.9,170.8 L101.1,173.1 L105.1,169.2 L99,167ZM102.1,173.4 L108.2,175.7 L112.3,171.9 L106.1,169.6ZM109.2,176.1 L115.4,178.3 L119.5,174.5 L113.3,172.2ZM116.4,178.7 L122.6,180.9 L126.6,177.1 L120.5,174.9ZM123.6,181.3 L129.7,183.6 L133.8,179.8 L127.6,177.5ZM130.7,184 L136.9,186.2 L141,182.4 L134.8,180.1ZM137.9,186.6 L144.1,188.8 L148.1,185 L142,182.8ZM54.3,162.1 L60.5,164.4 L64.6,160.6 L58.4,158.3ZM61.5,164.7 L67.7,167 L71.7,163.2 L65.6,160.9ZM68.7,167.4 L74.8,169.6 L78.9,165.8 L72.7,163.6ZM75.8,170 L82,172.3 L86,168.5 L79.9,166.2ZM83,172.6 L89.2,174.9 L93.2,171.1 L87.1,168.8ZM90.2,175.3 L96.3,177.5 L100.4,173.7 L94.2,171.5ZM97.3,177.9 L103.5,180.2 L107.5,176.3 L101.4,174.1ZM104.5,180.5 L110.6,182.8 L114.7,179 L108.5,176.7ZM111.7,183.2 L117.8,185.4 L121.9,181.6 L115.7,179.3ZM118.8,185.8 L125,188.1 L129,184.2 L122.9,182ZM126,188.4 L132.1,190.7 L136.2,186.9 L130,184.6ZM133.1,191.1 L139.3,193.3 L143.4,189.5 L137.2,187.2ZM49.6,166.6 L55.7,168.8 L59.8,165 L53.6,162.8ZM56.7,169.2 L62.9,171.5 L67,167.7 L60.8,165.4ZM63.9,171.8 L70.1,174.1 L74.1,170.3 L68,168ZM71.1,174.5 L77.2,176.7 L81.3,172.9 L75.1,170.7ZM78.2,177.1 L84.4,179.4 L88.5,175.6 L82.3,173.3ZM85.4,179.7 L91.6,182 L95.6,178.2 L89.5,175.9ZM92.6,182.4 L98.7,184.6 L102.8,180.8 L96.6,178.6ZM99.7,185 L105.9,187.3 L109.9,183.5 L103.8,181.2ZM106.9,187.6 L113.1,189.9 L117.1,186.1 L111,183.8ZM114.1,190.3 L120.2,192.5 L124.3,188.7 L118.1,186.5ZM121.2,192.9 L127.4,195.2 L131.4,191.3 L125.3,189.1Z" class="dg-n-a"/>
+                  <polygon points="128.4,191.8 134.5,194.1 138.6,190.2 132.4,188" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="134.5,197.8 138.6,194 138.6,190.2 134.5,194.1" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="128.4,195.5 134.5,197.8 134.5,194.1 128.4,191.8" class="dg-n-focus f3"/>
+                  <polygon points="182.5,155.3 208.3,164.8 224.3,149.6 198.6,140.2" class="dg-n-c f3 f3-t"/>
+                  <polygon points="208.3,178.7 224.3,163.5 224.3,149.6 208.3,164.8" class="dg-n-c f3 f3-r"/>
+                  <polygon points="182.5,169.2 208.3,178.7 208.3,164.8 182.5,155.3" class="dg-n-c f3"/>
+                  <path d="M182.5,166.9 L208.3,176.3 M208.3,176.3 L224.3,161.2 M182.5,164.6 L208.3,174 M208.3,174 L224.3,158.9 M182.5,162.3 L208.3,171.7 M208.3,171.7 L224.3,156.6 M182.5,160 L208.3,169.4 M208.3,169.4 L224.3,154.3 M182.5,157.6 L208.3,167.1 M208.3,167.1 L224.3,152" class="f3-ln"/>
+                  <polygon points="162.2,174.4 188,183.9 204.1,168.7 178.3,159.3" class="dg-n-c f3 f3-t"/>
+                  <polygon points="188,197.7 204.1,182.6 204.1,168.7 188,183.9" class="dg-n-c f3 f3-r"/>
+                  <polygon points="162.2,188.3 188,197.7 188,183.9 162.2,174.4" class="dg-n-c f3"/>
+                  <path d="M162.2,186 L188,195.4 M188,195.4 L204.1,180.3 M162.2,183.7 L188,193.1 M188,193.1 L204.1,178 M162.2,181.3 L188,190.8 M188,190.8 L204.1,175.7 M162.2,179 L188,188.5 M188,188.5 L204.1,173.4 M162.2,176.7 L188,186.2 M188,186.2 L204.1,171" class="f3-ln"/>
+                  <polygon points="141.9,193.5 167.7,202.9 183.8,187.8 158,178.4" class="dg-n-c f3 f3-t"/>
+                  <polygon points="167.7,216.8 183.8,201.7 183.8,187.8 167.7,202.9" class="dg-n-c f3 f3-r"/>
+                  <polygon points="141.9,207.4 167.7,216.8 167.7,202.9 141.9,193.5" class="dg-n-c f3"/>
+                  <path d="M141.9,205.1 L167.7,214.5 M167.7,214.5 L183.8,199.4 M141.9,202.7 L167.7,212.2 M167.7,212.2 L183.8,197.1 M141.9,200.4 L167.7,209.9 M167.7,209.9 L183.8,194.8 M141.9,198.1 L167.7,207.6 M167.7,207.6 L183.8,192.4 M141.9,195.8 L167.7,205.3 M167.7,205.3 L183.8,190.1" class="f3-ln"/>
+                  <polygon points="255.3,173.3 400.8,207.4 422.5,194.4 277,160.3" class="dg-n-d f3 f3-t"/>
+                  <polygon points="400.8,215.9 422.5,202.9 422.5,194.4 400.8,207.4" class="dg-n-d f3 f3-r"/>
+                  <polygon points="255.3,181.9 400.8,215.9 400.8,207.4 255.3,173.3" class="dg-n-d f3"/>
+                  <polygon points="261.9,163.3 289.9,169.8 306.7,159.8 278.7,153.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="289.9,179.6 306.7,169.6 306.7,159.8 289.9,169.8" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="261.9,173.1 289.9,179.6 289.9,169.8 261.9,163.3" class="dg-n-focus f3"/>
+                  <polygon points="261.9,152.9 289.9,159.4 306.7,149.4 278.7,142.8" class="dg-n-a f3 f3-t"/>
+                  <polygon points="289.9,169.2 306.7,159.2 306.7,149.4 289.9,159.4" class="dg-n-a f3 f3-r"/>
+                  <polygon points="261.9,162.7 289.9,169.2 289.9,159.4 261.9,152.9" class="dg-n-a f3"/>
+                  <polygon points="261.9,142.5 289.9,149 306.7,139 278.7,132.4" class="dg-n-c f3 f3-t"/>
+                  <polygon points="289.9,158.8 306.7,148.8 306.7,139 289.9,149" class="dg-n-c f3 f3-r"/>
+                  <polygon points="261.9,152.3 289.9,158.8 289.9,149 261.9,142.5" class="dg-n-c f3"/>
+                  <polygon points="261.9,132.1 289.9,138.6 306.7,128.6 278.7,122" class="dg-n-b f3 f3-t"/>
+                  <polygon points="289.9,148.4 306.7,138.4 306.7,128.6 289.9,138.6" class="dg-n-b f3 f3-r"/>
+                  <polygon points="261.9,141.9 289.9,148.4 289.9,138.6 261.9,132.1" class="dg-n-b f3"/>
+                  <polygon points="297.7,171.7 325.7,178.2 342.5,168.2 314.5,161.6" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="325.7,188 342.5,178 342.5,168.2 325.7,178.2" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="297.7,181.5 325.7,188 325.7,178.2 297.7,171.7" class="dg-n-focus f3"/>
+                  <polygon points="297.7,161.3 325.7,167.8 342.5,157.8 314.5,151.2" class="dg-n-a f3 f3-t"/>
+                  <polygon points="325.7,177.6 342.5,167.6 342.5,157.8 325.7,167.8" class="dg-n-a f3 f3-r"/>
+                  <polygon points="297.7,171.1 325.7,177.6 325.7,167.8 297.7,161.3" class="dg-n-a f3"/>
+                  <polygon points="297.7,150.9 325.7,157.4 342.5,147.4 314.5,140.8" class="dg-n-c f3 f3-t"/>
+                  <polygon points="325.7,167.2 342.5,157.2 342.5,147.4 325.7,157.4" class="dg-n-c f3 f3-r"/>
+                  <polygon points="297.7,160.7 325.7,167.2 325.7,157.4 297.7,150.9" class="dg-n-c f3"/>
+                  <polygon points="297.7,140.5 325.7,147 342.5,137 314.5,130.4" class="dg-n-b f3 f3-t"/>
+                  <polygon points="325.7,156.8 342.5,146.8 342.5,137 325.7,147" class="dg-n-b f3 f3-r"/>
+                  <polygon points="297.7,150.3 325.7,156.8 325.7,147 297.7,140.5" class="dg-n-b f3"/>
+                  <polygon points="333.5,180.1 361.5,186.6 378.3,176.6 350.3,170" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="361.5,196.4 378.3,186.3 378.3,176.6 361.5,186.6" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="333.5,189.9 361.5,196.4 361.5,186.6 333.5,180.1" class="dg-n-focus f3"/>
+                  <polygon points="333.5,169.7 361.5,176.2 378.3,166.2 350.3,159.6" class="dg-n-a f3 f3-t"/>
+                  <polygon points="361.5,186 378.3,175.9 378.3,166.2 361.5,176.2" class="dg-n-a f3 f3-r"/>
+                  <polygon points="333.5,179.5 361.5,186 361.5,176.2 333.5,169.7" class="dg-n-a f3"/>
+                  <polygon points="333.5,159.3 361.5,165.8 378.3,155.7 350.3,149.2" class="dg-n-c f3 f3-t"/>
+                  <polygon points="361.5,175.6 378.3,165.5 378.3,155.7 361.5,165.8" class="dg-n-c f3 f3-r"/>
+                  <polygon points="333.5,169.1 361.5,175.6 361.5,165.8 333.5,159.3" class="dg-n-c f3"/>
+                  <polygon points="333.5,148.9 361.5,155.4 378.3,145.3 350.3,138.8" class="dg-n-b f3 f3-t"/>
+                  <polygon points="361.5,165.2 378.3,155.1 378.3,145.3 361.5,155.4" class="dg-n-b f3 f3-r"/>
+                  <polygon points="333.5,158.7 361.5,165.2 361.5,155.4 333.5,148.9" class="dg-n-b f3"/>
+                  <polygon points="369.3,188.5 397.3,195 414.1,184.9 386.1,178.4" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="397.3,204.8 414.1,194.7 414.1,184.9 397.3,195" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="369.3,198.2 397.3,204.8 397.3,195 369.3,188.5" class="dg-n-focus f3"/>
+                  <polygon points="369.3,178.1 397.3,184.6 414.1,174.5 386.1,168" class="dg-n-a f3 f3-t"/>
+                  <polygon points="397.3,194.4 414.1,184.3 414.1,174.5 397.3,184.6" class="dg-n-a f3 f3-r"/>
+                  <polygon points="369.3,187.8 397.3,194.4 397.3,184.6 369.3,178.1" class="dg-n-a f3"/>
+                  <polygon points="369.3,167.6 397.3,174.2 414.1,164.1 386.1,157.6" class="dg-n-c f3 f3-t"/>
+                  <polygon points="397.3,184 414.1,173.9 414.1,164.1 397.3,174.2" class="dg-n-c f3 f3-r"/>
+                  <polygon points="369.3,177.4 397.3,184 397.3,174.2 369.3,167.6" class="dg-n-c f3"/>
+                  <polygon points="369.3,157.2 397.3,163.8 414.1,153.7 386.1,147.2" class="dg-n-b f3 f3-t"/>
+                  <polygon points="397.3,173.6 414.1,163.5 414.1,153.7 397.3,163.8" class="dg-n-b f3 f3-r"/>
+                  <polygon points="369.3,167 397.3,173.6 397.3,163.8 369.3,157.2" class="dg-n-b f3"/>
+                  <polygon points="460.6,218.5 521.7,234 551.4,214.7 490.3,199.2" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="521.7,247.7 551.4,228.4 551.4,214.7 521.7,234" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="460.6,232.2 521.7,247.7 521.7,234 460.6,218.5" class="dg-n-focus f3"/>
+                  <polygon points="460.6,181.9 521.7,197.5 551.4,178.2 490.3,162.6" class="dg-n-a f3 f3-t"/>
+                  <polygon points="521.7,211.2 551.4,191.9 551.4,178.2 521.7,197.5" class="dg-n-a f3 f3-r"/>
+                  <polygon points="460.6,195.7 521.7,211.2 521.7,197.5 460.6,181.9" class="dg-n-a f3"/>
+                  <path d="M468.3,197.6 L468.3,183.9 M468.3,183.9 L497.9,164.6 M475.9,199.5 L475.9,185.8 M475.9,185.8 L505.6,166.5 M483.5,201.5 L483.5,187.8 M483.5,187.8 L513.2,168.5 M491.2,203.4 L491.2,189.7 M491.2,189.7 L520.8,170.4 M498.8,205.4 L498.8,191.6 M498.8,191.6 L528.5,172.3 M506.4,207.3 L506.4,193.6 M506.4,193.6 L536.1,174.3 M514.1,209.2 L514.1,195.5 M514.1,195.5 L543.7,176.2 M529.1,206.3 L529.1,192.6 M468.1,177.1 L529.1,192.6 M536.5,201.5 L536.5,187.8 M475.5,172.3 L536.5,187.8 M543.9,196.7 L543.9,183 M482.9,167.5 L543.9,183" class="f3-ln"/>
+                  <polygon points="460.6,145.4 521.7,160.9 551.4,141.6 490.3,126.1" class="dg-n-c f3 f3-t"/>
+                  <polygon points="521.7,174.6 551.4,155.3 551.4,141.6 521.7,160.9" class="dg-n-c f3 f3-r"/>
+                  <polygon points="460.6,159.1 521.7,174.6 521.7,160.9 460.6,145.4" class="dg-n-c f3"/>
+                  <polygon points="460.6,108.9 521.7,124.4 551.4,105.1 490.3,89.5" class="dg-n-b f3 f3-t"/>
+                  <polygon points="521.7,138.1 551.4,118.8 551.4,105.1 521.7,124.4" class="dg-n-b f3 f3-r"/>
+                  <polygon points="460.6,122.6 521.7,138.1 521.7,124.4 460.6,108.9" class="dg-n-b f3"/>
+                  <text x="561.4" y="223.1" class="dg-k">Tensor Core</text>
+                  <text x="561.4" y="240.1" class="dg-c">矩陣乘法</text>
+                  <text x="561.4" y="186.5" class="dg-cb">32 個 FP32 core</text>
+                  <text x="561.4" y="203.5" class="dg-c">其他運算</text>
+                  <text x="561.4" y="150" class="dg-cb">64 KB registers</text>
+                  <text x="561.4" y="113.5" class="dg-cb">warp scheduler</text>
+                  <text x="561.4" y="130.5" class="dg-c">每 cycle 發 1 條指令</text>
+                  <text x="14" y="58" class="dg-cb">一張 H200</text>
+                  <text x="14" y="76" class="dg-c">132 個 SM，深紅是其中 1 個</text>
+                  <text x="254" y="58" class="dg-cb">1 個 SM</text>
+                  <text x="254" y="76" class="dg-c">4 個一樣的 partition</text>
+                  <text x="478" y="58" class="dg-cb">1 個 partition</text>
+                  <text x="14" y="268" class="dg-c">兩側是 6 個 HBM stack</text>
+                  <text x="254" y="268" class="dg-c">底座是共用的 L1／shared</text>
+                  <text x="254" y="286" class="dg-c">memory，256 KB</text>
+                  <text x="254" y="308" class="dg-c">最多 64 個 warp、2,048 個 thread 待命</text>
+                  <text x="478" y="286" class="dg-c">一個 SM 每 cycle 最多發 4 條</text>
+                  <text x="14" y="344" class="dg-k">132 個 SM × 4 個 partition × 32 個 FP32 core = 16,896 個 core</text>
                 </svg>
               </div>
-              <figcaption>矩陣乘法走 Tensor Core，其他運算走 FP32 core；四個 partition 的組成相同。</figcaption>
+              <div class="calc" hidden>
+                <div class="calc-h">按下一步，從整張 GPU 走進一個 partition</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row"><label for="gz-t">走到哪裡</label>
+                  <input type="range" id="gz-t" min="0" max="3" step="0.02" value="3" data-k="t">
+                  <output for="gz-t" data-v="t">三站並排</output></div>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">三站放在一起看：132 個 SM，每個 4 個 partition，每個 partition 32 個 FP32 core，相乘就是 16,896 個 core。</output>
+                  <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
+              </div>
+              <figcaption>矩陣乘法走 Tensor Core，其他運算走 FP32 core。方塊的大小是示意，不是晶片上的面積。</figcaption>
             </figure>
               <p id="i4-3"><b>Tensor Core：一條指令做一小塊矩陣乘法，peak 只有矩陣乘法拿得到。</b>LLM 的 FLOP 超過 99% 是矩陣乘法，softmax 和 normalization（把每個 token 的那串數字縮放到同一個尺度的運算）只占很小一部分。Tensor Core 是專門做 D = A × B + C 的電路，一條指令處理一整塊：</p>
               <figure class="diagram">
@@ -2873,7 +3004,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k17.3",
      "type": "limit",
-     "t": "Decode attention 的 intensity 不隨 batch 變大：每個請求讀的是自己的 KV cache，別人用不到，所以在圖上是一條平線，高低只看架構（GQA 比 MHA 高）。",
+     "t": "Decode attention 的 intensity 不隨 batch 變大：每個請求讀的是自己的 KV cache，別人用不到，所以 batch 再大也停在同一個數字，高低只看架構（GQA 比 MHA 高）。",
      "at": [
       "#i3 圖1 內容"
      ]
@@ -2907,7 +3038,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k17.7",
      "type": "evidence",
-     "t": "圖（H200、BF16）：weights 的線從 batch 1 的 1 升到 batch 256 的 256，在 batch 約 206 時碰到 ridge；decode attention 的 GQA 線約 8（以 Llama 3 70B 為例，8 個 query head 共用一份 K、V；8B 是 4），MHA 線約 1。Systems Overview 的例子：Llama 3 8B、每個請求的前文 4K 個 token、batch 從 1 加到 32，一步要讀的量和時間變成 2 倍，每秒產出的 token 變成 16 倍，不是 32 倍。",
+     "t": "圖（H200、BF16）：weights 的 intensity 從 batch 1 的 1 升到 batch 256 的 256，在 batch 約 206 時碰到 ridge；decode attention 用 GQA 約 8（以 Llama 3 70B 為例，8 個 query head 共用一份 K、V；8B 是 4），用 MHA 約 1。Systems Overview 的例子：Llama 3 8B、每個請求的前文 4K 個 token、batch 從 1 加到 32，一步要讀的量和時間變成 2 倍，每秒產出的 token 變成 16 倍，不是 32 倍。",
      "at": [
       "#i3 圖1 內容",
       "#i3 圖1 說明",
@@ -3171,7 +3302,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     {
      "id": "k22.4",
      "type": "evidence",
-     "t": "每個 SM 有 4 個 warp scheduler；每個 partition 有 64 KB registers、32 個 FP32 core、一個 Tensor Core；四個 partition 共用的 L1／shared memory 是 256 KB；一個 SM 最多 64 個 warp、2,048 個 thread 常駐。",
+     "t": "每個 SM 有 4 個 warp scheduler；每個 partition 有 64 KB registers、32 個 FP32 core、一個 Tensor Core；四個 partition 共用的 L1／shared memory 是 256 KB；一個 SM 最多 64 個 warp、2,048 個 thread 待命。",
      "at": [
       "#i4 ¶4",
       "#i4 圖2 內容"
@@ -6158,6 +6289,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
 <script type="application/json" id="moved">{"to": "l10b.html", "ids": {"i6": "i1", "i6-1": "i1-1", "i6-2": "i1-2", "i6-3": "i1-3", "i6-4": "i1-4", "i6-5": "i1-5", "i7": "i2", "i7-1": "i2-1", "i7-2": "i2-2", "i7-3": "i2-3", "i7-4": "i2-4", "i7-5": "i2-5", "i8": "i3", "i8-1": "i3-1", "i8-2": "i3-2", "i8-3": "i3-3", "i8-4": "i3-4", "i8-5": "i3-5", "i9": "i4", "i9-1": "i4-1", "i9-2": "i4-2", "i9-3": "i4-3", "i9-4": "i4-4", "i10": "i5", "i10-1": "i5-1", "i10-2": "i5-2", "i10-3": "i5-3", "i10-4": "i5-4", "i10-5": "i5-5", "n-sass": "n-sass"}}</script>
 <script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
+<script src="calc3d.js"></script>
 <script src="calc.js"></script>
 </body>
 </html>

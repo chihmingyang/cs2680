@@ -357,7 +357,7 @@
       keep: keep.map(function (e) { return [e.innerHTML, e.className]; })
     };
     var vb = (svg.getAttribute('viewBox') || '0 0 720 0').split(/\s+/);
-    var cur = END, raf = 0, lastTs = 0, hold = 0, said = '';
+    var cur = END, raf = 0, lastTs = 0, hold = 0, until = 0, said = '';
     /* no moving playhead for readers who asked for less motion: they step or drag */
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) play.hidden = true;
 
@@ -420,7 +420,7 @@
     }
     function stop() {
       if (raf) cancelAnimationFrame(raf);
-      raf = 0; lastTs = 0; hold = 0;
+      raf = 0; lastTs = 0; hold = 0; until = 0;
       play.innerHTML = orig.play;
     }
     function nextEvent() {
@@ -439,7 +439,7 @@
         inT.value = cur;
         render();
       }
-      if (cur >= END) { stop(); show(); return; }
+      if (cur >= END || until && cur >= until - 1e-6) { stop(); show(); return; }
       raf = requestAnimationFrame(tick);
     }
     play.addEventListener('click', function () {
@@ -452,14 +452,23 @@
       render();
     });
     step.addEventListener('click', function () {
+      /* cfg.glide（立體圖）：下一步是滑過去，不是跳過去；滑到一半再按一次就直接到 */
+      var to = until;
       stop();
-      cur = cur >= END ? (+inT.min || 0) : nextEvent();
+      if (cfg.glide && !play.hidden && !to && cur < END) {
+        until = nextEvent();
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      cur = to || (cur >= END ? (+inT.min || 0) : nextEvent());
       inT.value = cur;
       show();
     });
     inT.addEventListener('input', function () { stop(); cur = +inT.value; show(); });
     params.forEach(function (p) {
-      p.addEventListener('input', function () { stop(); cur = END; inT.value = END; show(); });
+      /* data-view：只換看的角度（立體圖），不換假設，時間留在原地 */
+      if (p.hasAttribute('data-view')) p.addEventListener('input', show);
+      else p.addEventListener('input', function () { stop(); cur = END; inT.value = END; show(); });
     });
     function reset() {
       stop();
@@ -575,6 +584,7 @@
       },
       dot: function (x, y, r, cls) { o.push('<circle cx="' + n(x) + '" cy="' + n(y) + '" r="' + r + '" class="' + cls + '"/>'); },
       path: function (p, cls) { o.push('<path d="' + p + '" class="' + cls + '"/>'); },
+      raw: function (m) { o.push(m); },   /* calc3d.js：polygon 與 g */
       vline: function (x, y1, y2, cls) { o.push('<path d="M' + n(x) + ',' + n(y1) + ' L' + n(x) + ',' + n(y2) + '" class="' + cls + '"/>'); },
       /* dodge: the playhead steps over this label instead of crossing it */
       text: function (x, y, cls, s, anchor, dodge) {
@@ -1081,6 +1091,9 @@
       }
     });
   };
+
+  /* 立體圖：頁面在這支前面載入 calc3d.js 時才有 */
+  if (window.cs2680Solid) window.cs2680Solid({ FRAMES: FRAMES, CALCS: CALCS, Draw: Draw, makePlayer: makePlayer });
 
   var figs = document.querySelectorAll('figure[data-calc]');
   for (var i = 0; i < figs.length; i++) {

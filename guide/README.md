@@ -23,7 +23,7 @@
 
 | 東西 | 位置 | 說明 |
 |---|---|---|
-| 站台檔案 | `docs/`（index、l01–l11、l06b、styles.css、app.js、code.js、calc.js） | 唯一來源。push 到 `main` 後 GitHub Pages 自動更新。 |
+| 站台檔案 | `docs/`（index、l01–l11、l06b、styles.css、app.js、code.js、calc.js、calc3d.js） | 唯一來源。push 到 `main` 後 GitHub Pages 自動更新。 |
 | 撰寫規範 | `guide/STYLE_ARTICLE.md`、`guide/STYLE_DIGEST.md` | 寫新講次或改內容前先讀。DIGEST 是延伸閱讀摘要的規範，2026-11-13 停用。`STYLE_BASIC.md`（基礎題）2026-11-09 停用。 |
 | 可讀性審查 | `guide/REVIEW_READABILITY.md` | 改正文後、push 前，另一個 agent 讀一遍的 checklist 與報告格式。James 說看不懂就先回來改這份。 |
 | v7 的決定與來源 | `guide/V7_DECISIONS.md`、`guide/sources/lXX.md` | 每堂怎麼排、補、刪；外部事實的來源與查證紀錄。 |
@@ -36,6 +36,7 @@
 | 觀念 DAG | `docs/dag.json`、`docs/dag.html` | 以心智模型為單位的觀念依賴圖（concept／practice、三級難度、要先懂的邊）；頁面由 `tools/dag.py` 從資料產生，規則在 `guide/DAG.md`（英文頁，首頁課程地圖有連結，2026-11-09）。 |
 | 互動導讀 | `docs/lXX-<主題>.html`（目前 `l08-exec.html`） | 單一觀念的獨立互動頁，由淺入深，從講次正文用一行連過去。只用 styles.css 的 token，JS 寫在頁內，不接 app.js。`audit.py` 認得 `lXX-<字母>.html` 的連結（2026-11-16，James 說 L8 第 9 章的 execution 服務最抽象）。 |
 | 互動圖 | `docs/calc.js`、`figure.diagram[data-calc]` | 拖滑桿換假設、圖照算式重畫；HTML 裡是預設值的靜態圖。目前只有 L6 3.1（2026-11-09）。規則在 `STYLE_ARTICLE.md` 第 6 節〈互動圖〉。 有時間軸的叫動畫圖：播放、下一步、拖時間，靜態 SVG 是最後一格，由 `tools/anim_static.js` 從 `calc.js` 產生；L8 有五張（2026-11-19）：2.1 context 重送、3.1 prefix cache 比對、3.4 TTL 的帳、3.7 batch 與 KV cache、8.1 critical path；共用 `calc.js` 的 `makePlayer`，加新的一張只要寫 STYLE_ARTICLE 第 6 節列的四樣。 |
+| 立體圖 | `docs/calc3d.js`、`figure.diagram[data-calc]` | 第三個維度本身就是內容的圖，七張：L9 2.2、L10 3.3、3.5、4.2、L12b 1.3、L13b 1.1、1.5（2026-12-25）。播放與還原用 `calc.js` 的 `makePlayer`，頁面要先載入 `calc3d.js` 再載入 `calc.js`。規則在 `STYLE_ARTICLE.md` 第 6 節〈立體圖〉。 |
 | CI | `.github/workflows/verify.yml` | push 後對全站跑 `verify.sh all`，只亮燈不擋（WORKFLOW J，2026-11-07）。`ask.yml` 是舊的「問 Claude」，2026-11-16 起頁面改成留言（WORKFLOW G），不再觸發它。 |
 | Slide 筆記 | `slides/lXX-notes.md` | 從 PDF 整理的逐頁筆記。Part II 起每堂一份。 |
 

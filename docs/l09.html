@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225f">
+<link rel="stylesheet" href="styles.css?v=20261225g">
 </head>
 <body>
 <header class="topbar">
@@ -424,7 +424,7 @@
               </div>
               <figcaption>一個 token ID 怎麼變成 model 能算的東西？查表：ID 是列號，查到的那一列就是這個 token 的 vector。表的形狀依 Llama 3 70B：128,256 個 token，每個 8,192 個數字。</figcaption>
             </figure>
-              <p>下表是幾個公開權重的 model 的 V 和 d。本章的例子是 Llama 3 70B，它的 embedding table 是 V × d，約 10 億個參數；每個數字存 2 byte，約 2 GB。聽起來很大，但 <strong>embedding table 只佔整個 model 的一小部分</strong>（約 1.5%），其餘在哪裡，下面算參數分布時會看到。表上標 MoE 的是另一種架構，表後面說明。</p>
+              <p>下表是幾個公開權重的 model 的 V 和 d。本章的例子是 Llama 3 70B，它的 embedding table 是 V × d，約 10 億個參數；每個數字存 2 byte，約 2 GB。聽起來很大，但 <strong>embedding table 只佔整個 model 的一小部分</strong>（約 1.5%），其餘在哪裡，下面算參數分布時會看到。表上標 MoE 的是 Transformer 的一種變形，表後面說明。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Model</th><th>總參數</th><th>V</th><th>d</th></tr></thead>
                 <tbody>
@@ -529,7 +529,69 @@
 1048576
 &gt;&gt;&gt; 2 * 8192 * 128                 # 一個 token 乘過 W：剛好是參數數的 2 倍
 2097152</code></pre></figure>
-              <p>W 裡的每一個數字就是一個參數（parameter）：訓練時調整，推論時固定不變。Model 的大小說的就是參數的總數，Llama 3 70B 有 70.6B（706 億）個。上面最後一行是後面會用到的關鍵：一個 token 乘過一個矩陣，運算次數是那個矩陣參數數量的 2 倍。</p>
+              <p>W 裡的每一個數字就是一個參數（parameter）：訓練時調整，推論（拿訓練好的 model 產生輸出）時固定不變。Model 的大小說的就是參數的總數，Llama 3 70B 有 70.6B（706 億）個。上面最後一行是後面會用到的關鍵：一個 token 乘過一個矩陣，運算次數是那個矩陣參數數量的 2 倍。把 6 個 token 的運算疊成一塊方塊來看，每個 token 都把整份 W 用一次，就在後面多一片：</p>
+              <figure class="diagram" data-calc="matmul">
+              <div class="scroll">
+                <svg viewBox="0 0 720 334" role="img" aria-label="立體圖，標題是每個 token 都把整份 W 用一次，多一片和 W 一樣大的運算。左邊是 W，8,192 × 128，一片藍色的薄板，weights 只有一份。右邊是 6 片青色疊成的方塊，一片是一個 token，每一片都和 W 一樣大：由上到下 8,192，由左到右 128。方塊的右側面是 X，6 × 8,192，一個 token 的 8,192 個數由上到下排開。最前面一片有一條深紅色的直條，是 W 的一欄：這個 token 的 8,192 個數和它對應相乘再加總，就是上面那一面的一格，所以方塊的上面是結果，6 × 128。一條要做 8,192 次乘和 8,192 次加，一片有 128 條，是 2 × 8,192 × 128 次，剛好是 W 參數數的 2 倍。6 片合計 12,582,912 次運算。">
+                  <text x="14" y="22" class="dg-h">每個 token 都把整份 W 用一次：多一片和 W 一樣大的運算</text>
+                  <polygon points="58,98.9 148.1,118.4 150.6,116.8 60.5,97.3" class="dg-n-c f3 f3-t"/>
+                  <polygon points="148.1,257.5 150.6,255.9 150.6,116.8 148.1,118.4" class="dg-n-c f3 f3-r"/>
+                  <polygon points="58,238 148.1,257.5 148.1,118.4 58,98.9" class="dg-n-c f3"/>
+                  <path d="M69.3,240.4 L69.3,101.4 M80.5,242.9 L80.5,103.8 M91.8,245.3 L91.8,106.2 M103,247.7 L103,108.7 M114.3,250.2 L114.3,111.1 M125.5,252.6 L125.5,113.5 M136.8,255 L136.8,116" class="f3-ln"/>
+                  <text x="56.5" y="87.3" class="dg-cb">W：8,192 × 128</text>
+                  <text x="103" y="296" text-anchor="middle" class="dg-c">weights，只有一份</text>
+                  <polygon points="302,73 392.1,92.4 400.1,87.3 310,67.8" class="dg-n-a f3 f3-t"/>
+                  <polygon points="392.1,231.5 400.1,226.3 400.1,87.3 392.1,92.4" class="dg-n-a f3 f3-r"/>
+                  <polygon points="294,78.2 384.1,97.6 392.1,92.4 302,73" class="dg-n-a f3 f3-t"/>
+                  <polygon points="384.1,236.7 392.1,231.5 392.1,92.4 384.1,97.6" class="dg-n-a f3 f3-r"/>
+                  <polygon points="286,83.4 376.1,102.8 384.1,97.6 294,78.2" class="dg-n-a f3 f3-t"/>
+                  <polygon points="376.1,241.9 384.1,236.7 384.1,97.6 376.1,102.8" class="dg-n-a f3 f3-r"/>
+                  <polygon points="278,88.5 368.1,108 376.1,102.8 286,83.4" class="dg-n-a f3 f3-t"/>
+                  <polygon points="368.1,247.1 376.1,241.9 376.1,102.8 368.1,108" class="dg-n-a f3 f3-r"/>
+                  <polygon points="270,93.7 360.1,113.2 368.1,108 278,88.5" class="dg-n-a f3 f3-t"/>
+                  <polygon points="360.1,252.3 368.1,247.1 368.1,108 360.1,113.2" class="dg-n-a f3 f3-r"/>
+                  <polygon points="262,98.9 284.5,103.8 292.5,98.6 270,93.7" class="dg-n-a f3 f3-t"/>
+                  <polygon points="284.5,242.9 292.5,237.7 292.5,98.6 284.5,103.8" class="dg-n-a f3 f3-r"/>
+                  <polygon points="262,238 284.5,242.9 284.5,103.8 262,98.9" class="dg-n-a f3"/>
+                  <polygon points="284.5,103.8 295.8,106.2 303.8,101 292.5,98.6" class="dg-n-focus f3 f3-t"/>
+                  <polygon points="295.8,245.3 303.8,240.1 303.8,101 295.8,106.2" class="dg-n-focus f3 f3-r"/>
+                  <polygon points="284.5,242.9 295.8,245.3 295.8,106.2 284.5,103.8" class="dg-n-focus f3"/>
+                  <polygon points="295.8,106.2 352.1,118.4 360.1,113.2 303.8,101" class="dg-n-a f3 f3-t"/>
+                  <polygon points="352.1,257.5 360.1,252.3 360.1,113.2 352.1,118.4" class="dg-n-a f3 f3-r"/>
+                  <polygon points="295.8,245.3 352.1,257.5 352.1,118.4 295.8,106.2" class="dg-n-a f3"/>
+                  <path d="M307,247.7 L307,108.7 M318.3,250.2 L318.3,111.1 M329.5,252.6 L329.5,113.5 M340.8,255 L340.8,116" class="f3-ln"/>
+                  <path d="M273.3,240.4 L273.3,101.4" class="f3-ln"/>
+                  <text x="310" y="57.8" class="dg-cb">上面 = 結果：6 × 128</text>
+                  <text x="410.1" y="167.9" class="dg-cb">右側 = X：6 × 8,192</text>
+                  <text x="410.1" y="185.9" class="dg-c">一個 token 一列</text>
+                  <text x="315" y="296" text-anchor="middle" class="dg-c">一片 = 一個 token</text>
+                  <rect x="524" y="62" width="12" height="12" class="dg-n-focus"/>
+                  <text x="542" y="73" class="dg-cb">一條 = 結果的一格</text>
+                  <text x="524" y="93" class="dg-c">8,192 次乘 + 8,192 次加</text>
+                  <rect x="524" y="206" width="12" height="12" class="dg-n-a"/>
+                  <text x="542" y="217" class="dg-cb">一片 = 128 條</text>
+                  <text x="524" y="237" class="dg-c">2 × 8,192 × 128</text>
+                  <text x="524" y="255" class="dg-c">= W 參數數的 2 倍</text>
+                  <text x="14" y="324" class="dg-k">6 片合計：2 × 6 × 8,192 × 128 = 12,582,912 次運算（FLOP）</text>
+                </svg>
+              </div>
+              <div class="calc" hidden>
+                <div class="calc-h">按下一步，看每多一個 token，運算多一片</div>
+                <div class="calc-play">
+                  <button type="button" class="calc-btn calc-btn-main" data-act="play">▶ 播放</button>
+                  <button type="button" class="calc-btn" data-act="step">下一步 ›</button>
+                </div>
+                <div class="calc-row"><label for="mm-t">進來的 token</label>
+                  <input type="range" id="mm-t" min="0" max="6" step="0.05" value="6" data-k="t">
+                  <output for="mm-t" data-v="t">6 個 token</output></div>
+                <div class="calc-row"><label for="mm-v">視角</label>
+                  <input type="range" id="mm-v" min="15" max="45" step="1" value="30" data-k="v" data-view>
+                  <output for="mm-v" data-v="v">30°</output></div>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">6 個 token 疊成 6 片，約 1,258 萬次運算。W 還是只有一份：方塊的厚度就是這份 W 用了幾次。</output>
+                  <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
+              </div>
+              <figcaption>方塊的正面和 W 一樣大，厚度是這份 W 用了幾次。每個 token 對 W 的每個參數做一次乘、一次加。長寬沒有照比例。</figcaption>
+            </figure>
               <p id="i2-3"><b>Transformer block：Attention 與 FFN 兩個子層，重複 80 次。</b></p>
               <figure class="diagram">
               <div class="scroll">
@@ -1059,7 +1121,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <path d="M326,195 L380,195" class="dg-link-key" marker-end="url(#l9v-three-ak)"/>
                   <rect x="14" y="168" width="312" height="54" rx="4" class="dg-n-focus"/>
                   <text x="170" y="192.0" text-anchor="middle" class="dg-l-on">KV = 2·L·H<tspan class="dg-ss" dy="3">kv</tspan><tspan dy="-3">·d</tspan><tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3">·b／token</tspan></text>
-                  <text x="170" y="209.0" text-anchor="middle" class="dg-c-on">Llama 3 70B：320 KiB</text>
+                  <text x="170" y="211.5" text-anchor="middle" class="dg-c-on">Llama 3 70B：320 KiB</text>
                   <rect x="380" y="168" width="326" height="54" rx="4" class="dg-n-d"/>
                   <text x="543" y="192.0" text-anchor="middle" class="dg-l">每個 request 佔多少記憶體</text>
                   <text x="543" y="209.0" text-anchor="middle" class="dg-c">→ 同時幾個人 × 每人多長</text>
@@ -1353,7 +1415,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
             <h3><span class="idea-no">6</span>改 KV cache 的架構：Sliding window、MLA、Linear attention、SSM、Sparse attention</h3>
             <div class="prose">
 
-              <p>第 4 章的帳裡，最難擴充的是 KV cache：它跟著 context 長度和人數一起長。所以近年的架構多半在改它。做法有五類：前四類讓存的量變少，第五類存的量不變，只讓每一步讀的量變少。下圖把它們和完整 attention（每個 token 讀前面全部 token，第 3 章的做法，圖上也寫 full attention）並排，linear attention 和 SSM 併成一格：</p>
+              <p>第 4 章的帳裡，最難擴充的是 KV cache：它跟著 context 長度和人數一起長。所以近年的架構多半在改它。做法有五類：sliding window、MLA、linear attention、SSM（<a href="#i6-4">6.4</a>）讓存的量變少；sparse attention 存的量不變，只讓每一步讀的量變少（KV-cache Architectures〈<a href="l13b.html#i1-5">KV cache 公式的因子</a>〉把 KV cache 畫成一塊方塊，一種一種切給你看）。下圖把它們和完整 attention（每個 token 讀前面全部 token，第 3 章的做法，圖上也寫 full attention）並排，linear attention 和 SSM 併成一格：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 296" role="img" aria-label="五個小圖並排，橫軸是 context 長度，縱軸是每個 request 存的量；每格都有一條灰色虛線，是完整 attention 的參考線，紅線是這一格的做法。前四類（sliding window、MLA、linear attention、SSM）讓存的量變少，sparse attention 存的量不變，只讓每一步讀的量變少。第一格 Full attention（GQA）：紅線就是那條斜線，存的量和長度成正比。第二格 Sliding window：大多數層（local 層）只存最近的 w 個 token，紅線先跟著斜線上升，到 w 之後只剩少數讀全部 token 的層（global 層）在長，斜率變小。第三格 MLA，存的是壓小的 K、V：紅線是一條斜率小很多的直線。第四格 Linear attention 與 SSM（state-space model）：紅線是水平線，存的量固定。第五格 Sparse attention：存的量仍是斜線，紅色的水平線是每一步讀的量，封頂在固定的個數（DeepSeek-V3.2 是 2,048 個 token）。">
@@ -2986,7 +3048,9 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "at": [
       "#i2 ¶7",
       "#i2 ¶8",
-      "#i2 code1 內容"
+      "#i2 code1 內容",
+      "#i2 圖4 說明",
+      "#i2 圖4 內容"
      ]
     },
     {
@@ -3031,7 +3095,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "at": [
       "#i2 ¶9",
       "#i2 ¶10",
-      "#i2 圖4 內容"
+      "#i2 圖5 內容"
      ]
     },
     {
@@ -3040,7 +3104,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "Attention 子層讓 token 之間交換資訊，例如處理「它」這個字時，去前文找「它」指的是誰。",
      "at": [
       "#i2 ¶11",
-      "#i2 圖4 內容"
+      "#i2 圖5 內容"
      ]
     },
     {
@@ -3057,7 +3121,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "FFN（feed-forward network）對每個 token 各自運算，不看其他 token。",
      "at": [
       "#i2 ¶10",
-      "#i2 圖4 內容",
+      "#i2 圖5 內容",
       "#i2 ¶12"
      ]
     },
@@ -3075,7 +3139,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "Block 裡每個子層的輸出不取代輸入，而是加回輸入：h = x + Attention(RMSNorm(x))。",
      "at": [
       "#i2 ¶13",
-      "#i2 圖4 內容"
+      "#i2 圖5 內容"
      ]
     },
     {
@@ -3084,7 +3148,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "因為子層的輸出是加回去的，有一條 vector 從第一層流到最後一層，叫 residual stream；每個子層只在上面加一筆修正。",
      "at": [
       "#i2 ¶13",
-      "#i2 圖4 內容",
+      "#i2 圖5 內容",
       "#i2 註 n-norm ¶2"
      ]
     },
@@ -3094,7 +3158,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "最後一層的 vector 乘上 LM head（一個 d × V 的矩陣，V 是詞彙表的大小），得到每個候選 token 一個分數，叫 logits；softmax 再把分數變成加總為 1 的機率。",
      "at": [
       "#i2 ¶13",
-      "#i2 圖4 內容"
+      "#i2 圖5 內容"
      ]
     },
     {
@@ -3105,7 +3169,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
       "#i2 註 n-norm 標題",
       "#i2 註 n-norm ¶1",
       "#i2 註 n-norm ¶2",
-      "#i2 圖4 內容"
+      "#i2 圖5 內容"
      ]
     },
     {
@@ -3124,8 +3188,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
       "#i2 ¶9",
       "#i2 ¶12",
       "#i2 ¶13",
-      "#i2 圖4 內容",
-      "#i2 圖4 說明",
+      "#i2 圖5 內容",
+      "#i2 圖5 說明",
       "#i2 註 n-norm ¶3"
      ]
     }
@@ -3143,8 +3207,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "Llama 3 70B 的參數大部分在 FFN：FFN 佔約八成，attention 不到兩成，embedding 加 LM head 只有約 3%。",
      "at": [
       "#i2 ¶14",
-      "#i2 圖5 說明",
-      "#i2 圖5 內容"
+      "#i2 圖6 說明",
+      "#i2 圖6 內容"
      ]
     },
     {
@@ -3186,8 +3250,8 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
       "#i2 表2 列4 ‹公式›",
       "#i2 表2 列4 ‹參數›",
       "#i2 表2 列5",
-      "#i2 圖5 說明",
-      "#i2 圖5 內容"
+      "#i2 圖6 說明",
+      "#i2 圖6 內容"
      ]
     }
    ]
@@ -9572,6 +9636,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
 </script>
 <script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
+<script src="calc3d.js"></script>
 <script src="calc.js"></script>
 </body>
 </html>
