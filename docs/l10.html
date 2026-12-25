@@ -1331,10 +1331,15 @@
               <p>Kernel 最佳化大多是在這張圖上搬家：<strong>把會重複用的資料放到上面幾層，讓 HBM 只讀一次</strong>（Kernel Optimization〈<a href="l10b.html#i2">Kernel 之內的最佳化</a>〉）。</p>
               <p id="i4-5"><span class="anchor" id="n-datapath"></span><span class="anchor" id="n-chips"></span><b>Little's law：頻寬 = 在路上的 bytes ÷ latency，要夠多讀取同時在路上才拿得滿。</b>HBM 的頻寬不是自動拿到的。Little's law 是排隊理論的一條定律：系統裡平均有多少東西，等於到達率乘以每件停留的時間。套到記憶體上，系統是 HBM 到 SM 的這條路，東西是 bytes：到達率是頻寬，停留時間是一次讀取的 latency，系統裡的東西就是路上的 bytes。所以路上的 bytes = 頻寬 × latency，移項就是：</p>
               <figure class="file"><figcaption>Little's law，用在記憶體上</figcaption><pre><code class="lang-text">頻寬 = 路上的 bytes ÷ latency
-H200 跑滿需要：4.8 TB/s × 330 ns = 1.6 MB 在路上，132 個 SM 平均每個約 12 KB
-寫法直接的 kernel（每個 thread 一次讀一個 4-byte 的數字，假設一個 SM 上有 32 個 warp 在讀，是上限 64 個的一半）：
-                   32 warps × 32 threads × 4 bytes = 4,096 bytes／SM
-                   4,096 bytes × 132 = 541 KB → 541 KB ÷ 330 ns ≈ 1.6 TB/s，頻寬上限的 34%</code></pre></figure>
+
+H200 跑滿需要：
+  4.8 TB/s × 330 ns = 1.6 MB 在路上，132 個 SM 平均每個約 12 KB
+
+寫法直接的 kernel（每個 thread 一次讀一個 4-byte 的數字，
+假設一個 SM 上有 32 個 warp 在讀，是上限 64 個的一半）：
+  32 warps × 32 threads × 4 bytes = 4,096 bytes／SM
+  4,096 bytes × 132 = 541 KB
+  → 541 KB ÷ 330 ns ≈ 1.6 TB/s，頻寬上限的 34%</code></pre></figure>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="兩條代表 HBM 的水管，長度都是 330 奈秒。上面是寫法直接的 kernel（32 個 warp 在讀，每個 thread 一次只讀 4 bytes）：每個 SM 只有約 4.1 KB 在路上，132 個 SM 合計 541 KB，水管裡只有 4 個小方塊，得到 1.6 TB/s，是頻寬上限 4.8 TB/s 的 34%，深紅色。下面是跑滿的情況：每個 SM 約 12 KB 在路上，132 個 SM 合計 1.6 MB，12 個方塊排滿，得到 4.8 TB/s。最上方寫著公式：頻寬等於路上的 bytes 除以 latency。最下方：要放滿水管，就要很多讀取同時在路上，頻寬靠平行才拿得到。">
