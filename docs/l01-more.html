@@ -166,7 +166,7 @@
                   <ul>
                     <li><b>Decode，batch 1。</b>讀一次參數只替 1 個 token 算，約 1，遠低於 295，瓶頸在頻寬。</li>
                     <li><b>Prefill，2,000 token 的 prompt。</b>讀一次參數就替 2,000 個 token 算，約 2,000，高於 295，瓶頸在算力。</li>
-                    <li><b>Decode，batch 有 n 個請求。</b>讀一次參數替 n 個 token 算，約 n，n 越大越接近 295。</li>
+                    <li><b>Decode，batch 有 n 個請求。</b>讀一次參數替 n 個 token 算，只看參數是約 n。但每個請求的 KV cache 也要各讀一遍，所以實際比 n 低。n 很大時，運算和要讀的 KV cache 一起變多，比值就停在單一請求的運算次數 ÷ KV cache：8B 的 model、context 4K 時是 160 億次 ÷ 0.54 GB，約 30，到不了 295。</li>
                   </ul>
                   <p>所以 <strong>batching 就是把 decode 的 arithmetic intensity 往上推</strong>。這個判斷法叫 roofline，完整的推導在 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉。</p>
                 </div>
@@ -222,14 +222,14 @@
                 </tbody>
               </table></div>
               <p>Agent 每一圈的輸入都很長，但前面的部分和上一圈一模一樣，只有尾巴的 tool 結果是新的。上一圈的 KV cache 還留著，前面那段就不必重算，只要 prefill 尾巴，這叫 cache 命中；沒留著，就要整段重算。所以 <strong>agent 的 prefill 重不重，看的是 KV cache 還在不在</strong>，也就是下一章的主題。</p>
-              <p id="i7-3"><b>Disaggregated serving：prefill 與 decode 拆到不同的 GPU，代價是搬 KV cache。</b>兩段放在同一張 GPU 上時，GPU 在算一個長 prompt 的 prefill，同一批正在 decode 的請求要等它算完才能生成下一個 token，TPOT 就突然變長；反過來，為了讓 decode 順，prefill 只能延後，TTFT 又變長。兩段缺的資源不同，一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定，不必互相遷就。<a href="https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin" target="_blank" rel="noopener">DistServe</a>（OSDI 2024）提出把兩段拆到不同的 GPU，prefill 算完再把 KV cache 傳給 decode 的機器；作者的實驗裡，同樣的延遲目標下，能服務的請求比放在一起時多好幾倍。NVIDIA 的 serving framework <a href="https://docs.nvidia.com/dynamo/latest/kubernetes/disaggregated-serving/overview" target="_blank" rel="noopener">Dynamo</a> 現在把它當成內建選項：</p>
+              <p id="i7-3"><b>Disaggregated serving：prefill 與 decode 拆到不同的 GPU，代價是搬 KV cache。</b>兩段放在同一張 GPU 上時，GPU 在算一個長 prompt 的 prefill，同一批正在 decode 的請求要等它算完才能生成下一個 token，TPOT 就突然變長；反過來，為了讓 decode 順，把 prefill 延後，或切成小塊、每一步和 decode 一起算一塊（<a href="https://docs.vllm.ai/en/latest/configuration/optimization.html" target="_blank" rel="noopener">chunked prefill</a>，serving 引擎常用的預設），TTFT 就變長。兩段缺的資源不同，一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定，不必互相遷就。<a href="https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin" target="_blank" rel="noopener">DistServe</a>（OSDI 2024）提出把兩段拆到不同的 GPU，prefill 算完再把 KV cache 傳給 decode 的 GPU；作者的實驗裡，同樣的延遲目標下，能服務的請求是放在一起時的 1.6 到 7.4 倍。NVIDIA 的 serving framework <a href="https://docs.nvidia.com/dynamo/latest/kubernetes/disaggregated-serving/overview" target="_blank" rel="noopener">Dynamo</a> 現在把它當成內建選項：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 206" role="img" aria-label="兩種部署。上：prefill 和 decode 放在同一張 GPU，一個長 prefill 會卡住所有正在 decode 的請求。下：disaggregated，request 先到 prefill pool，算完後多搬一趟：把 KV cache 透過 RDMA（網卡直接讀寫對方機器的記憶體，繞過 CPU 和 OS）傳給 decode pool，由 decode pool 生成 token。Prefill pool 的瓶頸是 compute，decode pool 的瓶頸是 memory bandwidth，兩邊不再互相卡住，也能各自擴充。">
+                <svg viewBox="0 0 720 206" role="img" aria-label="兩種部署。上：prefill 和 decode 放在同一張 GPU、prefill 不切塊，一個長 prefill 會卡住所有正在 decode 的請求。下：disaggregated，request 先到 prefill pool，算完後多搬一趟：把 KV cache 透過 RDMA（網卡直接讀寫對方機器的記憶體，繞過 CPU 和 OS）傳給 decode pool，由 decode pool 生成 token。Prefill pool 的瓶頸是 compute，decode pool 的瓶頸是 memory bandwidth，兩邊不再互相卡住，也能各自擴充。">
                   <defs><marker id="l1v-disagg-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-disagg-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="18" class="dg-h">放在一起</text>
                   <rect x="14" y="28" width="692" height="44" rx="4" class="dg-n-n"/>
-                  <text x="360" y="55.0" text-anchor="middle" class="dg-ls">同一張 GPU：一個長 prefill，卡住所有正在 decode 的請求</text>
+                  <text x="360" y="55.0" text-anchor="middle" class="dg-ls">同一張 GPU、prefill 不切塊：一個長 prefill，卡住所有正在 decode 的請求</text>
                   <text x="14" y="104" class="dg-h">拆開（disaggregated）</text>
                   <path d="M104,142 L150,142" class="dg-link" marker-end="url(#l1v-disagg-ah)"/>
                   <path d="M340,142 L500,142" class="dg-link-key" marker-end="url(#l1v-disagg-ak)"/>
@@ -248,9 +248,9 @@
                   <text x="14" y="192" class="dg-c">長 prefill 不再卡住 decode，也能各自擴充</text>
                 </svg>
               </div>
-              <figcaption>拆開之後長 prefill 不再卡住 decode，代價是 KV cache 要從一台機器搬到另一台（深紅）。</figcaption>
+              <figcaption>拆開之後長 prefill 不再卡住 decode，代價是 KV cache 要從 prefill pool 搬到 decode pool（深紅）；圖上的兩個 pool 在不同機器，走 RDMA。</figcaption>
             </figure>
-              <p>拆開換到的是 decode 不再等長 prefill，付的是每個請求多一趟搬 KV cache 的時間，所以<strong>要 prefill 真的重，拆開才划算</strong>。Prompt 短，或同時跑的請求少時，prefill 本來就卡不到別人，拆開省不到什麼，卻多搬一趟。線路也要夠快：跨機器傳 KV cache 要靠 RDMA，沒有的話會退回 TCP，搬的時間可能佔掉大半的 TTFT。Dynamo 的文件也說，這幾種情況下不拆比較簡單，也常常比較快（依 2026-12 的版本）。</p>
+              <p>拆開換到的是兩段不再互相拖慢，付的是每個請求多一趟搬 KV cache 的時間，所以<strong>要 prefill 真的重，拆開才划算</strong>。Prompt 短，或同時跑的請求少時，prefill 本來就卡不到別人，拆開省不到什麼，卻多搬一趟。線路也要夠快：跨機器傳 KV cache 要靠 RDMA，沒有的話會退回 TCP，搬的時間可能佔掉大半的 TTFT。Dynamo 的文件也說，這幾種情況下不拆比較簡單，也常常比較快（依 2026-12 的版本）。</p>
               <p>Agent 要不要拆，本文的判斷是<strong>看 cache 命中後還剩多少要算，不是看 prompt 多長</strong>。以 Claude Code（Anthropic 的 coding agent）為例，第 1 章的使用紀錄 TraceLab 裡，一個請求的中位數，是 126K token 上一圈送過、857 token 新增，差約 150 倍。命中時，要 prefill 的只有這 857 token，等於 prompt 很短，不拆比較好；沒命中時，126K 也要重算，才是該拆的那種。</p>
             </div>
           </div>
@@ -265,7 +265,7 @@
            = 2 × 32 × 8 × 128 × 2 = 131,072 byte = 128 KiB</code></pre></figure>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 272" role="img" aria-label="照比例的長條：一個請求的 KV cache 隨 context 長度變大，和 8B model 的 weights 16 GB（虛線）比。4K token，第 7 章的例子，0.54 GB。68K token，coding agent Copilot 一個請求的輸入的中位數，8.9 GB。100K token，13.1 GB，和 weights 同一個量級。126K token，Claude Code 一個請求裡上一圈送過的前文的中位數，16.5 GB（深紅），已經超過 weights。200K token，常見 model 的 context 上限，26.2 GB。">
+                <svg viewBox="0 0 720 272" role="img" aria-label="照比例的長條：一個請求的 KV cache 隨 context 長度變大，和 8B model 的 weights 16 GB（虛線）比。4K token，第 7 章的例子，0.54 GB。68K token，coding agent Copilot 一個請求的輸入的中位數，8.9 GB。100K token，13.1 GB，和 weights 同一個量級。126K token，Claude Code 一個請求裡上一圈送過的前文的中位數，16.5 GB（深紅），已經超過 weights。200K token，較舊的 model 的 context 上限，26.2 GB；2026 年的 model 多是 1M。">
                   <defs><marker id="l1v-kvlen-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-kvlen-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="20" class="dg-h">Context 到 126K token，一個請求的 KV cache 就比 weights 大</text>
                   <text x="494" y="44" text-anchor="middle" class="dg-cb">8B model 的 weights：16 GB</text>
@@ -286,18 +286,18 @@
                   <rect x="270" y="185" width="231.0" height="26" rx="1" class="dg-n-focus"/>
                   <text x="509.0" y="203" class="dg-k">16.5 GB</text>
                   <text x="14" y="237" class="dg-cb">200K token</text>
-                  <text x="14" y="254" class="dg-c">常見 model 的 context 上限</text>
+                  <text x="14" y="254" class="dg-c">較舊 model 的上限；2026 年多是 1M</text>
                   <rect x="270" y="227" width="366.8" height="26" rx="1" class="dg-n-d"/>
                   <text x="644.8" y="245" class="dg-cb">26.2 GB</text>
                   <path d="M494,50 L494,264" class="dg-now dg-dash"/>
                 </svg>
               </div>
             </figure>
-              <p>一張 96 GB 的 GPU，扣掉 16 GB 權重，每個 100K token 的 session 要 13.1 GB，只放得下約 6 個，而等 tool 的 agent 也佔著這些空間。所以 <strong>KV cache 放哪裡、留多久，變成 serving 系統的首要決定</strong>。</p>
+              <p>一張 96 GB 的 GPU，扣掉 16 GB 權重剩 80 GB，每個 100K token 的 session 要 13.1 GB，只放得下約 6 個；一百萬 token 的要 131 GB，一個都放不下。等 tool 的 agent 也佔著這些空間。所以 <strong>KV cache 放哪裡、留多久，變成 serving 系統的首要決定</strong>。</p>
               <p id="i8-2"><b>KV cache 搬回 GPU 的時間：看頻寬，比重算快就值得存。</b>KV cache 可以搬出這張 GPU，要用時再搬回來，叫 KV cache offloading。但離運算單元越遠，路越窄：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 252" role="img" aria-label="照比例的長條：把 13 GB 的 KV cache 從不同地方搬回來要多久，以 H100 為例。HBM（GPU 自己的記憶體）約 3.35 TB/s，KV cache 留在這裡不必搬，讀一遍約 4 毫秒。NVLink 約 900 GB/s，約 15 毫秒，對應放在同一台機器的另一張 GPU。PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒，對應放在 CPU memory。100 Gbps 網卡約 12.5 GB/s，約 1 秒，對應放在別台機器。丟掉重做 prefill，100K token，至少約 1.6 秒：100K token 乘 80 億參數乘 2 次運算，除以理論算力 989 TFLOPS；真實的 prefill 更慢，還要佔用 GPU。">
+                <svg viewBox="0 0 720 252" role="img" aria-label="照比例的長條：把 13 GB 的 KV cache 從不同地方搬回來要多久，以 H100 為例。HBM（GPU 自己的記憶體）約 3.35 TB/s，KV cache 留在這裡不必搬，讀一遍約 4 毫秒。NVLink 單向約 450 GB/s，約 29 毫秒，對應放在同一台機器的另一張 GPU。PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒，對應放在 CPU memory。100 Gbps 網卡約 12.5 GB/s，約 1 秒，對應放在別台機器。丟掉重做 prefill，100K token，至少約 1.6 秒：100K token 乘 80 億參數乘 2 次運算，除以理論算力 989 TFLOPS；真實的 prefill 更慢，還要佔用 GPU。">
                   <defs><marker id="l1v-ladder-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-ladder-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="20" class="dg-h">離運算單元越遠，路越窄（H100，長條照比例）</text>
                   <text x="706" y="20" text-anchor="end" class="dg-cb">13 GB 要多久</text>
@@ -308,9 +308,9 @@
                   <text x="706" y="56" text-anchor="end" class="dg-cb">4 ms</text>
                   <text x="14" y="90" class="dg-cb">NVLink</text>
                   <text x="14" y="106" class="dg-c">同一台的另一張 GPU</text>
-                  <rect x="170" y="80" width="112.8" height="26" rx="1" class="dg-n-c"/>
-                  <text x="290.8" y="98" class="dg-c">900 GB/s</text>
-                  <text x="706" y="98" text-anchor="end" class="dg-cb">15 ms</text>
+                  <rect x="170" y="80" width="56.4" height="26" rx="1" class="dg-n-c"/>
+                  <text x="234.4" y="98" class="dg-c">450 GB/s</text>
+                  <text x="706" y="98" text-anchor="end" class="dg-cb">29 ms</text>
                   <text x="14" y="132" class="dg-cb">PCIe 5.0 匯流排</text>
                   <text x="14" y="148" class="dg-c">CPU memory</text>
                   <rect x="170" y="122" width="8.0" height="26" rx="1" class="dg-n-b"/>
@@ -327,7 +327,7 @@
                   <text x="706" y="224" text-anchor="end" class="dg-k">至少 1.6 秒</text>
                 </svg>
               </div>
-              <figcaption>13 GB 是 100K token 的 KV cache。規格是 H100 SXM；重算的時間是本文的估算。</figcaption>
+              <figcaption>13 GB 是 100K token 的 KV cache。頻寬照 H100 的規格，NVLink（GPU 之間的專用線路）與 PCIe 只算一個方向；重算的時間是本文的估算。</figcaption>
             </figure>
               <p>GPU 放不下的 KV cache，要存到別處還是丟掉？門檻就在上圖：<strong>只要搬回來比重算快，存著就划算</strong>。圖上最慢的搬法，是走 100 Gbps 的網路從別台機器搬，也只要約 1 秒，比重算的 1.6 秒短。</p>
               <details class="gloss" id="t5">
@@ -578,7 +578,7 @@
                 <div class="gloss-body prose">
                   <p>浮點數每做一次運算就捨入一次，所以 <code>(a + b) + c</code> 和 <code>a + (b + c)</code> 可能不相等，<strong>加總的順序一變，結果的尾數就變</strong>。正文講的是 batch size 換掉 kernel；讓同一個算式算出不同尾數的來源還有三類，有的改變加總的順序，有的改變捨入的次數或位置：</p>
                                     <ul>
-                    <li><b>Runtime。</b>GPU 上的執行緒分成很多組平行算，哪一組先算完、先把部分和加回去，每次可能不同；多個執行緒加到同一個記憶體位置時，誰先加也不固定。</li>
+                    <li><b>Runtime。</b>多個執行緒同時加到同一個記憶體位置（atomic add）時，誰先加不固定，每次重跑結果都可能不同。但 LLM 生成時用的 kernel 通常避開這種加法，同一批輸入重跑，結果會一樣，所以它通常不是 LLM 輸出不同的原因。</li>
                     <li><b>軟體。</b>同樣是 a × b + c，一次算完（fused multiply-add）只捨入一次，分兩步算要捨入兩次。用哪一種，由編譯出來的 kernel 決定，所以換一版軟體，尾數就可能不同。</li>
                     <li><b>硬體。</b>NVIDIA GPU 有兩種運算單元：一般的 CUDA core 和專做矩陣乘法的 tensor core，兩者累加的方式不同。不同世代的 GPU 支援的低精度數字格式也不同，捨入的位置跟著不同，所以<strong>換一代 GPU，尾數也可能變</strong>。</li>
                   </ul>
@@ -630,7 +630,7 @@ def test_model_properties():
         passed += t.severity in SEVERITIES and bool(t.steps)   # 檢查性質，不比對字串
     assert passed &gt;= 18                            # 門檻依自己的基準線定；20 次的誤差很大</code></pre></figure>
               <p>同一題跑多次，對 agent 更重要。Agent 每一圈要執行哪個 tool，也是 model 一個 token 一個 token 寫出來的；差一個 token，就可能去讀另一個檔案，之後每一圈都接著不同的結果往下做。評估 agent 還有一種更嚴的門檻，叫 pass^k：同一題跑 k 次，k 次都成功才算過，不像上面的測試，20 次過 18 次就算過（見 Agent Benchmarks〈<a href="l07.html#i3-1">pass@k 與 pass^k</a>〉）。</p>
-              <p id="i9-3"><span class="anchor" id="t4"></span><b>GPU 故障率：每 MTBF ÷ GPU 數壞一張，16K 張約 3 小時一張。</b>GPU 的 MTBF（mean time between failures，單一元件平均多久故障一次）約 50,000 小時，單張看很可靠。但 N 張一起用，只要每張獨立故障，叢集平均每 MTBF ÷ N 就壞一張：</p>
+              <p id="i9-3"><span class="anchor" id="t4"></span><b>GPU 故障率：每 MTBF ÷ GPU 數壞一張，16K 張約 3 小時一張。</b>GPU 的 MTBF（mean time between failures，單一元件平均多久故障一次）以 50,000 小時算（課程的數字，見<a href="index.html#source-h">首頁〈來源〉</a>；下面用 Meta 的紀錄對照），單張看很可靠。但 N 張一起用，只要每張獨立故障，叢集平均每 MTBF ÷ N 就壞一張：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>GPU 數</th><th>多久壞一張</th><th>換算</th></tr></thead>
                 <tbody>
@@ -865,7 +865,7 @@ def test_model_properties():
     {
      "id": "k24.1",
      "type": "mechanism",
-     "t": "Prefill 和 decode 放在同一張 GPU 上會互相干擾：GPU 在算一個長 prompt 的 prefill 時，同一批正在 decode 的請求要等它算完，TPOT 突然變長；反過來為了讓 decode 順，prefill 只能延後，TTFT 就變長。",
+     "t": "Prefill 和 decode 放在同一張 GPU 上會互相干擾：GPU 在算一個長 prompt 的 prefill 時，同一批正在 decode 的請求要等它算完，TPOT 突然變長；反過來為了讓 decode 順，prefill 只能延後，或切成小塊和 decode 一起算（chunked prefill），TTFT 就變長。",
      "at": [
       "#i7 ¶11",
       "#i7 圖4 內容"
@@ -883,7 +883,7 @@ def test_model_properties():
     {
      "id": "k24.5",
      "type": "evidence",
-     "t": "DistServe（OSDI 2024）作者的實驗裡，同樣的延遲目標下，能服務的請求比放在一起時多好幾倍；NVIDIA 的 serving framework Dynamo 現在把拆開當成內建選項。",
+     "t": "DistServe（OSDI 2024）作者的實驗裡，同樣的延遲目標下，能服務的請求是放在一起時的 1.6 到 7.4 倍；NVIDIA 的 serving framework Dynamo 現在把拆開當成內建選項。",
      "at": [
       "#i7 ¶11"
      ]
@@ -891,7 +891,7 @@ def test_model_properties():
     {
      "id": "k24.6",
      "type": "limit",
-     "t": "Disaggregated serving 不是免費的：prefill 算完要把 KV cache 從 prefill 的機器傳給 decode 的機器，多出來的是搬 KV cache 的時間，所以要 prefill 真的重，拆開才划算。",
+     "t": "Disaggregated serving 不是免費的：prefill 算完要把 KV cache 從 prefill 的 GPU 傳給 decode 的 GPU，多出來的是搬 KV cache 的時間，所以要 prefill 真的重，拆開才划算。",
      "at": [
       "#i7 ¶12",
       "#i7 圖4 內容",
@@ -961,7 +961,7 @@ def test_model_properties():
     {
      "id": "k25.6",
      "type": "evidence",
-     "t": "32 層、8 個 KV head、head 維度 128、每個數字 2 byte 的 8B model：2 × 32 × 8 × 128 × 2 = 131,072 byte = 128 KiB；4K token 是 0.54 GB，68K token（Copilot 一個請求的輸入的中位數）8.9 GB，100K token 13.1 GB，126K token（Claude Code 一個請求裡上一圈送過的前文中位數）16.5 GB，200K token（常見 model 的 context 上限）26.2 GB。",
+     "t": "32 層、8 個 KV head、head 維度 128、每個數字 2 byte 的 8B model：2 × 32 × 8 × 128 × 2 = 131,072 byte = 128 KiB；4K token 是 0.54 GB，68K token（Copilot 一個請求的輸入的中位數）8.9 GB，100K token 13.1 GB，126K token（Claude Code 一個請求裡上一圈送過的前文中位數）16.5 GB，200K token（較舊的 model 的 context 上限）26.2 GB；2026 年的 model 多是 1M token，要 131 GB。",
      "at": [
       "#i8 ¶3",
       "#i8 code1 內容",
@@ -1024,7 +1024,7 @@ def test_model_properties():
     {
      "id": "k27.6",
      "type": "evidence",
-     "t": "用 13 GB（100K token 的 session）、H100 SXM 規格算：HBM 約 3.35 TB/s，約 4 毫秒；NVLink 約 900 GB/s，約 15 毫秒；PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒；100 Gbps 網卡約 12.5 GB/s，約 1 秒；丟掉重做 prefill 至少約 1.6 秒，這是本文的估算（100K token × 80 億參數 × 每個參數約 2 次運算，除以 989 TFLOPS）。",
+     "t": "用 13 GB（100K token 的 session）、H100 SXM 規格算：HBM 約 3.35 TB/s，約 4 毫秒；NVLink 單向約 450 GB/s，約 29 毫秒；PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒；100 Gbps 網卡約 12.5 GB/s，約 1 秒；丟掉重做 prefill 至少約 1.6 秒，這是本文的估算（100K token × 80 億參數 × 每個參數約 2 次運算，除以 989 TFLOPS）。",
      "at": [
       "#i8 圖3 內容",
       "#i8 圖3 說明"
@@ -1386,7 +1386,7 @@ def test_model_properties():
     {
      "id": "k34.4",
      "type": "evidence",
-     "t": "GPU 的 MTBF 約 50,000 小時：1 張 50,000 小時（約 5.7 年）；8 張（一台 server）6,250 小時（約 260 天）；1,024 張 48.8 小時（約 2 天）；16,384 張 3.05 小時（一天約 8 次）。",
+     "t": "GPU 的 MTBF 以 50,000 小時算：1 張 50,000 小時（約 5.7 年）；8 張（一台 server）6,250 小時（約 260 天）；1,024 張 48.8 小時（約 2 天）；16,384 張 3.05 小時（一天約 8 次）。",
      "at": [
       "#i9 ¶8",
       "#i9 表1 列1 ‹多久壞一張›",
@@ -1765,7 +1765,7 @@ def test_model_properties():
     }
    ],
    "key": [
-    "同一張 GPU 上，長 prompt 的 prefill 會讓正在 decode 的請求等，TPOT 突然變長；為了讓 decode 順，prefill 只能延後，TTFT 又變長。兩段一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定。"
+    "同一張 GPU 上，長 prompt 的 prefill 會讓正在 decode 的請求等，TPOT 突然變長；為了讓 decode 順，prefill 只能延後，或切成小塊和 decode 一起算（chunked prefill），TTFT 又變長。兩段一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定。"
    ],
    "covers": [
     "k24.1",
@@ -2464,7 +2464,7 @@ def test_model_properties():
    "id": "k34a",
    "ks": "k34",
    "kind": "choice",
-   "q": "單張 GPU 的 MTBF 約 50,000 小時。一個 2,000 張的叢集，平均多久壞一張？",
+   "q": "單張 GPU 的 MTBF 以 50,000 小時算。一個 2,000 張的叢集，平均多久壞一張？",
    "choices": [
     {
      "t": "約 50,000 小時：每張各壞各的，叢集和單張一樣",
