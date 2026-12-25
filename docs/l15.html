@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225m">
+<link rel="stylesheet" href="styles.css?v=20261225n">
 </head>
 <body>
 <header class="topbar">
@@ -1082,10 +1082,12 @@ Content-Type: application/json
           <section class="tldr recap" aria-labelledby="recap-h">
             <h2 class="label" id="recap-h">回到開頭</h2>
             <p class="thesis">開頭的例子：客戶從聊天改跑 coding agent 之後，第一個字要等好幾秒；一次 10 分鐘的 surge 之後，服務一個小時沒有恢復。</p>
+            <p class="thesis tldr-turn">服務回不來，是因為&nbsp;agent <strong>互相擠掉<wbr>對方的&nbsp;KV&nbsp;cache</strong>。</p>
+            <p class="thesis">那 10 分鐘湧進來的 session 太多，GPU 的記憶體放不下這麼多份 KV cache，被擠掉的要整份重算，每個 turn 都變慢。做不完的 session 又留在系統裡更久，所以流量降下來也回不來。</p>
             <ul class="core">
               <li><span><b>Routing：送到有 KV cache 的 replica，還是最閒的 replica。</b>例子裡，最閒的那一台不用排隊，但 40K token 的 context 要整份重算，約 4 秒。所以原本那一台的 KV cache 還在的話，<strong>它的排隊只要短於 4 秒，等它都比較快</strong>。反過來，永遠送回原本那一台也不行：它正忙的時候沒有別的出口（第 2 章）。</span></li>
               <li><span><b>Scheduling：replica 看到的是一個一個 request，看不到它們屬於哪個 session。</b>讓 request 帶一個 session ID，engine 自己累計這個 session 到目前用掉多少 GPU 時間，<strong>用得少的先跑</strong>，短 session 就不必陪長 session 排隊；代價是長 session 的每個 turn 都晚一點，短 session 一直進來時還要有保底，免得長的永遠輪不到（第 3 章）。</span></li>
-              <li><span><b>KV cache 的保留（prefix cache）：agent 去跑 tool 的那幾秒留不留；放不下時少收幾個 session。</b>留著，是佔著 GPU 記憶體沒人用；丟掉，是回來重算 4 秒；搬到 CPU 的記憶體，回來前再花 0.2 秒搬回 GPU，但 CPU 的記憶體也要有空間。GPU 記憶體真的放不下時，每多收一個 session，大家互相擠掉對方的 KV cache，每個 turn 都變慢，做不完的 session 又留在系統裡更久；例子裡 surge 過後回不來，就是這個循環在轉。所以<strong>要管的是同時服務幾個 session</strong>（admission control），多的先在外面排隊（第 4、5 章）。</span></li>
+              <li><span><b>KV cache 的保留（prefix cache）：agent 去跑 tool 的那幾秒留不留；放不下時少收幾個 session。</b>留著，是佔著 GPU 記憶體沒人用；丟掉，是回來重算 4 秒；搬到 CPU 的記憶體，回來前再花 0.2 秒搬回 GPU，但 CPU 的記憶體也要有空間。GPU 記憶體真的放不下時，每多收一個 session，互相擠掉的就更多。所以<strong>要管的是同時服務幾個 session</strong>（admission control），多的先在外面排隊（第 4、5 章）。</span></li>
               <li><span><b>Sandbox：每個 session 從頭到尾都佔著一個跑 tool 的環境，卻只有跑 tool 時在用。</b>全部一直開著，跑 sandbox 的那幾台 CPU 伺服器記憶體大半閒置；要用才開，每個 turn 都多等一次開機。所以<strong>趁 model 還在輸出時先開機</strong>；閒著的 sandbox 則把記憶體讓給別人，裡面還開著開發伺服器這類程式的不能關（第 6 章）。</span></li>
             </ul>
           </section>
