@@ -188,7 +188,7 @@
               <figcaption>聊天跑一次 inference 就結束；agent 的每一步都要等上一步，context 還一圈比一圈大。</figcaption>
             </figure>
               <p>因為每一步都等上一步，<strong>整條鏈都在 critical path 上：這裡任何一段慢，整個任務就慢</strong>，而這條鏈同時跨過 GPU、CPU、storage、網路和外部服務，沒有一個元件單獨負責。</p>
-              <p id="i1-3"><b>Production trace 的量測：agent 一個 session 15 次 inference，每次輸入 68K token。</b>Agent 和聊天差多少，2026 年才有大規模的實測。Microsoft Azure Research 分析了 <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2026/08/ghcp_traces-6.pdf" target="_blank" rel="noopener">GitHub Copilot 的 production trace</a>，也就是線上真實流量的紀錄，樣本是 2026 年 6 月的一週、1,350 萬個 session（一段對話從開始到結束）：</p>
+              <p id="i1-3"><b>Production trace 的量測：agent 一個 session 15 次 inference，每次輸入 68K token。</b>Agent 和聊天差多少，2026 年才有大規模的實測。Microsoft Azure Research 分析了 <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2026/08/ghcp_traces-6.pdf" target="_blank" rel="noopener">GitHub Copilot 的 production trace</a>（Copilot 是一個 coding agent），也就是線上真實流量的紀錄，樣本是 2026 年 6 月的一週、1,350 萬個 session（一段對話從開始到結束）。結果在下圖，旁邊放聊天的數字對照：聊天一問一答只做一次 inference；<strong>agent 一個 session 的 inference 中位數是十幾次，每次輸入的 token 約是聊天的 90 倍</strong>，所以 serving 要接的 agent workload 和聊天不是同一種。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 244" role="img" aria-label="照比例的長條圖。上：inference 的次數，聊天一問一答是 1 次，coding agent 一個 session 中位數 15 次、平均 40.6 次。下：一次 inference 的 token 數中位數，用同一把尺。聊天輸入 750、輸出 105；coding agent 輸入 68,000（聊天的約 90 倍）、輸出 247（約 2.4 倍），輸入是輸出的 275 倍以上。1 個 token 約是 4 個英文字母，中文一個字常是 1 到 2 個。">
@@ -230,7 +230,7 @@
                   <tr><td><b>閒置的 KV cache</b></td><td>等 tool 的時候 agent 用不到 GPU，它的 <strong>KV cache 卻還佔著 GPU 記憶體</strong>。放掉的話，tool 回來後要把整段前文重算一次（哪一邊划算，見 Serving for Agents〈<a href="l15.html#i4-2">Keep、swap、discard</a>〉）。</td></tr>
                   <tr><td><b>Context 變大</b></td><td>Claude Code <strong>99.6% 的步驟讓 context 變長</strong>，平均每步多約 1,700 token。</td></tr>
                   <tr><td><b>平行與 speculation</b></td><td><strong>鏈上的步驟一個等一個，總時間是每一步相加</strong>。要再快就得讓步驟重疊：harness 把互不依賴的 tool call 同時送出，或先猜 tool 的結果，讓 model 照猜的往下算（speculation）。Serving 因此會同時收到同一個 agent 的好幾個請求，猜錯的那一份還要丟掉。<a href="l08e.html#i4">Cost Levers &amp; Latency</a> 算它划不划算。</td></tr>
-                  <tr><td><b>失敗重試</b></td><td>9% 的 turn 有 tool 失敗（turn 是你打一句話、agent 跑完再回來的那一段）。Agent 會自動重試，<strong>每次重試都帶著更長的 context</strong>；Copilot 的 trace 裡，陷入重試的 turn 一個就要 36 次 inference，比一整個 session 的中位數 15 次還多。</td></tr>
+                  <tr><td><b>失敗重試</b></td><td>9% 的 turn 有 tool 失敗（turn 是你打一句話、agent 跑完再回來的那一段）。Agent 會自動重試，<strong>每次重試都帶著更長的 context</strong>；陷入重試的 turn 一個就要 36 次 inference，比一整個 session 的中位數 15 次還多。</td></tr>
                 </tbody>
               </table></div>
               <p>對照傳統的 serving，這條鏈讓三件事更難：時間更不可預測，因為連步數也未知；狀態更大、活得更久，因為 context 跨過幾十步一直在；失敗點更多，因為每一步都可能碰外界。傳統 serving 在意的數字，例如<strong>第一個 token 多快出現、GPU 每秒生成幾個 token，量的都是 inference 這一段</strong>：tool 跑多久不在裡面，這一次 inference 是不是重試也分不出來。所以它們變好，也不代表任務變好了。</p>
@@ -546,7 +546,7 @@
               </div>
               <figcaption>右欄和紅線是本文的整理。</figcaption>
             </figure>
-              <p>這張圖也是整份課程的範圍：前半講上面兩層，後半講下面四層。Training 不在範圍裡，這裡只問 model 訓練好之後怎麼用。傳統的 serving 只看下面四層，也就是 Model 和它底下的 Serving、Runtime、Hardware；agent 把上面兩層接進來，問題就開始跨層，這塊叫 agent serving。</p>
+              <p>這張圖也是整份課程的範圍：前半講上面兩層，後半講下面四層。Training 不在範圍裡，這裡只問 model 訓練好之後怎麼用。傳統的 serving 只看下面四層，也就是 Model 和它底下的 Serving、Runtime、Hardware；agent 把上面兩層接進來，問題就開始跨層，六層一起看的 serving 叫 agent serving。</p>
               <p>這張圖的用法是：<strong>agent 太貴時，先分清是哪一項</strong>。例如一個任務用 200K token、每百萬 token $3、成功率 40%，每個成功任務 $1.50。Token 數減半、單價減半、成功率提高到 80%，三條路都能降到 $0.75，但它們在不同的層，歸不同的人管，而 throughput 只碰得到單價那一條。</p>
               <p id="i4-1"><b>跨層的問題：prefix cache 命中由 harness 決定，scheduling 要以 session 為單位。</b>Prefix cache 是把 KV cache（第 1 章：context 在 GPU 上算出的中間結果）留給下一個請求用：開頭和上一個請求完全相同時，那一段就不必重算。Agent 每一圈都重送前面的全部，所以最依賴它。它住在 serving 層，能不能命中卻由上面的 harness 決定。Harness 組每次請求時，最前面放 system prompt（角色、規則這些固定說明），後面接 tool 的定義和對話歷史；每個 token 的中間結果都是連同它前面的全部一起算出來的，所以<strong>最前面那一段只要動一個字，後面就全部對不上</strong>，內容一樣也要重算：</p>
               <figure class="diagram">
@@ -692,7 +692,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
                   <tr><td>這個 subagent 值不值得？</td><td>開 subagent 的那個 tool（Claude Code 裡叫 Agent tool）底下那棵子樹的 token 與時間</td></tr>
                 </tbody>
               </table></div>
-              <p><strong>這棵樹要趁早裝，因為事後補不回已經跑完的任務</strong>。它也有界線：<strong>trace 告訴你時間和錢花在哪裡，不告訴你任務有沒有成功</strong>。成功率要另外量，這是 <a href="l07.html#i3">Agent Benchmarks</a> 的主題。</p>
+              <p><strong>Trace 要趁早裝，因為事後補不回已經跑完的任務</strong>。它也有界線：<strong>trace 告訴你時間和錢花在哪裡，不告訴你任務有沒有成功</strong>。成功率要另外量，這是 <a href="l07.html#i3">Agent Benchmarks</a> 的主題。</p>
             </div>
           </div>
 
@@ -1637,7 +1637,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
     {
      "id": "k14.8",
      "type": "claim",
-     "t": "傳統的 serving 只看下面四層（Model、Serving、Runtime、Hardware）；agent 把上面兩層接進來，問題就開始跨層，這塊叫 agent serving。",
+     "t": "傳統的 serving 只看下面四層（Model、Serving、Runtime、Hardware）；agent 把上面兩層接進來，問題就開始跨層，六層一起看的 serving 叫 agent serving。",
      "at": [
       "#i4 ¶2"
      ]
@@ -3257,7 +3257,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
     }
    ],
    "key": [
-    "傳統的 serving 只看 Model 和它底下的 Serving、Runtime、Hardware；agent 把上面兩層接進來，問題就開始跨層，這塊叫 agent serving。"
+    "傳統的 serving 只看 Model 和它底下的 Serving、Runtime、Hardware；agent 把上面兩層接進來，問題就開始跨層，六層一起看的 serving 叫 agent serving。"
    ],
    "covers": [
     "k14.8"
@@ -3525,11 +3525,11 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
     },
     {
      "t": "Trace 只會記錄成功的任務，出問題的任務本來就不留資料",
-     "why": "Trace 記的是每一步的時間和 token，不分成敗。毛病是事後補不回已經跑完的任務，所以這棵樹要趁早裝。"
+     "why": "Trace 記的是每一步的時間和 token，不分成敗。毛病是事後補不回已經跑完的任務，所以 trace 要趁早裝。"
     }
    ],
    "key": [
-    "這棵樹要趁早裝，因為事後補不回已經跑完的任務。"
+    "Trace 要趁早裝，因為事後補不回已經跑完的任務。"
    ],
    "covers": [
     "k16.11"

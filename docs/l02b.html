@@ -735,7 +735,7 @@ description: Prepare and publish a release. Use when the user asks to cut, tag, 
               <figcaption>3 個 app 接 10 個服務，總共要寫幾套？</figcaption>
             </figure>
 <p>Client 和 server 之間的訊息格式是 JSON-RPC，也就是用 JSON 寫的請求與回應。Client 先問 server「你有哪些 tool」（<code>tools/list</code>），之後再說「替我呼叫這一個」（<code>tools/call</code>）。</p>
-<p id="i4-2"><b>MCP tool call 的路徑：對 model 來說和內建 tool 一樣。</b></p>
+<p id="i4-2"><b>MCP tool call 的路徑：對 model 來說和內建 tool 一樣。</b><strong>對 model 來說，MCP tool 只是 tool 清單多一項</strong>，提議時用的也是和內建 tool 同一種 <code>tool_use</code> 格式；MCP 這個協定只負責把呼叫送到 server，要不要呼叫仍由 model 決定。</p>
 <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 232" role="img" aria-label="一次 MCP tool call 的路徑。Model 提議 mcp__github__create_issue。Harness 先過權限，再由裡面的 MCP client 用 JSON-RPC 的 tools/call 送給另一個 process 的 MCP server。Server 帶著憑證呼叫 GitHub API。GitHub 建立 issue。結構化的結果沿原路回來，harness 包成 tool_result 放回 context，model 看結果決定下一步。">
@@ -796,7 +796,7 @@ description: Prepare and publish a release. Use when the user asks to cut, tag, 
                   <button type="button" class="calc-reset" disabled>回到完整的圖</button>
                 </div>
               </div>
-              <figcaption>一次 MCP 呼叫經過哪些地方？對 model 來說，MCP tool 只是清單多一項，名稱像 <code>mcp__github__create_issue</code>。協定只負責把呼叫送到，要不要呼叫仍由 model 決定。</figcaption>
+              <figcaption>一次 MCP 呼叫經過哪些地方？MCP tool 的名稱像 <code>mcp__github__create_issue</code>。</figcaption>
             </figure>
 <figure class="file"><figcaption>示意：一次 MCP tool call 經過的三段資料（欄位依 Claude Messages API 與 MCP 規格；參數簡化）</figcaption><pre><code>// ① model 的提議：messages 裡的 tool_use，和呼叫 Read 同一種格式
 {"type": "tool_use", "id": "toolu_09", "name": "mcp__github__create_issue",
@@ -810,7 +810,7 @@ description: Prepare and publish a release. Use when the user asks to cut, tag, 
 // ③ server 呼叫 GitHub API 之後回覆；harness 把 content 包成 tool_result，接在 messages 後面
 {"jsonrpc": "2.0", "id": 9,
  "result": {"resultType": "complete", "content": [{"type": "text", "text": "Created issue #123"}]}}</code></pre></figure>
-<p id="i4-3"><b>MCP server 怎麼接上：claude mcp add，scope 分 local、project、user。</b>Claude Code 不會自己找到 MCP server，要先登記。登記時用 <code>--scope</code> 決定誰用得到：預設的 <code>local</code> 只給你自己、只在這個專案用；<code>user</code> 也只給你自己，但所有專案都用得到；<strong>全隊要共用的 server 用 <code>--scope project</code></strong>，它會寫進 repo 的 <code>.mcp.json</code>。這個檔會進 git，所以裡面不能直接寫 API key，下面第二段是寫法：</p>
+<p id="i4-3"><b>MCP server 怎麼接上：claude mcp add，scope 分 local、project、user。</b>Claude Code 不會自己找到 MCP server，要先登記。登記時用 <code>--scope</code> 決定誰用得到：預設的 <code>local</code> 只給你自己、只在這個專案用；<code>user</code> 也只給你自己，但所有專案都用得到；<strong>全隊要共用的 server 用 <code>--scope project</code></strong>，它會寫進 repo 的 <code>.mcp.json</code>。這個檔會進 git，所以 server 要用的 API key 不能直接寫在裡面，寫法在下面的 <code>.mcp.json</code> 那一段：</p>
 <figure class="file"><figcaption>terminal：加兩種 MCP server（指令依 2026-12 的官方文件）</figcaption><pre><code># 本機 server（stdio）：Claude Code 啟動這個 process，用 stdin / stdout 交換 JSON-RPC
 # 沒寫 --scope 就是 local，存在 ~/.claude.json，不進 git，所以可以直接給 key
 $ claude mcp add --env AIRTABLE_API_KEY=YOUR_KEY --transport stdio airtable -- npx -y airtable-mcp-server
@@ -833,7 +833,7 @@ $ claude mcp add --transport http --scope project notion https://mcp.notion.com/
     }
   }
 }</code></pre></figure>
-<p id="i4-4"><b>MCP tool search：schema 用到才載入。</b><strong>預設只把 tool 名稱和 server 的說明放進來</strong>，完整的 schema 等 model 呼叫 ToolSearch 才載入；schema 是一個 tool 的完整定義，寫著它做什麼、每個參數的格式。原因是一個 server 常有幾十個 tool，全部的定義每一圈都要重送，這和 skill 是同一招。</p>
+<p id="i4-4"><b>MCP tool search：schema 用到才載入。</b><strong>預設只把 tool 名稱和 server 的說明放進 context</strong>，完整的 schema 等 model 呼叫 ToolSearch（Claude Code 內建的一個 tool，用來載入還沒載入的 schema）才載入；schema 是一個 tool 的完整定義，寫著它做什麼、每個參數的格式。原因是一個 server 常有幾十個 tool，全部的定義每一圈都要重送，這和 skill 是同一招。</p>
 <p id="i4-5"><b>MCP 與 CLI：有好用的 CLI 就先用 CLI。</b>建一個 issue 不一定要接 MCP，用 Bash 跑 GitHub 的 CLI <code>gh issue create</code> 也可以：<code>gh</code> 這類常見的 CLI，model 從訓練資料就學過怎麼用，所以不必多一份 tool 定義，也不必多維護一個 server。MCP 的價值在四件事：</p>
 <ul><li>服務沒有 CLI。</li><li>憑證和它的權限範圍設在 server 一處，不必每個指令各自帶。</li><li>輸入輸出是結構化的 JSON，不必解析指令印出來的文字。</li><li>公司可以統一管哪些 server 能接（MCP gateway，見章末的查閱）。</li></ul>
 <p>至於誰比較省 token，<a href="#wrap">原文出處</a>的〈The Scaffolding Matters More Than the Interface〉量過（scaffolding 是這篇論文對 harness 的叫法）。論文配了 13 組，每一組的 harness 和 model 相同，只差接 MCP 還是用 CLI：接 MCP 用掉的 input token，各組是用 CLI 的 0.43 倍到 29 倍，中位數 0.93 倍，分不出勝負。所以看上面那四件事：<strong>都用不到時，有好用的 CLI，就先用 CLI</strong>。</p>
@@ -846,7 +846,7 @@ $ claude mcp add --transport http --scope project notion https://mcp.notion.com/
 <thead><tr><th>元件</th><th>誰決定用</th><th>例子</th></tr></thead>
 <tbody>
 <tr><td><b>Tools</b><br><small>可以呼叫的動作</small></td><td><strong>Model</strong></td><td><code>create_issue(…)</code></td></tr>
-<tr><td><b>Resources</b><br><small>可以讀的資料，例如一個 issue 或一份 schema</small></td><td><strong>App</strong>（MCP 規格叫 application-controlled）</td><td><code>github://issues/123</code></td></tr>
+<tr><td><b>Resources</b><br><small>可以讀的資料，例如一個 issue 或一張資料表的欄位定義</small></td><td><strong>App</strong>（MCP 規格叫 application-controlled）</td><td><code>github://issues/123</code></td></tr>
 <tr><td><b>Prompts</b><br><small>Server 提供的流程範本</small></td><td><strong>使用者</strong>；在 Claude Code 裡是你輸入的 <code>/</code> 開頭指令</td><td><code>/mcp__github__triage_issue 123 high</code></td></tr>
 </tbody>
 </table></div><p>一件工作可以同時用到三種。你輸入 <code>/mcp__github__triage_issue 123 high</code>：prompt <code>triage_issue</code> 把組織的 triage 流程放進 context，resource <code>github://issues/123</code> 提供 issue 的內容，model 照流程再呼叫 tool <code>get_related_errors</code> 拿最新的錯誤紀錄。Prompt 的角色和手動觸發的 skill 很像，差別在它由 server 提供，跟著 MCP 連線走。</p><p><strong>用的人一多，每個人各自設定 server 和憑證就會失控，這時可以放一層 MCP gateway</strong>。它的角色像 API gateway，只是處理的是 MCP 的請求：</p><figure class="diagram">
@@ -883,7 +883,7 @@ $ claude mcp add --transport http --scope project notion https://mcp.notion.com/
                 </svg>
               </div>
               <figcaption>Gateway 把認證、政策和稽核集中在一層，代價是一道新的信任邊界和一個單點故障。</figcaption>
-            </figure><p>值得用的時機是很多人、很多 agent、很多憑證要用同一套規則管。</p><p>2026-07-28 的新規格是 MCP 推出以來最大的一次修訂，改了這些：</p><ul><li><b>Stateless。</b><strong>Client 和 server 之間不再保留連線狀態，也拿掉 initialize 握手</strong>；每個請求自己帶版本與能力，所以任何一台 instance 都能處理，可以放在一般的 load balancer 後面。</li><li><b>路由。</b>Gateway 看 <code>Mcp-Method</code> header 就能路由，不必讀 body。</li><li><b>快取。</b><code>tools/list</code> 的結果可以依 TTL 快取。</li><li><b>Extension。</b>Tasks 移出核心協定，改成 extension，也就是選用的功能，client 和 server 都支援才會用；MCP Apps 也是 extension。Tasks 給跑很久的工作：server 先回一個 task handle，client 之後用 <code>tasks/get</code> 查進度、拿結果。MCP Apps 讓 server 回一個互動的 HTML 介面。</li></ul>
+            </figure><p>值得用的時機是很多人、很多 agent、很多憑證要用同一套規則管。</p><p>2026-07-28 的新規格是 MCP 推出以來最大的一次修訂，改了這些：</p><ul><li><b>Stateless。</b><strong>Client 和 server 之間不再保留連線狀態，也拿掉 initialize 握手</strong>（連線一開始，兩邊先交換版本與各自支援的能力）；每個請求自己帶版本與能力，所以任何一台 instance 都能處理，可以放在一般的 load balancer 後面。</li><li><b>路由。</b>Gateway 看 <code>Mcp-Method</code> header 就能路由，不必讀 body。</li><li><b>快取。</b><code>tools/list</code> 的結果可以依 TTL 快取。</li><li><b>Extension。</b>Tasks 移出核心協定，改成 extension，也就是選用的功能，client 和 server 都支援才會用；MCP Apps 也是 extension。Tasks 給跑很久的工作：server 先回一個 task handle，client 之後用 <code>tasks/get</code> 查進度、拿結果。MCP Apps 讓 server 回一個互動的 HTML 介面。</li></ul>
 </div>
 </details>
 </div>
