@@ -224,17 +224,49 @@
     /* 選擇題: a click answers at once. A wrong pick shows why it is wrong and
        stays open for another try; the right pick locks the question and shows the
        explanation. What is stored is how the first pick of this visit went. */
+    /* 翻轉題 (u.flip, 2026-12-25; guide/QUIZ.md): two questions with the same options and
+       one condition changed. Every option helps, so a wrong pick reads 「不是最好的」. The
+       second question appears once the first is answered right, with its options in the
+       same order, so the reader compares the condition and not the wording. */
+    var flips = {};
+    /* The second stem repeats the first word for word except one condition: mark the
+       clauses that changed, so nobody rereads the whole stem to find it. */
+    function putChanged(n, was, now) {
+      var stop = /[，。；：？！、]/, a = 0, b = 0, max = Math.min(was.length, now.length);
+      while (a < max && was.charAt(a) === now.charAt(a)) a++;
+      while (b < max - a && was.charAt(was.length - 1 - b) === now.charAt(now.length - 1 - b)) b++;
+      var end = now.length - b;
+      while (a > 0 && !stop.test(now.charAt(a - 1))) a--;
+      while (end < now.length && !stop.test(now.charAt(end))) end++;
+      put(n, now.slice(0, a));
+      put(n.appendChild(mk('mark', 'ksq-new')), now.slice(a, end));
+      put(n, now.slice(end));
+    }
     function choice(u) {
       var li = mk('li', 'ksq-item ksq-choice');
       li.id = 'q-' + u.id;
+      var first = u.flip && flips[u.flip];
       var qp = mk('p', 'ksq-q');
-      qp.appendChild(mk('span', 'ksq-kind', '選擇'));
-      put(qp, u.q);
+      qp.appendChild(mk('span', 'ksq-kind', !u.flip ? '選擇' : first ? '換一個條件' : '取捨'));
+      if (first) putChanged(qp, first.q, u.q);
+      else put(qp, u.q);
       li.appendChild(qp);
       var opts = u.choices.slice();
       for (var i = opts.length - 1; i > 0; i--) {
         var j = Math.floor(Math.random() * (i + 1));
         var t = opts[i]; opts[i] = opts[j]; opts[j] = t;
+      }
+      var more = null;
+      if (first) {
+        opts.sort(function (a, b) { return first.order.indexOf(a.t) - first.order.indexOf(b.t); });
+        if (!get(k(first.id, 'v')) && location.hash !== '#' + li.id) {
+          li.hidden = true;
+          first.next = function () { li.hidden = false; };
+        }
+      } else if (u.flip) {
+        flips[u.flip] = first = { id: u.id, q: u.q, order: opts.map(function (c) { return c.t; }), next: null };
+        more = mk('p', 'ksq-more', '答對之後，下面會出現同樣的選項、換一個條件的題目。');
+        more.hidden = !!get(k(u.id, 'v'));
       }
       var ul = mk('ul', 'ksq-opts');
       var mark = mk('p', 'ksq-mark');
@@ -276,11 +308,15 @@
             mark.textContent = get(k(u.id, 'v')) === 'ok' ? '✓ 答對了' : '✓ 這次選對了（第一次答錯，記為有漏）';
             mark.className = 'ksq-mark is-ok';
             box.hidden = false;
+            if (more) {
+              more.hidden = true;
+              if (first.next) first.next();
+            }
           } else {
             b.classList.add('is-wrong');
             b.disabled = true;
             why.textContent = '';
-            put(why, '✗ 不對：' + c.why);
+            put(why, (u.flip ? '不是最好的：' : '✗ 不對：') + c.why);
             why.hidden = false;
             mark.textContent = '再選一次';
             mark.className = 'ksq-mark is-miss';
@@ -293,6 +329,7 @@
       li.appendChild(ul);
       li.appendChild(mark);
       li.appendChild(box);
+      if (more) li.appendChild(more);
       paint();
       return li;
     }

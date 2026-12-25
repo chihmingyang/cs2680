@@ -13,6 +13,9 @@ app.js 讀它，在每一節後面放小測、在範圍最後一章後面放整�
   python3 -I tools/quiz.py exam docs/l06.html [k14b …] > exam.md   # 作答包：讀者文字＋題目，不含答案；列題號就只出那幾題
         # exam、closed、grade 後面列的可以是題號（k14b）、節（k14：那一節的題）或章（i3：那一章的題、放在那一章後的整合題）
   python3 -I tools/quiz.py coverage docs/l06.html          # 每一節的觀念（points）各被哪幾題測到；沒測到的標出來
+  python3 -I tools/quiz.py flipshow docs/l06.html [k4 …]                     # 翻轉題給人看的版本：兩個題幹對著看，標出哪個選項在哪一題是答案
+  python3 -I tools/quiz.py flippack docs/l06.html [k4 …] > flippack.md   # 翻轉題的審題包：文章＋翻轉題（順序打散、不標哪兩題一組），審題者選第一名、第二名，指出分不出高下的題
+  python3 -I tools/quiz.py flipcheck docs/l06.html r1.json r2.json r3.json   # 彙整審題者：全部選到正確選項、沒有人說第二名也會贏才算過
   python3 -I tools/quiz.py closed docs/l06.html > closed.md   # 閉卷：只有選擇題、不給文章；閉卷也答對的題沒在測文章
   python3 -I tools/quiz.py closedcheck docs/l06.html closed.json   # 列出閉卷答對而且有把握的題
   python3 -I tools/quiz.py readpack docs/l06.html [k3a …] > readpack.md   # 題目的可讀性審查包：只有題幹和選項，審查者重述每題在問什麼
@@ -45,6 +48,11 @@ LETTERS = "ABCDEFGH"
 # 小測的題幹不指文章、章、圖表（QUIZ.md〈小測的題幹不指文章〉）。「規格表上」「地圖上」是題目自己的情境，不算。
 UNIT_CITE = re.compile(r"本文|本章|本節|這一章|這一節|照文章|這篇文章|文章(?:說|寫|裡|中|提到|舉)|取捨表|現況表|〈查閱〉"
                        r"|第\s*\d+(?:\s*[、和與到–\-]\s*\d+)*\s*章|(?<!地)圖上|(?<!規格)表上")
+# 錯選項的解說只說「文章沒提」：讀者選了它，學不到它為什麼輸（2026-12-25，QUIZ.md〈翻轉題〉）。
+WHY_CITE = re.compile(r"(?:文章|本文|本章|本堂|這一章|這一堂|正文)[^。；]{0,12}(?:沒提|沒有提|沒說|沒有說|沒寫|沒有寫|沒拿|沒有這樣|沒給|沒有給|不是這個|的理由|沒有講|沒講|沒把|沒有把)"
+                      # 拿「文章講的是別的」當理由，也是一樣：讀者還是不知道這個選項輸在哪裡
+                      r"|(?:文章|本文|本章|本堂|這一章|這一堂|正文)[^。；，]{0,10}(?:沒有(?:這|介紹|列|要你|訂)|講的不是|說的不是|的做法不是|的分界不是|分的不是|給的原因|說的欄位)"
+                      r"|不是(?:本文|文章|正文)(?:給|說|寫|列|要|的)")
 _NUMTOK = re.compile(r"[\d.,]*\d\s*(?:%|％)?")
 
 
@@ -98,6 +106,60 @@ def chapter_of(root, el):
     while n is not None and not (n.tag == "div" and "idea" in n.cls()):
         n = n.parent
     return n
+
+
+def flip_groups(q):
+    """{flip id: [(index in unit, question), …]} in page order."""
+    out = {}
+    for i, u in enumerate(q["unit"]):
+        if u.get("flip"):
+            out.setdefault(u["flip"], []).append((i, u))
+    return out
+
+
+def right_text(u):
+    return next((c["t"] for c in u.get("choices") or [] if c.get("ok")), None)
+
+
+def check_flips(q):
+    """翻轉題（2026-12-25 James：「題目要更有鑑別度…好像這樣跟那樣都對，但怎麼樣才是真正這章的核心重點」）。
+    一組兩題，選項一字不差，只換題幹的一個條件。多數組的答案會跟著換；少數組換的是看起來重要、其實不影響判斷的條件，
+    答案不變（第二題加 "same": "理由"），不然讀者學到「第二題一定換答案」就少一個選項要想。
+    重點節至少一組；真的寫不出來的節加 "no_flip": "理由"。"""
+    errs, groups, same, has = [], flip_groups(q), 0, set()
+    for fid, g in groups.items():
+        if len(g) != 2:
+            errs.append(f"翻轉題 {fid}：一組要剛好兩題（現在 {len(g)} 題）")
+            continue
+        (i, a), (j, b) = g
+        has.add(a["ks"])
+        name = f'{a["id"]}／{b["id"]}'
+        if a["ks"] != b["ks"]:
+            errs.append(f"翻轉題 {name}：兩題要在同一節")
+        elif j != i + 1:
+            errs.append(f"翻轉題 {name}：兩題要排在一起")
+        if a.get("kind") != "choice" or b.get("kind") != "choice":
+            errs.append(f"翻轉題 {name}：兩題都要是選擇題")
+            continue
+        if {c["t"] for c in a["choices"]} != {c["t"] for c in b["choices"]}:
+            errs.append(f"翻轉題 {name}：兩題的選項要一字不差，只換題幹的條件")
+        if a["q"] == b["q"]:
+            errs.append(f"翻轉題 {name}：兩題的題幹一樣")
+        if right_text(a) == right_text(b):
+            same += 1
+            if not b.get("same"):
+                errs.append(f'翻轉題 {name}：兩題的答案一樣；是故意的就在第二題加 "same": "換掉的條件為什麼不影響判斷"')
+        elif b.get("same"):
+            errs.append(f"翻轉題 {name}：答案換了，第二題的 same 要拿掉")
+    n = len(groups)
+    if n >= 4 and not 1 <= same <= n // 2:
+        errs.append(f"翻轉題 {n} 組，答案不變的有 {same} 組：至少 1 組、最多一半，不然第二題的答案猜得到")
+    for s_ in q["sections"]:
+        if s_.get("core") and s_["id"] not in has and not s_.get("no_flip"):
+            errs.append(f'{s_["id"]}（{s_["title"]}）是重點觀念：至少一組翻轉題（QUIZ.md〈翻轉題〉；真的寫不出來就在這一節加 "no_flip": "理由"）')
+        if s_.get("no_flip") and s_["id"] in has:
+            errs.append(f'{s_["id"]}：有翻轉題了，no_flip 要拿掉')
+    return errs
 
 
 def check(path):
@@ -176,6 +238,12 @@ def check(path):
                 if not c.get("t") or (not c.get("ok") and not c.get("why")):
                     errs.append(f'{u["id"]}：每個選項要有文字，錯的選項要寫 why（錯在哪）')
                     break
+            for c in cs:
+                m = None if c.get("ok") else WHY_CITE.search(c.get("why", ""))
+                if m:
+                    errs.append(f'{u["id"]}：錯選項的解說只說文章沒寫（「{m.group(0)}」）。改成寫它什麼時候會對、在這一題為什麼輸；寫不出來，就是題幹少給了條件（QUIZ.md〈翻轉題〉）')
+                    break
+    errs += check_flips(q)
     chap_of = {s["id"]: s["from"].split("-")[0] for s in q["sections"]}
     legacy = []
     for x in q.get("integration", []):
@@ -287,7 +355,7 @@ def check(path):
     if pts and not errs:
         print(f"ok   涵蓋：{len(pts) - len(evid)} 個觀念都有題目測到" + (f"；另有 {len(evid)} 條 evidence 不出題" if evid else ""))
     if not errs:
-        print(f'ok   題庫：{len(q["sections"])} 節、{len(q["unit"])} 題 unit、{len(q.get("integration", []))} 題整合')
+        print(f'ok   題庫：{len(q["sections"])} 節、{len(q["unit"])} 題 unit（翻轉題 {len(flip_groups(q))} 組）、{len(q.get("integration", []))} 題整合')
     return 1 if errs else 0
 
 
@@ -436,6 +504,90 @@ def readpack(path, only=()):
     return 0
 
 
+def flip_items(q, only=()):
+    """翻轉題，用題號當種子打散：審題者看不出哪兩題一組，不會照「第二題會換答案」去猜。"""
+    sel = picker(q, only)
+    items = [u for g in flip_groups(q).values() for _, u in g if sel(u)]
+    return sorted(items, key=lambda u: random.Random("flip" + u["id"]).random())
+
+
+def flippack(path, only=()):
+    """翻轉題的審題包（2026-12-25）。錯的選項也有幫助，所以要另外確認「專家會不會一致同意誰最好」：
+    審題者選第一名和第二名，再說題幹的條件夠不夠讓第一名贏。"""
+    src, q = load(path)
+    items = flip_items(q, only)
+    print(f"# 審題包：{Path(path).name}　{len(items)} 題")
+    print("""
+你是這個領域的專家，在審一份小測。每一題的幾個選項多半都有幫助或都說得通，要選的是這個情境裡最好的那一個。
+先讀〈文字〉，那是讀者剛讀過的幾節；再審每一題。每一題做四件事：
+
+1. best：最好的選項。以文章和題幹的條件判斷；文章沒寫、你自己知道的事可以用來挑毛病，不能用來選答案。
+2. second：第二好的選項。
+3. tie：題幹給的條件，夠不夠讓專家一致同意第一名勝過第二名？夠就寫 ""。不夠，用一句話寫出「在哪個合理、題幹沒有排除的假設下，第二名會贏」。
+4. issue：其他毛病，沒有就寫 ""。只寫這幾種：題幹看不懂在問什麼；用到文章沒教的東西；某個選項在這個情境裡根本沒有幫助、一眼就能刪（寫出是哪一個、題幹的哪一句排除了它）；題幹直接講出了答案；數字算錯。
+
+認真挑毛病，但只寫站得住的反駁。只輸出一個 JSON 物件：{"k4x": {"best": "B", "second": "A", "tie": "", "issue": ""}, …}，每一題一個 key。
+""")
+    want = {u["ks"] for u in items}
+    print("## 文字（只印這些題所在的節）\n")
+    for lc, tx, ks in unit_map(src, q):
+        if ks in want:
+            print(f"[{lc}] {tx}")
+    print("\n## 題目\n")
+    for u in items:
+        print(f"- {u['id']}：{u['q']}")
+        for i, c in enumerate(shown(u)):
+            print(f"    {LETTERS[i]}. {c['t']}")
+    return 0
+
+
+def flipshow(path, only=()):
+    """人看的版本：一組一塊，兩個題幹對著看，①②標出哪個選項在哪一題是答案，錯的附 why。"""
+    _, q = load(path)
+    title = {s_["id"]: s_["title"] for s_ in q["sections"]}
+    sel = picker(q, only)
+    for s_ in q["sections"]:
+        if s_.get("no_flip"):
+            print(f"\n## {s_['id']} {s_['title']}　沒有翻轉題：{s_['no_flip']}")
+    for g in flip_groups(q).values():
+        us = [u for _, u in g]
+        if not any(sel(u) for u in us):
+            continue
+        print(f"\n## {us[0]['ks']} {title[us[0]['ks']]}（{'／'.join(u['id'] for u in us)}）" + "".join(f"　答案不變：{u['same']}" for u in us if u.get("same")))
+        for n, u in enumerate(us):
+            print(f"{'①②③④'[n]} {u['q']}")
+        for c in us[0]["choices"]:
+            twin = [next((x for x in u["choices"] if x["t"] == c["t"]), {}) for u in us]
+            print(f"  [{''.join('①②③④'[n] if x.get('ok') else '　' for n, x in enumerate(twin))}] {c['t']}")
+            for n, x in enumerate(twin):
+                if x.get("why"):
+                    print(f"        {'①②③④'[n]} ✗ {x['why']}")
+        for n, u in enumerate(us):
+            print(f"  key {'①②③④'[n]} {'／'.join(u['key'])}")
+    return 0
+
+
+def flipcheck(path, reviews):
+    src, q = load(path)
+    rs = [json.loads(Path(r).read_text(encoding="utf-8")) for r in reviews]
+    bad = seen = 0
+    for u in flip_items(q):
+        got = [r[u["id"]] for r in rs if u["id"] in r]
+        if not got:
+            continue
+        seen += 1
+        k = key_letter(u)
+        wrong = [g.get("best", "?") for g in got if g.get("best") != k]
+        notes = [f"tie：{g['tie']}" for g in got if g.get("tie")] + [f"issue：{g['issue']}" for g in got if g.get("issue")]
+        if wrong or notes:
+            bad += 1
+            print(f"{'FAIL' if wrong else 'look'} {u['id']} 正解 {k}" + (f"，有人選 {'、'.join(wrong)}" if wrong else ""))
+            for n in notes:
+                print(f"     {n}")
+    print(f"\n{seen} 題有人審，{seen - bad} 題全部選對而且沒有意見，{bad} 題要看")
+    return 0
+
+
 def closedcheck(path, ans_path):
     src, q = load(path)
     ans = json.loads(Path(ans_path).read_text(encoding="utf-8"))
@@ -448,7 +600,7 @@ def closedcheck(path, ans_path):
         right += ok
         if ok and a.get("sure"):
             sure += 1
-            flagged.append((u["id"], a.get("why", ""), u.get("closed_ok")))
+            flagged.append((u["id"], a.get("why", ""), u.get("closed_ok") or (u.get("flip") and "翻轉題：條件都在題幹，內行人推得出來；另有 flipcheck")))
     print(f"閉卷：{len(items)} 題選擇題，答對 {right}（純猜的期望值約 {sum(1 / len(u['choices']) for u in items):.0f}），答對而且有把握 {sure}")
     bad = [f for f in flagged if not f[2]]
     print(f"要改的（沒標 closed_ok）：{len(bad)}")
@@ -665,12 +817,14 @@ def spec(path, chapters=()):
 def merge(path, parts):
     """Merge subagent output into the page's bank. Each part is a JSON object with any of:
     "points": {"k3": [ {id,type,t,at}, … ]} (replaces that section's points),
+    "delete": ["k3a", …] (unit questions to drop, applied before "unit"),
+    "section": {"k3": {"no_flip": "…"}} (fields to set on a section; null removes one),
     "unit": [ … ] and "integration": [ … ] (a question with an existing id replaces it, otherwise appended
     and the unit list re-sorted by section order)."""
     src, q = load(path)
     order = {s_["id"]: i for i, s_ in enumerate(q["sections"])}
     secs = {s_["id"]: s_ for s_ in q["sections"]}
-    np_ = nu = ni = 0
+    np_ = nu = ni = nd = 0
     for part in parts:
         d = json.loads(Path(part).read_text(encoding="utf-8"))
         for k, pts in d.get("points", {}).items():
@@ -678,6 +832,18 @@ def merge(path, parts):
                 sys.exit(f"{part}：節 {k} 不存在")
             secs[k]["points"] = pts
             np_ += len(pts)
+        gone = set(d.get("delete", []))
+        lost = gone - {u["id"] for u in q["unit"]}
+        if lost:
+            sys.exit(f"{part}：delete 的 {'、'.join(sorted(lost))} 不存在")
+        q["unit"] = [u for u in q["unit"] if u["id"] not in gone]
+        nd += len(gone)
+        for k, f in d.get("section", {}).items():
+            for name, v in f.items():
+                if v is None:
+                    secs[k].pop(name, None)
+                else:
+                    secs[k][name] = v
         for key, cnt in (("unit", "nu"), ("integration", "ni")):
             have = {x["id"]: i for i, x in enumerate(q.setdefault(key, []))}
             for x in d.get(key, []):
@@ -691,7 +857,7 @@ def merge(path, parts):
                     ni += 1
     q["unit"].sort(key=lambda u: order.get(u.get("ks"), 1e9))
     save(path, src, q)
-    print(f"併進 {path}：points {np_} 條、unit {nu} 題、整合 {ni} 題（現在共 {len(q['unit'])} 題 unit、{len(q.get('integration', []))} 題整合）")
+    print(f"併進 {path}：points {np_} 條、unit {nu} 題、刪 {nd} 題、整合 {ni} 題（現在共 {len(q['unit'])} 題 unit、{len(q.get('integration', []))} 題整合）")
     return 0
 
 
@@ -716,6 +882,12 @@ def main(argv):
         return spec(path, set(argv[3:]))
     if cmd == "exam":
         return exam(path, set(argv[3:]))
+    if cmd == "flippack":
+        return flippack(argv[2], argv[3:])
+    if cmd == "flipshow":
+        return flipshow(argv[2], argv[3:])
+    if cmd == "flipcheck" and len(argv) >= 4:
+        return flipcheck(argv[2], argv[3:])
     if cmd == "readpack":
         return readpack(path, argv[3:])
     if cmd == "closed":

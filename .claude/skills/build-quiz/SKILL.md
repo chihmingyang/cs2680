@@ -8,7 +8,7 @@ description: 替一堂建題庫（每一節的小測與整合題）時用：Jame
 規則以 `guide/QUIZ.md` 為準，這份 skill 是操作步驟，順序照 L6 實際做過的（2026-11-08～09，42 節、320 個觀念、258 題 unit、7 題整合）。核心是三件事：
 
 1. **清單先於題目。** 每一節的 `points` 是 spec，由一個沒看過題目的 agent 列。先出題再補清單，清單會照著題目列，等於拿 test 當 spec（L6 舊題庫只測到 42% 的觀念，限制類只有 27%）。
-2. **三關。** 開卷：只用文章答得出來，而且引用落在那一節。閉卷：不給文章，答得出來的題要查原因，是線索就改。可讀性（5b，2026-12-18）：只給題目，審查者要講得出每一題在問什麼。
+2. **四關。** 開卷：只用文章答得出來，而且引用落在那一節。閉卷：不給文章，答得出來的題要查原因，是線索就改。可讀性（5b，2026-12-18）：只給題目，審查者要講得出每一題在問什麼。翻轉題（5c，2026-12-25）：三個審題者選到同一個答案，而且替第二名辯護不成。
 3. **作答、評分、分類都用全新的 subagent**（general-purpose，不是 fork）。它們沒看過出題的過程，才測得到「讀者只靠文章答不答得出」。
 
 中間檔都放 `notes/quiz/lXX/`（`notes/` 不 commit）。一個 session 只做一堂。
@@ -75,7 +75,7 @@ python3 -I tools/quiz.py coverage docs/lXX.html > notes/quiz/lXX/points.md      
 
 每個 subagent 的 prompt：
 
-1. `.claude/skills/build-quiz/writer-brief.md` 全文。
+1. `.claude/skills/build-quiz/writer-brief.md` 全文；這幾章有重點節，再加 `flip-brief.md` 全文（每個重點節一組翻轉題，2026-12-25）。
 2. 一行：「你負責 `notes/quiz/lXX/spec-i1-i3.md` 裡的節。觀念清單在 `notes/quiz/lXX/points.md`，只看你負責的節。結果寫到 `notes/quiz/lXX/unit-i1-i3.json`。」
 
 幾個 subagent 可以同時跑：它們各寫各的檔，都不改 `docs/`。跑完之後：
@@ -166,6 +166,20 @@ python3 -I tools/quiz.py readpack docs/lXX.html > notes/quiz/lXX/readpack.md    
 - BLOCK 清零才 push。修法：把標籤換成它指的那幾件事；代稱換成名字；題幹要用到的清單、公式、案例寫進題幹。改過的題再審一輪，最多兩輪。NIT 裡「接近 BLOCK」的也看一次。
 - 改了題幹或選項的題，之後只要動到文字，就把那幾題再丟一次 `readpack`（維護時也一樣）。
 - L7 第一次審（169 題）：12 題 BLOCK，另改 10 題接近 BLOCK 的；第二輪 25 題剩 1 題 BLOCK。最多的一類是拿掉「照本文」之後留下的代稱。
+
+## 5c. 翻轉題：審題者答案一致，第二名辯護不成（2026-12-25）
+
+翻轉題的錯選項也有幫助，所以要另外確認專家會不會一致同意哪個最好（QUIZ.md〈翻轉題〉）。
+
+```bash
+python3 -I tools/quiz.py flippack docs/lXX.html > notes/quiz/lXX/flippack.md      # 後面可列題號、節、章
+```
+
+- 開三個全新的 general-purpose subagent，prompt 都是：「讀 `…/flippack.md`，照它開頭的規則審題，只輸出 JSON，寫到 `…/flip-r1.json`（r2、r3）。不要讀其他檔案，不要上網。」包裡的題打散過，沒有標哪兩題一組。
+- `python3 -I tools/quiz.py flipcheck docs/lXX.html notes/quiz/lXX/flip-r*.json`
+- `FAIL`（有人選了別的）一定要改：多半是題幹少了一個條件。`look` 逐條看：辯護站得住就把那個假設寫進題幹；站不住（要靠題幹已經排除的事，或和文章的機制相反）就不改。說某個選項一眼就能刪的，換掉那個選項。
+- 改過的題再審一輪，最多兩輪。兩輪後還有人選別的，就換一個決定條件重寫。
+- 翻轉題照樣過 5b；閉卷（第 5 步）不用看它們。
 
 ## 6. 驗證、紀錄、push
 
