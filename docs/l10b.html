@@ -186,7 +186,7 @@
               </div>
               <figcaption>只有需要結果的呼叫（例如把資料搬回 host 的 cudaMemcpy）才等 kernel 做完，錯誤也到這時才回報。</figcaption>
             </figure>
-              <p>非同步有兩個後果。第一，<strong>kernel 的錯誤（例如讀到超出範圍的記憶體）不會出現在 launch 那一行</strong>，要到下一個同步的呼叫才回報，除錯時常常指錯地方。第二，<strong>計時要在同步之後才停，否則量到的只是發指令的時間</strong>；第 4 章會看到這一點讓人量出假的加速。</p>
+              <p>非同步有兩個後果。第一，<strong>kernel 的錯誤（例如讀到超出範圍的記憶體）不會出現在 launch 那一行</strong>，要到下一個同步的呼叫（會等 kernel 做完的那種呼叫）才回報，除錯時常常指錯地方。第二，<strong>計時要在同步之後才停，否則量到的只是發指令的時間</strong>；第 4 章會看到這一點讓人量出假的加速。</p>
               <p id="i1-2"><b>CUDA kernel：為一個 thread 寫，每個 thread 用自己的編號算出要處理哪個元素。</b>在 CUDA 裡，你只寫一個 thread 要做的事，再告訴 GPU 要開幾個 thread：</p>
               <figure class="file"><figcaption>vec_add.cu（依 NVIDIA cuda-samples 的 vectorAdd 簡化；本文沒有實際跑過，要 NVIDIA GPU 與 nvcc，也就是 CUDA 的 compiler）</figcaption><pre><code>__global__ void vec_add(const float *a, const float *b, float *c, int n) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;   // 這個 thread 負責第 i 個元素
@@ -260,14 +260,14 @@ y = fast(x, w, b)                                      # 第一次呼叫時才�
 # mode="reduce-overhead"  用 CUDA Graphs 減少 Python 和 launch 的 overhead，適合小 batch
 # mode="max-autotune"     搜尋 Triton 或樣板的矩陣乘法，編譯最久</code></pre></figure>
               <p>Compiler 的加速主要來自 fuse，所以它在兩種情況下幫不上忙（程式照跑，但沒有變快）：<strong>依資料決定的 if（走哪一邊要跑了才知道），讓 compiler 抓不到完整的計算圖</strong>，只能切成幾段各自處理，跨段的運算就合不起來；或者拖慢整體的那個運算（下面叫 op）慢在它自己裡面，不是慢在沒和前後的 op 合起來。這時才需要往下一層。</p>
-              <p id="i1-4"><b>Tile language（Triton）：為一整塊 tile 寫，不為一個 thread 寫。</b>CUDA 要你管每個 thread；要重複用的資料，還要手動搬進 shared memory，再讓同一個 block 的 thread 互相等（同步），確定大家都搬完了才能讀。Tile language 讓你描述一個 block 的工作（Triton 把它叫 program，一個 program 對到一個 CUDA block）：拿到第幾段資料（一個 tile），對這一段做什麼；讀取的合併（coalescing，第 2 章）、shared memory 的搬運和這種同步交給 compiler。Triton 是最常用的一個。下面是最簡單的例子 vector add：它用不到 shared memory，但看得出寫法從「一個 thread 一個元素」變成「一個 program 一次一整段」；<strong>矩陣乘法這類要重複用資料的 kernel，省下的才是 shared memory 和同步</strong>：</p>
+              <p id="i1-4"><b>Tile language（Triton）：為一整塊 tile 寫，不為一個 thread 寫。</b>CUDA 要你管每個 thread；要重複用的資料，還要手動搬進 shared memory，再讓同一個 block 的 thread 互相等（同步），確定大家都搬完了才能讀。Tile language 讓你描述一個 block 的工作（Triton 把它叫 program，一個 program 對到一個 CUDA block）：拿到第幾段資料（一個 tile），對這一段做什麼；讀取的合併（coalescing，第 2 章）、shared memory 的搬運和這種同步交給 compiler。Triton 是最常用的一個。下面是最簡單的例子 vector add：它用不到 shared memory，但看得出寫法從「一個 thread 一個元素」變成「一個 program 一次一整段」；矩陣乘法這類要重複用資料的 kernel <strong>改用 tile language 寫，省下的才是自己管 shared memory 和同步的工</strong>：</p>
               <figure class="file"><figcaption>tile language：Triton 的 vector add（依官方 tutorial 簡化；本文沒有實際跑過，要 NVIDIA 或 AMD GPU）</figcaption><pre><code class="lang-py">import triton
 import triton.language as tl
 
 @triton.jit
 def add_kernel(x_ptr, y_ptr, out_ptr, n, BLOCK: tl.constexpr):
     pid = tl.program_id(axis=0)                  # 第幾個 program，一個 program 對到一個 CUDA block
-    offs = pid * BLOCK + tl.arange(0, BLOCK)     # 這個 program 負責的 BLOCK 個位置，一次一整塊
+    offs = pid * BLOCK + tl.arange(0, BLOCK)     # 這個 program 的 tile：BLOCK 個位置（BLOCK 是 tile 的大小，不是 thread block）
     mask = offs &lt; n                              # 擋掉超出 n 的位置
     x = tl.load(x_ptr + offs, mask=mask)
     y = tl.load(y_ptr + offs, mask=mask)
