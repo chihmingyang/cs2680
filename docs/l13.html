@@ -507,6 +507,7 @@
               </div>
               <figcaption>α 固定 0.8：target 收下每個 draft token 的機率都是 0.8。</figcaption>
             </figure>
+              <p>所以 <strong>draft 長度 k 不是越長越好：過了最高點，多收到的 token 抵不過多猜的時間</strong>，speedup 反而下降。Drafter 越貴，最高點來得越早。</p>
               <p id="i4-4"><b>Drafter 的大小：c 漲得比 α 快，便宜的 drafter 贏。</b>α 和 c 綁在一起：drafter 越大越像 target，α 越高，猜一個 token 也越貴。哪一邊划算，speculative decoding 最早的論文（<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener">Leviathan 等，2022</a>）量過，用三個大小的 drafter 配同一個 target：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1043,7 +1044,7 @@ vllm serve &lt;target-model&gt; \
             </figure>
               <p>圖是理想值，位置的數目也會隨硬體變，但方向在實測裡看得到。<a href="https://raw.githubusercontent.com/eagle-hq/EAGLE-4/HEAD/README.md" target="_blank" rel="noopener">EAGLE-4 的 README</a> 用 SGLang 量過：同時 8 個 request 時 throughput 是不開的 1.91 倍，64 個時剩 1.35 倍，而它已經會隨負載縮小 tree。</p>
               <p>本文的判斷是，第 5 章那張表裡論文和 production 的差距，有一大部分來自 batch。</p>
-              <p id="i7-3"><b>Ragged batch：一步裡每個 request 各用各的 k。</b>Engine 不必讓整個 batch 用同一個 k，這是下一章讓 k 隨負載變的前提。它每一步本來就把所有 request 的 token 接成一列送進 model（continuous batching，<a href="l12.html">Batching &amp; Scheduling</a>）；有了 speculation，每個 request 貢獻的 token 從 1 個變成 k + 1 個，各自的 k 可以不同：</p>
+              <p id="i7-3"><b>Ragged batch：一步裡每個 request 各用各的 k。</b>有的 request 好猜，有的難猜，整個 batch 不必用同一個 k。Engine 每一步本來就把所有 request 的 token 接成一列送進 model（<a href="l12.html#i3-4">Batching &amp; Scheduling</a> 的 selective batching）；有了 speculation，每個 request 貢獻的 token 從 1 個變成 k + 1 個，各自的 k 可以不同：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 250" role="img" aria-label="標題是每個 request 各用各的 k。左邊是三個 request 各自的輸入。Request A 的 k 是 4：一個灰色的 t（上一個收下的 token）加四個黃色的 draft。Request B 的 k 是 2：t 加兩個 draft。Request C 的 k 是 0，不開 speculation，照常 decode：只有 t。中間把三個 request 的 token 接成一列，每個 request 出 k + 1 個，共 9 個，送進 target 的一個 pass，weights 只讀一次。右邊照各 request 的 token 數把結果切開：A 拿回 5 個位置的結果，B 拿回 3 個，C 拿回 1 個，各自決定收幾個。">
@@ -1098,6 +1099,7 @@ vllm serve &lt;target-model&gt; \
               </div>
               <figcaption>Draft 長度 k 可以每個 request、每一步各自決定。</figcaption>
             </figure>
+              <p>圖上這種排法 model 算得出來，但 engine 不一定支援。依 2026-12 的文件，<a href="https://docs.sglang.io/advanced_features/adaptive_speculative_decoding.html" target="_blank" rel="noopener">SGLang</a> 和 <a href="https://nvidia.github.io/TensorRT-LLM/features/speculative-decoding.html" target="_blank" rel="noopener">TensorRT-LLM</a> 能依 batch 大小換 k（SGLang 還看最近平均收下幾個），但一批只有一個 k，難猜的 request 要陪著多猜、多驗；<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/adaptive_verification/" target="_blank" rel="noopener">vLLM 的 Adaptive Verification</a> 讓每個 request 猜的一樣長，再各自決定驗前面幾個，省得到 verify，省不到 draft。所以<strong>好猜、難猜的 request 混在一起時，先查 engine 能不能讓每個 request 各用各的 k</strong>。</p>
               <p id="i7-4"><b>長 context：KV cache 的讀取讓大 batch 也有閒置算力。</b>前面的 ridge point 只算了 weights。Decode 每一步還要讀每個 request 自己的 KV cache，context 長了之後，這一項比 weights 還大。<a href="l10.html">GPU Basics</a> 的例子是 batch 16 的 Llama 3 8B：context 從 1K 加到 32K，一步的時間變成 4.7 倍，多出來的都花在讀 KV cache（GPU Basics〈<a href="l10.html#i3-4">Context 長度對 decode 的影響</a>〉）。</p>
               <p>讀 KV cache 的時間也和 k 無關：同一個 request 的 k + 1 個 token 讀的是同一份 KV cache。所以 context 越長，一步裡「不隨 token 數變的時間」越多，可以白塞的 token 也越多。<strong>大 batch 加長 context 時，GPU 還是 memory-bound，speculation 又划算了</strong>。</p>
               <p>Context 長了，drafter 自己要讀的 KV cache 也變大，c 會跟著漲。<a href="https://arxiv.org/abs/2408.11049" target="_blank" rel="noopener">MagicDec</a>（2024）的做法是讓 drafter 只讀固定大小的一份 KV cache（論文用 512 個 token 的份量），不讀完整的，draft 的成本就不隨 context 變。論文甚至直接拿 target 當 drafter：draft 時只讀那一小份 KV cache，verify 時才讀完整的。</p>

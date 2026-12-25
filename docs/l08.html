@@ -160,8 +160,9 @@
                   <text x="574" y="192" text-anchor="middle" class="dg-k">step 2</text>
                 </svg>
               </div>
-              <figcaption>一個 turn 有幾個 step？圖裡的 turn 2 呼叫了 model 兩次，所以是兩個 step。後面的帳都算在 step 上，因為每個 step 都是一次完整的 model call。</figcaption>
+              <figcaption>一個 turn 有幾個 step？數它呼叫了幾次 model。</figcaption>
             </figure>
+<p>這裡的錢都花在 model call 上，而每個 step 剛好有一次。所以<strong>你送一則訊息，可能要付好幾次 model call 的錢</strong>：上面文字樹裡的 Turn 1 只有一則訊息，agent 卻呼叫了 model 4 次。</p>
 <p id="i1-2"><b>成本公式：Users × Sessions × Turns × Steps × Tokens × Price。</b>有了單位，一個產品的 agent 總花費可以寫成一條六項的乘法（下圖上排）。<strong>中間三項（Turns、Steps、Tokens）取決於 agent 做一個任務時實際走過的路</strong>，也就是依序走過的 turn 與 step，叫 trajectory：少繞路、少回頭，這三項就小。</p>
 <figure class="diagram">
               <div class="scroll">
@@ -1228,8 +1229,8 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
 <p>壓的時機也可以照 context 有多滿來定。Hermes Agent（Nous Research 做的 agent）在 context window（model 一次最多能讀的 token 數）用掉一半時就壓。門檻設得越低，每一步讀得越少，但壓的次數越多，每次都要再付一次 added cost。</p>
 <p>怕摘要漏掉細節，可以先把重要的事記在 context 外面。OpenClaw（接聊天頻道的 agent 助理）就是這樣：壓之前，先讓 agent 寫進有日期的筆記檔，例如 <code>memory/2026-11-06.md</code>。摘要漏掉的，之後從檔案搜回來，不必重做。</p>
 <p id="i4-3"><span class="anchor" id="x1"></span><b>Net savings 怎麼量：同一組任務、每題跑多次、看分布。</b>開著省法跑一遍，關掉再跑一遍，整個任務的花費相減就是 net savings：added cost 已經花在裡面，不必另外算。兩邊要跑同一組任務，因為不同的任務步數本來就差很多，各跑各的，差別可能來自題目。每題要跑好幾次，因為同一個任務跑兩次，step 數可能差一倍；要比的是這幾次花費的分布，不是其中一次。方法見 Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉與〈<a href="l07.html#t5">Standard error</a>〉。</p>
-<p><strong>調設定時用過的題，不能拿來報成績</strong>。Anthropic 的客服 benchmark 是例子：同一個設定，在調設定用的那批題上分數是 98.9%，換成 14 張沒碰過的工單是 90.5%，低了 8.4 個百分點。設定會越改越貼合手上那批題，這叫 overfitting。所以題目要分兩份：一份拿來改 prompt、挑設定，另一份（held-out set）留到最後才跑，報它的成績。</p>
-<p id="i4-4"><b>優化迴圈：記錄、量、只改一件事、同一組任務重測。</b></p>
+<p><strong>調設定時用過的題，不能拿來報成績</strong>。Anthropic 的客服 benchmark 是例子：同一個設定，在調設定用的那批題上分數是 98.9%，換成 14 張沒碰過的工單是 90.5%，低了 8.4 個百分點。14 張太少，兩批題的難度也可能不同，這個差距不能全算在做法上。但只要照同一批題的分數改設定，設定就會越改越貼合那批題，這叫 overfitting。所以題目要分兩份：一份拿來改 prompt、挑設定，另一份（held-out set）留到最後才跑，報它的成績。</p>
+<p id="i4-4"><b>優化迴圈：記錄、量、只改一件事、同一組任務重測。</b>同時改兩件事，就分不出是誰的功勞。所以<strong>每一圈只改一件事，用同一組任務重測，沒有變好就退回</strong>，再試下一件。這裡用的是拿來挑設定的那一份題，held-out set 不進這個迴圈：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 126" role="img" aria-label="四步的迴圈：跑並且記錄，記每個 call、token、等待；量，看錢和時間花在哪；只改一件事，例如 cache 或 routing；同一組任務重測，看成功率、花費、完成時間。然後回到第一步。">
@@ -1253,7 +1254,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                   <path d="M526,47 L554,47" class="dg-link" marker-end="url(#l8v-loop-ah)"/>
                 </svg>
               </div>
-              <figcaption>怎麼做才分得出效果來自哪裡？一次只改一件事，在同一組任務上重測三個指標。同時改兩件事，就分不出是誰的功勞。</figcaption>
+              <figcaption>成功率降了，花費再省也不一定划算：還要算沒做成的任務之後要花多少（第 1 章）。</figcaption>
             </figure>
 <p id="i4-5"><b>省錢的順序：先做無損的，再做有風險的。</b>一個 agent 太貴時，照下圖由上往下問六題。順序是本文排的：先做「無損」的，也就是不會拉低成功率的；再做有風險的；省得少的放最後。</p>
 <p>第一題問這一步需不需要呼叫 model。不呼叫的步驟，連 cache read 的錢都不用付，所以排在 cache 前面；<strong>只要那一步還要呼叫 model，就先保住 cache</strong>。圖上標「下一堂」的四題在 <a href="l08e.html">Cost Levers &amp; Latency</a>：</p>

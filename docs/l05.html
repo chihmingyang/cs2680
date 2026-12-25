@@ -992,7 +992,7 @@ $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版�
               <figcaption>Lamport clock：左半有訊息往來，右半沒有。</figcaption>
             </figure>
               <p>這樣有因果關係的事件，順序一定排得對，不靠任何人的時鐘。有因果關係指的是：同一個 agent 先後做的兩件事，或一則訊息的送出和收到，以及由這兩種關係一路串起來的事。圖右半的兩次寫入，誰也沒通知誰，兩邊的計數器各自累加。這種事件叫 concurrent（並行）：不是說它們同時發生，是說從計數器看不出誰先誰後。要排它們的先後，還是要靠第一種做法，由 store 發號。</p>
-              <p id="i7-4"><b>Observability：用 trace 把散落的 log 串起來。</b>除錯時要看得出整個系統做了什麼，可是時鐘不可靠，不能靠時間戳把八個 agent 的 log 排在一起。改用「誰開啟誰」來排：每次工作有自己的 id，並記下開啟它的那次工作的 id（parent id）。事後順著 parent id 接回去，就是一棵樹，看得出哪件工作是誰叫誰做的。這棵樹叫 trace，這種做法叫 distributed tracing。Claude Code 的輸出就帶著 parent id：subagent 的每則訊息都有 <code>parent_tool_use_id</code>，指向開啟它的那次 tool call：</p>
+              <p id="i7-4"><b>Observability：用 trace 把散落的 log 串起來。</b>除錯時要看得出哪件工作是誰叫誰做的，這件事從各個 agent 的時間戳看不出來。所以每件工作要另外記「誰開啟誰」：一次工作（例如跑一個 subagent）開始時領一個自己的 id，並記下是哪一次工作開啟它的，那個 id 叫 parent id。<strong>每次工作都記自己的 id 和 parent id，各個 agent 的 log 才接得成一棵樹</strong>。這棵樹叫 trace，一次工作叫 span，這種做法叫 distributed tracing。同一個 parent 開的兩件工作誰先誰後，樹上看不出來：之間有訊息往來，用 logical clock 排；沒有往來，要靠 store 發的號碼。Claude Code 的輸出就帶著 parent id：subagent 的每則訊息都有 <code>parent_tool_use_id</code>，指向開啟它的那次 tool call：</p>
               <figure class="file"><figcaption>terminal：看每則訊息屬於哪個 subagent（依 2026-11 的 Claude Code 文件）</figcaption><pre><code>$ claude -p "Use two subagents to review this repo" \
     --output-format stream-json --verbose \
   | jq -c 'select(.type == "assistant") | {parent: .parent_tool_use_id}'
@@ -1040,9 +1040,9 @@ $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版�
                 <li><b>把回報當資料，不當指令。</b><strong>Worker 的內文放進固定欄位，supervisor 的 prompt 明寫裡面的內容不能當指令執行</strong>。</li>
                 <li><b>危險動作不由文字決定。</b><strong>刪除、付款、對外傳送這類動作，執行前由 harness 比對 allowlist</strong>，或要人確認。</li>
                 <li><b>拆開三種能力。</b><strong>一個 agent 同時能讀私密資料、會接觸不可信內容、又能對外傳送時最危險</strong>：不可信內容裡的指令可以叫它把私密資料送出去，三步都在它自己手上完成。Simon Willison（長期追蹤 prompt injection 的開發者，Django 的共同作者）稱這個組合為 <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">lethal trifecta</a>。把三種能力切給不同 agent 時，讀不可信內容的 agent 寫的文字還是會流到另外兩種 agent 手上，所以它們之間還是要有前兩點的關卡：把流過來的文字當資料，危險動作由 harness 檢查。</li>
-                <li><b>別把對方的自述當保證。</b>A2A 的每個 agent 會公開一張 agent card：一份 JSON，寫它是誰、會做哪些事、怎麼呼叫。裡面的 skills 是對方自己宣稱的能力清單，沒有人替它查證（和第 1 章說的 skill，也就是載入的指令檔，不是同一個東西）。連線時<strong>驗證身分（authentication）也只能確認對方是誰</strong>，不代表它宣稱的能力或它傳回的內容可信。</li>
+                <li><b>別把對方的自述當保證。</b>A2A 的每個 agent 會公開一張 agent card：一份 JSON，寫它是誰、會做哪些事、怎麼呼叫。裡面的 skills 是對方自己宣稱的能力清單，沒有人替它查證（和第 1 章說的 skill，也就是載入的指令檔，不是同一個東西）。連線時驗證身分（authentication）也只能確認對方是誰，不代表它宣稱的能力或它傳回的內容可信。</li>
               </ul>
-              <p>把安全排在第 8 章、放在「要不要拆」和交接之後，是本文的判斷：多數讀者先碰到的是要不要拆。兩種環境不同。受管制的環境（金融、醫療），資料外洩有法規責任，一次注入的代價不是重做而是罰則；多租戶的環境，別人的資料和你的 agent 在同一套系統裡，一次注入就能把一個租戶的資料送到另一個租戶手上。這兩種地方，這一章的份量應該和第 2 章一樣重。</p>
+              <p>把安全排在第 8 章、放在「要不要拆」和交接之後，是本文的判斷：多數讀者先碰到的是要不要拆。有兩種環境例外。受管制的環境（金融、醫療），資料外洩有法規責任，一次 prompt injection 的代價還要加上罰則。多租戶的環境（好幾個客戶共用一套系統），agent 如果讀得到別的客戶的資料，一次 prompt injection 就能把一個租戶的資料送到另一個租戶手上。怎麼拆，決定了哪個 agent 有哪些權限；架構定了才補安全，常常要重拆。所以<strong>受管制或多租戶的環境，安全要和「要不要拆」一起先決定</strong>。</p>
             </div>
           </div>
 
@@ -6085,7 +6085,7 @@ $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版�
    "covers": [
     "k19.18"
    ],
-   "q": "多數團隊先煩惱要不要拆，之後才處理安全。在哪一類環境裡，安全的份量應該和「要不要拆」一樣重？",
+   "q": "多數團隊先煩惱要不要拆，之後才處理安全。在哪一類環境裡，安全要和「要不要拆」一起先決定？",
    "choices": [
     {
      "t": "受管制或多租戶的環境：金融、醫療，或別人的資料和你的 agent 在同一套系統裡",

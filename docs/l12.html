@@ -529,7 +529,7 @@ histogram_quantile(0.99,
                   <tr><td>C</td><td>Decode</td><td>1 個</td><td>1,000 個 token</td></tr>
                 </tbody>
               </table></div>
-              <p>GPU 的矩陣運算要整齊的矩形：每個 request 一列，每列一樣長。傳統的做法是 padding，把短的補到和最長的一樣長。這裡三個 request 都補到 128 格，共 384 格，真的要算的只有 130 格，其餘三分之二是白算。</p>
+              <p>GPU 的矩陣運算要整齊的矩形：每個 request 一列，每列一樣長。傳統的做法是 padding，把短的補到和最長的一樣長。這裡三個 request 都補到 128 格，共 384 格，真的要算的只有 130 格，其餘三分之二是白算。Prefill 一次算很多個 token，decode 一次只算 1 個。所以 <strong>prefill 和 decode 混在同一個 batch、又用 padding 補齊時，decode 的那幾列幾乎整列都是白算</strong>。</p>
               <p id="i3-4"><b>Selective batching：linear layer 把 token 攤平一起算，attention 各算各的。</b>不用 padding 的辦法，來自 model 內部的運算分成兩類。Model 是幾十層疊起來的，每一層裡有：</p>
               <ul>
                 <li><b>對每個 token 各做各的運算。</b>例如 linear layer：把代表一個 token 的一串數字（vector），乘上一個固定的矩陣，矩陣就是 weights。這類運算不管 token 屬於哪個 request，每個 token 都用同一份 weights 做同一件事。它像對資料表的每一列套同一個函式：把三張表接成一張再套，結果一樣。所以 engine 把所有 request 這一步的 token 攤平成一列，一次算完，不需要 padding。</li>
@@ -588,7 +588,7 @@ histogram_quantile(0.99,
             <h3><span class="idea-no">4</span>Request scheduling：prefill-first、decode-first、chunked prefill、PD disaggregation、SJF</h3>
             <div class="prose">
               <p>Continuous batching（第 3 章）讓新的 request 隨時可以加入，scheduler 因此每一步都要回答：這一步要不要放新 request 的 prefill，放多少。「導讀」裡字會停住，就是這個決定造成的。這一章先講為什麼這個決定讓 TTFT 和 TBT（第 2 章）互搶，再看兩條出路各自的代價，最後是等待中的 request 誰先誰後。</p>
-              <p id="i4-1"><b>Step 的時間：由這一步算幾個 token 決定，TTFT 與 TBT 搶同一步。</b>Batch 裡所有 request 共用同一步：這一步算完，每個 decode 中的 request 才各拿到一個 token。一步要多久，看它總共算幾個 token。只有 decode 時，每個 request 1 個 token，一步很短。併進一個 2,048-token 的 prefill，這一步就多算兩千多個 token；prefill 慢在運算能力，token 越多越久。寫過 Node.js 的人看過同一件事：一個 handler 裡做了一段很長的同步運算，event loop 上其他連線全部卡住。Prefill 就是那段長運算。反過來，不把它併進來，字不會停，新的 request 卻要一直等，它的 TTFT 變長。</p>
+              <p id="i4-1"><b>Step 的時間：由這一步算幾個 token 決定，TTFT 與 TBT 搶同一步。</b>Batch 裡所有 request 共用同一步：這一步算完，每個 decode 中的 request 才各拿到一個 token。只有 decode 時，每個 request 1 個 token，時間主要花在讀一遍 weights，一步很短。併進一個 2,048-token 的 prefill，這一步就多算兩千多個 token，瓶頸換成運算能力，token 越多越久。寫過 Node.js 的人看過同一件事：一個 handler 裡做了一段很長的同步運算，event loop 上其他連線全部卡住。Prefill 就是那段長運算。所以<strong>長 prefill 併進正在 decode 的 batch，大家的字會停一下</strong>；先不做這個 prefill，字不會停，新 request 卻要等前面的人做完，TTFT 變長。</p>
               <p id="i4-2"><b>Prefill-first 與 decode-first：各保住 TTFT 或 TBT 其中一個。</b>長 prompt 進來時，最直接的排法有兩種：馬上做它的 prefill，或者等正在 decode 的人做完再做：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -917,7 +917,7 @@ histogram_quantile(0.99,
             <h3><span class="idea-no">5</span>KV cache 的記憶體管理：PagedAttention、copy-on-write、preemption</h3>
             <div class="prose">
               <p>前兩章的 <strong>batch 能開多大，最後看記憶體：每個 request 的 KV cache 各佔一份</strong>。沿用 <a href="l09.html">Inference Basics</a> 的例子：Llama 3.1 70B 跑在 2 張 H200（NVIDIA 的 GPU）上，扣掉 weights 之後剩下約 141 GB 放 KV cache，每個 token 320 KiB，總共放得下約 43 萬個 token（Inference Basics〈<a href="l09.html#i4-3">KV cache 決定 token 預算</a>〉）。這一章看這筆預算怎麼分：先看照上限預留為什麼浪費，再看 paging 怎麼解，最後是 paging 帶來的新問題。</p>
-              <p id="i5-1"><b>Contiguous allocation：照長度上限預留一整塊，大半空著。</b>早期的 engine 把一個 request 的 KV cache 放在一整塊連續的記憶體裡（contiguous allocation），因為 attention 每一步要讀這個 request 全部的 KV，連續的最好處理。但 output 長度事先不知道（第 1 章的第二個性質），這一塊後面又緊接著別人的區塊，不能中途加長，engine 只好照最長的可能來留。這像餐廳不知道每組客人會來幾位，每組都先留一張坐得下上限人數的大桌。以這個 model 為例，它一次最多處理 128K token（prompt 加回答），照這個上限留，一個 request 就要 40 GiB，上面的預算只放得下 3 個 request，不管它們實際多長。空著的部分分成三種。前兩種在區塊裡面。第三種在區塊之間：每個 request 要求的長度上限不同，區塊有大有小，舊的區塊釋放後留下的空洞，新的區塊不一定放得進去：</p>
+              <p id="i5-1"><b>Contiguous allocation：照長度上限預留一整塊，大半空著。</b>早期的 engine 把一個 request 的 KV cache 放在一整塊連續的記憶體裡（contiguous allocation），因為 attention 每一步要讀這個 request 全部的 KV，連續的最好處理。但 output 長度事先不知道（第 1 章的第二個性質），這一塊後面又緊接著別人的區塊，不能中途加長，engine 只好照最長的可能來留。這像餐廳不知道每組客人會來幾位，每組都先留一張坐得下上限人數的大桌。以這個 model 為例，它一次最多處理 128K token（prompt 加回答）。Request 沒有自己設上限時就照這個數字留，一個要 40 GiB（約 43 GB），上面的預算只放得下 3 個。所以<strong>照上限預留時，能同時服務幾個 request 由上限決定，和它們實際多長無關</strong>。空著的位置有三種。前兩種在 request 自己的那一整塊裡面：之後才會用到的（reserved），和回答提早結束、永遠用不到的（internal fragmentation）。第三種在兩塊之間（external fragmentation）：有的 request 自己設了比較短的上限，所以每一塊大小不同，做完的 request 釋放後留下的空洞，新的一塊不一定放得進去：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 250" role="img" aria-label="一條橫的長條，代表放 KV cache 的 GPU 記憶體，由左到右分成幾段。Request A 的連續區塊照長度上限預留：最左邊一小段青色是已經有的 token；接著黃色是 reserved，之後還會產生的 token 要用；再來粉色是 internal fragmentation，回答提早結束，這些位置到最後都用不到。A 的區塊後面是一段灰色的空洞，是 external fragmentation，太小，放不下下一個 request 要的連續區塊。再後面是 request B 的區塊，同樣分成青色的已有 token、黃色的 reserved、粉色的 internal fragmentation。最右邊又是一段灰色空洞。長條下方標出位置：黃色和粉色是區塊裡面空著，灰色是區塊之間用不上。下方一行深紅字：vLLM 的論文量了它之前的系統，放 KV 的記憶體裡真的放著 token 的只有 20% 到 38%。">

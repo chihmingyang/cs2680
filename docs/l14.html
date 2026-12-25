@@ -188,7 +188,7 @@
                   <tr><td>Decode 上限</td><td class="eq">頻寬 ÷ weights 的 bytes</td><td class="eq">4.8 TB/s ÷ 140 GB ≈ 34 token/s</td></tr>
                 </tbody>
               </table></div>
-              <p>這裡的 70B 是取整數（<a href="l09.html">Inference Basics</a> 用精確的 70.6B）。Decode 上限是 batch 1 的理想值，推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉。Batch 變大之後，一份 weights 讀一次給很多個 token 用，讀取的成本由這些 token 分攤，瓶頸慢慢移到算力；那時候這一項收益變小，要看下一節。</p>
+              <p>這裡的 70B 是取整數（<a href="l09.html">Inference Basics</a> 用精確的 70.6B）。Decode 上限是 batch 1 的理想值，推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉。Batch 變大之後，一份 weights 讀一次給很多個 token 用，讀 weights 的時間不變；另外兩件事卻跟著變長：矩陣乘法的運算（下一節），和讀每個 request 自己的 KV cache。Weights 在一步裡佔的比例變小，所以 <strong>batch 越大，weights 減半對 decode 速度的幫助越小</strong>。</p>
               <p id="i1-3"><b>Tensor Core 的 peak：bit 數每減半，矩陣乘法的算力上限加倍。</b>Prefill 一次處理整段 prompt，時間花在矩陣乘法（compute-bound）。Tensor Core 對越窄的數字算得越快。下表的 FP8、FP4 是 8 bit、4 bit 的浮點格式（第 2 章講它們的樣子），bit 數每減半，peak 就是 2 倍：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>GPU</th><th>BF16</th><th>FP8</th><th>FP4</th></tr></thead>
@@ -921,7 +921,7 @@
               </div>
               <figcaption>KL 是 KL divergence：量化前後「下一個 token 的機率分佈」差多少。</figcaption>
             </figure>
-              <p>前兩層是第 3 章的方法在最小化的東西：data-free 的方法看 weight error，calibration 的方法看 layer error。它們數字漂亮，只代表那個方法達成了自己的目標。</p>
+              <p>圖上左邊的兩個，是第 3 章的方法在最小化的東西：data-free 的方法看 weight error，calibration 的方法看 layer error。所以 <strong>weight error、layer error 漂亮，只代表量化方法達成了自己的目標</strong>，不能拿來驗收。</p>
               <p id="i5-2"><b>Perplexity 與 KL divergence：幾分鐘的快篩。</b>Perplexity 量的是：拿一段真實的文字，model 給「實際出現的下一個 token」多高的機率，整段平均之後換算成一個數字，越低越好。量化之後 perplexity 變高多少，就是掉了多少。它的弱點是只看一個平均：有的 token 變準、有的變不準，會互相抵消。KL divergence 直接比量化前後「下一個 token 的整個機率分佈」差多少，0 是完全一樣；<strong>每個 token 的差距都算正的，不會抵消，所以比 perplexity 敏感</strong>。llama.cpp（在個人電腦上跑 model 的開源工具）可以兩個一起量：</p>
               <figure class="file"><figcaption>用 llama.cpp 量 KL divergence（依 llama.cpp 的 perplexity README，2026-12 查；本文沒有實際跑過）</figcaption><pre><code>$ ./build/bin/llama-perplexity -m model-F16.gguf -f wiki.test.raw \
       --kl-divergence-base f16.kld          ← 先跑原本的 model，把每個位置的輸出存成 f16.kld（十幾到幾十 GB）
