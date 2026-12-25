@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225b">
+<link rel="stylesheet" href="styles.css?v=20261225f">
 </head>
 <body>
 <header class="topbar">
@@ -3813,35 +3813,6 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "closed_ok": "常識：時間花在 launch 之間的空檔就用 CUDA Graphs 一次送出，是常識。"
   },
   {
-   "id": "k38d",
-   "ks": "k38",
-   "kind": "choice",
-   "q": "要替一個自訂的 op 寫 kernel：它是規則的運算，目前沒有和前後的運算 fuse 在一起。團隊明年會換下一代 GPU，也在評估另一個廠牌。寫在哪一層最合適？",
-   "choices": [
-    {
-     "t": "layout 與 warp 分工那一層：要幾週，但調好一次，換代、換廠牌都能沿用",
-     "why": "這一層最難搬：要幾週，而且每一代 GPU 都要重做。它是 GEMM 或 attention 要逼近 peak 時才用的。"
-    },
-    {
-     "t": "CUDA C++：全部自己來，但寫法最通用，換代、換廠牌都照樣能跑",
-     "why": "直接寫 CUDA C++ 只留給排序、稀疏矩陣、圖演算法這類不規則的工作。越往下成本越高，也越難搬；能在不同廠牌、不同代的 GPU 上跑的是 tile language 寫的 kernel，一個 op 幾小時。"
-    },
-    {
-     "t": "tile language：一個 op 幾小時，寫好之後換代、換廠牌都還能跑",
-     "ok": true
-    }
-   ],
-   "key": [
-    "越往下控制越多、成本越高，也越難搬：tile language 寫一個 op 幾小時，能在不同廠牌、不同代的 GPU 上跑；layout 與 warp 分工那一層要幾週，每一代 GPU 要重做；直接寫 CUDA C++ 只留給不規則的工作。"
-   ],
-   "covers": [
-    "k38.4",
-    "k38.5",
-    "k38.6"
-   ],
-   "closed_ok": "推理：題幹的規則運算、換代、換廠牌三個條件指向可攜的 tile language。"
-  },
-  {
    "id": "k38e",
    "ks": "k38",
    "kind": "choice",
@@ -3868,6 +3839,90 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     "k38.12"
    ],
    "closed_ok": "常識：新一代才有的指令要改寫或重編才用得上，driver 不會代換。"
+  },
+  {
+   "id": "k38p",
+   "ks": "k38",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "Profile 顯示，六成的 GPU 時間花在團隊自己改過的 attention，沒有現成的 kernel 可以整段換掉。三個做法要多久、能快幾倍，都是照 Hopper 估的。機房的 GPU 是 Ampere、Hopper、Blackwell 各三分之一。只有一個工程師能做。三個月後，哪一個做法每天省下最多 GPU 時間？",
+   "choices": [
+    {
+     "t": "用 Triton 寫一個：兩天，快 2 倍",
+     "ok": true
+    },
+    {
+     "t": "拿 CUTLASS 從頭寫：八週，快 3 倍",
+     "why": "在調過的那一代上，它最快。機房只有一代 GPU、又會用很久時，選它。但 layout 和 warp 分工是照那一代的硬體排的，換一代就要重做；三個月只夠調好一代，整個機房大約省 13%。"
+    },
+    {
+     "t": "拆成幾步接現成的：一天，快 1.5 倍",
+     "why": "每一步都有人替每一代 GPU 調好，一天就接上，三代都能用。這個 op 占的時間不多、不值得花人力時，選它。這裡步和步之間的中間值還是要寫回 HBM，只快 1.5 倍，整個機房大約省 20%。"
+    }
+   ],
+   "key": [
+    "看寫好的 kernel 要跑在幾代 GPU 上。Triton 把 layout 和 warp 分工交給 compiler，寫一次，三代都能跑，整個機房大約省 30%。越往下寫，單一代上可以越快，但每一代都要重做一次。"
+   ],
+   "covers": [
+    "k38.4",
+    "k38.5"
+   ]
+  },
+  {
+   "id": "k38q",
+   "ks": "k38",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "Profile 顯示，六成的 GPU 時間花在團隊自己改過的 attention，沒有現成的 kernel 可以整段換掉。三個做法要多久、能快幾倍，都是照 Hopper 估的。機房的 GPU 全部是 Hopper。只有一個工程師能做。三個月後，哪一個做法每天省下最多 GPU 時間？",
+   "choices": [
+    {
+     "t": "用 Triton 寫一個：兩天，快 2 倍",
+     "why": "兩天就有 2 倍，之後換了 GPU 也還能用。機房裡有好幾代 GPU 時，選它最划算。這裡只有一代，三個月也夠把更快的版本寫完；它停在 2 倍，整個機房大約省 30%。"
+    },
+    {
+     "t": "拿 CUTLASS 從頭寫：八週，快 3 倍",
+     "ok": true
+    },
+    {
+     "t": "拆成幾步接現成的：一天，快 1.5 倍",
+     "why": "每一步都有人替每一代 GPU 調好，一天就接上。這個 op 占的時間不多、不值得花人力時，選它。這裡步和步之間的中間值還是要寫回 HBM，只快 1.5 倍，整個機房大約省 20%。"
+    }
+   ],
+   "key": [
+    "看寫好的 kernel 要跑在幾代 GPU 上。只有一代時，花八週照那一代的硬體調，每一張 GPU 都用得到，整個機房大約省 40%。代價是下次換代要重做。"
+   ],
+   "covers": [
+    "k38.4",
+    "k38.5"
+   ]
+  },
+  {
+   "id": "k38r",
+   "ks": "k38",
+   "kind": "choice",
+   "q": "一個 op 要走訪一張很大的 graph：讀完一個節點，才知道下一個在哪裡，每條路要走幾步也不同。Profile 確認它是瓶頸，也找不到現成的 kernel。用哪一層寫最合適？",
+   "choices": [
+    {
+     "t": "Triton：一次處理一整塊 tile，幾小時寫完",
+     "why": "規則的運算用它最划算：一整塊資料做同一件事，幾小時寫完，換代、換廠牌也還能跑。這個 op 每條路讀的位置和步數都不同，湊不成一塊一塊的 tile。"
+    },
+    {
+     "t": "CUTLASS：自己排 layout 和 warp 分工",
+     "why": "GEMM 或 attention 要逼近 peak 時，才值得花幾週用它。Peak 只有矩陣乘法拿得到；走訪 graph 沒有矩陣乘法，layout 排得再好也用不上。"
+    },
+    {
+     "t": "CUDA C++：每個 thread 做什麼都自己寫",
+     "ok": true
+    }
+   ],
+   "key": [
+    "越往下控制越多，成本也越高，所以看這個 op 需要控制到哪裡。規則的運算用 tile language，GEMM 或 attention 要逼近 peak 才用 CUTLASS；排序、sparse、graph 這類不規則的工作，每個 thread 做的事都不同，才值得直接寫 CUDA C++。"
+   ],
+   "covers": [
+    "k38.4",
+    "k38.6"
+   ],
+   "closed_ok": "推理：每條路讀的位置和步數都不同，只有能控制每個 thread 的那一層適合。"
   },
   {
    "id": "k39a",
@@ -4093,34 +4148,6 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "closed_ok": "常識：8K×8K 的 S 有上百 MB，SM 上的記憶體只有幾百 KB，是常識。"
   },
   {
-   "id": "k42a",
-   "ks": "k42",
-   "kind": "choice",
-   "q": "你把 prefill 的 attention 從標準寫法（三步各一個 kernel）換成 2022 年提出的 FlashAttention。QA 問要不要為這個改動重跑一輪 model 品質的 eval。該怎麼判斷？",
-   "choices": [
-    {
-     "t": "需要重跑：它分塊算 softmax，每一塊得到的機率只是整列的近似值",
-     "why": "分塊算用的是 online softmax，結果和一次算完整列的相同，不是近似。"
-    },
-    {
-     "t": "不必重跑：它算出的結果和標準寫法相同，改的只是資料怎麼搬",
-     "ok": true
-    },
-    {
-     "t": "需要重跑：它為了少搬資料，會略過分數很低、影響不大的 key",
-     "why": "它沒有略過任何 key，每一塊 K、V 都會讀進來算；結果和標準寫法完全相同。"
-    }
-   ],
-   "key": [
-    "FlashAttention 算出完全相同的結果，不是近似，所以不必重新驗證 model 的品質（Dao 等，2022）。"
-   ],
-   "covers": [
-    "k42.5",
-    "k42.6"
-   ],
-   "closed_ok": "常識：FlashAttention 是精確演算法，結果和標準寫法相同，懂的人知道。"
-  },
-  {
    "id": "k42b",
    "ks": "k42",
    "kind": "choice",
@@ -4201,6 +4228,62 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     "k42.3"
    ],
    "closed_ok": "常識：online softmax 邊讀邊維護最大值和指數總和，懂 FlashAttention 的人知道。"
+  },
+  {
+   "id": "k42p",
+   "ks": "k42",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一個服務要讀很長的文件，attention 還是標準寫法，光是這一步一年就花 $60,000 的 GPU。三個改法都試跑過，看不出品質有差。公司規定：改動只要可能影響 model 的品質，上線前就要完整重驗一次，由專家逐份看，一次 $30,000。只能選一個，第一年省最多的是哪一個？",
+   "choices": [
+    {
+     "t": "換成 FlashAttention，這一步快 2 倍",
+     "ok": true
+    },
+    {
+     "t": "每個 token 只看最近 2,000 個，快 4 倍",
+     "why": "它最快，GPU 一年省 $45,000。重驗很便宜時，它省最多。但前面的 token 直接略過，算出來的結果會變，上線前要重驗；扣掉 $30,000，只剩 $15,000。"
+    },
+    {
+     "t": "Attention 改用 FP8 算，這一步快 3 倍",
+     "why": "每個數字少一半 bytes，算得也快，GPU 一年省 $40,000。重驗便宜、又一定要看到很前面的 token 時，選它。但精度變低，品質可能受影響，要重驗；扣掉 $30,000，只剩 $10,000。"
+    }
+   ],
+   "key": [
+    "看改了之後結果會不會變，以及重驗一次要多少錢。FlashAttention 只改資料怎麼搬：每個分數都照算，只是不寫回 HBM，結果和標準寫法相同，不必重驗，$30,000 全部是省下來的。"
+   ],
+   "covers": [
+    "k42.5",
+    "k42.6"
+   ]
+  },
+  {
+   "id": "k42q",
+   "ks": "k42",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一個服務要讀很長的文件，attention 還是標準寫法，光是這一步一年就花 $60,000 的 GPU。三個改法都試跑過，看不出品質有差。公司規定：改動只要可能影響 model 的品質，上線前就要完整重驗一次，由程式自動跑，一次 $300。只能選一個，第一年省最多的是哪一個？",
+   "choices": [
+    {
+     "t": "換成 FlashAttention，這一步快 2 倍",
+     "why": "換上去就開始省，一年省 $30,000。重驗一次很貴時，它省最多。這裡重驗只要 $300，扣掉之後幾乎沒差，另外兩個快得更多，省的也更多。"
+    },
+    {
+     "t": "每個 token 只看最近 2,000 個，快 4 倍",
+     "ok": true
+    },
+    {
+     "t": "Attention 改用 FP8 算，這一步快 3 倍",
+     "why": "每個數字少一半 bytes，算得也快，扣掉重驗還省 $39,700。一定要看到很前面的 token 時，選它。這裡試跑時看不出品質有差，它快 3 倍，還不是省最多的。"
+    }
+   ],
+   "key": [
+    "看改了之後結果會不會變，以及重驗一次要多少錢。FlashAttention 結果相同、不必重驗；重驗只要 $300 時，這個好處不值多少錢，就比誰快。只看最近的 token，要算的分數少很多，扣掉重驗還省 $44,700。"
+   ],
+   "covers": [
+    "k42.5",
+    "k42.6"
+   ]
   },
   {
    "id": "k43a",
@@ -4541,34 +4624,6 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "closed_ok": "常識：CUDA Graph 要求每次 launch 的設定固定，block 數固定才能重播，是常識。"
   },
   {
-   "id": "k48a",
-   "ks": "k48",
-   "kind": "choice",
-   "q": "同一串 kernel，兩種情況：甲的每個 kernel 在 GPU 上跑 5 毫秒，乙的每個 kernel 只跑 5 微秒。Launch 的開銷對哪一個影響大？",
-   "choices": [
-    {
-     "t": "甲：kernel 越大，launch 時要準備的資料越多，每次的開銷也跟著變大",
-     "why": "每次 launch 的開銷是幾微秒的 CPU 與 driver 時間。Kernel 越小，這段空檔占的比例越大；甲跑 5 毫秒，幾微秒看不出來。"
-    },
-    {
-     "t": "乙：launch 也要幾微秒，kernel 跑得比 CPU 送得快，GPU 常在等下一個",
-     "ok": true
-    },
-    {
-     "t": "都很小：launch 是非同步的，CPU 送出去就返回，不會占到 GPU 的時間",
-     "why": "非同步不代表不花時間：每次 launch 還是要幾微秒的 CPU 與 driver 時間。乙的 kernel 也只跑幾微秒，GPU 跑完就在等下一個送到。"
-    }
-   ],
-   "key": [
-    "Decode 一個 token 要跑幾十到上百個小 kernel。Launch 雖然是非同步的，每次還是要幾微秒的 CPU 與 driver 時間；小 kernel 跑得比 CPU 送下一個還快，GPU 跑完就在等（overhead-bound）。Kernel 越小，空檔占的比例越大。"
-   ],
-   "covers": [
-    "k48.1",
-    "k48.2"
-   ],
-   "closed_ok": "推理：固定的 launch 開銷對越短的 kernel 占比越大，從題幹的 5 毫秒與 5 微秒推得出。"
-  },
-  {
    "id": "k48b",
    "ks": "k48",
    "kind": "choice",
@@ -4629,14 +4684,14 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "id": "k48d",
    "ks": "k48",
    "kind": "choice",
-   "q": "一個 1B 的小 model 跑 batch 1 的 decode，serving engine 已經用了 CUDA Graphs，量到只用到 HBM 頻寬的約 50%。這個數字該怎麼讀？",
+   "q": "Decode 一步有上百個小 kernel。Serving engine 已經用 CUDA Graphs 一次送出整串，量到的 HBM 頻寬還是只用了約 50%。這個數字該怎麼讀？",
    "choices": [
     {
      "t": "還有空檔：小 kernel 很多時，整步只 launch 一次的做法用得到更多頻寬",
      "ok": true
     },
     {
-     "t": "已經到頂：batch 1 的 decode 是 memory-bound，頻寬用到一半就是上限",
+     "t": "已經到頂：decode 是 memory-bound，頻寬用到一半就是它的上限",
      "why": "Memory-bound 的上限是把頻寬用滿，不是用一半。同一個量測裡，megakernel 用到 78% 的頻寬，每個使用者的速度約是 SGLang 的 1.5 倍。"
     },
     {
@@ -4645,11 +4700,68 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "Hazy Research 2025 年量 Llama-3.2-1B 的 batch 1 decode：vLLM 和 SGLang 約用到 H100 頻寬的 50%，megakernel（整個 model 的一步只 launch 一次）用到 78%。三種做法一步比一步徹底：CUDA Graph 一次送出整串，PDL 讓相鄰 kernel 頭尾重疊，megakernel 整步只有一次 launch。"
+    "Hazy Research 2025 年在 H100 上量過：vLLM 和 SGLang 約用到頻寬的 50%，megakernel（整個 model 的一步只 launch 一次）用到 78%。三種做法一步比一步徹底：CUDA Graph 一次送出整串，PDL 讓相鄰 kernel 頭尾重疊，megakernel 整步只有一次 launch。"
    ],
    "covers": [
     "k48.3",
     "k48.9",
+    "k48.10"
+   ],
+   "closed_ok": "推理：要分得出 CUDA Graphs 省的是送出 launch 的時間，不是 kernel 之間的空檔。"
+  },
+  {
+   "id": "k48p",
+   "ks": "k48",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "團隊有三個服務，各用一張 GPU，一次處理一個請求，kernel 都由 CPU 一個一個 launch。這個月只能改一個服務，改動是打開 CUDA Graphs，把一步的 launch 一次送出。用在哪一個服務，回應時間縮短的比例最大？",
+   "choices": [
+    {
+     "t": "1B 的 model：讀一句話，寫一千字",
+     "ok": true
+    },
+    {
+     "t": "30B 的 model：讀一句話，寫一千字",
+     "why": "它的層數多，launch 的次數也多，打開之後少了很多次。要省的是搬資料的時間時，先選它。這裡每個 kernel 要讀的 weights 大了好幾倍，跑得比一次 launch 久，下一個早就送到了，空檔只占一點點。"
+    },
+    {
+     "t": "30B 的 model：讀一份長文件，寫一百字",
+     "why": "寫那一百字時，每一步也有上百次 launch，省得到一點。換成算力更強的 GPU 時，先選它。這裡大半時間在讀文件，每個 kernel 一跑就是好幾毫秒，一次 launch 的幾微秒看不出來。"
+    }
+   ],
+   "key": [
+    "看改動省的是哪一段時間。CUDA Graphs 省的是 launch 的空檔：一次幾微秒，和 kernel 多大無關。1B 的 kernel 也只跑幾微秒，跑完就在等 CPU 送下一個，空檔占的比例最大。"
+   ],
+   "covers": [
+    "k48.1",
+    "k48.2"
+   ]
+  },
+  {
+   "id": "k48q",
+   "ks": "k48",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "團隊有三個服務，各用一張 GPU，一次處理一個請求，kernel 都由 CPU 一個一個 launch。這個月只能改一個服務，改動是換成 HBM 頻寬快一倍的 GPU，算力和 CPU 都不變。用在哪一個服務，回應時間縮短的比例最大？",
+   "choices": [
+    {
+     "t": "1B 的 model：讀一句話，寫一千字",
+     "why": "Decode 是 memory-bound，頻寬快一倍，它的 kernel 也會變快。要省的是 launch 的空檔時，先選它。這裡它的 kernel 只跑幾微秒，GPU 常常在等 CPU 送下一個，等的那一段不會跟著縮短。"
+    },
+    {
+     "t": "30B 的 model：讀一句話，寫一千字",
+     "ok": true
+    },
+    {
+     "t": "30B 的 model：讀一份長文件，寫一百字",
+     "why": "寫那一百字時，每一步都在搬資料，會變快。換成算力更強的 GPU 時，先選它。這裡大半時間在讀文件，那一段是 compute-bound，卡在運算，頻寬加倍也快不了多少。"
+    }
+   ],
+   "key": [
+    "看改動省的是哪一段時間。頻寬加倍，省的是搬資料的時間。30B 的 model 每寫一個 token，都要把整份 weights 讀一遍，kernel 之間又幾乎沒有空檔，時間差不多能減半。1B 的 model 有一大段時間在等 launch，HBM 再快也省不到那一段。"
+   ],
+   "covers": [
+    "k48.1",
     "k48.10"
    ]
   },
@@ -5136,34 +5248,6 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "closed_ok": "推理：題幹說輸出幾乎不隨輸入變，不算的 kernel 也會一致，這種比對沒有鑑別力，推得出。"
   },
   {
-   "id": "k55d",
-   "ks": "k55",
-   "kind": "choice",
-   "q": "一個 benchmark 報：某個 agent 有 70% 的題目寫出正確、而且比參考實作快的 kernel。參考實作是一般的 PyTorch 程式：一個 op 一個 kernel，照程式一行一行執行。你的 serving 已經用 torch.compile，正在評估要不要把這批 kernel 合進去。這個 70% 能不能當成「合進去之後會變快的比例」？",
-   "choices": [
-    {
-     "t": "不能：贏過逐行執行的 PyTorch，不代表贏得過編譯之後的版本",
-     "ok": true
-    },
-    {
-     "t": "可以：參考實作和 serving 跑的都是 PyTorch，兩邊比的對象是一致的",
-     "why": "fast_p 比的是 eager PyTorch：一個 op 一個 kernel、照程式一行一行執行，沒經過 torch.compile。你的 serving 跑的是編譯過的版本，要和 torch.compile、cuBLAS 這種同精度的強 baseline 比，才知道合進去會不會變快。"
-    },
-    {
-     "t": "可以：這 70% 的題目已經又對又快，合進去之後至少不會比現在的版本慢",
-     "why": "「現在的版本」是 torch.compile 編譯過的，benchmark 沒有和它比過：它比的是 eager PyTorch。要和 torch.compile、cuBLAS 這種同精度的強 baseline 比，才知道合進去會不會變快。"
-    }
-   ],
-   "key": [
-    "要和同精度的強 baseline 比：torch.compile、cuBLAS，不只和 eager PyTorch 比。fast_p 比的就是 eager PyTorch（一個 op 一個 kernel、照程式一行一行執行，沒經過 torch.compile），贏它不代表贏得過 serving 實際在跑的版本。"
-   ],
-   "covers": [
-    "k55.10",
-    "k55.11"
-   ],
-   "closed_ok": "常識：kernel benchmark 的 baseline 是未編譯的 eager PyTorch，贏它不代表贏得過 tor"
-  },
-  {
    "id": "k55e",
    "ks": "k55",
    "kind": "choice",
@@ -5191,6 +5275,62 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     "k55.13"
    ],
    "closed_ok": "推理：自動檢查只擋已知的手法，倍數合理不代表沒作弊，該讀的是倍數最高的那幾個，推得出。"
+  },
+  {
+   "id": "k55p",
+   "ks": "k55",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "Agent 把一次矩陣乘法和後面一長串逐項運算寫成一個 kernel，共 1.1 兆次浮點運算；這張 GPU 每秒最多做 989 兆次。參考實作是一般的 PyTorch，一個 op 一個 kernel，要 3.0 ms；新 kernel 報出 0.7 ms。換過很多組輸入，輸出都對，合進 serving 之後卻沒有變快；serving 跑的 model 都先編譯過。先查哪一件，最可能找到原因？",
+   "choices": [
+    {
+     "t": "計時是不是太早停，工作其實還沒做完",
+     "ok": true
+    },
+    {
+     "t": "對照是不是太弱，沒用 torch.compile",
+     "why": "參考實作的中間值每次都寫回 HBM，本來就慢，贏過它不算什麼。報出的時間做得到時，先查它。這裡 1.1 兆次運算，用滿算力也要 1.1 ms 左右；換成再強的對照，也解釋不了 0.7 ms 是怎麼來的。"
+    },
+    {
+     "t": "測的運算是不是太小，時間多半花在 launch 上",
+     "why": "參考實作要 launch 很多次，新 kernel 只有一次，少掉的 launch 會算成加速，合進 serving 就不見了。整題只有幾十微秒時，先查它。這裡一次 launch 只要幾微秒，整題卻是毫秒等級，解釋不了這麼大的差距。"
+    }
+   ],
+   "key": [
+    "先拿報出的時間和下限比。1.1 兆次運算，每秒最多 989 兆次，再快也要 1.1 ms 左右；0.7 ms 做不到，一定是量錯了。輸出又都對，最可疑的是停表時工作還沒做完。計時前要同步整個 device，不只主 stream。"
+   ],
+   "covers": [
+    "k55.2",
+    "k55.8"
+   ]
+  },
+  {
+   "id": "k55q",
+   "ks": "k55",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "Agent 把一次矩陣乘法和後面一長串逐項運算寫成一個 kernel，共 1.1 兆次浮點運算；這張 GPU 每秒最多做 989 兆次。參考實作是一般的 PyTorch，一個 op 一個 kernel，要 3.0 ms；新 kernel 報出 1.6 ms。換過很多組輸入，輸出都對，合進 serving 之後卻沒有變快；serving 跑的 model 都先編譯過。先查哪一件，最可能找到原因？",
+   "choices": [
+    {
+     "t": "計時是不是太早停，工作其實還沒做完",
+     "why": "很多假加速就是這樣來的：工作丟到別條 stream，主 stream 一結束就停表。報出的時間短得不可能時，先查它。這裡用滿算力要 1.1 ms 左右，1.6 ms 做得到，光看時間挑不出毛病。"
+    },
+    {
+     "t": "對照是不是太弱，沒用 torch.compile",
+     "ok": true
+    },
+    {
+     "t": "測的運算是不是太小，時間多半花在 launch 上",
+     "why": "參考實作要 launch 很多次，新 kernel 只有一次，少掉的 launch 會算成加速，合進 serving 就不見了。整題只有幾十微秒時，先查它。這裡一次 launch 只要幾微秒，差的 1.4 ms 大多不是它。"
+    }
+   ],
+   "key": [
+    "先拿報出的時間和下限比。1.6 ms 比 1.1 ms 長，做得到，接著看它贏的是誰。Serving 裡的版本先經過 torch.compile，那一長串逐項運算早就合成一個 kernel，中間值不必寫回 HBM，和新 kernel 差不多快。"
+   ],
+   "covers": [
+    "k55.10",
+    "k55.11"
+   ]
   },
   {
    "id": "k56a",
@@ -5278,34 +5418,6 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "closed_ok": "常識：NVLink 規格表的 900 GB/s 是雙向合計，單向 450 GB/s，懂硬體規格的人知道。"
   },
   {
-   "id": "k58b",
-   "ks": "k58",
-   "kind": "choice",
-   "q": "你把 prefill 和 decode 拆到兩台機器，各用適合的 GPU。和拆開之前比，長 prompt 的請求多了一段延遲，prompt 越長越明顯；兩台 GPU 各自做 prefill 和 decode 的速度都和原來一樣。這段延遲最可能花在哪？",
-   "choices": [
-    {
-     "t": "KV cache 的搬運：prefill 算出的整份要經過網卡送過去，prompt 越長搬越久",
-     "ok": true
-    },
-    {
-     "t": "decode 的 attention：前文越長每一步要讀的越多，拆開之後這個成本才顯現",
-     "why": "前文越長 decode 越慢，拆不拆都一樣，而且 decode 的速度沒有變。拆開才多出來的是搬運：prompt 的 KV cache 要整份搬到另一台。32K token 的 Llama 3 70B 約 10.7 GB，走 400 Gb/s 的網卡要 215 ms。"
-    },
-    {
-     "t": "prefill 的排隊：長 prompt 佔住 GPU 的時間比較久，後面的請求被擋在外面等",
-     "why": "Prefill 的速度沒有變，排隊也不是拆開才有的。拆開才多出來的是搬運：prompt 的 KV cache 要整份搬到另一台。32K token 的 Llama 3 70B 約 10.7 GB，走 400 Gb/s 的網卡要 215 ms。"
-    }
-   ],
-   "key": [
-    "Prefill 和 decode 放在不同機器的代價，是 prompt 的 KV cache 要整份搬過去；時間是資料量除以那條線的頻寬。32K token 的 Llama 3 70B 約 10.7 GB：走 NVLink 要 24 ms，走 400 Gb/s 的網卡要 215 ms，慢 9 倍。"
-   ],
-   "covers": [
-    "k58.3",
-    "k58.4"
-   ],
-   "closed_ok": "推理：題幹排除了兩台各自的速度，剩下會跟 prompt 長度變長的只有跨機搬 KV cache，推得出。"
-  },
-  {
    "id": "k58c",
    "ks": "k58",
    "kind": "choice",
@@ -5325,7 +5437,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "走網卡比走 NVLink 慢約 9 倍，所以需要頻繁交換資料的工作（例如 tensor parallelism）通常放在同一個 NVLink 網域裡；一定要跨機器的搬運，就要像第 3 章那樣藏在計算後面。"
+    "資料離 GPU 越遠，頻寬越小：NVLink 比 HBM 少約 10 倍，跨機的 RDMA 又比 NVLink 少約 9 倍。所以需要頻繁交換資料的工作（例如 tensor parallelism），通常放在同一個 NVLink 網域裡。"
    ],
    "covers": [
     "k58.1",
@@ -5334,31 +5446,63 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "closed_ok": "常識：每一層都要交換資料的 tensor parallelism 要留在 NVLink 網域裡、不跨機，是常識。"
   },
   {
-   "id": "k58d",
+   "id": "k58p",
    "ks": "k58",
    "kind": "choice",
-   "q": "規格表上，每張 GPU 配的網卡是 400 Gb/s，NVLink 是 900 GB/s。同事說兩條線在同一個量級，資料放同一台或跨兩台，搬運時間不會差太多。這個判斷對嗎？",
+   "flip": "f5",
+   "q": "Prefill 和 decode 放在兩台 server，各用一張 GPU，model 有 32 層。Prompt 約 8K token，prefill 算 0.3 秒，算出 1 GB 的 KV cache，整份經網卡（每秒 50 GB）送到另一台，decode 才開始。先做哪一個，decode 等搬運的時間最短？",
    "choices": [
     {
-     "t": "對：400 和 900 只差兩倍多，還在同一個量級，兩種放法的搬運時間不會差太多",
-     "why": "400 Gb/s 的單位是 bit，換成 bytes 只有約 50 GB/s。資料離 GPU 越遠頻寬越小：NVLink 比 HBM 少約 10 倍，跨機的 RDMA 又少約 9 倍。"
-    },
-    {
-     "t": "不對：400 Gb/s 的網卡每秒只送約 50 GB，比 NVLink 少一個量級",
+     "t": "Prefill 每算完一層，就先送那一層的 K、V",
      "ok": true
     },
     {
-     "t": "不對：網卡走 RDMA 不必經過 CPU，實際搬起來，比機內的 NVLink 還要快",
-     "why": "方向相反。RDMA 不經過 CPU，但 400 Gb/s 的網卡每張只有約 50 GB/s：NVLink 比 HBM 少約 10 倍，跨機的 RDMA 又少約 9 倍。"
+     "t": "兩張 GPU 放進同一台，改走 NVLink 搬",
+     "why": "NVLink 比網卡快約 9 倍，20 ms 剩下 2 ms 多。每一步都要等對方的資料才能往下算時（例如 tensor parallelism），就該這樣放。這裡 prefill 要算 0.3 秒，比搬運久得多，等的時間還能壓到 1 ms 以下。"
+    },
+    {
+     "t": "K、V 改存成 8 位元，要搬的資料少一半",
+     "why": "要搬的少一半，20 ms 變成 10 ms，也省下 HBM 的空間。HBM 快放不下 KV cache 時，先做它。這裡剩下的 10 ms 還是全部要等，另外也要確認精度變低之後，品質沒有掉。"
     }
    ],
    "key": [
-    "資料離 GPU 越遠，頻寬越小：H200 的 HBM 是 4.8 TB/s，NVLink 約少 10 倍，跨機的 RDMA（400 Gb/s 的網卡）每張只有約 50 GB/s，又少約 9 倍。"
+    "看搬運能不能藏在計算後面。Prefill 要算 0.3 秒，搬運總共只要 20 ms：算完一層送一層，前 31 層都在計算的同時送完，decode 只要等最後一層，不到 1 ms。"
    ],
    "covers": [
-    "k58.1"
+    "k58.1",
+    "k58.3",
+    "k58.4",
+    "k58.5"
+   ]
+  },
+  {
+   "id": "k58q",
+   "ks": "k58",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "Prefill 和 decode 放在兩台 server，各用一張 GPU，model 有 32 層。Prompt 約 32K token，prefill 算 1.2 秒，算出 4 GB 的 KV cache，整份經網卡（每秒 50 GB）送到另一台，decode 才開始。先做哪一個，decode 等搬運的時間最短？",
+   "choices": [
+    {
+     "t": "Prefill 每算完一層，就先送那一層的 K、V",
+     "ok": true
+    },
+    {
+     "t": "兩張 GPU 放進同一台，改走 NVLink 搬",
+     "why": "NVLink 比網卡快約 9 倍，80 ms 剩下 9 ms 左右。每一步都要等對方的資料才能往下算時（例如 tensor parallelism），就該這樣放。這裡 prefill 要算 1.2 秒，比搬運久得多，等的時間還能壓到 3 ms 以下。"
+    },
+    {
+     "t": "K、V 改存成 8 位元，要搬的資料少一半",
+     "why": "要搬的少一半，80 ms 變成 40 ms，也省下 HBM 的空間。HBM 快放不下 KV cache 時，先做它。這裡剩下的 40 ms 還是全部要等，另外也要確認精度變低之後，品質沒有掉。"
+    }
    ],
-   "closed_ok": "刻意的計算題：每個錯的選項各是一種算錯的方式"
+   "key": [
+    "Prompt 長 4 倍，判斷不變。看搬運能不能藏在計算後面：要搬的資料變 4 倍，prefill 也跟著變久，還是比搬運久得多。算完一層送一層，decode 只要等最後一層，約 2.5 ms。"
+   ],
+   "covers": [
+    "k58.4",
+    "k58.5"
+   ],
+   "same": "Prompt 變長，要搬的資料變 4 倍，prefill 也跟著變久。搬運還是藏得進計算裡，要等的仍然只有最後一層。"
   },
   {
    "id": "k59a",
@@ -5520,7 +5664,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
  "moved_from": "l10"
 }
 </script>
-<script src="app.js?v=20261224a"></script>
+<script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
 <script src="calc.js"></script>
 </body>

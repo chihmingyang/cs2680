@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261225f">
 </head>
 <body>
 <header class="topbar">
@@ -1333,34 +1333,6 @@
    "closed_ok": "常識：三種架構名稱本身就在講邊界"
   },
   {
-   "id": "k2b",
-   "ks": "k2",
-   "kind": "choice",
-   "q": "兩個 harness，一個是 modular、memory provider 是跑在 process 內的實作，一個是 microkernel。兩邊的 memory 元件都因為 bug，讓自己所在的 process 當掉。其他元件各會怎樣？",
-   "choices": [
-    {
-     "t": "Modular 其他元件跟著停；microkernel 只少了 memory",
-     "ok": true
-    },
-    {
-     "t": "兩種都只少了 memory：modular 的元件也抽成了可替換的 provider",
-     "why": "可替換不等於隔離。Modular 的元件同在一個 process，process 當掉就一起停；microkernel 的 memory 是獨立部署的服務，掛了只少它。"
-    },
-    {
-     "t": "兩種都整個停下：agent 少了 memory，microkernel 的 runtime 也跑不動",
-     "why": "Microkernel 的 memory 是協定另一邊獨立部署的服務，可以獨立掛掉，其他服務照常在跑。Modular 才會因為同在一個 process 一起停。"
-    }
-   ],
-   "key": [
-    "Modular 的元件都在同一個 process，memory 讓 process 當掉，其他元件一起停。Microkernel 的 memory 在協定的另一邊獨立部署，可以獨立掛掉。"
-   ],
-   "covers": [
-    "k2.4",
-    "k2.6"
-   ],
-   "closed_ok": "常識：同一個 process 當掉一起停"
-  },
-  {
    "id": "k2c",
    "ks": "k2",
    "kind": "choice",
@@ -1386,33 +1358,6 @@
     "k2.5"
    ],
    "closed_ok": "洩漏只在別節（k3d）"
-  },
-  {
-   "id": "k2d",
-   "ks": "k2",
-   "kind": "choice",
-   "q": "一個 modular 的 coding agent 目前用 Docker 跑 model 寫的 code，團隊想改用 Firecracker（AWS 的輕量 microVM）。照 modular 的設計，要改哪裡？",
-   "choices": [
-    {
-     "t": "建構 agent 時指定 sandbox 實作的那一行，agent 的程式碼不動",
-     "ok": true
-    },
-    {
-     "t": "Agent 裡每個呼叫 Docker 的地方，都改成呼叫 Firecracker 的 API",
-     "why": "那是元件直接綁在一起時的改法。Modular 的 agent 透過介面呼叫 sandbox，建構時指定實作，換 Firecracker 只改那一行。"
-    },
-    {
-     "t": "先把 sandbox 拆成獨立的服務，agent 再改用協定去呼叫它",
-     "why": "換實作不必拆成服務，那是 microkernel 的做法。Modular 透過介面抽換實作，改建構 agent 的那一行就好。"
-    }
-   ],
-   "key": [
-    "Modular 的 agent 透過介面呼叫元件，建構 agent 時指定每個介面的實作；把 Docker 換成 Firecracker 只改那一行，agent 的程式碼不動。"
-   ],
-   "covers": [
-    "k2.7"
-   ],
-   "closed_ok": "洩漏只在別節（k3c，考同一件事的兩面）"
   },
   {
    "id": "k2e",
@@ -1469,6 +1414,62 @@
     "k2.9"
    ],
    "closed_ok": "常識：OS 的 microkernel 和 microservices 都是小核心加外部服務"
+  },
+  {
+   "id": "k2p",
+   "ks": "k2",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 coding agent 的元件都在同一個 process 裡，彼此用函式呼叫。搜尋程式碼的元件一天壞好幾次，每次都是丟出一個 exception，任務就停在那裡。備用的那套搜尋從來不壞，但慢十倍，用它的話，一個任務要多等十五分鐘。這個 agent 每天跑上百個任務。要讓任務不再斷掉，付出的代價又最小，選哪一個？",
+   "choices": [
+    {
+     "t": "抽成介面，搜尋一出錯就換備用的那套",
+     "ok": true
+    },
+    {
+     "t": "拆成獨立的服務，呼叫失敗就換備用的那套",
+     "why": "搜尋壞在自己的 process 裡，agent 只會收到一次失敗的呼叫，任務不會斷。元件會把整個 process 弄垮，或要搬到別台機器時，就該拆。這裡只是一個 exception，為了它多養一個服務，還要處理連不上和逾時，代價比較大。"
+    },
+    {
+     "t": "留著函式呼叫，搜尋全部改用備用的那套",
+     "why": "只改一個地方，任務就不會再斷。搜尋用得很少、慢一點沒人在意時，這樣最省事。這裡原本那套大多數時候都是好的，全部換掉，每個任務都要多等十五分鐘。"
+    }
+   ],
+   "key": [
+    "看元件壞掉時，會不會把它所在的 process 一起帶走。這裡 process 還活著，exception 在同一個 process 裡就接得住：介面後面換一套實作頂著，呼叫搜尋的程式碼不用動，只有出錯的那幾次會慢。"
+   ],
+   "covers": [
+    "k2.4",
+    "k2.7"
+   ]
+  },
+  {
+   "id": "k2q",
+   "ks": "k2",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 coding agent 的元件都在同一個 process 裡，彼此用函式呼叫。搜尋程式碼的元件一天壞好幾次，每次都是吃光記憶體，整個 process 被系統砍掉。備用的那套搜尋從來不壞，但慢十倍，用它的話，一個任務要多等十五分鐘。這個 agent 每天跑上百個任務。要讓任務不再斷掉，付出的代價又最小，選哪一個？",
+   "choices": [
+    {
+     "t": "抽成介面，搜尋一出錯就換備用的那套",
+     "why": "抽好之後，換哪一套只要改一行，要臨時改用備用的那套也很快。元件只丟 exception、process 還活著時，它的代價最小。這裡介面的兩邊在同一個 process：process 一被砍，負責換過去的那段程式也跟著沒了。"
+    },
+    {
+     "t": "拆成獨立的服務，呼叫失敗就換備用的那套",
+     "ok": true
+    },
+    {
+     "t": "留著函式呼叫，搜尋全部改用備用的那套",
+     "why": "只改一個地方，任務就不會再斷。搜尋用得很少、慢一點沒人在意時，這樣最省事。這裡每個任務都要多等十五分鐘，每天上百個任務，會一直付下去。"
+    }
+   ],
+   "key": [
+    "看元件壞掉時，會不會把它所在的 process 一起帶走。會，就要隔著協定放到另一個 process：它吃光的是自己那邊的記憶體，agent 只收到一次失敗的呼叫，任務接著做。介面換得了實作，擋不住 process 被砍。"
+   ],
+   "covers": [
+    "k2.4",
+    "k2.6"
+   ]
   },
   {
    "id": "k3a",
@@ -1833,35 +1834,6 @@
    "closed_ok": "常識：prompt injection 能讓 model 照著藏起來的文字做"
   },
   {
-   "id": "k7a",
-   "ks": "k7",
-   "kind": "choice",
-   "q": "照 Managed Agents 的拆法，一個任務跑到一半，harness 所在的機器被雲端收回了。接下來會怎樣？",
-   "choices": [
-    {
-     "t": "開一個新的 harness，讀只追加的 session log，從斷掉的地方接著做",
-     "ok": true
-    },
-    {
-     "t": "任務從頭重跑：做到哪一步記在 harness 的記憶體裡，機器一收回就沒了",
-     "why": "Harness 不存狀態。做到哪一步記在 session：只追加的 event log，放在 harness 和 sandbox 外面，harness 死了 log 還在。"
-    },
-    {
-     "t": "等原本那台機器回來：狀態寫在那台機器的磁碟上，重新開機後讀回來",
-     "why": "狀態不在 harness 那台機器上。Session log 放在 harness 外面，任何一個新開的 harness 都能讀它接著做。"
-    }
-   ],
-   "key": [
-    "Session 是只追加、不修改的 event log，放在 harness 和 sandbox 外面，它們死了 log 還在；harness 不存狀態，掛了就開一個新的，讀 log 接著做。"
-   ],
-   "covers": [
-    "k7.1",
-    "k7.2",
-    "k7.3"
-   ],
-   "closed_ok": "洩漏只在別節（k10c）"
-  },
-  {
    "id": "k7b",
    "ks": "k7",
    "kind": "choice",
@@ -1946,6 +1918,61 @@
     "k7.3"
    ],
    "closed_ok": "推理：stateless 的元件掛了，沒寫出去的狀態就沒了"
+  },
+  {
+   "id": "k7p",
+   "ks": "k7",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一個 agent 會讀外面寄來的 email，再自己寫 code，放進 sandbox 裡跑。Sandbox 裡有一樣怕外洩的東西：一把 API key，code 查訂單系統時要帶著它。團隊最怕 email 裡藏了指令，叫 code 把這樣東西送到外面。只能先做一個，哪一個最擋得住？",
+   "choices": [
+    {
+     "t": "這樣東西改放 sandbox 外，每次要用都經過 proxy",
+     "ok": true
+    },
+    {
+     "t": "Sandbox 的對外連線，只准連到核准的幾個網址",
+     "why": "Code 就算讀到 key，也連不到陌生的網址。東西非放在 sandbox 裡不可時，靠的就是它。但 key 還在 code 讀得到的地方，可以從准許的路出去，例如寫進任務的回覆。"
+    },
+    {
+     "t": "Email 先過濾，疑似藏了指令的不交給 agent 讀",
+     "why": "擋在最前面，常見的寫法多半進不來。藏的指令都是同一種寫法、認得出來時，過濾一次就夠。但寄信的人可以一直換寫法，只要漏掉一封，key 就在 code 讀得到的地方。"
+    }
+   ],
+   "key": [
+    "看 code 需不需要讀到這樣東西的內容。查訂單只需要有人帶著 key 去呼叫，不必是 code：key 放在外面的 vault，由 proxy 取出來代為呼叫。Email 裡的指令就算騙過了 model，sandbox 裡也沒有 key 可以偷。"
+   ],
+   "covers": [
+    "k7.7",
+    "k7.8"
+   ]
+  },
+  {
+   "id": "k7q",
+   "ks": "k7",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一個 agent 會讀外面寄來的 email，再自己寫 code，放進 sandbox 裡跑。Sandbox 裡有一樣怕外洩的東西：一份客戶名單，code 要逐筆讀過才做得出報表。團隊最怕 email 裡藏了指令，叫 code 把這樣東西送到外面。只能先做一個，哪一個最擋得住？",
+   "choices": [
+    {
+     "t": "這樣東西改放 sandbox 外，每次要用都經過 proxy",
+     "why": "名單不整份放在裡面，code 一次只拿得到要的幾筆，拿了多少也有紀錄。Code 只需要有人代為呼叫、不必看到內容時，它擋得最乾淨。這裡每一筆都要讀過，proxy 最後還是得把整份名單交給 code。"
+    },
+    {
+     "t": "Sandbox 的對外連線，只准連到核准的幾個網址",
+     "ok": true
+    },
+    {
+     "t": "Email 先過濾，疑似藏了指令的不交給 agent 讀",
+     "why": "擋在最前面，常見的寫法多半進不來。藏的指令都是同一種寫法、認得出來時，過濾一次就夠。但寄信的人可以一直換寫法，只要漏掉一封，整份名單就送得出去。"
+    }
+   ],
+   "key": [
+    "看 code 需不需要讀到這樣東西的內容。名單非讀不可，就藏不住，只能當作 code 有一天會被騙去送資料，先把送得出去的路關小。API key 移得走，是因為 code 只要呼叫的結果；資料本身移不走。"
+   ],
+   "covers": [
+    "k7.7"
+   ]
   },
   {
    "id": "k8b",
@@ -2061,34 +2088,6 @@
    "closed_ok": "常識：續跑要把狀態放外面；選項已做法與代價交叉搭配"
   },
   {
-   "id": "k10d",
-   "ks": "k10",
-   "kind": "choice",
-   "q": "公司有二十個 agent，各自帶一份同樣的 tool、memory 和 sandbox，維護很累，想讓它們共用。照邊界的三個問題，該怎麼拆、代價是什麼？",
-   "choices": [
-    {
-     "t": "Tool、memory、sandbox 池做成服務；代價是協定與版本，一掛全受影響",
-     "ok": true
-    },
-    {
-     "t": "Tool、memory、sandbox 池做成服務；代價是每一步都要多一次寫入",
-     "why": "每一步多一次寫入是把 session log 拆到 harness 外的代價。做成共用服務，付的是要有協定與版本，而且服務一掛，所有用它的 agent 都受影響。"
-    },
-    {
-     "t": "把 secret 統一放進 vault、由 proxy 代填；代價是多一種故障",
-     "why": "這解決的是不可信的 code 和 secret 隔開，不是多個 agent 共用同一套 tool、memory、sandbox。"
-    }
-   ],
-   "key": [
-    "多個 agent 要共用同一份基礎設施：把 tool、memory、sandbox 池做成服務；代價是要有協定與版本，而且服務一掛，所有用它的 agent 都受影響。"
-   ],
-   "covers": [
-    "k10.8",
-    "k10.9"
-   ],
-   "closed_ok": "常識：共用要做成服務；選項已做法與代價交叉搭配"
-  },
-  {
    "id": "k10e",
    "ks": "k10",
    "kind": "choice",
@@ -2115,6 +2114,62 @@
     "k10.11"
    ],
    "closed_ok": "洩漏只在別節（k1b、k10a 的三個問題）；三題都否是這一節的結論"
+  },
+  {
+   "id": "k10p",
+   "ks": "k10",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "客服部有六個 agent，程式放在同一個 repo、一起上線。它們各自帶一份同樣的 memory 元件（記下客戶說過的事），資料也各存各的。最近的困擾是：每修一個 bug 都要改六個地方，常常漏改。先求解決這個困擾，再求之後要維護的東西少，選哪一個？",
+   "choices": [
+    {
+     "t": "做成一個獨立的服務，六個 agent 都呼叫它",
+     "why": "改一次，六個 agent 同時生效，不會漏。六個 agent 要讀寫同一份資料時，就該這樣做。這裡資料各存各的就好，為了少改五個地方，卻多養一個服務：要顧協定和版本，它一掛，六個 agent 都受影響。"
+    },
+    {
+     "t": "做成一個共用的套件，六個 agent 都裝最新版",
+     "ok": true
+    },
+    {
+     "t": "照舊各帶一份，每晚把程式和資料都同步成一樣",
+     "why": "漏改的，隔天就補上，六個 agent 都不用動。沒辦法改它們載入元件的方式時，可以先這樣撐著。但六份還在，同步的程式也要有人顧；有人直接改了其中一份，晚上就被蓋掉。"
+    }
+   ],
+   "key": [
+    "看六個 agent 要共用的是同一份程式碼，還是同一份正在用的資料。程式碼一樣，做成套件就只要改一個地方，呼叫仍是自己 process 裡的函式呼叫。有六個 agent，不等於要拆成服務。"
+   ],
+   "covers": [
+    "k10.1",
+    "k10.9"
+   ]
+  },
+  {
+   "id": "k10q",
+   "ks": "k10",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "客服部有六個 agent，程式放在同一個 repo、一起上線。它們各自帶一份同樣的 memory 元件（記下客戶說過的事），資料也各存各的。最近的困擾是：客戶跟一個 agent 說過的事，當場轉到另一個 agent，又要重講一次。先求解決這個困擾，再求之後要維護的東西少，選哪一個？",
+   "choices": [
+    {
+     "t": "做成一個獨立的服務，六個 agent 都呼叫它",
+     "ok": true
+    },
+    {
+     "t": "做成一個共用的套件，六個 agent 都裝最新版",
+     "why": "六個 agent 用同一版程式，記法一致，bug 也只要修一次。困擾是改六個地方會漏時，它最省。但各裝一份，資料還是各存各的，另一個 agent 照樣查不到客戶剛說過的事。"
+    },
+    {
+     "t": "照舊各帶一份，每晚把程式和資料都同步成一樣",
+     "why": "隔天，六個 agent 就都知道了。晚一天知道也沒關係時，它最省事。這裡客戶當場就被轉過去，等不到晚上；兩邊同一天都記了同一位客戶時，還要決定聽誰的。"
+    }
+   ],
+   "key": [
+    "看六個 agent 要共用的是同一份程式碼，還是同一份正在用的資料。要當場讀到同一份資料，就做成服務。代價是要有協定與版本，而且它一掛，六個 agent 都受影響；這裡值得付。"
+   ],
+   "covers": [
+    "k10.8",
+    "k10.9"
+   ]
   },
   {
    "id": "k11a",
@@ -2282,7 +2337,7 @@
  ]
 }
 </script>
-<script src="app.js?v=20261224a"></script>
+<script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
 </body>
 </html>

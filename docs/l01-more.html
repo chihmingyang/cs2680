@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225b">
+<link rel="stylesheet" href="styles.css?v=20261225f">
 </head>
 <body>
 <header class="topbar">
@@ -1525,60 +1525,6 @@ def test_model_properties():
    "closed_ok": "常識：Prefill 平行算、受算力限制，decode 受記憶體頻寬限制，是 LLM serving 的常識。"
   },
   {
-   "id": "k21b",
-   "ks": "k21",
-   "kind": "choice",
-   "q": "團隊想讓很長的回答出字更快，有人提議換成算力更高、但記憶體頻寬差不多的 GPU。效果會怎樣？",
-   "choices": [
-    {
-     "t": "明顯：decode 的每一步都在做運算，算力加倍，出字的速度就跟著加倍",
-     "why": "Decode 每一步只算一個 token，運算單元大多在等資料。卡住它的是把全部 weights 和 KV cache 再讀一遍的記憶體頻寬。"
-    },
-    {
-     "t": "有限：decode 每一步要重讀全部 weights 和 KV cache，卡在記憶體頻寬",
-     "ok": true
-    },
-    {
-     "t": "明顯：算力比較高的 GPU，decode 的每一步可以一次生成好幾個 token",
-     "why": "Decode 一次生成一個 token，算力再高也一樣。每生成一個都要把全部 weights 和 KV cache 再讀一遍，瓶頸在記憶體頻寬。"
-    }
-   ],
-   "key": [
-    "Decode 一次生成一個 token，每生成一個都要把全部 weights 和前面所有 token 的中間結果再讀一遍，卻只算一個 token，所以瓶頸在記憶體頻寬，運算單元大多在等資料。"
-   ],
-   "covers": [
-    "k21.3"
-   ],
-   "closed_ok": "只在別節洩漏（第一輪閉卷，來源 k22b）：k22b 的題幹寫了「一步 decode 的時間約是 (W + n × K) ÷ B，B 是記憶體頻寬」，直接說出 decode 卡在記憶體頻寬。 讀者是一節一節做小測。"
-  },
-  {
-   "id": "k21c",
-   "ks": "k21",
-   "kind": "choice",
-   "q": "兩個使用者的抱怨：甲說貼了長文件之後，要等很久才出第一個字；乙說回答很長的時候，字出得很慢。各對應請求的哪一段？",
-   "choices": [
-    {
-     "t": "甲是 decode，量的是 TTFT；乙是 prefill，量的是 TPOT",
-     "why": "反了。Prefill 先讀完輸入，決定第一個 token 多快出來（TTFT）；decode 一個一個生成，決定之後每個 token 的間隔（TPOT）。"
-    },
-    {
-     "t": "兩個都是 decode：出字的快慢，只看生成 token 的那一段",
-     "why": "第一個字出來之前，要先做完 prefill。甲等的是 prefill（TTFT），乙等的才是 decode（TPOT）。"
-    },
-    {
-     "t": "甲是 prefill，量的是 TTFT；乙是 decode，量的是 TPOT",
-     "ok": true
-    }
-   ],
-   "key": [
-    "Prefill 決定 TTFT，decode 決定 TPOT：兩段的瓶頸不同，也對應兩個使用者感受得到的指標。"
-   ],
-   "covers": [
-    "k21.4"
-   ],
-   "closed_ok": "常識：TTFT 對 prefill、TPOT 對 decode，是 serving 指標的常識。"
-  },
-  {
    "id": "k21d",
    "ks": "k21",
    "kind": "choice",
@@ -1604,6 +1550,64 @@ def test_model_properties():
     "k21.6"
    ],
    "closed_ok": "只在別節洩漏（第一輪閉卷，來源 k19c）：k19c 的題幹寫了「處理時間可以預測」這個假設被打破，它的選項 A 寫了 scheduler 不能先估時間再排。 讀者是一節一節做小測。"
+  },
+  {
+   "id": "k21p",
+   "ks": "k21",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個自架的 8B model 讀合約，一份約 100K token，每次寫出約 2,000 token 的摘要。量到的時間：第一個 token 等 3 秒（TTFT），之後每 10 毫秒出一個 token（TPOT）。一次只跑一個請求，不用排隊。哪一個改動，能讓整份回答最早寫完？",
+   "choices": [
+    {
+     "t": "換成記憶體頻寬兩倍的 GPU，算力不變",
+     "ok": true
+    },
+    {
+     "t": "換成算力兩倍的 GPU，記憶體頻寬不變",
+     "why": "第一個 token 會早約 1.5 秒出來，使用者感覺得到。回答很短、時間幾乎都花在等第一個 token 時，先換算力。這裡等第一個 token 只佔 3 秒；後面 2,000 個 token 各 10 毫秒，加起來 20 秒，算力加倍幫不到那一段。"
+    },
+    {
+     "t": "GPU 不換，刪掉合約裡用不到的附件，約兩成",
+     "why": "要讀的變少，第一個 token 早一點出來，之後每一步要重讀的 KV cache 也小一點，兩段都省。用不到的附件佔了大半份合約時，先刪它最划算。這裡只少兩成，全部 23 秒大約省 2 到 3 秒。"
+    }
+   ],
+   "key": [
+    "看時間花在第一個 token 之前還是之後。一步 decode 只要 10 毫秒，但 2,000 步加起來是 20 秒，遠多於 prefill 的 3 秒。Decode 每一步都要把 weights 和 KV cache 重讀一遍，卡在記憶體頻寬。"
+   ],
+   "covers": [
+    "k21.1",
+    "k21.3",
+    "k21.4"
+   ]
+  },
+  {
+   "id": "k21q",
+   "ks": "k21",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個自架的 8B model 讀合約，一份約 100K token，每次只回約 100 token：違約金多少、寫在第幾條。量到的時間：第一個 token 等 3 秒（TTFT），之後每 10 毫秒出一個 token（TPOT）。一次只跑一個請求，不用排隊。哪一個改動，能讓整份回答最早寫完？",
+   "choices": [
+    {
+     "t": "換成記憶體頻寬兩倍的 GPU，算力不變",
+     "why": "每個 token 的間隔會從 10 毫秒縮到約 5 毫秒，回答有幾千個 token 時省最多。這裡只出 100 個 token，那一段一共才 1 秒，減半也只省半秒。"
+    },
+    {
+     "t": "換成算力兩倍的 GPU，記憶體頻寬不變",
+     "ok": true
+    },
+    {
+     "t": "GPU 不換，刪掉合約裡用不到的附件，約兩成",
+     "why": "要讀的少兩成，等第一個 token 的 3 秒大約少 0.6 秒，也不必買新的 GPU。用不到的附件佔了大半份合約時，先刪它最划算。這裡刪完還有八成要讀，3 秒裡大部分還在。"
+    }
+   ],
+   "key": [
+    "看時間花在第一個 token 之前還是之後。只出 100 個 token，decode 一共 1 秒；全部 4 秒裡有 3 秒在 prefill。Prefill 是所有 token 同時算，卡在算力，算力加倍大約省一半。"
+   ],
+   "covers": [
+    "k21.1",
+    "k21.2",
+    "k21.4"
+   ]
   },
   {
    "id": "k22a",
@@ -1777,7 +1781,7 @@ def test_model_properties():
    "choices": [
     {
      "t": "多付一份 weights 的記憶體；model 很大的流量，拆了不划算",
-     "why": "正文講的代價不是這個。多出來的是把 KV cache 從 prefill 的機器搬到 decode 的機器的時間，所以 prefill 不重的流量拆了不划算。"
+     "why": "拆開後兩邊各要放一份 weights；原本一台就夠、為了拆才多買一台時，這確實是多付的。但本來就有好幾台時，每台各有一份，拆不拆都一樣多。而且它是一台機器付一次，請求長或短都不變，分不出哪一種流量不划算。"
     },
     {
      "t": "多付一次 prefill 的算力；輸出很長的流量，拆了不划算",
@@ -1852,33 +1856,6 @@ def test_model_properties():
    "closed_ok": "常識：KV cache 存每個 token 在每一層的 key 與 value，是 transformer 推論的基本定義。"
   },
   {
-   "id": "k25b",
-   "ks": "k25",
-   "kind": "choice",
-   "q": "新版 model 的層數和 head 維度都不變，只把 KV head 數從 8 降到 4。同樣長度的 context，KV cache 怎麼變？",
-   "choices": [
-    {
-     "t": "不變：KV cache 的大小只看 context 有幾個 token",
-     "why": "還要乘上每個 token 的大小，而它和 KV head 數成正比：2 × 層數 × KV head 數 × head 維度 × byte 數。KV head 數減半，就減半。"
-    },
-    {
-     "t": "剩一半：每個 token 的大小和 KV head 數成正比",
-     "ok": true
-    },
-    {
-     "t": "剩四分之一：key 和 value 兩份各自都少掉了一半",
-     "why": "Key 和 value 兩份已經算在式子的那個 2 裡。KV head 數只乘一次，從 8 降到 4 是剩一半。"
-    }
-   ],
-   "key": [
-    "每個 token 的 KV cache = 2 × 層數 × KV head 數 × head 維度 × byte 數：32 層、8 個 KV head、head 維度 128、2 byte 是 128 KiB。KV head 數減半，每個 token 的 KV cache 就減半。"
-   ],
-   "covers": [
-    "k25.5"
-   ],
-   "closed_ok": "推理：要知道每個 token 的 KV cache 和 KV head 數成正比才答得出；兩個錯的選項各是一種誤解（只看 context 長度、key 和 value 各少一半）"
-  },
-  {
    "id": "k25c",
    "ks": "k25",
    "kind": "choice",
@@ -1923,7 +1900,7 @@ def test_model_properties():
     },
     {
      "t": "這些閒著的 KV cache，要不要改用低精度重算",
-     "why": "正文沒有這條路。等 tool 的 agent 也佔著 GPU 的空間，所以首要的決定是 KV cache 放哪裡、留多久。"
+     "why": "降低精度可以讓 KV cache 變小，但不管大小，它都還是佔著 GPU 的空間。Agent 在等 tool、沒有生成時也一樣，所以先要決定的是放哪裡、留多久。"
     }
    ],
    "key": [
@@ -1932,6 +1909,63 @@ def test_model_properties():
    "covers": [
     "k25.10"
    ]
+  },
+  {
+   "id": "k25p",
+   "ks": "k25",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一張 96 GB 的 GPU 跑一個 8B 的 model，weights 是 16 GB，記憶體已經放滿。每個 session 的 context 約 50K token，各存一份約 6.6 GB 的 KV cache，開頭三成是每個 session 都相同的 system prompt。三個做法的回答品質都夠用，哪一個能讓同時放得下的 session 增加最多？",
+   "choices": [
+    {
+     "t": "把 weights 從每個參數 2 byte 壓成 1 byte",
+     "why": "一次就空出 8 GB，比一整份 KV cache 還大。GPU 比較小、weights 佔掉大半時，先壓它最有效。這裡 weights 全部 session 共用一份，只佔 96 GB 裡的 16 GB；多出來的 8 GB 大約只多放 1 個 session。"
+    },
+    {
+     "t": "換成 KV head 數減半、其他規格相同的 model",
+     "ok": true
+    },
+    {
+     "t": "讓開頭相同的那三成 KV cache 共用同一份",
+     "why": "相同的部分不必每個 session 各存一份，大約能從 12 個變成 17 個。相同的部分超過 context 的一半時（例如大家都在問同一份長文件），它會贏。這裡相同的只有三成，另外七成還是各存一份。"
+    }
+   ],
+   "key": [
+    "看 GPU memory 大半被誰佔著。Weights 只有一份，剩下的 80 GB 都是 KV cache，每個 session 一份。KV cache 的大小和 KV head 數成正比：減半之後，每份從 6.6 GB 變成 3.3 GB，放得下的大約從 12 個變成 24 個。"
+   ],
+   "covers": [
+    "k25.5",
+    "k25.8"
+   ]
+  },
+  {
+   "id": "k25q",
+   "ks": "k25",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一張 96 GB 的 GPU 跑一個 8B 的 model，weights 是 16 GB，記憶體已經放滿。每個 session 的 context 約 5K token，各存一份約 0.66 GB 的 KV cache，開頭三成是每個 session 都相同的 system prompt。三個做法的回答品質都夠用，哪一個能讓同時放得下的 session 增加最多？",
+   "choices": [
+    {
+     "t": "把 weights 從每個參數 2 byte 壓成 1 byte",
+     "why": "Weights 是一份 KV cache 的二十幾倍，看起來先壓它才對；GPU 比較小、weights 佔掉大半時，也真的該先壓它。這裡放滿時大約有 120 個 session，它們的 KV cache 加起來是 80 GB；weights 省下 8 GB，只多放一成。"
+    },
+    {
+     "t": "換成 KV head 數減半、其他規格相同的 model",
+     "ok": true
+    },
+    {
+     "t": "讓開頭相同的那三成 KV cache 共用同一份",
+     "why": "相同的部分不必每個 session 各存一份，大約能從 120 個變成 170 個。相同的部分超過 context 的一半時（例如大家都在問同一份長文件），它會贏。這裡相同的只有三成，另外七成還是各存一份。"
+    }
+   ],
+   "key": [
+    "Context 從 50K 變成 5K，判斷不變：每份 KV cache 小了十倍，放得下的 session 也多了十倍，80 GB 一樣被 KV cache 佔滿。要看的是記憶體大半被誰佔著，只拿一份 KV cache 和 weights 比大小看不出來。KV head 數減半，大約從 120 個變成 240 個。"
+   ],
+   "covers": [
+    "k25.5",
+    "k25.8"
+   ],
+   "same": "每份 KV cache 變小，放得下的份數就變多，weights 以外的 80 GB 一樣被 KV cache 佔滿；weights 還是只有一份。"
   },
   {
    "id": "k27a",
@@ -2087,7 +2121,7 @@ def test_model_properties():
     },
     {
      "t": "GPU memory 用滿之後會自動降低運算頻率，所有 request 的 decode 一起變慢",
-     "why": "正文沒有這個機制。原因是擠出去的 KV cache 要重新 prefill，多出來的 prefill 又拖慢正在 decode 的請求。"
+     "why": "Memory 用滿不會讓晶片降頻，而且降頻也解釋不了命中率為什麼跟著掉。擠出去的 KV cache 要重新 prefill，多出來的 prefill 又拖慢正在 decode 的請求，兩個才會一起掉。"
     }
    ],
    "key": [
@@ -2137,11 +2171,11 @@ def test_model_properties():
     },
     {
      "t": "容量要夠：SSD 要比 GPU memory 大十倍",
-     "why": "正文沒有訂容量的門檻。前提是頻寬夠：Mooncake 在低於 100 Gbps 時效能明顯變差，搬回來不夠快，存著就不划算。"
+     "why": "容量大，只是放得下比較多。放得再多，要用時搬回來比重算還慢，就不划算；Mooncake 在低於 100 Gbps 時效能明顯變差。"
     },
     {
      "t": "Model 要小：KV cache 要整份放得進 CPU",
-     "why": "正文沒有這個條件。前提是頻寬夠：搬回來不夠快，存著就不划算。"
+     "why": "CPU memory 放不下的，還可以往 SSD 放，不必整份擠進 CPU。要看的是頻寬：搬回來不夠快，存著就不划算。"
     }
    ],
    "key": [
@@ -2197,7 +2231,7 @@ def test_model_properties():
     },
     {
      "t": "Prompt 很長的時候：前文帶來的誤差會被 attention 放大很多倍",
-     "why": "正文沒有這個機制。關鍵是前兩名的 logit 很接近：尾數的差異就夠讓最高分換人，之後每一步的 context 都不同。"
+     "why": "Prompt 再長，只要第一名領先得夠多，尾數差一點也換不了人，輸出就一樣。前兩名的 logit 很接近時，尾數的差異才夠讓最高分換人，之後每一步的 context 都不同。"
     }
    ],
    "key": [
@@ -2266,7 +2300,7 @@ def test_model_properties():
    "id": "k33a",
    "ks": "k33",
    "kind": "choice",
-   "q": "LLM 功能的測試用字串比對，結果時好時壞，團隊養成了「失敗就重跑」的習慣。最大的代價是什麼？",
+   "q": "一個 LLM 功能的測試時好時壞，團隊養成了「失敗就重跑」的習慣。最大的代價是什麼？",
    "choices": [
     {
      "t": "每次合併都要多等幾分鐘，CI 的時間變長",
@@ -2282,67 +2316,12 @@ def test_model_properties():
     }
    ],
    "key": [
-    "LLM 功能不保證同樣的輸入得到同樣的輸出，字串比對的測試時好時壞；團隊習慣「失敗就重跑」之後，真正的退步也跟著漏掉。"
+    "習慣「失敗就重跑」之後，測試失敗不再代表有東西壞了，真正的退步也跟著漏掉。"
    ],
    "covers": [
     "k33.1"
    ],
    "closed_ok": "常識：Flaky test 養成重跑的習慣會蓋掉真的 regression，是測試的常識。"
-  },
-  {
-   "id": "k33b",
-   "ks": "k33",
-   "kind": "choice",
-   "q": "一個功能把 model 回覆的 JSON parse 成 ticket。測試 parse 和欄位對應這段程式的時候，model 的回覆該從哪裡來？",
-   "choices": [
-    {
-     "t": "每次都真的呼叫 model：用最新的回覆，才測得到 model 改版後的格式",
-     "why": "真的呼叫 model，輸出每次可能不同，這段程式的測試就會時好時壞。Parse 是確定性的程式：錄下回覆重播，必須 100% 通過。"
-    },
-    {
-     "t": "手寫幾筆理想的回覆：格式最乾淨，測試才不會被 model 的雜訊干擾",
-     "why": "正文的做法是錄下 model 真的回過的回覆（record/replay），測的才是程式遇到真實輸出時的行為。"
-    },
-    {
-     "t": "用之前錄下的回覆來重播：這段程式是確定性的，必須 100% 通過",
-     "ok": true
-    }
-   ],
-   "key": [
-    "把會變和不會變的分開測。第一層測 harness 的程式：錄下 model 的回覆，用 record/replay 跑一般的 unit test，不呼叫 model，必須 100% 通過，失敗就是程式的錯。"
-   ],
-   "covers": [
-    "k33.3",
-    "k33.4"
-   ],
-   "closed_ok": "常識：確定性的程式用錄下的真實回覆重播來測、要全過，是測試的常識（第二輪閉卷）"
-  },
-  {
-   "id": "k33c",
-   "ks": "k33",
-   "kind": "choice",
-   "q": "真的呼叫 model 的那一層測試，同一題會跑很多次。每一次跑完，要拿輸出的什麼來判定這一次過不過？",
-   "choices": [
-    {
-     "t": "輸出的字串：和之前錄下的回覆逐字相同，才算過",
-     "why": "Model 的輸出每次可能不同，比對字串會一直誤報。這一層檢查的是輸出的性質，不比對字串。"
-    },
-    {
-     "t": "輸出的性質：例如欄位的值合不合法、步驟在不在",
-     "ok": true
-    },
-    {
-     "t": "輸出的長度：和之前錄下的回覆差不多長，才算過",
-     "why": "長度說明不了對不對。這一層檢查的是輸出的性質（例如 severity 是不是合法的值、有沒有步驟）。"
-    }
-   ],
-   "key": [
-    "第二層測 model 的行為：真的呼叫 model，同一題跑多次，檢查輸出的性質、不比對字串，看通過率；低於基準線才算退步，門檻依自己的基準線定。"
-   ],
-   "covers": [
-    "k33.6"
-   ],
-   "closed_ok": "常識：model 的輸出每次字面不同，只能檢查輸出該滿足的性質，是 LLM 測試的常識；C（比長度）一眼可刪（第二輪閉卷）"
   },
   {
    "id": "k33d",
@@ -2405,7 +2384,7 @@ def test_model_properties():
    "choices": [
     {
      "t": "Agent 用的 model 通常比較小，輸出的 token 隨機性也就比較大",
-     "why": "正文沒有這樣說。理由是 agent 的輸出會變成動作：一個 token 不同，就可能換掉整個 tool call。"
+     "why": "換成小的 model，錯得比較多，確實更該多跑幾次看通過率。但那是 model 的差別：同一個 model 拿來問答和拿來當 agent，每個 token 的隨機性一樣大，agent 還是更需要多跑幾次。"
     },
     {
      "t": "Agent 的輸出比較短，只看一次 run 的結果特別容易看走眼",
@@ -2423,6 +2402,63 @@ def test_model_properties():
     "k33.11"
    ],
    "closed_ok": "常識：Agent 是多步的，一個 token 不同就可能換掉 tool call、整條軌跡分岔，是懂 agent 評估的人的常識。"
+  },
+  {
+   "id": "k33p",
+   "ks": "k33",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一個功能請 model 把 bug 描述寫成 JSON，程式再填成 ticket：severity 是 high、medium、low 三選一，步驟是一段文字。每次合併前跑測試，檢查填好的 ticket。測試重播一份錄下的 model 回覆，不呼叫 model。第一要求是沒填錯時測試不能失敗，其次是填錯時盡量抓得到。怎麼判過不過最合適？",
+   "choices": [
+    {
+     "t": "每個欄位都和人工確認過的那一份完全相同，才算過",
+     "ok": true
+    },
+    {
+     "t": "severity 是合法的值、步驟不是空的，就算過",
+     "why": "不管文字怎麼換句話說，它都不會誤報；每次輸出都不一樣時，這樣判最穩。這裡輸入是同一份回覆，程式沒壞，填出來的就不會變。程式把 high 填成 low，值一樣合法，這個判法會放過。"
+    },
+    {
+     "t": "和人工確認過的那一份有九成的字相同，就算過",
+     "why": "整段步驟漏掉這種大錯，它抓得到。輸出每次只差空白或標點時，用它很省事。這裡輸入是同一份回覆，沒有小差異要容忍；severity 填錯只差一個字，九成的門檻會放過。"
+    }
+   ],
+   "key": [
+    "看被測的這一段，同樣的輸入會不會得到同樣的輸出。重播同一份回覆時，測到的只有程式，它是確定性的：有一個欄位不同，就是程式的錯。所以這一層可以要求完全相同、每次都過。"
+   ],
+   "covers": [
+    "k33.3",
+    "k33.4"
+   ]
+  },
+  {
+   "id": "k33q",
+   "ks": "k33",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一個功能請 model 把 bug 描述寫成 JSON，程式再填成 ticket：severity 是 high、medium、low 三選一，步驟是一段文字。每次合併前跑測試，檢查填好的 ticket。測試每次都真的呼叫 model，拿新的回覆。第一要求是沒填錯時測試不能失敗，其次是填錯時盡量抓得到。怎麼判過不過最合適？",
+   "choices": [
+    {
+     "t": "每個欄位都和人工確認過的那一份完全相同，才算過",
+     "why": "填錯一個欄位都逃不過，抓得最多；同樣的輸入一定得到同樣的輸出時，就該這樣判。這裡步驟每次重寫，換個說法就失敗，內容卻沒有錯。大家習慣重跑之後，真正的退步也會跟著漏掉。"
+    },
+    {
+     "t": "severity 是合法的值、步驟不是空的，就算過",
+     "ok": true
+    },
+    {
+     "t": "和人工確認過的那一份有九成的字相同，就算過",
+     "why": "比要求完全相同寬鬆，改一兩個字還是會過；輸出每次只差空白或標點時，用它很省事。這裡步驟是 model 每次重寫的一段文字，換個說法就可能掉到九成以下；severity 填錯只差一個字，反而過得了。"
+    }
+   ],
+   "key": [
+    "看被測的這一段，同樣的輸入會不會得到同樣的輸出。真的呼叫 model，每次的寫法都可能不同，穩定要求得到的，是每次都該成立的性質。Model 偶爾還是會有一次不合格，所以同一題要跑多次、看通過率。"
+   ],
+   "covers": [
+    "k33.1",
+    "k33.3",
+    "k33.6"
+   ]
   },
   {
    "id": "k34a",
@@ -2488,7 +2524,7 @@ def test_model_properties():
    "choices": [
     {
      "t": "訓練靠同時多跑一份備援的 job；serving 靠把每個請求都送兩次",
-     "why": "正文講的不是加倍。故障是常態：訓練要靠 checkpoint（定期存下進度）和快速重啟，serving 要能把請求搬走。"
+     "why": "多跑一份撐得過故障，但上萬張 GPU 要再多一倍，太貴。訓練靠 checkpoint（定期存下進度）和快速重啟，只損失最後一小段；serving 把請求搬走，就能接著做。"
     },
     {
      "t": "訓練靠 checkpoint 和快速重啟；serving 要能把請求搬到別處",
@@ -2563,59 +2599,86 @@ def test_model_properties():
    ]
   },
   {
-   "id": "k35d",
+   "id": "k35r",
    "ks": "k35",
    "kind": "choice",
-   "q": "一個 60 圈的 agent run 在第 45 圈出錯。每一圈都存了 checkpoint，接下來可以怎麼做？",
+   "q": "一個 60 圈的 agent run，在第 45 圈呼叫 tool 失敗，訊息是「權限不足」。Harness 已經自動重試 3 次，每次都一樣。每一圈都存了 checkpoint。接下來怎麼做最省？",
    "choices": [
     {
-     "t": "回到 run 的開頭重跑；checkpoint 是留著事後比對哪一圈出了錯",
-     "why": "Checkpoint 存的是進度，不只是紀錄。出錯時可以從上一圈接著做，不必把前面幾十圈重跑一次。"
+     "t": "把每次重試之間的等待拉長，再試 3 次",
+     "why": "對方一時忙不過來（逾時、限流）時，等久一點再試常常就通了。權限不足等再久也一樣；每試一次，失敗的訊息又留在 context 裡，下一次呼叫 model 更貴。"
     },
     {
-     "t": "跳過第 45 圈繼續往下做；等整個 run 跑完，再回頭補上這一圈",
-     "why": "後面的步驟要用這一圈的結果，跳不過去。Checkpoint 換到的是從上一圈接著做，不必重跑前面幾十圈。"
-    },
-    {
-     "t": "從上一圈的狀態接著做；不必把前面已經做完的幾十圈重跑一次",
-     "ok": true
-    }
-   ],
-   "key": [
-    "長的 run 要用分散式系統的老方法。每一圈存 checkpoint：出錯時從上一圈接著做，不必把前面幾十圈重跑一次。"
-   ],
-   "covers": [
-    "k35.7"
-   ],
-   "closed_ok": "常識：checkpoint 的用途就是從最近的好狀態接著做，是常識；跳過出錯的那一圈顯然不行（第二輪閉卷）"
-  },
-  {
-   "id": "k35e",
-   "ks": "k35",
-   "kind": "choice",
-   "q": "Harness 要替「送出付款」這個 tool 加上失敗自動重試。哪一組條件缺一不可？",
-   "choices": [
-    {
-     "t": "這個 tool 夠快，而且兩次重試之間有等待",
-     "why": "快慢和等待解決不了重複扣款，也擋不住重試不會好的錯誤。要的是冪等（重做一次結果不變），以及重試上限。"
-    },
-    {
-     "t": "這個 tool 是冪等的，而且重試的次數有上限",
+     "t": "開好權限之後，從第 45 圈接著往下做",
      "ok": true
     },
     {
-     "t": "這個 tool 有 log，而且每次重試都換一台機器",
-     "why": "有 log 只能事後查。重試要安全，有副作用的 tool 得是冪等的；有些錯誤重試也不會好，所以還要有上限。"
+     "t": "開好權限之後，從第 1 圈重新跑一次",
+     "why": "前面做錯了、存下來的狀態不能信時，從頭跑才乾淨。這裡前 44 圈都正常，狀態也存著；從頭跑等於把做完的 44 圈再付一次錢。"
     }
    ],
    "key": [
-    "有副作用的 tool 要冪等：重做一次結果不變，重試才安全。重試要有上限：有些錯誤重試也不會好，而每次重試都帶著更長的 context。"
+    "有些錯誤重試也不會好，而每試一次 context 就更長，所以重試要有上限。每一圈存 checkpoint，修好原因之後就能從出錯的那一圈接著做，不必把前面幾十圈重跑一次。"
    ],
    "covers": [
-    "k35.8",
+    "k35.7",
     "k35.9"
    ],
-   "closed_ok": "常識：有副作用的操作重試要冪等、次數要有上限，是分散式系統的常識。"
+   "closed_ok": "推理：題幹寫了權限不足、3 次都一樣、每圈有 checkpoint，懂重試和 checkpoint 的人推得出來。"
+  },
+  {
+   "id": "k35p",
+   "ks": "k35",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 agent 處理退貨。其中一圈呼叫 tool，把訂單的狀態欄改成「已退貨」，結果連線逾時，沒收到回覆。這種逾時一天約 30 次，多半再試就通；查寫入紀錄就知道有沒有寫進去，但要多等幾秒。要替這個 tool 訂一條固定的重試規則：第一要求是資料不能錯，其次是省時間和人力。選哪一條？",
+   "choices": [
+    {
+     "t": "直接再呼叫一次同一個 tool，最多試 3 次",
+     "ok": true
+    },
+    {
+     "t": "先查寫入紀錄，確定沒寫進去才再呼叫一次",
+     "why": "先查再做，資料一定不會錯；再做一次會多出一筆時，就該這樣。這裡就算上一次已經寫進去，再改一次還是「已退貨」，資料一樣是對的；先查的那幾秒，每次都是多花的。"
+    },
+    {
+     "t": "存下 checkpoint 停住，等人確認過再接著做",
+     "why": "停下來等人最保險，進度也不會丟。做錯了收不回來、又查不到紀錄時，該交給人。這裡多半再試就通，卻每次都要有人放下手邊的事來看，run 也一直停著。"
+    }
+   ],
+   "key": [
+    "看重做一次，結果會不會變。把狀態欄改成「已退貨」，做一次和做兩次一樣，這叫冪等。不必知道上一次有沒有寫進去，重試就安全，只要設個上限。"
+   ],
+   "covers": [
+    "k35.8"
+   ]
+  },
+  {
+   "id": "k35q",
+   "ks": "k35",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 agent 處理退貨。其中一圈呼叫 tool，把顧客的點數欄加上 100 點，結果連線逾時，沒收到回覆。這種逾時一天約 30 次，多半再試就通；查寫入紀錄就知道有沒有寫進去，但要多等幾秒。要替這個 tool 訂一條固定的重試規則：第一要求是資料不能錯，其次是省時間和人力。選哪一條？",
+   "choices": [
+    {
+     "t": "直接再呼叫一次同一個 tool，最多試 3 次",
+     "why": "最省事，沒寫進去的那些也馬上補好。再做一次結果不變的動作，這樣最划算。這裡每做一次就多 100 點：上一次其實寫進去了、只是回覆沒送到的話，顧客會拿到 200 點。"
+    },
+    {
+     "t": "先查寫入紀錄，確定沒寫進去才再呼叫一次",
+     "ok": true
+    },
+    {
+     "t": "存下 checkpoint 停住，等人確認過再接著做",
+     "why": "停下來等人，點數不會加錯，進度也不會丟。做錯了收不回來、又查不到紀錄時，該交給人。這裡有紀錄可以查，程式自己就判斷得出來，不必每次都等人。"
+    }
+   ],
+   "key": [
+    "看重做一次，結果會不會變。加 100 點每做一次就多一次，沒有冪等。逾時又看不出上一次做成了沒有，所以要先弄清楚，才能重做。"
+   ],
+   "covers": [
+    "k35.8"
+   ]
   }
  ],
  "integration": [
@@ -2682,7 +2745,7 @@ def test_model_properties():
  "moved_from": "l01"
 }
 </script>
-<script src="app.js?v=20261224a"></script>
+<script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
 <script src="calc.js"></script>
 </body>

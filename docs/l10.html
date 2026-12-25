@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225b">
+<link rel="stylesheet" href="styles.css?v=20261225f">
 </head>
 <body>
 <header class="topbar">
@@ -4162,34 +4162,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "常識：資料相依的分支會造成 warp divergence，是 GPU 程式的常識。"
   },
   {
-   "id": "k6a",
-   "ks": "k6",
-   "kind": "choice",
-   "q": "一個服務把很小的 model 放上 H200，一次只處理一筆短輸入，結果沒有比 CPU 快多少。先懷疑 GPU 的哪一個設計取捨？",
-   "choices": [
-    {
-     "t": "GPU 的單一 thread 慢：這個 model 的運算只能一步一步做",
-     "why": "Model 的矩陣乘法可以大量平行，不是只能循序做。問題在工作太小：GPU 不會自己找平行，thread 不夠多時 132 個 SM 大半閒著。"
-    },
-    {
-     "t": "GPU 不會自己找平行：thread 給得不夠，多數 SM 沒事做",
-     "ok": true
-    },
-    {
-     "t": "GPU 的 thread 共用指令流：短輸入讓各 lane 走不同分支",
-     "why": "矩陣乘法裡每個 thread 做同樣的事，沒有分支不同的問題。問題在工作太小：thread 不夠多，132 個 SM 大半閒著。"
-    }
-   ],
-   "key": [
-    "四個取捨裡最常撞到的是第二個，放棄自動的平行：GPU 要你自己給它夠多的 thread，約 27 萬個才填得滿 132 個 SM，工作小的時候晶片大半閒著。"
-   ],
-   "covers": [
-    "k6.3",
-    "k6.7"
-   ],
-   "closed_ok": "常識：GPU 要程式自己開出夠多 thread 才填得滿，小工作量填不滿 SM，是常識。"
-  },
-  {
    "id": "k6b",
    "ks": "k6",
    "kind": "choice",
@@ -4300,6 +4272,63 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     "k6.8"
    ],
    "closed_ok": "常識：大量、獨立、規則的矩陣運算適合 GPU，循序和分支多的不適合，是常識。"
+  },
+  {
+   "id": "k6p",
+   "ks": "k6",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個程式在 H200 上檢查交易紀錄，一筆給一個 thread。每次送 2,000 筆，跑完再送下一批，後面還有幾百萬筆在等。每一筆先一步一步解析欄位，約占兩成時間；再照內容套用 4 種規則的其中一種，同一批裡各種規則混在一起。先改哪一個，每秒處理完的筆數會多最多？",
+   "choices": [
+    {
+     "t": "一次送 20 萬筆，一筆仍給一個 thread",
+     "ok": true
+    },
+    {
+     "t": "先照規則分好組，同一種規則的紀錄一起送",
+     "why": "同一個 warp 走同一種規則，就不必四種輪流跑，套規則那一段最多快到四倍。一次送的紀錄已經填得滿整張 GPU 時，先做它最好。這裡一批只有 63 個 warp，132 個 SM 大半閒著，分好組之後還是閒著。"
+    },
+    {
+     "t": "解析欄位改在 CPU 上做好，GPU 只套規則",
+     "why": "GPU 的單一 thread 慢，一步接一步的工作交給 CPU 比較划算。解析占掉大半時間時，它最值得做。這裡解析只占兩成，拿掉之後整體最多快到 1.25 倍，132 個 SM 也還是大半閒著。"
+    }
+   ],
+   "key": [
+    "看一次送進去多少 thread。GPU 不會自己去拿排隊中的紀錄，要你一次給夠：約 27 萬個 thread 才填得滿 132 個 SM，2,000 個連一個 SM 都放不滿。先讓閒著的 SM 有工作，再談每個 warp 跑得順不順。"
+   ],
+   "covers": [
+    "k6.3",
+    "k6.7"
+   ]
+  },
+  {
+   "id": "k6q",
+   "ks": "k6",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個程式在 H200 上檢查交易紀錄，一筆給一個 thread。每次送 2,000 筆，跑完再送下一批，後面還有幾百萬筆在等。每一筆先一步一步解析欄位，約占兩成時間；再照內容套用 8 種規則的其中一種，同一批裡各種規則混在一起。先改哪一個，每秒處理完的筆數會多最多？",
+   "choices": [
+    {
+     "t": "一次送 20 萬筆，一筆仍給一個 thread",
+     "ok": true
+    },
+    {
+     "t": "先照規則分好組，同一種規則的紀錄一起送",
+     "why": "規則有 8 種，同一個 warp 最多要輪流跑 8 次，分好組能省下很多。一次送的紀錄已經填得滿整張 GPU 時，先做它最好。這裡解析的兩成省不掉，整體最多快到三倍多，132 個 SM 也還是大半閒著。"
+    },
+    {
+     "t": "解析欄位改在 CPU 上做好，GPU 只套規則",
+     "why": "GPU 的單一 thread 慢，一步接一步的工作交給 CPU 比較划算。解析占掉大半時間時，它最值得做。這裡解析只占兩成，拿掉之後整體最多快到 1.25 倍，132 個 SM 也還是大半閒著。"
+    }
+   ],
+   "key": [
+    "看一次送進去多少 thread。規則變成 8 種，分組能省的時間變多，但整體最多三倍多；2,000 個 thread 還是連一個 SM 都放不滿，讓其他 100 多個 SM 也有工作，多出來的遠不只三倍。"
+   ],
+   "covers": [
+    "k6.3",
+    "k6.4"
+   ],
+   "same": "規則變多，只讓同一個 warp 裡輪流跑的次數變多；一批還是 2,000 個 thread，連一個 SM 都放不滿，其他 SM 一樣沒有工作。"
   },
   {
    "id": "k7a",
@@ -4498,37 +4527,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "常識：長 prompt 的 prefill 是 compute-bound、batch 1 的 decode 是 memory"
   },
   {
-   "id": "k11a",
-   "ks": "k11",
-   "kind": "choice",
-   "q": "某張 GPU 的 peak 是 2,000 TFLOP/s，頻寬是 8 TB/s。一個 kernel 每搬 1 byte 做 32 個 FLOP。它每秒最多做到多少 FLOP？",
-   "choices": [
-    {
-     "t": "約 2,000 TFLOP/s，卡在算力",
-     "why": "沒有先比 ridge 就拿了 peak。這張 GPU 的 ridge 是 2,000 ÷ 8 = 250 FLOP/B，kernel 的 intensity 只有 32，低於 ridge，是 memory-bound：上限是頻寬 × intensity = 8 × 32 = 256 TFLOP/s。"
-    },
-    {
-     "t": "約 256 TFLOP/s，卡在頻寬",
-     "ok": true
-    },
-    {
-     "t": "約 62 TFLOP/s，卡在頻寬",
-     "why": "這是 2,000 ÷ 32，把 peak 除以 intensity 了。Intensity（32）低於 ridge（250）時，每秒做到的 FLOP 是頻寬 × intensity = 8 × 32 = 256 TFLOP/s。"
-    }
-   ],
-   "key": [
-    "Intensity 是 kernel 的數字（FLOPs ÷ 搬的 bytes），ridge 是硬體的數字（peak 算力 ÷ 頻寬，這裡是 2,000 ÷ 8 = 250 FLOP/B）。Intensity 低於 ridge 就是 memory-bound，每秒做到的 FLOP 上限是頻寬 × intensity = 8 × 32 = 256 TFLOP/s，約 peak 的 13%。"
-   ],
-   "covers": [
-    "k11.1",
-    "k11.3",
-    "k11.4",
-    "k11.6"
-   ],
-   "num_choices_ok": "要算才分得出懂不懂：2,000 是沒比 ridge 就拿 peak，62 是 peak ÷ intensity；選項都附了卡在哪一邊",
-   "closed_ok": "刻意的計算題：每個錯的選項各是一種算錯的方式"
-  },
-  {
    "id": "k11b",
    "ks": "k11",
    "kind": "choice",
@@ -4555,34 +4553,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     "k11.5"
    ],
    "closed_ok": "推理：題幹排除了程式和 GPU，剩下會變的只有輸入，用排除法推得出。"
-  },
-  {
-   "id": "k11c",
-   "ks": "k11",
-   "kind": "choice",
-   "q": "驗收一份報告：一個 intensity 約 1 FLOP/B 的 kernel，從舊 GPU 換到新 GPU 後快了 1.7 倍。新 GPU 的 peak 是舊的 2.3 倍，頻寬是舊的 1.7 倍，兩張的 ridge 都在 200 FLOP/B 以上。這個結果合理嗎？",
-   "choices": [
-    {
-     "t": "偏低：peak 多了 2.3 倍，kernel 沒吃到，應該還有東西沒調好",
-     "why": "Intensity 遠低於 ridge 的 kernel 是 memory-bound，換更快的算力沒有用。它每秒做到的 FLOP 是頻寬 × intensity，頻寬 1.7 倍，速度就是 1.7 倍。"
-    },
-    {
-     "t": "合理：這個 kernel 的速度跟著頻寬走，頻寬正好是 1.7 倍",
-     "ok": true
-    },
-    {
-     "t": "偏高：kernel 的 intensity 沒有變，每秒做到的 FLOP 不該變多",
-     "why": "Intensity 沒變，但 memory-bound 時每秒做到的 FLOP 是頻寬 × intensity；頻寬變成 1.7 倍，上限也跟著變成 1.7 倍。"
-    }
-   ],
-   "key": [
-    "Intensity 低於 ridge 的 kernel 受頻寬限制，每秒做到的 FLOP 等於頻寬 × intensity。所以 memory-bound 的 kernel 換更快的算力沒有用，速度只跟著頻寬走。"
-   ],
-   "covers": [
-    "k11.4",
-    "k11.7"
-   ],
-   "closed_ok": "刻意的計算題：每個錯的選項各是一種算錯的方式"
   },
   {
    "id": "k11d",
@@ -4637,6 +4607,67 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     "k11.10"
    ],
    "closed_ok": "刻意的計算題：每個錯的選項各是一種算錯的方式"
+  },
+  {
+   "id": "k11p",
+   "ks": "k11",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "現在這張 GPU 的 peak 算力是 1,000 TFLOP/s，頻寬是 5 TB/s。一個 kernel 每搬 1 byte 做 800 個 FLOP，在每張 GPU 上都一樣，也都跑得到 roofline 的上限。有三張價錢相同的新 GPU，規格都是和現在這張比。換哪一張，這個 kernel 變快最多？",
+   "choices": [
+    {
+     "t": "算力 3 倍、頻寬不變的那一張",
+     "ok": true
+    },
+    {
+     "t": "算力和頻寬都是 2 倍的那一張",
+     "why": "算力和頻寬一起加倍，不管 kernel 卡在哪一邊，都穩穩快到 2 倍。Intensity 只比現在的 ridge 高一點時，它最好。這裡每個 byte 做 800 個 FLOP，資料供得很足，加倍的頻寬大半用不到。"
+    },
+    {
+     "t": "頻寬 4 倍、算力 1.2 倍的那一張",
+     "why": "頻寬 4 倍，適合一直在等資料的 kernel。Intensity 遠低於 ridge 時（例如 50），它最好。這裡的 intensity 是 800，遠高於現在的 ridge 200，時間花在運算，只有那 1.2 倍的算力幫得上忙。"
+    }
+   ],
+   "key": [
+    "拿 kernel 的 intensity 和換過去之後的 ridge 比。只加算力，ridge 從 200 升到 600；這個 kernel 每搬 1 byte 做 800 個 FLOP，還在 ridge 之上，3 倍的算力全部用得到。"
+   ],
+   "covers": [
+    "k11.1",
+    "k11.3",
+    "k11.5",
+    "k11.6"
+   ]
+  },
+  {
+   "id": "k11q",
+   "ks": "k11",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "現在這張 GPU 的 peak 算力是 1,000 TFLOP/s，頻寬是 5 TB/s。一個 kernel 每搬 1 byte 做 250 個 FLOP，在每張 GPU 上都一樣，也都跑得到 roofline 的上限。有三張價錢相同的新 GPU，規格都是和現在這張比。換哪一張，這個 kernel 變快最多？",
+   "choices": [
+    {
+     "t": "算力 3 倍、頻寬不變的那一張",
+     "why": "現在的 ridge 是 200，intensity 250 在它之上，kernel 確實卡在算力。Intensity 高過 600 時，這一張最好。但只加算力，ridge 也跟著升到 600，250 就落到它下面：換過去之後改成等資料，只快到 1.25 倍。"
+    },
+    {
+     "t": "算力和頻寬都是 2 倍的那一張",
+     "ok": true
+    },
+    {
+     "t": "頻寬 4 倍、算力 1.2 倍的那一張",
+     "why": "頻寬 4 倍，適合一直在等資料的 kernel。Intensity 遠低於 ridge 時（例如 50），它最好。這裡的 intensity 是 250，還高於現在的 ridge 200，時間花在運算，只有那 1.2 倍的算力幫得上忙。"
+    }
+   ],
+   "key": [
+    "拿 kernel 的 intensity 和換過去之後的 ridge 比，只看現在卡在哪裡會選錯。只加算力，ridge 會升到 600，250 就變成卡在頻寬。算力和頻寬一起加倍，ridge 留在 200，kernel 才拿得到整整 2 倍。"
+   ],
+   "covers": [
+    "k11.1",
+    "k11.3",
+    "k11.4",
+    "k11.6",
+    "k11.7"
+   ]
   },
   {
    "id": "k12a",
@@ -4920,34 +4951,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "常識：decode 卡在頻寬，加算力而頻寬不變幾乎沒用，是常識。"
   },
   {
-   "id": "k17a",
-   "ks": "k17",
-   "kind": "choice",
-   "q": "同一個 model，batch 從 8 加到 64，每個請求的 context 一樣長。平均每個 token 要從 HBM 讀的 bytes，weights 和 KV cache 這兩部分各怎麼變？",
-   "choices": [
-    {
-     "t": "兩部分都變少：同一步讀進來的資料，整個 batch 的請求都用得到",
-     "why": "KV cache 那部分不會變少：每個請求讀的是自己的 KV cache，別的請求用不到，所以 decode attention 的 intensity 不隨 batch 變（圖上是平線：GQA 約 8，MHA 約 1）。只有 weights 是共用的，一份讀一次給 batch 裡每個 token 用。"
-    },
-    {
-     "t": "Weights 的不變，KV cache 的變少：前文的 K、V 可以跨請求共用",
-     "why": "反了。Weights 是所有請求共用的，一份讀一次給 batch 裡每個 token 用，所以每個 token 分攤到的變少。KV cache 是每個請求自己的前文，別的請求用不到，分攤不了。"
-    },
-    {
-     "t": "Weights 的變少，KV cache 的不變：KV cache 各請求各讀各的",
-     "ok": true
-    }
-   ],
-   "key": [
-    "Weights 是所有請求共用的，一份讀一次給 batch 裡每個 token 用，intensity 隨 batch 直線上升。KV cache 是每個請求自己的，別人用不到，所以 decode attention 的 intensity 不隨 batch 變，高低只看架構（GQA 約 8，MHA 約 1）。"
-   ],
-   "covers": [
-    "k17.1",
-    "k17.3"
-   ],
-   "closed_ok": "常識：weights 由整個 batch 分攤、KV cache 是各請求自己的，是 batching 的常識。"
-  },
-  {
    "id": "k17b",
    "ks": "k17",
    "kind": "choice",
@@ -5004,31 +5007,60 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "刻意的計算題：每個錯的選項各是一種算錯的方式"
   },
   {
-   "id": "k17d",
+   "id": "k17p",
    "ks": "k17",
    "kind": "choice",
-   "q": "H200 上的 Llama 3 8B 服務（weights 16 GB，每個 token 的 KV cache 128 KiB），batch 已經開到 128，每個請求的 context 約 4K 個 token，每一步 decode 還是太慢。先動哪一項，一步的時間降最多？",
+   "flip": "f3",
+   "q": "一張 141 GB 的 GPU 上跑一個 model：weights 16 GB，每個請求的 KV cache 約 0.5 GB。Decode 的時間都花在讀記憶體。現在 batch 是 8，後面還有很多請求在排隊。三個做法都放得進記憶體，也不影響答案品質。哪一個讓整張 GPU 每秒產出的 token 變多最多？",
    "choices": [
     {
-     "t": "把 weights 量化成 8-bit，讓 weights 少一半",
-     "why": "Weights 只有 16 GB，少一半是省 8 GB。這時一步要讀約 85 GB，其中 KV cache 約 69 GB（128 × 4K × 128 KiB），所以一步要讀的只少約 9%。Batch 加大之後，一步的時間主要由 KV cache 的讀取決定。"
-    },
-    {
-     "t": "把每個請求的 context 砍半，讓 KV cache 少一半",
+     "t": "把 batch 加到現在的 4 倍",
      "ok": true
     },
     {
-     "t": "換成 peak 算力兩倍的 GPU，讓運算快一倍",
-     "why": "Batch 128 時 weights 的 intensity 約 128，還低於 H200 的 ridge 206；讀 KV cache 的 attention 更低（Llama 3 8B 約 4）。整步還是卡在讀 bytes，算力加倍幫不上忙。"
+     "t": "把每個請求的 context 縮到四分之一",
+     "why": "每個請求的 KV cache 少讀四分之三。Batch 大、context 又長時，它最有效。這裡一步要讀 16 GB 的 weights，8 個請求的 KV cache 加起來只有 4 GB，縮短之後每秒只多約 18%。"
+    },
+    {
+     "t": "把 weights 量化，大小變成一半",
+     "why": "一步少讀 8 GB，每秒多產出約三分之二。請求不夠多、batch 加不上去時，它最好。這裡量化之後，8 個 token 一起分攤 8 GB，每個 token 還是要攤到 1 GB 的 weights，還可以壓得更低。"
     }
    ],
    "key": [
-    "Batch 加大之後，一步 decode 的時間越來越由 KV cache 的讀取決定。這裡 weights 固定 16 GB，KV cache 是 128 × 4K × 128 KiB ≈ 69 GB，占一步要讀的八成。Context 砍半，一步要讀的從約 85 GB 降到約 50 GB，少四成。"
+    "看一步要讀的 bytes 裡，weights 和 KV cache 哪一個多。這裡是 16 GB 對 4 GB，weights 讀一次整個 batch 一起用：batch 變 4 倍，一步從讀 20 GB 變成 32 GB，產出的 token 卻是 4 倍，每秒變成 2.5 倍。"
    ],
    "covers": [
-    "k17.4"
+    "k17.1"
+   ]
+  },
+  {
+   "id": "k17q",
+   "ks": "k17",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一張 141 GB 的 GPU 上跑一個 model：weights 16 GB，每個請求的 KV cache 約 0.5 GB。Decode 的時間都花在讀記憶體。現在 batch 是 48，後面還有很多請求在排隊。三個做法都放得進記憶體，也不影響答案品質。哪一個讓整張 GPU 每秒產出的 token 變多最多？",
+   "choices": [
+    {
+     "t": "把 batch 加到現在的 4 倍",
+     "why": "Weights 還是只讀一份，每秒仍會多約四成。KV cache 加起來比 weights 小很多時，它最好。這裡 48 個請求的 KV cache 合計 24 GB，已經比 weights 多，這部分跟著變 4 倍，一步從讀 40 GB 變成 112 GB。"
+    },
+    {
+     "t": "把每個請求的 context 縮到四分之一",
+     "ok": true
+    },
+    {
+     "t": "把 weights 量化，大小變成一半",
+     "why": "一步少讀 8 GB，每秒多約四分之一。請求不夠多、一步讀的又大多是 weights 時，它最好。這裡一步讀 40 GB，weights 只占 16 GB，減半之後，要讀的只少兩成。"
+    }
    ],
-   "closed_ok": "常識：會估 Llama 3 8B 每個 token 的 KV cache，就知道 batch 128 × 4K 遠大於 16 "
+   "key": [
+    "看一步要讀的 bytes 裡，weights 和 KV cache 哪一個多。KV cache 每個請求各讀各的，batch 再大也分攤不了；這裡是 16 GB 對 24 GB，先減 KV cache，一步從讀 40 GB 變成 22 GB，每秒變成 1.8 倍。"
+   ],
+   "covers": [
+    "k17.1",
+    "k17.3",
+    "k17.4"
+   ]
   },
   {
    "id": "k18a",
@@ -5314,33 +5346,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "常識：Tensor Core 只做矩陣乘加，逐元素運算走 FP32 core，是常識。"
   },
   {
-   "id": "k23a",
-   "ks": "k23",
-   "kind": "choice",
-   "q": "用 roofline 估一段 softmax 的速度上限，GPU 是 H200。屋頂該用哪一個算力？",
-   "choices": [
-    {
-     "t": "Tensor Core 的 BF16 peak，就是規格表上的 989",
-     "why": "989 只有矩陣乘法拿得到。Softmax、normalization 這類運算跑在 FP32 core 上，dense peak 是 67 TFLOP/s，約 BF16 Tensor Core 的 1/15。"
-    },
-    {
-     "t": "Tensor Core 的 TF32 peak，約是規格表上 989 的一半",
-     "why": "TF32 Tensor Core（495 TFLOP/s）做的還是矩陣乘法。Softmax 不是矩陣乘法，跑在 FP32 core 上，dense peak 是 67 TFLOP/s，約 989 的 1/15。"
-    },
-    {
-     "t": "FP32 core 的 peak，約是規格表上 989 的 1/15",
-     "ok": true
-    }
-   ],
-   "key": [
-    "Roofline 的屋頂只屬於矩陣乘法。Softmax、normalization 這類運算跑在 FP32 core 上，H200 的 dense peak 是 67 TFLOP/s，約 BF16 Tensor Core（989）的 1/15。"
-   ],
-   "covers": [
-    "k23.6"
-   ],
-   "closed_ok": "常識：softmax 不是矩陣乘法、用不到 Tensor Core，要用 FP32 core 的 peak，是常識。"
-  },
-  {
    "id": "k23b",
    "ks": "k23",
    "kind": "choice",
@@ -5423,6 +5428,60 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     "k23.5"
    ],
    "closed_ok": "常識：Tensor Core 和 SM 其他部分用同一個時脈，快是靠重用 operand 和低精度，是常識。"
+  },
+  {
+   "id": "k23p",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 weights 矩陣裡 95% 的數字是零；切成 16 × 16 的小塊，有七成整塊都是零。現在零也照算，整個矩陣乘法用 BF16 在 Tensor Core 上跑，要 100 毫秒。Tensor Core 的 BF16 peak 是 FP32 core 的 15 倍，改用 FP8 再快一倍。三種寫法都跑得到所用單元的 peak，也不影響答案品質。哪一種最快？",
+   "choices": [
+    {
+     "t": "跳過整塊是零的小塊，其他小塊照舊整塊算",
+     "ok": true
+    },
+    {
+     "t": "只挑出不是零的數字，一個一個做乘加",
+     "why": "它要算的最少，只剩 5% 的數字。零多到 99% 時，它最快。但一個一個挑出來，就湊不成一塊矩陣，只能在 FP32 core 上算，peak 只有 1/15：5% 的運算乘上 15 倍的時間，要 75 毫秒。"
+    },
+    {
+     "t": "零也照算，但兩個輸入矩陣都改成 FP8",
+     "why": "資料的排法不必動，peak 直接加倍，降到 50 毫秒。零很少、沒有東西可以跳過時，它最好。這裡七成的小塊整塊都是零，它還是每一塊都算了一遍。"
+    }
+   ],
+   "key": [
+    "離開 Tensor Core，peak 就只剩 1/15，要看少算的倍數補不補得回來。零占 95%，一個一個算是少算 20 倍，除以 15，只快 1.3 倍；三成的小塊留在 Tensor Core 上算，只要 30 毫秒，快 3.3 倍。"
+   ],
+   "covers": [
+    "k23.6"
+   ]
+  },
+  {
+   "id": "k23q",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 weights 矩陣裡 99% 的數字是零；切成 16 × 16 的小塊，有七成整塊都是零。現在零也照算，整個矩陣乘法用 BF16 在 Tensor Core 上跑，要 100 毫秒。Tensor Core 的 BF16 peak 是 FP32 core 的 15 倍，改用 FP8 再快一倍。三種寫法都跑得到所用單元的 peak，也不影響答案品質。哪一種最快？",
+   "choices": [
+    {
+     "t": "跳過整塊是零的小塊，其他小塊照舊整塊算",
+     "why": "留下來的還是一塊一塊的矩陣乘法，用得到 Tensor Core 的 peak，降到 30 毫秒。零占 95% 左右時，它最快。這裡留下的三成小塊裡，絕大多數的數字也是零，還是照算了一遍。"
+    },
+    {
+     "t": "只挑出不是零的數字，一個一個做乘加",
+     "ok": true
+    },
+    {
+     "t": "零也照算，但兩個輸入矩陣都改成 FP8",
+     "why": "資料的排法不必動，peak 直接加倍，降到 50 毫秒。零很少、沒有東西可以跳過時，它最好。這裡 99% 的數字是零，它還是每一個都算了一遍。"
+    }
+   ],
+   "key": [
+    "離開 Tensor Core，peak 就只剩 1/15，要看少算的倍數補不補得回來。零占 99%，一個一個算是少算 100 倍，除以 15，還快 6 倍多，只要 15 毫秒，比留在 Tensor Core 上的兩種寫法都快。"
+   ],
+   "covers": [
+    "k23.6"
+   ]
   },
   {
    "id": "k24a",
@@ -5591,34 +5650,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "常識：連續位址的讀取會合併成一個請求（coalescing），是 CUDA 的常識。"
   },
   {
-   "id": "k26a",
-   "ks": "k26",
-   "kind": "choice",
-   "q": "團隊要決定要不要加購 GPU。現有的那一張跑 batch 1 的 decode，nvidia-smi 的 GPU-Util 長期是 100%。只憑這個數字就下單，最可能犯哪一種錯？",
-   "choices": [
-    {
-     "t": "把短暫的尖峰當成長期的平均，高估了每天要處理的流量",
-     "why": "題幹的數字是長期 100%，問題不在尖峰。GPU-Util 量的是有 kernel 在跑的時間比例：batch 1 的 decode 只用到約 0.5% 的算力，照樣顯示 100%。"
-    },
-    {
-     "t": "把只用到一小部分算力的 GPU 當成滿載，多買了用不到的 GPU",
-     "ok": true
-    },
-    {
-     "t": "把 CPU 前處理花的時間算進 GPU 的負載，高估了 GPU 的用量",
-     "why": "方向反了：GPU 在等 CPU 時 kernel 之間有空檔，GPU-Util 會掉下來。100% 只說明 kernel 一個接一個，這張 GPU 的算力可能只用到一小部分。"
-    }
-   ],
-   "key": [
-    "GPU-Util 100% 只表示 kernel 一個接一個，不代表算力用滿：算力只用到 0.5% 的 GPU 和用到 70% 的 GPU 都顯示 100%，所以拿它做容量規劃會買錯 GPU。"
-   ],
-   "covers": [
-    "k26.2",
-    "k26.3"
-   ],
-   "closed_ok": "常識：nvidia-smi 的 GPU-Util 只表示有 kernel 在跑，不代表算力用滿，是常識。"
-  },
-  {
    "id": "k26b",
    "ks": "k26",
    "kind": "choice",
@@ -5646,33 +5677,6 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
    "closed_ok": "常識：GPU-Util 量的是有 kernel 在執行的時間比例，和用了幾個 SM 無關，是常識。"
   },
   {
-   "id": "k26c",
-   "ks": "k26",
-   "kind": "choice",
-   "q": "訓練一個 model 時，nvidia-smi 的 GPU-Util 一直在 35% 上下。這個數字最直接告訴你什麼？",
-   "choices": [
-    {
-     "t": "kernel 只用到三成多的算力，batch 還能再加大兩倍",
-     "why": "GPU-Util 不量算力用了幾成，它量的是有 kernel 在跑的時間比例。35% 表示大部分時間沒有 kernel 在跑。"
-    },
-    {
-     "t": "kernel 開的 block 太少，只填到三成多的 SM",
-     "why": "SM 有沒有填滿要看 SM activity。GPU-Util 不看 SM，數字低表示 kernel 和 kernel 之間有空檔。"
-    },
-    {
-     "t": "kernel 之間有空檔，六成多的時間沒有 kernel 在跑",
-     "ok": true
-    }
-   ],
-   "key": [
-    "GPU-Util 只適合回答一件事：GPU 有沒有在等 CPU。數字低，表示 kernel 之間有空檔。"
-   ],
-   "covers": [
-    "k26.4"
-   ],
-   "closed_ok": "常識：GPU-Util 是時間比例，35% 就是其餘時間沒有 kernel 在跑，是常識。"
-  },
-  {
    "id": "k26d",
    "ks": "k26",
    "kind": "choice",
@@ -5698,6 +5702,62 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
     "k26.5"
    ],
    "closed_ok": "推理：「忙的時間比例」要等於「用量」，前提只能是一忙就全速，從定義推得出。"
+  },
+  {
+   "id": "k26p",
+   "ks": "k26",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一個聊天服務一次只處理一個請求，請求一個接一個排著。使用者嫌字出得太慢。Decode 的時候看 nvidia-smi，GPU-Util 一直在 35% 上下。三個做法都有幫助，答案品質也都可以接受。先做哪一個，每個 token 的間隔縮短最多？",
+   "choices": [
+    {
+     "t": "讓 CPU 提早排好 kernel，一個跑完就接下一個",
+     "ok": true
+    },
+    {
+     "t": "把 weights 量化成 8-bit，每步少讀一半",
+     "why": "每一步少讀一半的 weights，kernel 的時間也差不多減半。GPU-Util 接近 100%、時間都在 kernel 裡時，它最好。這裡只有 35% 的時間有 kernel 在跑，這段減半，間隔只少不到兩成。"
+    },
+    {
+     "t": "換一張新的 GPU，算力是兩倍、頻寬多三成",
+     "why": "頻寬多三成，每一步讀 weights 會快一些。Kernel 已經一個接一個、weights 也不能再壓時，才輪到換 GPU。這裡 kernel 只占 35% 的時間，間隔只少不到一成，其他時間換了 GPU 還是一樣長。"
+    }
+   ],
+   "key": [
+    "看 kernel 之間有沒有空檔。GPU-Util 是有 kernel 在跑的時間比例，35% 表示六成多的時間 GPU 在等 CPU 送 kernel。先補滿這段空檔，間隔最多可以少六成多。"
+   ],
+   "covers": [
+    "k26.1",
+    "k26.4"
+   ]
+  },
+  {
+   "id": "k26q",
+   "ks": "k26",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一個聊天服務一次只處理一個請求，請求一個接一個排著。使用者嫌字出得太慢。Decode 的時候看 nvidia-smi，GPU-Util 一直在 90% 上下。三個做法都有幫助，答案品質也都可以接受。先做哪一個，每個 token 的間隔縮短最多？",
+   "choices": [
+    {
+     "t": "讓 CPU 提早排好 kernel，一個跑完就接下一個",
+     "why": "它能補滿 kernel 之間的空檔。GPU-Util 只有三、四成時，先做它最有效。這裡九成的時間已經有 kernel 在跑，空檔全部補滿，間隔也只少一成。"
+    },
+    {
+     "t": "把 weights 量化成 8-bit，每步少讀一半",
+     "ok": true
+    },
+    {
+     "t": "換一張新的 GPU，算力是兩倍、頻寬多三成",
+     "why": "頻寬多三成，間隔大約少兩成。Weights 不能再壓，或工作真的卡在算力時，才輪到它。90% 看起來像算力快滿了，但它只表示 kernel 幾乎一個接一個；一次只處理一個請求時，算力用不到 1%，加倍也用不上。"
+    }
+   ],
+   "key": [
+    "看 kernel 之間有沒有空檔。90% 表示空檔只剩一成，GPU 幾乎沒有在等 CPU；算力用了幾成，這個數字看不出來。一次只處理一個請求的 decode，時間花在讀 weights，所以先讓要讀的 bytes 變少。"
+   ],
+   "covers": [
+    "k26.2",
+    "k26.3"
+   ]
   },
   {
    "id": "k28a",
@@ -6096,7 +6156,7 @@ $ ncu --set full -k vec_add ./app    # Nsight Compute：只分析名字符合 ve
 }
 </script>
 <script type="application/json" id="moved">{"to": "l10b.html", "ids": {"i6": "i1", "i6-1": "i1-1", "i6-2": "i1-2", "i6-3": "i1-3", "i6-4": "i1-4", "i6-5": "i1-5", "i7": "i2", "i7-1": "i2-1", "i7-2": "i2-2", "i7-3": "i2-3", "i7-4": "i2-4", "i7-5": "i2-5", "i8": "i3", "i8-1": "i3-1", "i8-2": "i3-2", "i8-3": "i3-3", "i8-4": "i3-4", "i8-5": "i3-5", "i9": "i4", "i9-1": "i4-1", "i9-2": "i4-2", "i9-3": "i4-3", "i9-4": "i4-4", "i10": "i5", "i10-1": "i5-1", "i10-2": "i5-2", "i10-3": "i5-3", "i10-4": "i5-4", "i10-5": "i5-5", "n-sass": "n-sass"}}</script>
-<script src="app.js?v=20261224a"></script>
+<script src="app.js?v=20261225f"></script>
 <script src="code.js"></script>
 <script src="calc.js"></script>
 </body>
