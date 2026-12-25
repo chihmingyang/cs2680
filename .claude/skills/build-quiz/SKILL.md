@@ -212,6 +212,7 @@ python3 -I tools/shot_article.py docs/lXX.html   # 看一章：每節後面有�
 
 ## 只改了某一節（維護）
 
+0. 不知道動到哪幾題時，先跑 `python3 -I tools/quiz_at.py docs/lXX.html`：每一條觀念引用的位置找不到、跑到別節、只剩在收合註裡的，都會列出來。
 1. 先改那一節的 `points`：多教了一件事就加一條，刪掉的就拿掉。
 2. `quiz.py check` 會指出哪一條沒有題目，補題，`merge`。
 3. 只重跑受影響的題：`exam docs/lXX.html k7`（那一節的題，加上用到它的整合題）；有改選擇題就再跑 `closed docs/lXX.html k7`。

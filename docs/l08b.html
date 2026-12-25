@@ -96,9 +96,9 @@
     <p class="eyebrow">選讀 · Model 分不出資料和指令</p>
     <h1>Harness Architecture</h1>
     <ul class="meta">
-      <li><span class="k">閱讀</span><span class="read-time">約 10 分鐘</span></li>
-      <li><span class="k">註與查閱</span><span class="deep-time">約 4 分鐘</span>，收合</li>
-      <li><span class="k">全部展開</span><span class="full-time">約 13 分鐘</span></li>
+      <li><span class="k">閱讀</span><span class="read-time">約 9 分鐘</span></li>
+      <li><span class="k">註與查閱</span><span class="deep-time">約 2 分鐘</span>，收合</li>
+      <li><span class="k">全部展開</span><span class="full-time">約 10 分鐘</span></li>
     </ul>
   </header>
 
@@ -161,15 +161,13 @@
             <h3><span class="idea-no">1</span>Harness 架構：Monolithic、Modular、Microkernel</h3>
             <div class="prose">
 <p>跑 agent 的系統（廣義的 harness）有幾個元件：agent loop（狹義的 harness：反覆呼叫 model、執行它要的動作）、tool、memory、執行程式碼的 sandbox。這一章的問題是：它們之間的邊界放在哪裡。邊界有三種：同一個程式裡的函式呼叫、可以抽換的介面、跨 process 或跨機器的協定。把一個元件搬到另一個 process 或服務、中間改用協定溝通，下面叫「拆出去」。</p>
-<p>邊界決定你能換掉哪個元件，也決定三件事：不可信的程式碼能不能和 secret（例如 credential，也就是 API key、OAuth token 這類登入憑證）隔開；狀態能不能活得比 process 久（harness 掛了還能續跑）；多個 agent 能不能共用同一份基礎設施。第 3 章就用這三件事決定每一條邊界。<strong>邊界寫進了程式的結構，事後要改就得重寫元件之間的呼叫</strong>。</p>
-<p id="i1-1"><b>邊界的種類：函式呼叫（monolithic）、介面（modular）、協定（microkernel）。</b>三種架構的差別，是元件之間的呼叫跨過哪一種邊界。同一個角色在三種架構裡名字不同，對照如下；表後是同一件事的圖。</p>
+<p>邊界決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（agent loop 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。<strong>邊界寫進了程式的結構，事後要改就得重寫元件之間的呼叫</strong>。</p>
+<p id="i1-1"><b>邊界的種類：函式呼叫（monolithic）、介面（modular）、協定（microkernel）。</b>三種架構的差別，是元件之間的呼叫跨過哪一種邊界。表後是同一件事的圖，圖上的 planner（決定下一步）加 executor（照著執行）、controller、runtime 都是 agent loop，三種架構的叫法不同。</p>
 <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>比較項目</th><th>Monolithic</th><th>Modular</th><th>Microkernel</th></tr></thead>
                 <tbody>
                   <tr><td>邊界</td><td>函式呼叫</td><td>介面</td><td>協定</td></tr>
                   <tr><td>元件放在哪裡</td><td>全部在同一個 process</td><td>同一個 process；agent loop 透過介面呼叫可抽換的元件（叫 provider）</td><td>核心的 process（core）只留 agent loop；<strong>tool、memory、執行程式碼的服務獨立部署</strong></td></tr>
-                  <tr><td>Agent loop 的名字</td><td>Planner（決定下一步）加 executor（照著執行）</td><td>Controller</td><td>Core 的 runtime</td></tr>
-                  <tr><td>誰執行程式碼</td><td>Executor</td><td>Sandbox provider</td><td>Execution 服務</td></tr>
                 </tbody>
               </table></div>
 <figure class="diagram">
@@ -238,8 +236,8 @@
     sandbox_provider = DockerSandbox(),         # 介面 SandboxProvider，實作是 Docker
 )
 # 要把 Docker 換成 Firecracker（AWS 的輕量 microVM）：改這一行，agent 的程式碼不動</code></pre></figure>
-<p>Microkernel 的名字借自作業系統：核心只做最少的事，檔案系統和驅動程式都是核心外的服務。後端工程師熟悉的對應是 monolith 與 microservices：<strong>microkernel 的 harness 就是把 tool、memory、execution 拆成 microservices，留下一個小核心</strong>。<a href="l02b.html">Extending Claude Code</a> 講的 <a href="l02b.html#t5">MCP</a> 是圖裡那種標準協定的一例，它讓 tool 跑在 agent 程式外面。Modular 的 provider 背後也可以是程式外面的服務，例如上面的 <code>RedisMemory</code>，或用 MCP 接的 tool：controller 和 provider 之間仍是介面，provider 再用協定和它背後的服務溝通，其他元件還是在同一個 process。</p>
-<p id="i1-2"><b>執行一段 Python 的路徑：只有 microkernel 規定 sandbox 交給獨立的服務。</b>用「執行一段 Python」比較三者，看 sandbox 歸誰管。Monolithic 在 agent 自己的 process 裡直接執行，這段 code 讀得到 agent 讀得到的一切，包括檔案和環境變數裡的 credential，所以隔離很難強制。Modular 多了一層介面，但<strong>介面只是程式碼的邊界，不是安全邊界</strong>：有沒有隔離，看接上的是哪一個 provider，換成直接在本機執行的 provider 就沒有。Microkernel 不留這個選擇：執行請求一律用協定送給 execution 服務，sandbox 的配置、隔離、生命週期都歸這個服務：</p>
+<p>Microkernel 的名字借自作業系統：核心只做最少的事，檔案系統和驅動程式都是核心外的服務。後端工程師熟悉的對應是 monolith 與 microservices：<strong>microkernel 的 harness 就是把 tool、memory、execution 拆成 microservices，留下一個小核心</strong>。</p>
+<p id="i1-2"><b>執行一段 Python 的路徑：只有 microkernel 規定 sandbox 交給獨立的服務。</b>Monolithic 在 agent 自己的 process 裡直接執行，這段 code 讀得到 agent 讀得到的一切，包括檔案和環境變數裡的 credential，所以隔離很難強制。Modular 多了一層介面，但<strong>介面只是程式碼的邊界，不是安全邊界</strong>：有沒有隔離，看接上的是哪一個 provider，換成直接在本機執行的 provider 就沒有。Microkernel 不留這個選擇：執行請求一律用協定送給 execution 服務，sandbox 的配置、隔離、生命週期都歸這個服務：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 216" role="img" aria-label="同一段 Python 的三條路徑。Monolithic：agent 直接在本機執行 Python，跳數最少，隔離難強制。Modular：agent 呼叫 SandboxProvider.run(code)，由 provider 執行 Python，換 provider 不用改 agent。Microkernel：runtime 透過協定送執行請求給 execution 服務，服務配置 sandbox，sandbox 執行 Python 再回傳結果。配置、隔離、生命週期都歸 execution 服務。">
@@ -389,16 +387,16 @@
                   <text x="354" y="216" class="dg-c">用不到的 session 就不準備</text>
                 </svg>
               </div>
-              <figcaption>示意，畫的是 2026-04 那篇文章的做法；寬度沒有照實際時間的比例。</figcaption>
+              <figcaption>示意，畫的是 Anthropic 原文（2026-04）的做法；寬度沒有照實際時間的比例。</figcaption>
             </figure>
-<p>Harness 放在 sandbox 外面，就可以照做：<strong>第一次呼叫 model 不要等 sandbox 準備好</strong>。Sandbox 可以像上圖，要跑 code 時才配；也可以 session 一建立就在背景配，連第一次跑 code 都不必等，Managed Agents 現在是這種（<a href="https://platform.claude.com/docs/en/managed-agents/sessions" target="_blank" rel="noopener">2026-12 的文件</a>）。第一個 token 能快多少，看 container 要準備多久；上面的 60% 和 90% 是一家公司的經驗，不是對照實驗。另外，harness 和 sandbox 分成兩個服務，維運也要成本，Anthropic 這篇文章沒有談。</p>
+<p>Harness 放在 sandbox 外面，就可以照做：<strong>第一次呼叫 model 不要等 sandbox 準備好</strong>。Sandbox 可以像上圖，要跑 code 時才配；也可以 session 一建立就在背景配，連第一次跑 code 都不必等，Managed Agents 現在是這種（<a href="https://platform.claude.com/docs/en/managed-agents/sessions" target="_blank" rel="noopener">2026-12 的文件</a>）。</p>
             </div>
           </div>
 
           <div class="idea" id="i3">
             <h3><span class="idea-no">3</span>邊界的選法：每一條邊界問隔離、持久、共用，不數 agent</h3>
             <div class="prose">
-<p id="i3-1"><span class="anchor" id="x1"></span><b>三個問題：secret 要隔離嗎、狀態要活得比 process 久嗎、多個 agent 要共用嗎。</b>本文的判斷是：<strong>元件不必一次全拆出去</strong>，也不必在第 1 章的三種架構裡選一種。每一條邊界各問它值不值得：</p>
+<p id="i3-1"><span class="anchor" id="x1"></span><b>三個問題：secret 要隔離嗎、狀態要活得比 process 久嗎、多個 agent 要共用嗎。</b>本文的判斷是：<strong>元件不必一次全拆出去</strong>，也不必在第 1 章的三種架構裡選一種。每一條邊界各問它值不值得（secret 是不能外洩的值，例如 credential：API key、OAuth token 這類登入憑證）：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>問題</th><th>答「是」就拆出去</th><th>代價</th></tr></thead>
                 <tbody>
@@ -408,7 +406,7 @@
                 </tbody>
               </table></div>
 <p>三題都答「否」，例如自己筆電上跑的小工具：不讀外部網頁也不碰 secret、對話斷了重開就好、只有這一個 agent 在用，函式呼叫就夠了，microkernel 的優點用不到，只付代價。怕 model 寫的程式刪錯檔，在本機開 container 跑就好，不必做成服務。</p>
-<p id="i3-2"><b>跨服務的代價：故障模式與除錯，不是通訊開銷。</b>大家最擔心的通訊開銷，數字上通常不是問題：華盛頓大學分析 coding agent session 的 TraceLab（<a href="l08.html#i2-3">Cost &amp; Prefix Cache 第 2 章</a>）量到一次 model 生成約 13 秒，資料中心內跨服務呼叫一次（RPC，remote procedure call）通常是毫秒級，差上千倍。真正的代價是故障模式和除錯。故障模式變多，是因為每個服務都可能自己掛掉或連不上，其他服務卻還在跑；同一支程式裡的函式呼叫沒有這種情況。除錯變難，是因為一個 request 經過好幾個服務，出錯時 log 散在各處。所以<strong>每個 request 要帶 trace id</strong>：第一站產生一個 ID，往下每個服務原樣傳下去，並寫進自己的 log。出事時用它把各服務的 log 串回同一個 request（Multi-agent Architecture〈<a href="l05.html#i7-4">Observability</a>〉）。</p>
+<p id="i3-2"><b>跨服務的代價：故障模式與除錯，不是通訊開銷。</b>大家最擔心的通訊開銷，數字上通常不是問題：一次 model 生成要好幾秒，資料中心內跨服務呼叫一次（RPC，remote procedure call）通常是毫秒級。真正的代價是故障模式和除錯。故障模式變多，是因為每個服務都可能自己掛掉或連不上，其他服務卻還在跑；同一支程式裡的函式呼叫沒有這種情況。除錯變難，是因為一個 request 經過好幾個服務，出錯時 log 散在各處。所以<strong>每個 request 要帶 trace id</strong>：每個服務都把同一個 ID 寫進自己的 log，出事時用它串回同一個 request（Multi-agent Architecture〈<a href="l05.html#i7-4">Observability</a>〉）。</p>
             </div>
           </div>
 
@@ -416,47 +414,34 @@
             <h2 class="label" id="recap-h">回到開頭</h2>
             <p class="thesis">開頭的例子：session、harness、sandbox 放在同一個 container，container 一掛 session 就沒了，credential 也可能被 model 寫的程式碼讀走。</p>
             <ul class="core">
-              <li><span><b>邊界有三種：函式呼叫、介面、協定。</b>拿 harness 叫 sandbox 跑一段程式碼來說。函式呼叫是兩塊寫在同一支程式裡，直接呼叫：最簡單，呼叫不離開這支程式，所以也最快，但一塊當掉就一起當掉。介面是先約好 sandbox 要提供哪幾個函式，harness 只照約定呼叫：換一種 sandbox 不必改 harness，但約定只管怎麼呼叫，不保證隔離。協定是把 sandbox 做成另一個服務，兩邊用約好格式的訊息溝通：可以各自掛掉、各自換機器、給好幾個 agent 共用，<strong>代價是服務之間多了呼叫和故障，一個 request 出錯要到好幾個服務找 log</strong>（第 1 章）。</span></li>
-              <li><span><b>拆不拆先看失敗與安全，不先數 agent 有幾個。</b>前面這兩件事，只跑一個 agent 也會碰到。Anthropic 的解法是把三樣拆開。Session 放在另外兩塊外面，harness 掛了就開一個新的，讀 session 接著做。Credential 放在 sandbox 外面，要呼叫外部服務時，由外面的程式帶著它去呼叫，sandbox 裡的程式碼拿不到。拆開之後，使用者等到第一個字的時間還比拆之前短：harness 搬出了 container，不必等 container 準備好就能先問 model（第 2 章）。</span></li>
-              <li><span><b>每一條邊界各問三個問題。</b>要讓 sandbox 裡的程式碼碰不到 credential 嗎？要，credential 就放到 sandbox 外面。Harness 掛了，還要能接著做嗎？要，session 就放到 harness 外面。好幾個 agent 要共用同一個 sandbox 嗎？要，sandbox 就做成獨立的服務。放到外面的，改用協定溝通。三題都答「不用」，<strong>函式呼叫就夠了</strong>，例如自己筆電上的小工具：不碰 credential，斷了重開就好，只有這一個 agent 在用（第 3 章）。只是想能換掉某一塊，抽成介面就好（第 1 章）。</span></li>
+              <li><span><b>邊界有三種：函式呼叫、介面、協定。</b>函式呼叫最簡單，也最快，但一塊當掉就一起當掉。介面讓你換一種 sandbox 不必改 harness，但約定只管怎麼呼叫，不保證隔離。協定讓兩邊各自掛掉、各自換機器、給好幾個 agent 共用，<strong>代價是服務之間多了呼叫和故障，一個 request 出錯要到好幾個服務找 log</strong>（第 1、3 章）。</span></li>
+              <li><span><b>拆不拆先看失敗與安全，不先數 agent 有幾個。</b>前面這兩件事，只跑一個 agent 也會碰到。Anthropic 的解法是把三樣拆開：session 放在另外兩塊外面，harness 掛了就開一個新的，讀 session 接著做；credential 放在 sandbox 外面，sandbox 裡的程式碼拿不到。拆開之後，使用者等到第一個字的時間還比拆之前短（第 2 章）。</span></li>
+              <li><span><b>每一條邊界各問三個問題。</b>要讓 sandbox 裡的程式碼碰不到 credential 嗎？Harness 掛了，還要能接著做嗎？好幾個 agent 要共用同一個 sandbox 嗎？答「要」，就拆出去、改用協定溝通：credential 放到 sandbox 外面，session 的紀錄放到 harness 外面，sandbox 做成獨立的服務。三題都答「不用」，<strong>函式呼叫就夠了</strong>（第 3 章）。只是想能換掉某一塊，抽成介面就好（第 1 章）。</span></li>
             </ul>
-            <p class="readhow">八個開源 harness 各自的設計重心，整理在最後的〈查閱〉一章，需要時再翻。</p>
+            <p class="readhow">八個 harness 各自的設計重心，整理在最後的〈查閱〉一章，需要時再翻。</p>
           </section>
 
           <div class="idea" id="i4">
             <h3>查閱：八個 harness 的設計重心</h3>
             <div class="prose">
 <p id="i4-1"><span class="anchor" id="x2"></span><b>每個 harness 都把一個假設寫進結構。</b>同一個問題，各家 harness 的答案不同，因為它們的假設不同。例如 model 要跑的指令可能有害，靠什麼擋：Codex CLI 先把指令關進 sandbox，要出 sandbox 才問人，假設隔離比問人可靠（人被問多了會不看就同意）；Claude Code 預設不開 sandbox，有風險的動作預設交給一個自動判斷風險的分類器（這個模式叫 auto mode），也可以改成每次先問人；它假設環境不一定能隔離（有的工作本來就要碰真實的環境），有風險的動作就要有別的東西先看過。所以<strong>照抄一個 harness 的設計之前，先看它的假設在你的環境成不成立</strong>。</p>
-<p>八個 coding agent harness 各用一句話說設計重心，右欄是最值得看的一個設計對應到哪一章。表裡會用到三個詞。Context 是每次呼叫 model 時送給它的全部內容。Compaction 是 context 太長時，把舊的內容換成一份摘要（<a href="l04.html">Context Management</a>）。Prefix cache 是提供 model 的廠商把你送過的開頭存起來，下次重送只收折扣價；過了壽命（TTL），折扣就沒了（Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉）。</p>
+<details class="gloss" id="n-harness">
+                <summary><span class="gloss-k">查閱</span><span class="gloss-t">八個 harness：各用一句話說設計重心，和最值得看的一個設計</span></summary>
+                <div class="gloss-body prose">
+                  <p>八個 harness 各用一句話說設計重心，右欄是最值得看的一個設計，正文講過的寫在哪一章。表裡會用到三個詞。Context 是每次呼叫 model 時送給它的全部內容。Compaction 是 context 太長時，把舊的內容換成一份摘要（<a href="l04.html">Context Management</a>）。Prefix cache 是提供 model 的廠商把你送過的開頭存起來，下次重送只收折扣價；過了壽命（TTL），折扣就沒了（Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉）。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>Harness</th><th>一句話</th><th>對應</th></tr></thead>
                 <tbody>
                   <tr><td><b>Claude Code</b><br><small>Anthropic · TypeScript</small></td><td>Claude 外面包一層 policy 和有型別的 hook</td><td><a href="l02.html">How Claude Code Works</a>、<a href="l02b.html">Extending Claude Code</a> 的機制</td></tr>
                   <tr><td><b>Codex CLI</b><br><small>OpenAI · Rust</small></td><td>先 sandbox，再問人</td><td>第 1 章的隔離</td></tr>
-                  <tr><td><b>DeepSeek Harness</b><br><small>DeepSeek AI · TypeScript</small></td><td>什麼都是 plugin，連 loop 也是</td><td>本文沒有對應的章；值得看的是 <a class="tm" href="#t5">compare-and-swap 編輯</a>：model 讀過之後有人改了檔案，就拒絕寫入</td></tr>
+                  <tr><td><b>DeepSeek Harness</b><br><small>DeepSeek AI · TypeScript</small></td><td>什麼都是 plugin，連 loop 也是</td><td>本文沒有對應的章；值得看的是 <a class="tm" href="#t5">compare-and-swap 編輯</a>：<strong>model 讀過之後有人改了檔案，就拒絕寫入</strong></td></tr>
                   <tr><td><b>OpenCode</b><br><small>Anomaly（SST）· TypeScript/Bun</small></td><td>一個 session server，client 都很薄</td><td>第 1 章的邊界</td></tr>
                   <tr><td><b>Pi</b><br><small>Mario Zechner / Earendil · TypeScript</small></td><td>小核心，用 TypeScript 擴充</td><td>Keep-alive：在 prefix cache 過期前送一個 request 替它續命（Cost &amp; Prefix Cache〈<a href="l08.html#i3-4">TTL</a>〉）</td></tr>
                   <tr><td><b>oh-my-pi</b><br><small>Can Bölük / Stencil Labs · TypeScript + Rust</small></td><td>Pi 的 fork，加上原生 tool 和 IDE 的功能（搜尋、LSP、debugger）</td><td>持久的 shell：同一個 shell 一直開著，不必每次呼叫都重開（Cost Levers &amp; Latency〈<a href="l08e.html#i4-3">加速手段</a>〉）</td></tr>
-                  <tr><td><b>OpenClaw</b><br><small>OpenClaw Foundation · TypeScript</small></td><td>聊天頻道的助理 gateway</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i4-2">Compaction 幾步回本</a>〉：compaction 之前先寫記憶</td></tr>
-                  <tr><td><b>Hermes Agent</b><br><small>Nous Research · Python</small></td><td>會寫自己 skill 的 agent</td><td>Cost &amp; Prefix Cache〈<a href="l08.html#i4-2">Compaction 幾步回本</a>〉：context window（model 一次最多能讀的 token 數）用到 50% 就 compaction（不到 512K token 的 window 是 75%）</td></tr>
+                  <tr><td><b>OpenClaw</b><br><small>OpenClaw Foundation · TypeScript</small></td><td>聊天頻道的助理 gateway</td><td><strong>compaction 之前先寫進 memory</strong></td></tr>
+                  <tr><td><b>Hermes Agent</b><br><small>Nous Research · Python</small></td><td>會自己寫 skill（寫給 model 看的做法說明）的 agent</td><td>context window（model 一次最多能讀的 token 數）用到 50% 就 compaction（不到 512K token 的 window 是 75%）</td></tr>
                 </tbody>
               </table></div>
-<details class="gloss" id="n-harness">
-                <summary><span class="gloss-k">查閱</span><span class="gloss-t">其他七個 harness 的全部設計：每一個在解什麼問題</span></summary>
-                <div class="gloss-body prose">
-                  <div class="table-wrap"><table>
-                    <thead><tr><th>Harness</th><th>獨特的設計</th><th>解什麼問題</th></tr></thead>
-                    <tbody>
-                      <tr><td><b>Codex CLI</b></td><td><strong>先 sandbox 再核准</strong>：指令跑在無網路的 sandbox 裡，只有要出 sandbox 才問人。Patch 要符合一套 Lark grammar，hunk 用四輪比對找位置。</td><td>安全；patch 套錯位置</td></tr>
-                      <tr><td><b>DeepSeek Harness</b></td><td><strong>Loop 也是 plugin</strong>：loop、adapter、tool、log、核准都是 plugin，用 YAML 層層覆蓋。每個 model request 是 session log 的一個凍結視圖，harness 只追加。Compare-and-swap 編輯：model 讀過之後檔案變了，就拒絕寫入。</td><td>想換掉任何一塊（連 loop）都不改核心；每個 request 都能從 log 重建，方便重播與除錯；多個 agent 改同一個檔時互相蓋掉</td></tr>
-                      <tr><td><b>OpenCode</b></td><td><strong>Harness 是一個 server</strong>：TUI、SDK、web app 都用同一個 OpenAPI HTTP server。Edit 的比對收得很緊：先精確比對，找不到才忽略引號、空格的不同寫法和行尾空白，再找不到就拒絕（V1 從精確到寬鬆有九種比對，現在的 V2 拿掉大半）。每一步存一個 snapshot：影子 git repo 讓 /undo 連檔案一起還原。</td><td>很多種 client 要接同一個 session（架構介於第 1 章的 modular 與 microkernel 之間）；模糊比對可能改錯地方；改壞了要連檔案一起還原</td></tr>
-                      <tr><td><b>Pi</b></td><td><strong>最小核心：預設四個 tool</strong>，沒有內建的 subagent 與核准，其他都靠 extension（MCP 原本也不做，2026-10 的 1.0 才加）。Keep-alive 有價格檢查：在 prefix cache 過期前送一個 request，下一步重送還能照折扣價付；但這個 request 本身也要付錢，所以只在預期省下的夠多時才送（Cost &amp; Prefix Cache〈<a href="l08.html#i3-4">TTL</a>〉）。函式庫給別的專案用：負責呼叫 model 的 pi-ai 接得上 42 家 model 供應商。</td><td>功能一多，核心就難維護，所以功能交給使用者用 extension 自己換（第 1 章的 modular）；keep-alive 本身要錢，送了可能不划算；同一套程式要能接很多家 model 供應商，也讓別的專案重用</td></tr>
-                      <tr><td><b>oh-my-pi</b></td><td>Hashline 編輯（2026-12 起不是預設，要自己選）：每個 edit 帶一個 4 位 hex 的內容雜湊和行號，<strong>model 不必重打舊文字</strong>。IDE 在 process 裡：一個 shell 跨所有呼叫保持開著，原生 tool 提供搜尋、AST、LSP、debugger。特殊的 context 方法：snapcompact 把舊的 turn 畫成密集的文字圖片，給能讀圖的 model 讀，用來壓縮 context；TTSR（Time Traveling Stream Rules）的規則平常不放進 context，model 的 output 一出現符合某個 regex 的內容，就停下生成、把那條規則加進對話、重新生成。</td><td>舊的 edit 要 model 把整段舊文字重打一次，output token 多；每次呼叫都重開 shell 要等；context 成本：舊歷史變便宜，規則只在用到時才佔 context</td></tr>
-                      <tr><td><b>OpenClaw</b></td><td>聊天 gateway 加 queue lane：三十多種聊天頻道的訊息都可以進來；每個 session 只有一條 lane（佇列），不管訊息來自哪個頻道，都排進同一條，一次只跑一個 turn；queue mode 決定 agent 執行中收到的新訊息是插進目前的 turn、排到下一個 turn，還是中斷目前的 turn。<strong>Compaction 之前先寫記憶</strong>：先跑一個使用者看不到的 turn（silent turn），寫下有日期的筆記；之後的 recall 結合全文搜尋和向量搜尋。Fence、taint、sentinel：fence 替不可信的文字加上標記；讀過網路的 turn 標成 taint，這個 turn 之後寫的內容存進記憶時都算不可信；呼叫 model API 用的 key 平常只放佔位字串（sentinel），連線送出前才換回真值，log 和錯誤訊息裡看不到它。</td><td>同一個 session 同時收到很多訊息時，兩個 turn 同時跑、互相搶 session 狀態；compaction 丟掉的細節之後找不回來；prompt injection 與洩密</td></tr>
-                      <tr><td><b>Hermes Agent</b></td><td>會學習的 fork：harness 每隔一段時間發一次提醒（nudge），這時背景另開一個 agent 的分身（執行時複製出來的 agent，不是程式碼的 fork），回顧剛才的 turn，再修改 memory 和 skill，不碰正在進行的對話。提早 compaction：context window 用到 50% 就 compaction，不等塞滿（不到 512K token 的 window 是 75%）。執行前先存（write-ahead log 的做法）：<strong>tool call 先寫進 session 資料庫，才允許副作用發生</strong>。</td><td>同一類任務每次都要重新摸索做法；context 越大每一步越貴，等塞滿才 compaction 太晚；tool call 中途斷掉時，從資料庫知道做到哪裡</td></tr>
-                    </tbody>
-                  </table></div>
-                  <p>「解什麼問題」這一欄是本文的歸納，不是各家自己的說法。</p>
                 </div>
               </details>
 <details class="gloss" id="t5">
@@ -528,7 +513,7 @@
     {
      "id": "k1.3",
      "type": "claim",
-     "t": "元件之間的邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：不可信的程式碼能不能和 secret 隔開、狀態能不能活得比 process 久（harness 掛了還能續跑）、多個 agent 能不能共用同一份基礎設施。",
+     "t": "元件之間的邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（harness 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。",
      "at": [
       "#i1 ¶2"
      ]
@@ -575,20 +560,7 @@
      "type": "evidence",
      "t": "Agent loop 這個角色在三種架構裡名字不同：monolithic 叫 planner（決定下一步）加 executor（照著執行），modular 叫 controller，microkernel 叫 core 的 runtime。",
      "at": [
-      "#i1 ¶3",
-      "#i1 表1 列3 ‹Monolithic›",
-      "#i1 表1 列3 ‹Modular›",
-      "#i1 表1 列3 ‹Microkernel›"
-     ]
-    },
-    {
-     "id": "k2.3",
-     "type": "evidence",
-     "t": "執行程式碼的角色在三種架構裡也不同：monolithic 是 executor，modular 是 sandbox provider，microkernel 是 execution 服務。",
-     "at": [
-      "#i1 表1 列4 ‹Monolithic›",
-      "#i1 表1 列4 ‹Modular›",
-      "#i1 表1 列4 ‹Microkernel›"
+      "#i1 ¶3"
      ]
     },
     {
@@ -639,22 +611,6 @@
      "id": "k2.9",
      "type": "mechanism",
      "t": "用後端工程的 monolith 與 microservices 對照：microkernel 的 harness 就是把 tool、memory、execution 拆成 microservices，留下一個小核心。",
-     "at": [
-      "#i1 ¶4"
-     ]
-    },
-    {
-     "id": "k2.10",
-     "type": "mechanism",
-     "t": "MCP 是 microkernel 那種標準協定的一例：它讓 tool 跑在 agent 程式外面。",
-     "at": [
-      "#i1 ¶4"
-     ]
-    },
-    {
-     "id": "k2.11",
-     "type": "limit",
-     "t": "Modular 的 provider 背後也可以是程式外面的服務（例如 RedisMemory，或用 MCP 接的 tool）：controller 和 provider 之間仍是介面，provider 和背後的服務之間才是協定，其他元件仍在同一個 process。",
      "at": [
       "#i1 ¶4"
      ]
@@ -1029,22 +985,6 @@
      "at": [
       "#i2 ¶3"
      ]
-    },
-    {
-     "id": "k8.5",
-     "type": "evidence",
-     "t": "TTFT 變快這個結果是一家公司的經驗，不是對照實驗。",
-     "at": [
-      "#i2 ¶4"
-     ]
-    },
-    {
-     "id": "k8.6",
-     "type": "evidence",
-     "t": "Anthropic 這篇文章沒有談多出來的服務邊界要多少維運成本。",
-     "at": [
-      "#i2 ¶4"
-     ]
     }
    ]
   },
@@ -1165,7 +1105,7 @@
     {
      "id": "k11.2",
      "type": "evidence",
-     "t": "華盛頓大學分析 coding agent session 的 TraceLab 量到一次 model 生成約 13 秒；資料中心內的一次 RPC 通常是毫秒級，兩者差上千倍。",
+     "t": "一次 model 生成要好幾秒；資料中心內的一次 RPC 通常是毫秒級。",
      "at": [
       "#i3 ¶3"
      ]
@@ -1189,7 +1129,7 @@
     {
      "id": "k11.5",
      "type": "mechanism",
-     "t": "Trace id 是在第一站產生的一個 ID；往下每個服務都要原樣傳下去，並且寫進自己的 log。",
+     "t": "Trace id 是同一個 request 共用的一個 ID：每個服務都把這同一個 ID 寫進自己的 log。",
      "at": [
       "#i3 ¶3"
      ]
@@ -1215,17 +1155,7 @@
      "type": "mechanism",
      "t": "例如 model 要跑的指令可能有害，靠什麼擋：Codex CLI 先把指令關進 sandbox、要出 sandbox 才問人，假設隔離比問人可靠（人被問多了會不看就同意）；Claude Code 預設不開 sandbox，有風險的動作預設交給自動判斷風險的分類器（auto mode），也可以改成每次先問人，假設環境不一定能隔離。",
      "at": [
-      "#i4 ¶1",
-      "#i4 表1 列2 ‹一句話›",
-      "#i4 註 n-harness 表1 列1 ‹獨特的設計›"
-     ]
-    },
-    {
-     "id": "k12.4",
-     "type": "evidence",
-     "t": "八個 harness 對照表裡「解什麼問題」這一欄是本文的歸納，不是各家自己的說法。",
-     "at": [
-      "#i4 註 n-harness ¶1"
+      "#i4 ¶1"
      ]
     }
    ]
@@ -1266,20 +1196,20 @@
    "q": "團隊在決定 agent loop 和 tool、memory、sandbox 之間的邊界要放在哪裡。這個決定除了影響能換掉哪個元件，還決定哪三件事？",
    "choices": [
     {
-     "t": "不可信的 code 能否隔開 secret、狀態能否活過 process、多個 agent 能否共用",
+     "t": "Credential 能否隔離、harness 能否續跑、多個 agent 能否共用",
      "ok": true
     },
     {
-     "t": "Model 回答的品質、每一步要用掉多少 token、system prompt 最多能寫多長",
-     "why": "這些是 model 和 context 的事。邊界的位置決定的是隔離、持久、共用：code 碰不碰得到 secret、harness 掛了能不能續跑、多個 agent 能不能共用基礎設施。"
+     "t": "哪些動作要人核准、同一步失敗幾次就停、每個任務最多花多少錢",
+     "why": "這些是 harness 的規則，邊界放在哪裡都可以訂。邊界的位置決定的是隔離、持久、共用：code 碰不碰得到 credential、harness 掛了能不能續跑、多個 agent 能不能共用。"
     },
     {
-     "t": "程式碼好不好讀、單元測試好不好寫、新來的工程師要花多久才能上手",
-     "why": "邊界不只是整理程式碼的方式，它會改變執行時的行為：code 碰不碰得到 secret、harness 掛了能不能續跑、多個 agent 能不能共用同一份基礎設施。"
+     "t": "Context 裡要留多少歷史、什麼時候做摘要、哪些記憶要寫進檔案",
+     "why": "這些決定的是 model 每一步看到什麼，和元件之間隔著函式呼叫還是協定無關。邊界改變的是執行時的行為：code 碰不碰得到 credential、harness 掛了能不能續跑、多個 agent 能不能共用。"
     }
    ],
    "key": [
-    "邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：不可信的程式碼能不能和 secret 隔開、狀態能不能活得比 process 久（harness 掛了還能續跑）、多個 agent 能不能共用同一份基礎設施。"
+    "邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（harness 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。"
    ],
    "covers": [
     "k1.3"
@@ -1394,34 +1324,6 @@
     "k2.5"
    ],
    "closed_ok": "洩漏只在別節（k3d）"
-  },
-  {
-   "id": "k2e",
-   "ks": "k2",
-   "kind": "choice",
-   "q": "一個 modular 的 agent 改用 MCP 接 tool。改完之後，這個 harness 的邊界變成怎樣？",
-   "choices": [
-    {
-     "t": "只有接 tool 的那條變成協定，tool 跑在程式外；其他元件的邊界不變",
-     "ok": true
-    },
-    {
-     "t": "整個變成 microkernel：有了一條協定邊界，其他元件也一起移到程式外",
-     "why": "MCP 只把 tool 移到 agent 程式外面。只有接 tool 的那一條邊界是協定，memory、sandbox 這些元件的邊界不變。"
-    },
-    {
-     "t": "邊界都沒變：MCP 只是另一種接 tool 的介面，tool 還在 agent 程式裡",
-     "why": "MCP 是標準協定的一例，它讓 tool 跑在 agent 程式外面，所以接 tool 的那一條邊界變成協定。"
-    }
-   ],
-   "key": [
-    "MCP 是標準協定的一例，讓 tool 跑在 agent 程式外面。Modular 用 MCP 接 tool 時，只有 provider 和 tool 之間那一條邊界是協定，其他元件的邊界不變。"
-   ],
-   "covers": [
-    "k2.10",
-    "k2.11"
-   ],
-   "closed_ok": "常識：MCP 讓 tool server 跑在 agent process 外"
   },
   {
    "id": "k2f",
@@ -2219,15 +2121,15 @@
     },
     {
      "t": "擔心除錯變難，但每個服務都有 log 就好；真正的是通訊開銷會疊高",
-     "why": "反了：一次 model 生成約 13 秒，資料中心內的 RPC 是毫秒級，差上千倍，通訊開銷通常不是問題。真正的代價是一個 request 經過好幾個服務，出錯時 log 散在各處。"
+     "why": "反了：一次 model 生成要好幾秒，資料中心內的 RPC 是毫秒級，通訊開銷通常不是問題。真正的代價是一個 request 經過好幾個服務，出錯時 log 散在各處。"
     },
     {
      "t": "擔心通訊開銷，而它確實是主要代價；除錯和在同一個 process 差不多",
-     "why": "通訊開銷數字上通常不是問題：RPC 是毫秒級，model 生成約 13 秒。除錯反而變難：一個 request 經過好幾個服務，log 散在各處。"
+     "why": "通訊開銷數字上通常不是問題：RPC 是毫秒級，model 生成要好幾秒。除錯反而變難：一個 request 經過好幾個服務，log 散在各處。"
     }
    ],
    "key": [
-    "大家最擔心的通訊開銷，數字上通常不是問題：TraceLab（華盛頓大學）量到一次 model 生成約 13 秒，資料中心內的一次 RPC 通常是毫秒級，差上千倍。真正的代價是故障模式和除錯：一個 request 經過好幾個服務，出錯時 log 散在各處。"
+    "大家最擔心的通訊開銷，數字上通常不是問題：一次 model 生成要好幾秒，資料中心內的一次 RPC 通常是毫秒級。真正的代價是故障模式和除錯：一個 request 經過好幾個服務，出錯時 log 散在各處。"
    ],
    "covers": [
     "k11.1",
@@ -2247,7 +2149,7 @@
     },
     {
      "t": "三站都找得到：每一站都記了 id，事後照時間先後就能把 log 對起來",
-     "why": "Trace id 要在第一站產生、往下每個服務原樣傳下去並寫進 log，才能用同一個 ID 串回同一個 request。中間換了 id，後面的 log 就對不上。"
+     "why": "每個服務都要把同一個 ID 寫進 log，才能用它串回同一個 request。中間換了 id，後面的 log 就對不上。"
     },
     {
      "t": "只少了 execution 那一站；tool 服務的 log 還是能用這個 id 找到",
@@ -2255,7 +2157,7 @@
     }
    ],
    "key": [
-    "Trace id 在第一站產生，往下每個服務都要原樣傳下去，並寫進自己的 log；出事時才能用它把各服務的 log 串回同一個 request。有一站換了 id，從那一站往下就串不回來。"
+    "每個服務都要把同一個 ID 寫進自己的 log，出事時才能用它把各服務的 log 串回同一個 request。有一站換了 id，從那一站往下就串不回來。"
    ],
    "covers": [
     "k11.4",
@@ -2283,7 +2185,7 @@
     }
    ],
    "key": [
-    "通訊開銷通常不是問題，是因為一次 RPC（毫秒級）遠小於一次 model 生成（約 13 秒）。這個前提不成立時就要算：0.15 ÷ (0.2 + 0.15) ≈ 43%，每一步有四成多花在通訊上。"
+    "通訊開銷通常不是問題，是因為一次 RPC（毫秒級）遠小於一次 model 生成（好幾秒）。這個前提不成立時就要算：0.15 ÷ (0.2 + 0.15) ≈ 43%，每一步有四成多花在通訊上。"
    ],
    "covers": [
     "k11.1"
@@ -2361,10 +2263,10 @@
    "after": "i3",
    "q": "架構審查會上，有人反對把 sandbox 和 session log 拆成獨立的服務：「每次呼叫都多一次網路來回，agent 會變慢。」另一個人反駁：「Anthropic 拆完之後第一個 token 反而更快到，可見用協定比較快。」這兩個說法各錯在哪裡？拆了之後，真正要先準備好的是什麼？",
    "key": [
-    "通訊開銷在數字上通常不是問題：一次 model 生成是十秒上下，資料中心內的一次 RPC 是毫秒級，差上千倍",
+    "通訊開銷在數字上通常不是問題：一次 model 生成要好幾秒，資料中心內的一次 RPC 是毫秒級",
     "第一個 token 變快的原因不在協定本身：以前每個 session 都要先等 container 準備好才能呼叫 model，拆開之後 harness 在 container 外面，不必等",
     "跨服務真正的代價是故障模式和除錯：一個 request 經過好幾個服務，出錯時 log 散在各處",
-    "所以每個 request 要帶 trace id：在第一站產生，每個服務原樣往下傳並寫進 log，出事時用它把 log 串回同一個 request"
+    "所以每個 request 要帶 trace id：每個服務都把同一個 ID 寫進自己的 log，出事時用它把 log 串回同一個 request"
    ]
   }
  ],

@@ -317,6 +317,15 @@ James 說看不懂而審查沒抓到：先在 `guide/review_cases/` 加一個測
 
 `notes/review/` 不 commit。James 說「看不懂」而審查沒抓到，先改 checklist 或 `reviewer-prompt.md`，見 `REVIEW_READABILITY.md` 末段。
 
+**砍過內容之後，只審接縫**（2026-12-25，全站精簡；每堂少兩成左右，沒動的句子之前都審過）。砍內容壞的不是句子，是句子之間：名詞的解釋跟著被刪的那段不見了、「上面那張表」指不到、「所以」少了前一步。28 堂第一輪每堂 2 到 19 個 BLOCK，幾乎都是這三種。
+
+1. `python3 -I tools/review_seams.py docs/lXX.html <砍之前的 commit> > notes/review/lXX-seams.md`：整堂的文字都印，`★` 只標改過的單位和剛好少了前一段的單位。審查者從頭讀到尾，只審 `★`；沒有 `★` 的單位因為前面被刪而壞掉，也要標。
+2. 作者修 BLOCK，依序問：這一句能不能也刪掉；砍之前的版本有沒有那半句，有就搬回來；是不是同一件事兩個名字。都不行才補字。整堂修完，字數最多多 2–3%（讀者還沒讀過後面幾堂的入門堂放寬到 5%）。
+3. 第二輪找**同一個**審查者，給 `review_seams.py docs/lXX.html <修之前的 commit> --near`：只印修過的單位和前後各一個。
+4. 有題庫的堂跑 `python3 -I tools/quiz_at.py docs/lXX.html`，「找不到」要是 0。
+
+幾個 agent 同時改不同堂時，scratchpad 是共用的，暫存檔放自己的子資料夾（同一天三個 agent 都寫 `old.html`，互相蓋掉）。
+
 ---
 
 ## I2. 標紅字：審查過了才做（2026-11-11 起）

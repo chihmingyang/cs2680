@@ -257,7 +257,7 @@ def main():
             const ps = [...c.querySelectorAll('.prose > p:not([class])')].filter(vis);
             if (ps.length >= 4 && c.querySelector('.prose li') && c.querySelector('.prose a') &&
                 c.querySelector('figure.diagram figcaption') && c.querySelector('figure.file figcaption') &&
-                c.querySelector('.table-wrap')) return '#' + c.id;
+                c.querySelector('.table-wrap:not(details .table-wrap)')) return '#' + c.id;
           }
           return '';
         }""")
@@ -376,7 +376,7 @@ def main():
         check(page.locator(".ed-deleted").count() == 0 and page.locator(".ed-dirty").count() == 0, "undo a delete: nothing left to save")
         handle_click(f"{CH} figure.diagram", "刪除這張圖")
         handle_click(f"{CH} figure.file", "刪除這段 code")
-        handle_click(f"{CH} .table-wrap", "刪除整張表")
+        handle_click(f"{CH} .table-wrap:not(details .table-wrap)", "刪除整張表")
         handle_click(f"{CH} .prose > p:not(.ed-deleted)", "＋段落", 2)
         page.keyboard.type("ADDEDPARA")
         page.keyboard.press("Escape")

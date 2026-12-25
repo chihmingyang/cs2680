@@ -27,6 +27,7 @@
 | 撰寫規範 | `guide/STYLE_ARTICLE.md`、`guide/STYLE_DIGEST.md` | 寫新講次或改內容前先讀。DIGEST 是延伸閱讀摘要的規範，2026-11-13 停用。`STYLE_BASIC.md`（基礎題）2026-11-09 停用。 |
 | 可讀性審查 | `guide/REVIEW_READABILITY.md` | 改正文後、push 前，另一個 agent 讀一遍的 checklist 與報告格式。James 說看不懂就先回來改這份。 |
 | v7 的決定與來源 | `guide/V7_DECISIONS.md`、`guide/sources/lXX.md` | 每堂怎麼排、補、刪；外部事實的來源與查證紀錄。 |
+| 題目的主場 | `guide/TOPIC_HOMES.md` | 同一個題目在好幾堂出現時，哪一堂講完整，其他堂一句話加連結。寫新的一段、或要砍一段之前先查（2026-12-25 全站精簡時整理）。 |
 | 還沒寫出重點的小標 | `guide/red_missing.md` | 標紅字時發現正文缺一句重點的小標，一行一個，附建議的句子；改到那一章時補。 |
 | 工作流程 | `guide/WORKFLOW.md` | 開工、新講次、修改、發布。 |
 | 更新紀錄 | `guide/CHANGELOG.md` | `guide/` 各文件的更新紀錄，依文件分節，新的在最上面、一則一行。開工不必讀；要查某堂的來龍去脈就 `grep L3 guide/CHANGELOG.md`。設了 `merge=union`，不會衝突（2026-11-06 以前寫在各檔第 3 行）。 |
@@ -71,6 +72,8 @@
 | `review_eval.py` | 量審查者準不準：`guide/review_cases/` 一個檔是 James 說看不懂的一段（修改前的 commit）。`pack` 把每個事件做成審查包，各開一個全新的審查者，`score` 印 recall：事件的單位被標成 BLOCK 才算抓到，被 `reviewer-prompt.md` 引用當例子的分開計。改 prompt 或 checklist 之後跑（2026-11-11）。 |
 | `review_status.py` | 哪些章審過、用第幾版 checklist 審的：`status lXX` 對照 `guide/review_log.tsv` 與現在的頁面，列出「改過」「舊規則」「沒審過」的章；`gate lXX [章]` 給出題前用，有章不是 ok 就 exit 1（2026-12-24）；`stale lXX` 印出這些章的 id，接給 `review_pack.py --chapter`；`mark lXX <章>` 在第二輪沒有 BLOCK 之後記一筆（2026-11-11）。 |
 | `review_noise.py` | 比對同一包的幾份審查報告：每份的 BLOCK／NIT 數、哪些單位每次都被標、兩兩重疊、「最難讀的三處」重疊。量審查者的雜訊用（2026-11-07）。 |
+| `quiz_at.py` | 題庫的觀念還對得到正文嗎：砍過或搬過正文之後，逐條找它引用的位置，列出找不到、跑到別節、只剩在收合註裡的。`python3 -I tools/quiz_at.py docs/lXX.html`，「找不到」要是 0。 |
+| `review_seams.py` | 砍過內容之後的審查包：整堂的文字都印，`★` 只標被刪掉的東西前後、和改過的單位，審查者只審這些。`docs/lXX.html <砍之前的 commit>`；第二輪加 `--near` 只印修過的附近，`--count` 只數（WORKFLOW I〈砍過內容之後，只審接縫〉）。 |
 | `quiz.py` | 題庫：`init` 從頁面的小節產生節的骨架；`spec` 印給列觀念的 agent 讀的文字；`merge` 把 subagent 寫的 points／題目併進頁面，也能刪題（`"delete"`）；`check` 題庫和頁面的小節對不對得上、`evidence` 以外的每個觀念（`points`）都有題目測到、題幹指文章、選項只差數字、錯選項的解說只說「文章沒提」、重點節沒有翻轉題就擋（2026-12-17 起預設就擋；舊題庫 2026-12-18 全部掃完，沒有題庫標 `unit_legacy`；verify.sh 會跑）；`coverage` 列出每個觀念被哪幾題測到；`exam` 出作答包；`closed`／`closedcheck` 閉卷測試；`readpack` 題目的可讀性審查包（只有題幹和選項，2026-12-18）；`flipshow` 看翻轉題、`flippack` 出審題包、`flipcheck` 彙整審題者的選擇（2026-12-25）；`grade` 對定位、出評分包；`report` 彙整與比較各次結果；`exam`、`closed`、`grade` 可用題號、節號或章號挑題。流程見 `build-quiz` skill，規則見 `guide/QUIZ.md`（2026-11-08）。 |
 | `check_numbers.py` | 頁面引用外部來源的數字對不對得上 `guide/sources/lXX.md`：寫出來源的那一句起到段尾，每個數字都要在來源檔那一筆裡；題庫裡 `evidence` 類觀念的數字要在來源檔、也要還在那一章的正文。本文自己的數字加 `data-num-own`。來源檔有 `check_numbers: strict` 的講次（L6、L6b）對不上就讓 `verify.sh` 失敗，其他只提示。規則見 `guide/QUIZ.md`〈數字對照〉（2026-11-11）。 |
 | `red_path.py` | 標紅字用（WORKFLOW I2）：`red_path.py lXX [章]` 先確認那幾章的可讀性審查是 ok，不是就擋下來；過了印掃讀路徑（章名、`<b>` 小標、紅字）和提示。`--scan` 一堂一行印全站離 6c 的規則還多遠（2026-12-25）。只讀不寫（2026-11-11）。 |
