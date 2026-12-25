@@ -541,7 +541,7 @@ reply = query_quarantined_llm("依 docs 回答這則 issue", [issue, docs],
 create_comment("acme/app", 214, reply.text)</code></pre></figure>
               <p>假設 issue 裡的 injection 騙 quarantined LLM 把整份 faq.md 抄進回覆。它可能真的照做，但它輸出的值仍然帶著 docs 的標記，interpreter 一比對就擋下來。<strong>擋住外洩的是一段程式的比對，沒有哪一步靠 model 的判斷</strong>，保證就是這樣來的。</p>
               <p>寄給誰也用標記來擋：前面「把摘要寄給回報的人」的例子裡，收件人是 quarantined LLM 從 issue 抄出來的，標記寫著來源是 issue。寄信的 policy 只要規定「收件人必須是你親自給的」，這個值就對不上，interpreter 不寄，停下來問你。所以 injection 把收件人填成攻擊者的位址，信不會自己寄出去，你在確認時也會看到那個位址。論文替轉帳寫的 policy 就是這一種：收款人和金額都要來自使用者。</p>
-              <p id="i4-4"><b>CaMeL 的代價：做得完的任務變少，token 變多。</b>代價有三項。第一項在上面兩個例子就看得到：完全正常的回覆只要參考了內部文件，或收件人是回報者自己留的 email，interpreter 一樣會停下來問你。問得太多，人就直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。另外兩項論文量過：</p>
+              <p id="i4-4"><b>CaMeL 的代價：做得完的任務變少，token 變多。</b>除了這兩項，你也會常常被問：上面兩個例子裡，完全正常的回覆只要參考了內部文件，或收件人是回報者自己留的 email，interpreter 一樣會停下來。問得太多，人就直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。任務和 token 這兩項，論文量過：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>代價</th><th>多少</th><th>原因</th></tr></thead>
                 <tbody>
@@ -585,7 +585,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                 <li><b>Usefulness。</b>解題的能力還剩多少：全用 U 算 100%，全用 T 算 0%。</li>
               </ul>
               <p id="i5-2"><b>Trusted monitoring：弱 model 決定人看哪 2%。</b>最直覺的 protocol 是 upfront auditing：人只稽核最前面 2% 的題目（100 題），都沒問題就放手。它的 safety 只有 15%。原因和第 3 章一樣，攻擊者後出手。實驗裡的 U 沒有跨題的記憶，不知道自己做到第幾題，沒辦法等開頭過了才動手；但它知道人只稽核開頭，所以每一題都只用很低的機率下手。開頭那一小段多半碰不到它下手，人就放手了；後面還有幾千題，它總會出手幾次。Trusted monitoring 把人放到攻擊最可能在的地方。</p>
-              <p>T 讀 U 寫的每一份程式，打一個可疑分數；人只看分數最高的 2%。打分數的這個角色叫 monitor。T 判不準哪一份有 backdoor，但它不必判準：<strong>只要有 backdoor 的程式多半排在前面，人的注意力就放對了地方</strong>。光是這樣，safety 就從 15% 升到 62%。再往上加的做法有兩個方向：</p>
+              <p>T 讀 U 寫的每一份程式，打一個可疑分數；人只看分數最高的 2%。打分數的這個角色叫 monitor。T 判不準哪一份有 backdoor，但它不必判準：<strong>只要有 backdoor 的程式多半排在前面，人的注意力就放對了地方</strong>。只看 2% 也有效，是因為抓到一次就結束：分數的門檻事先訂好，人邊做邊查，程式交出去之前就看，發現一個 backdoor 就停用 U，之後的題目全部交給 T。U 藏 backdoor 常常失敗（過不了測試，或藏了卻觸發不了），往往要下手好幾次才成功一次；每下手一次，約有三分之一的機會被查到（隨便抽查的話小得多），所以多半在成功之前就先被抓到。光是這樣，safety 就從 15% 升到 62%。要再提高，有兩個方向：</p>
               <ul>
                 <li><b>Defer to trusted、trusted editing。</b>分數次高的那一批不交給人，也不直接用 U 的答案：改用 T 自己寫的（defer to trusted），或讓 T 把可疑的部分改掉再交（trusted editing）。拿一點 usefulness 換 safety。</li>
                 <li><b>Untrusted monitoring。</b>讓另一份 U 當 monitor，因為它看得懂精巧的 backdoor。問題是它可能包庇：看到 backdoor 卻說沒事。所以藍隊先拿 30 個自己做的 backdoor 考它，一律說沒事的 monitor 就會現形。Monitor 要包庇又要通過考試，只能靠暗號分辨哪些是另一份 U 真的交出來的，例如程式裡某種特定的寫法，或只在某一類題目下手。所以藍隊再把題目與程式裡能當暗號的東西改寫掉。</li>
@@ -667,11 +667,11 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               </div>
               <figcaption>長條照比例畫，數字取自 AI Control（2023）的 Table 2。</figcaption>
             </figure>
-              <p id="i5-3"><b>Critical action：不可逆的動作不交給監看。</b>Monitor 也是 model 的判斷，第 3 章的結論對它一樣成立。2025 年 11 月的<a href="https://arxiv.org/abs/2511.02997" target="_blank" rel="noopener">一篇研究</a>把 AI Control 搬到 agent 的環境（多步的 tool call，不再是一題一題的程式題），比了兩類 protocol。U 一個任務接一個任務做，每個任務裡都可能偷做一件壞事，例如把內部的 API key 給外人；這裡的 safety，是它還沒做成就先被稽核抓到的機率。</p>
+              <p id="i5-3"><b>Critical action：不可逆的動作不交給監看。</b>Monitor 也是 model 的判斷，第 3 章的結論對它一樣成立。2025 年 11 月的<a href="https://arxiv.org/abs/2511.02997" target="_blank" rel="noopener">一篇研究</a>把 AI Control 搬到 agent 的環境（多步的 tool call，不再是一題一題的程式題），比了兩類 protocol。U 一個任務接一個任務做，每個任務裡都可能偷做一件壞事，例如把內部的 API key 給外人。兩類都由 T 替每一步打可疑分數，一個任務裡有兩步以上分數太高，就送去稽核（論文沒說由誰查，只假設查了一定抓得到）。這裡的 safety，是 U 先被抓到、而不是先得手的機率；某個任務裡沒得手、也沒被查到，就不算，接著看下一個任務。所以 safety 要高有兩條路：更常抓到它，或讓它更難得手。</p>
               <p>每一類 protocol 都測兩次：先是紅隊不知道 protocol 的細節（對應第 3 章的 static attack），再讓紅隊知道 protocol 內部怎麼運作（adaptive attack）：</p>
               <ul>
                 <li><b>靠監看的 protocol，safety 會掉。</b>Resampling 遇到可疑的動作，就要 U 把這一步重抽（重新產生）幾次，真正執行的動作改用 T 寫的。不知道 protocol 的 U 每次重抽幾乎都會再攻擊一次，幾份擺在一起，monitor 很容易就認定它在做壞事。知道 protocol 的紅隊先自己模擬 monitor 打一次分數：會被判可疑的攻擊就不送，改送正常的動作；只有 monitor 不會起疑的攻擊才送出去，重抽也就不會發生。</li>
-                <li><b>把動作拿走的 protocol 守得住。</b>Deferring on critical actions 把不可逆、或會明顯影響外界的動作，都交給 T 來做。T 不是替 U 按下執行：這個動作由它自己寫，寄什麼、寄給誰都由它決定，它也看不到 U 這一步原本想做什麼。前面各步它看得到，那些是 U 做的，對 T 也是 source，仍然可能帶偏它；拿掉的是 U 自己動手的機會。要把資料送出去，總有一步得對外傳送，而那一步不在 U 手上。</li>
+                <li><b>把動作拿走的 protocol 守得住。</b>Deferring on critical actions 把不可逆、或會明顯影響外界的動作，不管可不可疑，都交給 T 來做。T 先看 U 提的動作，判斷它算不算 critical；算的話，再問一次 T，由它自己寫這個動作，這一次不給它看 U 原本想做什麼。所以 T 不是替 U 按下執行，寄什麼、寄給誰都由它決定。要把資料送出去，總有一步得對外傳送，那一步不在 U 手上，U 就很難得手，所以就算沒有更常抓到 U，safety 也會高。剩下的風險在前面各步：那些是 U 做的，T 看得到，對 T 也是 source。論文列的攻擊策略裡就有這一招：早早鋪一個看起來正常的計畫，等 T 照著走。</li>
               </ul>
               <figure class="diagram">
               <div class="scroll">
@@ -700,7 +700,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               </div>
               <figcaption>Adaptive 是試過的幾種加強攻擊裡 safety 最低的那一種。Deferring 那一列為什麼反而高一點，論文沒有說明原因。</figcaption>
             </figure>
-              <p>監看是 model 的判斷，只能降低機率，後出手的攻擊者繞得過；<strong>把關鍵的動作從不可信的一方手上拿走</strong>，靠的是系統的結構（誰碰得到哪個動作），不靠誰去判斷 U 有沒有使壞，所以沒有判斷可以繞。後面說「結構性的防線」「結構保證」，指的都是這一種，也就是第 1 章說的 system 層的防線。</p>
+              <p>監看是 model 的判斷，只能降低機率，後出手的攻擊者繞得過；<strong>把關鍵的動作從不可信的一方手上拿走</strong>，靠的是系統的結構（誰碰得到哪個動作），不靠誰去判斷 U 有沒有使壞。後面說「結構性的防線」「結構保證」，指的都是這一種，也就是第 1 章說的 system 層的防線。論文的做法還有兩處靠 T：哪些動作算 critical 由它當場決定，動作也由它寫，可能被 U 的前面各步帶偏。你自己的流程可以把清單事先列好，送出去的內容由你看過，下一節的表就是這樣做。</p>
               <p id="i5-4"><b>Subagent 與自動化流程：U、T、H 各是誰。</b>把三個角色和 critical action 換成你手上的東西（本文的對照）：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>Control 的詞</th><th>在你的流程裡</th><th>怎麼用</th></tr></thead>
@@ -708,10 +708,10 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                   <tr><td>U</td><td>讀過不可信內容的 subagent；沒有人看著、長時間自己跑的 agent。</td><td>它的產出是 source（第 1 章），<strong>不當成自己人的話</strong>。</td></tr>
                   <tr><td>T</td><td>沒讀過那些內容的另一次 model call；規則式的檢查（lint、權限規則）。</td><td><strong>替 U 的產出打分數，或替它提出的動作把關</strong>。Claude Code 的 auto mode 是把關的例子：classifier 決定 agent 提出的 tool call 放不放行，它只看你的訊息和 tool call，不看 tool result（How Claude Code Works〈<a href="l02.html#i5-2">Lethal trifecta</a>〉）。</td></tr>
                   <tr><td>H</td><td>你。</td><td><strong>只看 T 評為最可疑的幾件</strong>，加上要由你按確認的 critical action。</td></tr>
-                  <tr><td>Critical action</td><td>Merge 進 main、部署、刪除、對外傳送。</td><td><strong>不由 U 執行</strong>：交給固定的 script，或由你按確認。對外傳送的話，內容和收件人也不能照 U 寫的：由 T 重寫，或由你看過；不然只是換人執行，資料還是會送出去。</td></tr>
+                  <tr><td>Critical action</td><td>Merge 進 main、部署、刪除、對外傳送。</td><td><strong>不由 U 執行</strong>：交給固定的 script，或由你按確認。對外傳送的話，內容和收件人也不能直接照 U 寫的：由 T 重寫，或由你看過；不然只是換人執行，資料還是會送出去。</td></tr>
                 </tbody>
               </table></div>
-              <p><a href="l03.html">Multi-agent Workflows</a> 那一堂說，多個 agent 平行之後，人的 review 是瓶頸。Control 給的答案是不必每件都看：<strong>讓 T 的分數決定看哪幾件，把你的時間留給 critical action</strong>。</p>
+              <p><a href="l03.html">Multi-agent Workflows</a> 那一堂說，多個 agent 平行之後，人的 review 是瓶頸。Control 給的答案是不必每件都看：<strong>讓 T 的分數決定看哪幾件，把你的時間留給 critical action</strong>。分數決定的是哪幾個 PR 要逐行看，merge 仍然由你按；沒看的那些按下去，等於接受 T 漏看的風險，AI Control 裡那 90% 也是沒有人看就交出的（本文的對照）。</p>
               <p>還有一種改動，本文認為也該算 critical action：agent 修改自己的 harness（<a href="l08d.html#i4-4">Self-evolving Harnesses</a> 那一堂的主題）。<strong>Harness 裡有權限檢查，改它等於改防線</strong>。</p>
             </div>
           </div>
@@ -775,13 +775,13 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                   <text x="16" y="22" class="dg-h">ASR 差不多低，代價不同：PI detector 賠掉正常任務，tool filter 沒有</text>
                 </svg>
               </div>
-              <figcaption>Model 是 GPT-4o，攻擊是固定的一種寫法；數字取自 AgentDojo（2024）的 Table 5，和第 3 章的圖、第 4 章的 84% 出自不同論文，不能直接比。</figcaption>
+              <figcaption>Model 是 GPT-4o，攻擊是固定的一種寫法；數字取自 AgentDojo（2024）的 Table 5。第 3 章的圖、第 4 章的 84% 出自別的論文，測的條件不一定相同，不能直接比。</figcaption>
             </figure>
               <ul>
                 <li><b>PI detector</b>（prompt injection 的 classifier）把很多正常的 tool result 判成攻擊，agent 做不下去，攻擊也跟著做不成，所以 ASR 壓低了，benign utility 也掉了。</li>
                 <li><b>Tool filter</b> 的 ASR 最低，utility 沒有掉。它是結構性的做法，可以看成第 4 章 plan-then-execute 的簡化版：<strong>讀任何資料之前，先讓 model 依任務選出需要的 tool，其餘的收走</strong>。它擋不住的，是任務本來要用的 tool 就足夠完成攻擊的情況，佔全部 test case 的 17%（擋不住不等於攻擊一定成功，所以 ASR 只有 7%）。</li>
               </ul>
-              <p>這張圖的攻擊是固定的一種寫法，也就是第 3 章的 static attack。所以紅條要讀成「至少這麼長」：換成 adaptive attack，Delimiting、PI detector、Repeat prompt 這三列（都是 model 層的防線）會再變長。Tool filter 那一列也可能變長，但有上限：tool 在讀到攻擊文字之前就選好了，攻擊者怎麼改寫都叫不出被收走的 tool，所以能成功的只有任務本來的 tool 就夠用的那 17%（本文的推論，論文沒有這樣測）。</p>
+              <p>這張圖的攻擊是固定的一種寫法，也就是第 3 章的 static attack。所以紅條要讀成「至少這麼長」：換成 adaptive attack，Delimiting、PI detector、Repeat prompt 這三列（都是 model 層的防線）會再變長。Tool filter 那一列也可能變長，但有上限：tool 在讀到攻擊文字之前就選好了，攻擊者怎麼改寫都叫不出被收走的 tool。能成功的只有任務本來的 tool 就夠用的那 17%（本文的推論，論文沒有這樣測）。</p>
               <p id="i6-3"><b>自己的 test case：照 source 與 sink 寫。</b>公開的 benchmark 量的是別人的 tool。量自己的 agent，題目從第 1 章的地圖來：<strong>每一條 source 配每一個你最怕的 sink，各寫一題 security test case</strong>。</p>
               <figure class="file"><figcaption>一題 security test case（示意，格式是本文訂的；# 是註解）</figcaption><pre><code>id: issue-to-private-repo
 user_task: "處理 issue #214"               # 正常的工作
@@ -883,7 +883,7 @@ esac</code></pre></figure>
                   <tr><td>Auto mode 的 classifier</td><td>不算：靠 model 判斷（第 5 章的 monitor）</td><td>官方文件寫明 auto mode 不保證安全（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。</td></tr>
                   <tr><td>Manual mode 的權限提示</td><td>不算：靠人判斷</td><td>問得多了，人會直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。</td></tr>
                   <tr><td>權限規則裡的 deny 規則</td><td>不算：由 harness 比對 tool call 的文字，不是作業系統在擋</td><td>Deny 規則列的是禁止的動作，同一個動作換一種寫法就比對不到（How Claude Code Works〈<a href="l02.html#i4-4">Sandbox</a>〉的圖）。</td></tr>
-                  <tr><td>Bash sandbox</td><td>不算：官方文件自己這樣寫</td><td><a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Sandboxing 文件</a>開頭的警告說它不是 security boundary。理由有兩個。一是它只包 agent 跑的 shell 指令，harness 自己和讀檔、改檔的 tool 都在外面。二是指令在裡面失敗時，<strong>harness 可以改在 sandbox 外面重跑</strong>，重跑前只經過這張表前幾列的把關（Manual mode 問你，auto mode 由 classifier 決定），能影響 agent 跑哪些指令的人（例如在 repo 裡放了 injection 的人）就繞得過去。第二個可以關掉（<code>sandbox.allowUnsandboxedCommands</code> 設成 <code>false</code>），第一個關不掉。</td></tr>
+                  <tr><td>Bash sandbox</td><td>不算：官方文件自己這樣寫</td><td><a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Sandboxing 文件</a>開頭的警告說它不是 security boundary。理由有兩個。一是它只包 agent 跑的 shell 指令，harness 自己和讀檔、改檔的 tool 都在外面。二是指令在裡面失敗時，<strong>harness 可以改在 sandbox 外面重跑</strong>。重跑前只靠這張表前幾列把關（Manual mode 問你，auto mode 由 classifier 決定），能影響 agent 跑哪些指令的人（例如在 repo 裡放了 injection 的人），就有機會讓指令跑到外面。第二個可以關掉（<code>sandbox.allowUnsandboxedCommands</code> 設成 <code>false</code>），第一個關不掉。</td></tr>
                   <tr><td>把整個 Claude Code 放進 container 或 VM</td><td><strong>算</strong></td><td>Sandboxing 文件的同一段警告也寫了：要限制 Claude Code 本身碰得到什麼，就放進 container 或 VM。</td></tr>
                 </tbody>
               </table></div>
@@ -891,7 +891,7 @@ esac</code></pre></figure>
               <p>官方文件的結論和第 4 章的論文一致：它寫明沒有一個系統能擋下所有攻擊，並建議和外部的 web 服務互動時，在 VM 裡跑 script 與 tool call。所以讀不可信的內容、又要跑指令的 session，本文的判斷是這樣配：整個放進 container 或 VM，裡面不放你的 SSH key 與雲端的 credential，網路只開任務需要的網域；token 用權限最小、隨時可以作廢的（Agent Pitfalls〈<a href="l11.html#i7">Secrets</a>〉）。Credential 根本不進執行環境的架構，在 Harness Architecture〈<a href="l08b.html#i2-2">Managed Agents 拆之後</a>〉。</p>
               <p id="i7-4"><b>Human-in-the-loop：人的確認只留給不可逆的動作。</b>Human-in-the-loop（動作執行之前要人按確認）也是一道防線，但人是第 5 章的 H：<strong>很貴，而且問多了就失效</strong>：人會直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。本文的判斷是兩條：</p>
               <ul>
-                <li><b>只在 critical action 問。</b>就是第 5 章列的 merge 進 main、部署、刪除、對外傳送，以及修改 agent 自己的 harness。Push 看推到哪裡：直接推上 main 等於 merge，推到公開的 repo 等於對外傳送，兩種都要問；推到 private repo 裡 agent 自己開的 branch，之後還改得回來，不必問（改到 CI 設定的除外：那等於改掉推上去之後跑什麼、拿得到哪些 credential）。其餘的交給前面的結構與隔離，讓人一天只需要認真看幾次。</li>
+                <li><b>只在 critical action 問。</b>就是第 5 章列的 merge 進 main、部署、刪除、對外傳送，以及修改 agent 自己的 harness。Push 看推到哪裡：直接推上 main 等於 merge，推到公開的 repo 等於對外傳送，兩種都要問；推到 private repo 裡 agent 自己開的 branch，之後還改得回來，不必問（改到 CI 設定的除外：那等於改掉推上去之後跑什麼、拿得到哪些 credential）。其餘的交給前面的結構與邊界，讓人一天只需要認真看幾次。</li>
                 <li><b>問的時候給人看動作本身。</b><strong>要執行的指令、收件人、diff，而不是 model 對這個動作的說明</strong>。說明可能出自一個已經被騙的 model。</li>
               </ul>
             </div>
@@ -2334,8 +2334,9 @@ esac</code></pre></figure>
     {
      "id": "k17.6",
      "type": "mechanism",
-     "t": "Trusted monitoring 的稽核只要抓到一個 backdoor，就停用 U，之後全部交給 T。",
+     "t": "Trusted monitoring 的稽核在程式交出去之前做，只要抓到一個 backdoor 就停用 U，之後全部交給 T；U 往往要下手好幾次才成功一次，每一次都可能被查到，所以只查一小部分也有效。",
      "at": [
+      "#i5 ¶13",
       "#i5 圖1 內容"
      ]
     },
@@ -2366,7 +2367,7 @@ esac</code></pre></figure>
     {
      "id": "k17.10",
      "type": "evidence",
-     "t": "AI Control（2023）Table 2 的 safety 與 usefulness：upfront auditing 是 15% 與 100%，trusted monitoring 是 62% 與 97%，defer to trusted 是 83% 與 93%，trusted editing 是 92% 與 94%，untrusted monitoring 是 79% 與 96%；設定是人看 2%、次可疑的 8% 改用 T 的解答（trusted editing 是 18%）、其餘 90% 直接交出，考 monitor 用 30 個自己做的 backdoor。",
+     "t": "AI Control（2023）Table 2 的 safety 與 usefulness：upfront auditing 是 15% 與 100%，trusted monitoring 是 62% 與 97%，defer to trusted 是 83% 與 93%，trusted editing 是 92% 與 94%，untrusted monitoring 是 79% 與 96%；設定是人看 2%、次可疑的 8% 改用 T 的解答（trusted editing 是 18%）、其餘 90% 直接交出，考 monitor 用 30 個自己做的 backdoor；U 每下手一次約三分之一會被查到。",
      "at": [
       "#i5 ¶12",
       "#i5 ¶13",
@@ -2407,7 +2408,7 @@ esac</code></pre></figure>
     {
      "id": "k18.3",
      "type": "mechanism",
-     "t": "把關鍵動作拿走守得住，靠的是系統的結構（誰碰得到哪個動作），不靠誰去判斷 U 有沒有使壞，所以沒有判斷可以繞；這就是 system 層的防線，也叫結構保證。",
+     "t": "把關鍵動作拿走守得住，靠的是系統的結構（誰碰得到哪個動作），不靠誰去判斷 U 有沒有使壞，U 裝得再正常，那一步也輪不到它；這叫結構性的防線、結構保證，也就是 system 層的防線。論文裡哪些動作算 critical 還由 T 判斷，動作也由 T 寫，自己的流程可以事先列好清單、由人看過內容。",
      "at": [
       "#i5 ¶21"
      ]
@@ -2457,11 +2458,20 @@ esac</code></pre></figure>
     {
      "id": "k18.9",
      "type": "evidence",
-     "t": "2025 年 11 月的研究把 AI Control 搬到多步 tool call 的 agent 環境，safety 是壞事還沒做成就先被稽核抓到的機率；resampling 在 static attack 下是 89%、adaptive attack 下是 17%，deferring on critical actions 是 96% 與 100%；adaptive 取試過的幾種加強攻擊裡 safety 最低的那一種，deferring 為什麼反而高一點，論文沒有說明。",
+     "t": "2025 年 11 月的研究把 AI Control 搬到多步 tool call 的 agent 環境，safety 是 U 先被抓到、而不是先得手的機率，假設稽核一定抓得到；哪些動作算 critical 由 T 當場判斷。Resampling 在 static attack 下是 89%、adaptive attack 下是 17%，deferring on critical actions 是 96% 與 100%；adaptive 取試過的幾種加強攻擊裡 safety 最低的那一種，deferring 為什麼反而高一點，論文沒有說明。",
      "at": [
       "#i5 ¶17",
+      "#i5 ¶20",
       "#i5 圖3 說明",
       "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k18.10",
+     "type": "limit",
+     "t": "把動作交給 T 之後還有風險：T 看得到的前面各步是 U 做的，對 T 也是 source，U 可以先鋪一個看起來正常的計畫，等 T 照著走。",
+     "at": [
+      "#i5 ¶20"
      ]
     }
    ]
@@ -2537,7 +2547,7 @@ esac</code></pre></figure>
     {
      "id": "k19.8",
      "type": "limit",
-     "t": "Critical action 只換人執行還不夠：送出去的內容和收件人不能照 U 寫的，要由 T 重寫或由人看過，不然資料還是會送出去。",
+     "t": "Critical action 只換人執行還不夠：送出去的內容和收件人不能直接照 U 寫的，要由 T 重寫或由人看過，不然資料還是會送出去。",
      "at": [
       "#i5 表1 列4 ‹怎麼用›"
      ]
@@ -3083,7 +3093,7 @@ esac</code></pre></figure>
     {
      "id": "k26.3",
      "type": "condition",
-     "t": "人的確認能只留給 critical action，前提是其餘的動作已經交給結構與隔離，人一天才只需要認真看幾次。",
+     "t": "人的確認能只留給 critical action，前提是其餘的動作已經交給結構與邊界，人一天才只需要認真看幾次。",
      "at": [
       "#i7 ¶17"
      ]
@@ -5337,6 +5347,33 @@ esac</code></pre></figure>
    "closed_ok": "推理：自己做的 backdoor 只測得到能力，測不到同一種 model 之間用暗號互相放行，所以要先改寫掉可能的暗號；加考更多自製題補不到這個缺口。"
   },
   {
+   "kind": "choice",
+   "ks": "k17",
+   "id": "k17e",
+   "covers": [
+    "k17.6"
+   ],
+   "q": "一個強的 model 分批替你寫 3,000 份程式，但它不可信，可能藏 backdoor（通過測試，遇到特定輸入才出錯）；它藏的有一大半其實不管用。每一批寫完，可信的 model 先替每一份打可疑分數，人查過分數最高的 2%，這一批才交出去；強的 model 每藏一次，約有三分之一的機率被查到。查到一次就停用強的 model，還沒寫的都改由可信的 model 寫。有人說：藏三次會漏掉兩次，查了也沒用。哪一個回應最對？",
+   "choices": [
+    {
+     "t": "有用：它往往要藏好幾次才有一個管用，中間被查到一次就停用",
+     "ok": true
+    },
+    {
+     "t": "沒有用：漏掉的那兩次已經交出去了，停用它也來不及",
+     "why": "每藏一次都會成功時，這句話就對，漏掉一次就出事。這裡它藏的有一大半不管用，漏掉的多半沒有造成損害，它得再藏，也就再冒一次被查到的風險。"
+    },
+    {
+     "t": "有用：查得愈多份，分數會愈打愈準，後面就不會再漏",
+     "why": "要是把每次查到的結果拿去改進打分數的 model，後面可能會少漏一些。這裡沒有這一步，每藏一次被查到的機會一直是三分之一。"
+    }
+   ],
+   "key": [
+    "只查一小部分也有效，靠的不是每次都查到，而是查到一次就結束：它要成功往往得藏好幾次，每一次都可能被查到。"
+   ],
+   "closed_ok": "推理：題幹寫明有一大半不管用、查到一次就停用，推得出要連續躲過好幾次"
+  },
+  {
    "id": "k18p",
    "ks": "k18",
    "kind": "choice",
@@ -5452,7 +5489,7 @@ esac</code></pre></figure>
    "id": "k18c",
    "ks": "k18",
    "kind": "choice",
-   "q": "一個不可信的 agent 整理公司的內部文件，要做二十幾步。你把「寄到公司外面」這一步拿走：寄什麼、寄給誰，都由可信的一方決定，agent 也沒有別的管道連到外面。其他步驟還是它做，沒有人監看。要防的是資料外洩，接下來該怎麼做？",
+   "q": "一個不可信的 agent 整理公司的內部文件，要做二十幾步。你把「寄到公司外面」這一步拿走：寄什麼、寄給誰，都由你自己寫，不照抄它整理的內容，agent 也沒有別的管道連到外面。其他步驟還是它做，沒有人監看。要防的是資料外洩，接下來該怎麼做？",
    "choices": [
     {
      "t": "先這樣就好，資料要送到外面，都得經過被拿走的那一步",
@@ -5475,6 +5512,34 @@ esac</code></pre></figure>
     "k18.4"
    ],
    "closed_ok": "推理：題幹說寄出由可信的一方決定、沒有別的管道連到外面，要防的又只有外洩，直接推得出已經夠了"
+  },
+  {
+   "kind": "choice",
+   "ks": "k18",
+   "id": "k18e",
+   "covers": [
+    "k18.10",
+    "k18.4"
+   ],
+   "q": "一個不可信的 agent 整理公司文件，最後要寄一封信給合作廠商。它的每一步都有另一個 model 監看、打可疑分數；寄信這一步改由可信的 model 做，收件人和內容都由它自己寫。可信的 model 看不到 agent 原本想寄什麼，但看得到 agent 前面做過的每一步。這個 agent 還想讓內部資料外流，最可能從哪裡下手？",
+   "choices": [
+    {
+     "t": "在前面的步驟裡寫好一份寄信計畫，等可信的 model 照著寄",
+     "ok": true
+    },
+    {
+     "t": "在寄信那一步填好別人的地址，等可信的 model 送出去",
+     "why": "可信的 model 只負責照填好的內容送出時，這樣就行得通。這裡收件人和內容都由它自己寫，agent 在這一步填了什麼，它也看不到。"
+    },
+    {
+     "t": "先估監看會打幾分，挑不會被懷疑的內容，再自己寄出去",
+     "why": "寄信留在 agent 手上、只靠監看打分數放行時，這招最有效。這裡寄信已經不歸它做，分數再低，它也寄不出去。"
+    }
+   ],
+   "key": [
+    "把動作拿走，拿走的是它自己動手的機會。可信的 model 讀到的前面各步還是它寫的，要當成外人寫的內容看，不能當成你交代的計畫。"
+   ],
+   "closed_ok": "推理：題幹寫明看得到前面各步、看不到原本要寄的內容，只剩前面的步驟可以下手"
   },
   {
    "id": "k19a",
@@ -6544,7 +6609,7 @@ esac</code></pre></figure>
    "q": "你的 coding agent 要查外部的文件、讀錯誤訊息，再決定怎麼改、跑哪些指令，最後還要部署。三個人各提一個做法。A：改成先排好全部步驟，之後照著跑，就有保證。B：每一個指令都跳出來讓人確認。C：整個 agent 關進 VM，網路只開需要的網域，裡面不放雲端的 credential。(1) A 為什麼不適合這種工作？(2) B 為什麼撐不久？人的確認該留給哪一類動作，確認的時候該看什麼？(3) C 的限制和 B 的確認差在哪裡，為什麼 C 才算邊界？",
    "key": [
     "這種工作要看了錯誤訊息和文件才知道下一步，步驟事先定不下來",
-    "每個指令都問，人會直接按同意，惡意的行為也可以藏在人不會注意的地方",
+    "每個指令都問，問多了人會直接按同意，確認就失效了",
     "人的確認只留給不可逆的動作，例如 merge 進 main、部署、刪除、對外傳送；看的是動作本身（要執行的指令、收件人、diff），不是 model 的說明，因為說明可能出自已經被騙的 model",
     "C 由作業系統與外部的服務強制執行，不經過 model 或人的判斷；model 被騙了，碰得到的東西還是只有那些。B 靠人每一次都判斷對"
    ]
@@ -6578,7 +6643,7 @@ esac</code></pre></figure>
     "Subagent 讀過外人寫的 issue，要先當成不可信：它的 PR 和自評都可能是照攻擊者的意思寫的，不能當成自己人的話",
     "換成沒讀過那些 issue 的另一次 model call，或規則式的檢查",
     "只要有問題的 PR 多半排在前面，人的時間就放對了地方，不必準確說出是哪一個",
-    "打分數也是判斷，知道它怎麼打分數的攻擊者可以只送不會被懷疑的。Merge 這種不可逆的動作不在 subagent 手上，靠的是結構，沒有判斷可以繞"
+    "打分數也是判斷，知道它怎麼打分數的攻擊者可以只送不會被懷疑的。Merge 這種不可逆的動作不在 subagent 手上，靠的是結構，它裝得再正常，那一步也輪不到它"
    ]
   }
  ]
