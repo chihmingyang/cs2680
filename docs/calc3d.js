@@ -577,4 +577,69 @@ window.cs2680Solid = function (K) {
       show: function (t, s, api) { api.set('t', ['整張 GPU', '1 個 SM', '1 個 partition', '三站並排'][at(EV, t)]); }
     });
   };
+
+  /* ---------- Tensor Core 的一條指令是一塊積木 ----------
+     GPU Basics 4.3：D = A × B + C。擺法和 matmul 一樣：正面 B（16 × 8）、右側 A（16 × 16）、上面 D（16 × 8）；
+     一小格是一次 multiply-add，共 16 × 16 × 8 = 2,048 格。左邊一條 warp 指令填 32 格（寬 8、高 4、深 1），
+     右邊一條 mma 填滿整塊。t = 每邊發了幾條指令 (0–64)。 */
+  var TC = { S: 10, NX: 8, NY: 16, NZ: 16, H: 4 };
+  FRAMES.mma = function (t, yaw) {
+    var d = Draw('tc'), S = TC.S, W = TC.NX * S, H = TC.NY * S, E = TC.NZ * S, bh = TC.H * S;
+    var L = Cam(24, 282 - lift(W, yaw), yaw), R = Cam(262, 282 - lift(W, yaw), yaw), all = [0, 0, 0, W, H, E];
+    var n = Math.floor(t + 1e-9), i, j, k;
+    d.text(14, 22, 'dg-h', '同樣 2,048 次 multiply-add：mma 發 1 條，一般的 warp 指令要發 64 條');
+    d.text(14, 52, 'dg-cb', '一般的 warp 指令');
+    d.text(14, 70, 'dg-c', '1 條填 32 格，深紅是第 1 條');
+    d.text(252, 52, 'dg-cb', 'mma，Tensor Core 的指令');
+    d.text(252, 70, 'dg-c', '1 條填滿整塊 2,048 格');
+    /* 左：已經發的指令，一條一塊；一片 4 條，填滿一片再往後 */
+    if (t < 64) ghost(d, L, all);
+    for (k = Math.min(63, Math.ceil(t - 1e-9) - 1); k >= 0; k--) {
+      i = k >> 2; j = 3 - (k - i * 4);   /* 從上往下填，後面的先畫 */
+      var part = clamp(t - k, 0, 1), top = j === 3, b = [0, j * bh, i * S, W * part, bh, S];
+      box(d, L, b, k === 0 ? 'dg-n-focus' : 'dg-n-n', (i === 0 ? 'f' : '') + 'r' + (top ? 't' : ''));
+      if (part === 1) grid(d, L, b, TC.NX, TC.H, 1, (i === 0 ? 'f' : '') + 'r' + (top ? 't' : ''));
+    }
+    /* 右：第一條就填滿 */
+    var f = clamp(t, 0, 1);
+    if (f < 1) ghost(d, R, all);
+    if (f > 0) {
+      var e = E * f;
+      poly(d, R, [[0, H, 0], [W, H, 0], [W, H, e], [0, H, e]], 'dg-n-d f3 f3-t');
+      poly(d, R, [[W, 0, 0], [W, 0, e], [W, H, e], [W, H, 0]], 'dg-n-a f3 f3-r');
+      poly(d, R, [[0, 0, 0], [W, 0, 0], [W, H, 0], [0, H, 0]], 'dg-n-b f3');
+      if (f === 1) {
+        grid(d, R, all, TC.NX, TC.NY, TC.NZ);
+        var a = R(W, H * 0.5, E);
+        d.text(a[0] + 10, a[1] - 38, 'dg-cb', '上面 = D：16 × 8');
+        d.text(a[0] + 10, a[1] - 20, 'dg-c', '直的一排加總，再加 C（16 × 8）');
+        d.text(a[0] + 10, a[1] + 10, 'dg-cb', '右側 = A：16 × 16');
+        d.text(a[0] + 10, a[1] + 28, 'dg-c', '每個值橫著用在 B 的 8 欄上');
+        d.text(a[0] + 10, a[1] + 58, 'dg-cb', '正面 = B：16 × 8');
+        d.text(a[0] + 10, a[1] + 88, 'dg-c', '一小格 = 1 次 multiply-add');
+      }
+    }
+    d.text(14, 322, 'dg-k', '發了 ' + n + ' 條，填了 ' + int(n * 32) + ' 格');
+    d.text(252, 322, 'dg-k', n < 1 ? '發了 0 條，填了 0 格' : '發了 1 條，填了 2,048 格');
+    d.text(14, 350, 'dg-c', '16 × 16 × 8 = 2,048 格；2,048 ÷ 32 = 64 條');
+    d.text(14, 374, 'dg-cb', '條數差 64 倍，速度沒有：一條 mma 要算比較久，每秒能做的運算只差約 15 倍');
+    return d.html();
+  };
+  CALCS.mma = function (fig, bx) {
+    var EV = [0, 1, 4, 64], S = {
+      0: '兩邊要做的運算一樣：一小塊矩陣乘加，16 × 16 × 8 = 2,048 格，一格是一次 multiply-add。',
+      1: '各發 1 條指令。左邊一般的 warp 指令是 32 個 thread 各做 1 次，填了 32 格；右邊一條 mma 就把整塊填滿。',
+      4: '左邊發到第 4 條，4 × 32 = 128 格，才填完最前面的一片；直著加總，只得到 D 的一列。D 一共有 16 列。',
+      64: '左邊發到第 64 條才填滿。運算一樣多，mma 省下的是另外 63 次取指令、解碼和排程。'
+    };
+    return makePlayer(fig, bx, {
+      glide: true, speed: 11, hold: 2600,
+      frame: function (t, s) { return FRAMES.mma(t, s.v); },
+      events: function () { return EV; },
+      say: function (t) { return S[at(EV, t)]; },
+      aria: function (t) { return 'Tensor Core 的立體圖，每邊發了 ' + Math.floor(t + 1e-9) + ' 條指令。'; },
+      x: function () { return 200; },
+      show: function (t, s, api) { api.set('t', '第 ' + Math.floor(t + 1e-9) + ' 條'); setYaw(api, s.v); }
+    });
+  };
 };

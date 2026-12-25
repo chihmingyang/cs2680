@@ -1094,6 +1094,77 @@
     });
   };
 
+  /* L10 4.4：五層同時各要一筆資料，看誰先回來。t = 過了幾個 cycle (0–650)，時間軸是線性的。
+     latency 依 Luo 等 2025 在 H800 上的量測；一趟回來就再走一趟，趟數 = t ÷ latency 取整 */
+  var MT = { X0: 206, PX: 0.44, END: 650, SM: 30, NEAR: 260, FAR: 410, HBM: 650 };
+  FRAMES.memtrip = function (t) {
+    var d = Draw('mt'), X0 = MT.X0, PX = MT.PX, X1 = X0 + PX * MT.END, now = X0 + PX * t;
+    var rows = [['Registers', '每個 SM 256 KB', 128], ['Shared memory', '每個 SM 256 KB', 128], ['L2', '50 MB', 146],
+      ['HBM3e', '141 GB，6 個 stack', 164], ['CPU 記憶體、其他 GPU', '8 張的 HBM 共 1,128 GB', 184]];
+    function y(i) { return 74 + 54 * i; }
+    /* 一條 lane：走完的每一趟是一格，正在走的那一趟是虛線框，已經走過的部分塗灰 */
+    function trips(yy, h, lat, done) {
+      var n = Math.floor(t / lat + 1e-9), k, gap = 1.5;
+      for (k = 0; k < n; k++) d.rect(X0 + PX * lat * k, yy, PX * lat - gap, h, done, 2);
+      var x = X0 + PX * lat * n;
+      if (now - x > 0.5) d.rect(x, yy, now - x, h, 'dg-n-n', 2);
+      return n;
+    }
+    d.text(14, 22, 'dg-h', '等 HBM 一筆的時間，shared memory 夠來回 21 趟');
+    d.text(102, 52, 'dg-cb', '容量', 'middle');
+    d.text(X0, 52, 'dg-cb', 'latency：一格 = 一趟（cycle）');
+    d.text(514, 52, 'dg-cb', '頻寬：每秒讀多少');
+    rows.forEach(function (r, i) {
+      var hot = i === 3 && t >= MT.HBM;
+      d.rect(102 - r[2] / 2, y(i), r[2], 42, hot ? 'dg-n-focus' : 'dg-n-c', 4);
+      d.text(102, y(i) + 18, hot ? 'dg-l-on' : 'dg-ls', r[0], 'middle');
+      d.text(102, y(i) + 35, hot ? 'dg-c-on' : 'dg-c', r[1], 'middle');
+    });
+    /* Registers：每個 cycle 都讀得到，一條連續的長條 */
+    if (now - X0 > 0.5) d.rect(X0, y(0) + 4, now - X0, 16, 'dg-n-a', 2);
+    d.text(X0, y(0) + 38, 'dg-c', '幾乎不用等，一格細到看不出來', null, true);
+    var a = trips(y(1) + 4, 16, MT.SM, 'dg-n-a');
+    d.text(X0, y(1) + 38, a ? 'dg-cb' : 'dg-c', '一趟約 30' + (a ? '，夠來回 ' + a + ' 趟' : ''), null, true);
+    trips(y(2), 9, MT.NEAR, 'dg-n-a');
+    trips(y(2) + 12, 9, MT.FAR, 'dg-n-a');
+    d.text(X0, y(2) + 38, t >= MT.NEAR ? 'dg-cb' : 'dg-c', '近的那一半約 260，遠的約 410', null, true);
+    trips(y(3) + 4, 16, MT.HBM, 'dg-n-focus');
+    d.text(X0, y(3) + 38, t >= MT.HBM ? 'dg-k' : 'dg-c', '一趟約 650' + (t >= MT.HBM ? '，第一筆剛到' : ''), null, true);
+    if (now - X0 > 0.5) d.rect(X0, y(4) + 4, now - X0, 16, 'dg-n-n', 2);
+    if (t >= MT.END) d.path('M' + (X1 + 2) + ',' + (y(4) + 12) + ' L' + (X1 + 16) + ',' + (y(4) + 12), 'dg-link dg-dash');
+    d.text(X0, y(4) + 38, 'dg-c', '微秒級，' + (t > 0 ? '還在路上' : '最久'), null, true);
+    /* 頻寬 */
+    d.text(514, y(0) + 17, 'dg-cb', '每個 core 每個 cycle');
+    d.text(514, y(0) + 35, 'dg-c', '讀 3 個數（operand）');
+    d.text(514, y(1) + 17, 'dg-cb', '約 33 TB/s，約是 HBM 的 7 倍');
+    d.text(514, y(1) + 35, 'dg-c', '132 個 SM，各 128 B／cycle');
+    d.text(514, y(2) + 17, 'dg-cb', '約 8 TB/s');
+    d.text(514, y(3) + 17, t >= MT.HBM ? 'dg-k' : 'dg-cb', '4.8 TB/s');
+    d.text(514, y(4) + 17, 'dg-c', '其他 GPU：NVLink 4，450 GB/s');
+    d.text(514, y(4) + 35, 'dg-c', 'CPU：PCIe 5.0，約 64 GB/s');
+    d.playhead(now, 60, y(4) + 24);
+    return d.html();
+  };
+  CALCS.memtrip = function (fig, box) {
+    var EV = [0, MT.SM, MT.NEAR, MT.FAR, MT.HBM], S = [
+      '五層同時各讀一筆。Registers 就在運算單元旁邊，幾乎不用等，其他四層都還在路上。',
+      '約 30 cycles：shared memory 的那一筆到了。接著讓它一趟接一趟，看別層的第一筆什麼時候到。',
+      '約 260 cycles：L2 近的那一半到了。同樣的時間，shared memory 夠來回 8 趟。',
+      '約 410 cycles：L2 遠的那一半也到了。HBM 的第一筆還在路上。',
+      '約 650 cycles：HBM 的第一筆才到，shared memory 已經夠來回 21 趟。這比的是等多久；換成每秒讀多少，差距只有約 7 倍。'
+    ];
+    function at(t) { var k = 0; EV.forEach(function (e, i) { if (t >= e - 1e-6) k = i; }); return k; }
+    return makePlayer(fig, box, {
+      glide: true, speed: 130, hold: 1800,
+      frame: function (t) { return FRAMES.memtrip(t); },
+      events: function () { return EV; },
+      say: function (t) { return S[at(t)]; },
+      aria: function (t) { return '記憶體階層的時間軸，過了 ' + Math.round(t) + ' 個 cycle。'; },
+      x: function (t) { return MT.X0 + MT.PX * t; },
+      show: function (t, s, api) { api.set('t', '第 ' + Math.round(t) + ' 個 cycle'); }
+    });
+  };
+
   /* 立體圖：頁面在這支前面載入 calc3d.js 時才有 */
   if (window.cs2680Solid) window.cs2680Solid({ FRAMES: FRAMES, CALCS: CALCS, Draw: Draw, makePlayer: makePlayer });
 

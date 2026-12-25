@@ -12,7 +12,8 @@ const fs = require('fs');
 const path = require('path');
 const DEFAULTS = { ttl: [40, 26], resend: [5], prefix: [1, 1], decode: [52], cpath: [60, 0], tail: [1], sampling: [100],
   /* 立體圖（calc3d.js），最後一個參數是轉的角度 */
-  matmul: [6, 30], batch3: [256, 30], moe3: [256, 30], kvgrow: [3, 30], kvcut: [8, 30], split5: [5, 30], gpuzoom: [3] };   // tail（L8 7.2）是滑桿圖，靜態圖一樣由 FRAMES 產生
+  matmul: [6, 30], batch3: [256, 30], moe3: [256, 30], kvgrow: [3, 30], kvcut: [8, 30], split5: [5, 30], gpuzoom: [3], mma: [64, 30],
+  memtrip: [650] };   // tail（L8 7.2）是滑桿圖，靜態圖一樣由 FRAMES 產生
 
 global.window = {};
 global.document = { querySelectorAll: () => [] };
