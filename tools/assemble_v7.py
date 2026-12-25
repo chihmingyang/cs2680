@@ -12,7 +12,7 @@ Fragments in the folder (notes/ is git-ignored):
                   nav.map minutes may be written as __i1__, __i2__ …: filled with the check_article.py
                   formula (400 units per minute, every <details> closed)
   i1.html …       one <div class="idea" id="iN"> per file; h3 = <span class="idea-no">N</span>主題：主張, no a.ref
-  tldr.html       the whole <section class="tldr"> … </section>
+  tldr.html       the whole <section class="tldr tldr-case"> … </section>
   fineprint.html  optional: the whole <p class="fineprint"> … </p>
   wrap.html       optional: the whole <section class="wrap" id="wrap"> … </section>
                   A new lecture starts from tools/new_lecture.py's skeleton and fills all of these.
@@ -134,7 +134,7 @@ def main():
     new_ideas = head.rstrip() + "\n" + body.rstrip() + "\n        </div>\n      </section>\n\n"
 
     # tldr
-    a = s.index('<section class="tldr"')
+    a = re.search(r'<section class="tldr(?: tldr-case)?"', s).start()
     b = s.index("</section>", a) + len("</section>")
     s = s[:a] + (frag / "tldr.html").read_text(encoding="utf-8").strip() + s[b:]
 

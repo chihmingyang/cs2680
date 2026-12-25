@@ -15,7 +15,7 @@ Rules inside a processed node:
   "(" glued to an identifier or operator (O(n²), k(k+1)/2, e^(−nε), works.any()),
   "(" after "operator + space" (× (1 + 2), = (1/N)), empty "()", and ")" glued to a
   superscript, letter, digit or "/" ((1 − ε)ⁿ). ASCII ":" between ASCII alphanumerics
-  stays (file:line, SQL:2011).
+  stays (file:line, SQL:2011). The ";" that ends an HTML entity (&nbsp;) stays.
   --diff prints every changed character in context instead of writing. Run it on new
   fragments and review the diff; the published pages (L1-L8, 2026-10-19) contain
   math and English that must stay ASCII, so do not run it blind on a whole page.
@@ -43,6 +43,9 @@ def convert(text):
             prv = text[i - 1] if i > 0 else ""
             if nxt in {" ", "\n", "\t"}:
                 out.append(ch)
+                continue
+            if ch == ";" and re.search(r"&(?:[A-Za-z]+|#\d+)$", text[:i]):
+                out.append(ch)  # HTML entity: &nbsp; &amp;
                 continue
             if nxt == "" and not CJK.match(prv or " "):
                 out.append(ch)

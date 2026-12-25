@@ -17,7 +17,7 @@
 - 不寫 `nav.map`。`head.html` 是 `header.part-head`（kicker「核心觀念」，不寫段號；h2；`p.lede`），接著就是 `<div class="ideas">`。各章怎麼排、哪幾章先讀寫在 `p.lede`。
 - 不標「本文補的」。自己的推論仍然標「本文的判斷」「本文的推論」，寫在下判斷的那一句裡。
 - **不放 `<strong>`**，導讀也不放。紅字由主線在可讀性審查之後標。`check_article.py` 對紅字數量的 warn 不用理。
-- `section.tldr` 是「導讀」：用一個具體的案例帶出這一堂的問題，案例寫到結果、不寫原因；幾個判斷寫在頁尾的 `section.tldr.recap`〈回到開頭〉（2026-12-25 起；STYLE_ARTICLE 第 3 節第 6 點，範例看 `docs/l12.html`、`docs/l15.html`）。不寫「先看一個例子」這種開場句；前面的堂講過的觀念不重講。
+- `section.tldr.tldr-case` 是「導讀」：用一個具體的案例帶出這一堂的問題，案例寫到結果、不寫原因，出乎意料的那一句放大，旁邊放一張畫出案例結果的圖（STYLE_ARTICLE 第 3 節第 6 點〈排版與插圖〉）；幾個判斷寫在頁尾的 `section.tldr.recap`〈回到開頭〉（2026-12-25 起；STYLE_ARTICLE 第 3 節第 6 點，範例看 `docs/l12.html`、`docs/l15.html`）。不寫「先看一個例子」這種開場句；前面的堂講過的觀念不重講。
 - 沒有基礎題、進階題、動手試試、`STYLE_BASIC.md`、`#qset-*`：都不寫、不讀。題庫之後另做；值得出成整合題的練習列在回報。
 - 最後一章是不編號的〈查閱〉（`h3` 寫「查閱：內容」，沒有 `span.idea-no`）。
 - 章名與小標是 mind map 的節點（STYLE_ARTICLE 第 2 節〈標題是節點〉〈標題分兩層排〉）：概念名在前、用業界的詞，全形冒號後面接講它的哪一面。寫完跑 `python3 -I tools/outline.py lXX`、`outline.py lint lXX`、`outline.py lint lXX --width`。每個粗體小標的 `<p>` 要有 id（`i1-1` 這種）。

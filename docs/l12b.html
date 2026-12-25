@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225g">
+<link rel="stylesheet" href="styles.css?v=20261225m">
 </head>
 <body>
 <header class="topbar">
@@ -103,10 +103,60 @@
     </ul>
   </header>
 
-  <section class="tldr" aria-labelledby="tldr-h">
-    <h2 class="label" id="tldr-h">導讀</h2>
-    <p class="thesis">公司要自架一個 70B 參數的開放 model。它的 weights（model 的參數）有 141 GB。機房那台 server 有 4 張 H200（NVIDIA 的 GPU），每張的記憶體剛好也是 141 GB：weights 就把一張佔滿，沒有空間放 request 的 KV cache（每個 request 在 GPU 上的暫存，context 越長越大），所以不壓縮 weights 的話，這個 model 一定要跨幾張 GPU。同事提了兩個方案：4 張合起來跑一份 model，或兩張一組、跑兩份。半年後 request 變多，公司買了第二台，又有人提議把 8 張合成一份，理由是「每張 GPU 分到的工作更少，每個 token 會更快」（token 是 model 輸出文字的單位，中文大約一個字）。</p>
-    <p class="thesis">這堂回答的問題是：手上有幾張 GPU，一個 model 要怎麼切給它們。Model 是同一種結構疊很多層，每一層主要是幾個大矩陣。常用的切法有三種。Data parallelism 不切 model：放好幾份完整的 model，request 分給各份。Tensor parallelism 切每一層的矩陣：每張 GPU 拿每一層的一部分。Pipeline parallelism 切層：每張 GPU 拿連續的幾層。另外兩種只在特定架構的 model 與很長的 prompt 才用到（第 4 章）。<strong>比較切法的尺是通訊</strong>：每產生一個 token，GPU 之間要傳多少資料，GPU 之間的線又傳得多快。</p>
+  <section class="tldr tldr-case" aria-labelledby="tldr-h">
+    <div class="tldr-row">
+      <div class="tldr-text">
+        <h2 class="label" id="tldr-h">導讀</h2>
+        <p class="thesis">公司要自架一個 70B 參數的開放 model。它的 weights（model 的參數）有 141 GB。機房那台 server 有 4 張 H200（NVIDIA 的 GPU），每張的記憶體剛好也是 141 GB：weights 就把一張佔滿，沒有空間放 request 的 KV cache（每個 request 在 GPU 上的暫存，context 越長越大）。</p>
+        <p class="thesis tldr-turn">所以不壓縮 weights&nbsp;的話，<strong>這個&nbsp;model 一張&nbsp;GPU&nbsp;跑不了</strong>。</p>
+        <p class="thesis">同事提了兩個方案：4 張合起來跑一份 model，或兩張一組、跑兩份。半年後 request 變多，公司買了第二台，又有人提議把 8 張合成一份，理由是「每張 GPU 分到的工作更少，每個 token 會更快」（token 是 model 輸出文字的單位，中文大約一個字）。</p>
+      </div>
+      <figure class="diagram tldr-fig">
+        <div class="scroll">
+          <svg viewBox="0 0 304 272" role="img" aria-label="一張 H200 的記憶體是 141 GB，被 141 GB 的 weights 佔滿，沒有空間放別的；不壓縮的話，一張跑不了。同事提了兩個方案：4 張合成一份；兩張一組跑兩份。半年後有人提議 8 張合成一份，分在兩台 server，每台 4 張。一格是一張 GPU，框起來的是一份 model。">
+            <defs><marker id="op-l12b-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker></defs>
+            <text x="0" y="14" class="dg-cb">一張 H200 的記憶體：141 GB</text>
+            <rect x="0" y="24" width="304" height="34" rx="4" class="dg-n-focus"/>
+            <text x="152" y="46" text-anchor="middle" class="dg-l-on">weights 141 GB，佔滿了</text>
+            <path d="M20,62 L20,92" class="dg-link" marker-end="url(#op-l12b-ah)"/>
+            <text x="32" y="81" class="dg-c">不壓縮的話，一張跑不了。兩個方案：</text>
+            <text x="1" y="112" class="dg-cb">4 張合成一份</text>
+            <rect x="1" y="120" width="141" height="46" rx="6" class="op-slot"/>
+            <rect x="9" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="42" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="75" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="108" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <text x="158" y="112" class="dg-cb">兩張一組，跑兩份</text>
+            <rect x="150" y="120" width="75" height="46" rx="6" class="op-slot"/>
+            <rect x="158" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="191" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="228" y="120" width="75" height="46" rx="6" class="op-slot"/>
+            <rect x="236" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="269" y="130" width="26" height="26" rx="4" class="dg-n-c"/>
+            <text x="1" y="196" class="dg-cb">半年後有人提議：8 張合成一份</text>
+            <rect x="1" y="204" width="302" height="46" rx="6" class="op-slot"/>
+            <rect x="9" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="42" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="75" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="108" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="165" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="198" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="231" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <rect x="264" y="214" width="26" height="26" rx="4" class="dg-n-c"/>
+            <text x="71" y="267" text-anchor="middle" class="dg-c">第一台</text>
+            <text x="228" y="267" text-anchor="middle" class="dg-c">第二台</text>
+          </svg>
+        </div>
+        <figcaption>一格是一張 GPU，框起來的是一份 model。</figcaption>
+      </figure>
+    </div>
+    <div class="tldr-more">
+      <p class="thesis">Model 是同一種結構疊很多層，每一層主要是幾個大矩陣。常用的切法有三種。Data parallelism 不切 model：放好幾份完整的 model，request 分給各份。Tensor parallelism 切每一層的矩陣：每張 GPU 拿每一層的一部分。Pipeline parallelism 切層：每張 GPU 拿連續的幾層。另外兩種只在特定架構的 model 與很長的 prompt 才用到（第 4 章）。<strong>比較切法的尺是通訊</strong>：每產生一個 token，GPU 之間要傳多少資料，GPU 之間的線又傳得多快。</p>
+    </div>
+    <div class="tldr-ask">
+      <p class="label">這堂回答的問題</p>
+      <p class="thesis">手上有幾張 GPU，一個 model 要怎麼切給它們？</p>
+    </div>
     <p class="readhow">這堂用到前面幾堂定義過的詞，第 1 章開頭的〈前情〉有一張對照表。</p>
   </section>
 

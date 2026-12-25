@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261225g">
+<link rel="stylesheet" href="styles.css?v=20261225m">
 </head>
 <body>
 <header class="topbar">
@@ -102,11 +102,45 @@
     </ul>
   </header>
 
-  <section class="tldr" aria-labelledby="tldr-h">
-    <h2 class="label" id="tldr-h">導讀</h2>
-    <p class="thesis">你們的平台有 4 台機器，各跑一份同樣的語言模型（下面叫 model），這樣的一台叫 replica。前面的 load balancer（下面叫 router）把每個請求（request）送到最閒的 replica。客戶拿它聊天時很順。後來客戶改跑 coding agent。Agent 一圈一圈做事：先呼叫 model，model 要它跑一個 tool（例如跑測試），跑完把結果交回 model，再呼叫一次；這樣一圈叫一個 turn。換成 agent 之後，第一個字要等好幾秒；有一次流量突然加倍（surge）10 分鐘，<strong>之後一個小時服務都沒有恢復</strong>。</p>
-    <p class="thesis">查 log 看到的是：agent 每個 turn 都把到目前為止的對話紀錄（下面叫 context，這時約 40K token；token 是 model 計算文字的單位，中文大約一個字一個）整份重送。上一個 turn 在某一台 replica 算過這份 context，算出來的中間結果（叫 KV cache，留著下一個 turn 就不用重算）還在那一台的 GPU 記憶體裡，router 卻把這個 turn 送到比較閒的另一台，整份重算。就算送回原本那一台，agent 剛才跑了 8 秒的測試，GPU 記憶體有限，它的 KV cache 在這段時間已經讓別的 agent 擠掉。</p>
-    <p class="thesis">這些 replica 沒有壞，它們的預設都照聊天的流量設計。Request 送到最閒的 replica（least-loaded），到了之後先到先算（FCFS）。GPU 記憶體滿了，就丟最久沒用的 KV cache（LRU）。跑 tool 的環境怎麼開、開多久，聊天的設計裡根本沒有這個決定。這堂回答的問題是：流量換成 agent 之後，這四個決定各該怎麼改，各自拿什麼換什麼。</p>
+  <section class="tldr tldr-case" aria-labelledby="tldr-h">
+    <div class="tldr-row">
+      <div class="tldr-text">
+        <h2 class="label" id="tldr-h">導讀</h2>
+        <p class="thesis">你們的平台有 4 台機器，各跑一份同樣的語言模型（下面叫 model），這樣的一台叫 replica。前面的 load balancer（下面叫 router）把每個請求（request）送到最閒的 replica。客戶拿它聊天時很順。後來客戶改跑 coding agent。Agent 一圈一圈做事：先呼叫 model，model 要它跑一個 tool（例如跑測試），跑完把結果交回 model，再呼叫一次；這樣一圈叫一個 turn。換成 agent 之後，第一個字要等好幾秒。</p>
+        <p class="thesis tldr-turn">有一次流量突然加倍（surge）<wbr>10&nbsp;分鐘，<strong>之後一個小時<wbr>服務都沒有恢復</strong>。</p>
+      </div>
+      <figure class="diagram tldr-fig">
+        <div class="scroll">
+          <svg viewBox="0 0 304 227" role="img" aria-label="兩列共用同一條時間軸。上面是流量：平常一格高，中間 10 分鐘變成兩倍，之後回到原本。下面是服務正常的程度：平常一格高，流量加倍時掉下來；流量回到原本之後的一個小時，還是沒有恢復到平常。">
+            <text x="0" y="14" class="dg-cb">流量</text>
+            <rect x="0" y="64" width="40" height="26" rx="2" class="dg-n-c"/>
+            <rect x="42" y="38" width="36" height="52" rx="2" class="dg-n-b"/>
+            <rect x="80" y="64" width="216" height="26" rx="2" class="dg-n-c"/>
+            <text x="42" y="32" class="dg-c">加倍 10 分鐘</text>
+            <text x="188" y="82" text-anchor="middle" class="dg-c">回到原本</text>
+            <text x="0" y="126" class="dg-cb">服務正常的程度</text>
+            <rect x="0" y="136" width="40" height="52" rx="2" class="dg-n-a"/>
+            <text x="20" y="167" text-anchor="middle" class="dg-c">平常</text>
+            <rect x="42" y="136" width="254" height="52" rx="2" class="op-slot"/>
+            <rect x="43" y="172" width="252" height="15" rx="2" class="dg-n-focus"/>
+            <text x="168" y="160" text-anchor="middle" class="dg-l-key">沒有恢復</text>
+            <path d="M80,202 L296,202" class="dg-link"/>
+            <path d="M80,197 L80,207" class="dg-link"/>
+            <path d="M296,197 L296,207" class="dg-link"/>
+            <text x="188" y="222" text-anchor="middle" class="dg-c">之後一個小時</text>
+          </svg>
+        </div>
+        <figcaption>時間照比例；高度是示意。</figcaption>
+      </figure>
+    </div>
+    <div class="tldr-more">
+      <p class="thesis">查 log 看到的是：agent 每個 turn 都把到目前為止的對話紀錄（下面叫 context，這時約 40K token；token 是 model 計算文字的單位，中文大約一個字一個）整份重送。上一個 turn 在某一台 replica 算過這份 context，算出來的中間結果（叫 KV cache，留著下一個 turn 就不用重算）還在那一台的 GPU 記憶體裡，router 卻把這個 turn 送到比較閒的另一台，整份重算。就算送回原本那一台，agent 剛才跑了 8 秒的測試，GPU 記憶體有限，它的 KV cache 在這段時間已經讓別的 agent 擠掉。</p>
+      <p class="thesis">這些 replica 沒有壞，它們的預設都照聊天的流量設計。Request 送到最閒的 replica（least-loaded），到了之後先到先算（FCFS）。GPU 記憶體滿了，就丟最久沒用的 KV cache（LRU）。跑 tool 的環境怎麼開、開多久，聊天的設計裡根本沒有這個決定。</p>
+    </div>
+    <div class="tldr-ask">
+      <p class="label">這堂回答的問題</p>
+      <p class="thesis">流量換成 agent 之後，這四個決定各該怎麼改，各自拿什麼換什麼？</p>
+    </div>
     <p class="readhow">第 1 章先講 agent 的流量和聊天差在哪四件事，後面每一章都從它推。前面的堂講過、這一堂直接用的詞，第 1 章開頭的〈前情〉有對照表。</p>
   </section>
 

@@ -77,12 +77,24 @@ def main():
     </ul>
   </header>
 
-  <section class="tldr" aria-labelledby="tldr-h">
-    <h2 class="label" id="tldr-h">導讀</h2>
-    <p class="thesis">（待寫）</p>
-    <ul class="core">
-      <li><span><b>（待寫）</b></span></li>
-    </ul>
+  <section class="tldr tldr-case" aria-labelledby="tldr-h">
+    <div class="tldr-row">
+      <div class="tldr-text">
+        <h2 class="label" id="tldr-h">導讀</h2>
+        <p class="thesis">（待寫：案例）</p>
+        <p class="thesis tldr-turn">（待寫：出乎意料的那一句）</p>
+      </div>
+      <figure class="diagram tldr-fig">
+        <div class="scroll">
+          <svg viewBox="0 0 304 200" role="img" aria-label="（待畫：案例的結果）"></svg>
+        </div>
+        <figcaption>（待寫）</figcaption>
+      </figure>
+    </div>
+    <div class="tldr-ask">
+      <p class="label">這堂回答的問題</p>
+      <p class="thesis">（待寫）</p>
+    </div>
   </section>
 
   <div class="layout">

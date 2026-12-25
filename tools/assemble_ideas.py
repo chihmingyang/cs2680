@@ -44,7 +44,7 @@ s = s[:a] + new_ideas + "\n" + s[b:]
 
 t = frag / "tldr.html"
 if t.exists():
-    a = s.index('  <section class="tldr"')
+    a = re.search(r'  <section class="tldr(?: tldr-case)?"', s).start()
     b = s.index("</section>", a) + len("</section>\n")
     s = s[:a] + t.read_text(encoding="utf-8") + s[b:]
 
