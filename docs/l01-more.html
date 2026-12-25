@@ -116,7 +116,7 @@
               <p>兩段都用到 GPU 記憶體裡的兩樣東西。一樣是權重（weights）：model 訓練出來的參數，所有請求共用一份。另一樣是 KV cache：這個請求的每個 token 算過的中間結果，存著就不必重算，每個請求各一份。輸入加上已經生成的輸出，合起來叫 context；context 越長，KV cache 越大：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 248" role="img" aria-label="一個請求的兩個階段。上方是 GPU memory，放 weights 16 GB（80 億個參數）和 KV cache，KV cache 每個 token 128 KiB，context 越長越大。左邊 prefill 只有一步：weights 讀 1 次，算 2,000 個 token，compute-bound，決定 TTFT，也就是第一個 token 等多久。右邊 decode 有很多步，t1、t2、t3、t4 到 t?，每一步都重讀全部 weights 和 KV cache，只算 1 個 token，memory-bandwidth-bound，決定 TPOT，也就是之後每個 token 隔多久。步數等於輸出長度，生成完才知道。">
+                <svg viewBox="0 0 720 248" role="img" aria-label="一個請求的兩個階段。上方是 GPU memory，放 weights 16 GB（80 億個參數）和 KV cache，KV cache 每個 token 128 KiB，context 越長越大。左邊 prefill 只有一步：weights 讀 1 次，算 2,000 個 token，瓶頸在算力（compute-bound），決定 TTFT，也就是第一個 token 等多久。右邊 decode 有很多步，t1、t2、t3、t4 到 t?，每一步都重讀全部 weights 和 KV cache，只算 1 個 token，瓶頸在讀記憶體的速度（memory-bandwidth-bound），決定 TPOT，也就是之後每個 token 隔多久。步數等於輸出長度，生成完才知道。">
                   <defs><marker id="l1v-phases-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-phases-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M124,44 L124,84" class="dg-link" marker-end="url(#l1v-phases-ah)"/>
                   <path d="M325,44 L325,62" class="dg-link"/>
@@ -147,22 +147,28 @@
                   <rect x="560" y="84" width="62" height="56" rx="4" class="dg-n-focus"/>
                   <text x="591" y="117.0" text-anchor="middle" class="dg-l-on">t?</text>
                   <text x="14" y="160" class="dg-c">weights 讀 1 次，算 2,000 個 token</text>
-                  <text x="14" y="182" class="dg-cb">compute-bound · 決定 TTFT</text>
-                  <text x="440" y="160" text-anchor="middle" class="dg-c">Decode 每一步重讀 weights 和 KV cache，只算 1 個 token</text>
-                  <text x="440" y="182" text-anchor="middle" class="dg-cb">memory-bandwidth-bound · 決定 TPOT</text>
-                  <text x="440" y="230" text-anchor="middle" class="dg-k">步數 = 輸出長度，生成完才知道</text>
-                  <text x="14" y="202" class="dg-c">TTFT：第一個 token 等多久</text>
-                  <text x="440" y="202" text-anchor="middle" class="dg-c">TPOT：之後每個 token 隔多久</text>
+                  <text x="14" y="182" class="dg-cb">瓶頸在算力（compute-bound）</text>
+                  <text x="258" y="160" class="dg-c">Decode 每一步重讀 weights 和 KV cache，只算 1 個 token</text>
+                  <text x="258" y="182" class="dg-cb">瓶頸在讀記憶體的速度（memory-bandwidth-bound）</text>
+                  <text x="258" y="230" class="dg-k">步數 = 輸出長度，生成完才知道</text>
+                  <text x="14" y="202" class="dg-c">決定 TTFT：第一個 token 等多久</text>
+                  <text x="258" y="202" class="dg-c">決定 TPOT：之後每個 token 隔多久</text>
                 </svg>
               </div>
               <figcaption>Prefill 只有一步，decode 的步數由輸出長度決定；兩段各決定一個使用者感受得到的指標。</figcaption>
             </figure>
-              <p>Prefill 是 model 一次讀完整段 prompt：所有 token 同時算，權重每讀一次就用在幾千個 token 上，所以瓶頸在算力，GPU 的運算單元是忙的。接著是 decode：一次生成一個 token，每生成一個都要把全部權重和 KV cache 再讀一遍，卻只算一個 token，所以瓶頸在記憶體頻寬，運算單元大多在等資料。Decode 一直重複到 model 輸出結束 token。同樣 2,000 token 的 prompt，回答可能只有 50 token，也可能有 5,000 token，所以<strong>執行時間要等生成完才知道，scheduler 不能像排傳統的 job 那樣先估時間再排</strong>。</p>
+              <p>Prefill 是 model 一次讀完整段 prompt：所有 token 同時算，權重每讀一次就用在幾千個 token 上，所以瓶頸在算力（compute-bound），GPU 的運算單元是忙的。接著是 decode：一次生成一個 token，每生成一個都要把全部權重和 KV cache 再讀一遍，卻只算一個 token。這時快慢看的是讀記憶體的速度，叫記憶體頻寬（每秒能從記憶體讀出多少資料），運算單元大多在等資料（memory-bandwidth-bound）。Decode 一直重複到 model 自己輸出一個代表寫完的結束 token。同樣 2,000 token 的 prompt，回答可能只有 50 token，也可能有 5,000 token，所以<strong>執行時間要等生成完才知道，scheduler 不能像排傳統的 job 那樣先估時間再排</strong>。</p>
               <details class="gloss" id="t1">
                 <summary><span class="gloss-k">名詞</span><span class="gloss-t">Prefill 與 decode：怎麼判斷瓶頸在算力還是頻寬（arithmetic intensity）</span></summary>
                 <div class="gloss-body prose">
-                  <p>判斷方法是比兩個數字。一個是 workload 每讀 1 byte 做幾次運算，叫 arithmetic intensity。另一個是 GPU 的算力 ÷ 頻寬，也就是每秒能做的運算次數 ÷ 每秒能讀的 byte 數：H100 是 989 TFLOPS ÷ 3.35 TB/s，約 295（TFLOPS 是每秒幾兆次浮點運算）。<strong>Arithmetic intensity 低於 GPU 的算力 ÷ 頻寬，瓶頸在頻寬</strong>，因為 GPU 算得比讀得快；高於它，瓶頸在算力。</p>
-                  <p>Arithmetic intensity 這樣估：每個參數佔 2 byte，每個 token 用到一個參數約做 2 次運算（一次乘、一次加）。Decode 在 batch 1 時，讀一個參數只替 1 個 token 算，約 2 ÷ 2 = 1，所以受頻寬限制。2,000 token 的 prefill 讀一次參數就替 2,000 個 token 算，約 2,000，所以受算力限制。Batch 有 n 個請求時，讀一次參數替 n 個 token 算，約 n，所以 <strong>batching 就是把 decode 的 arithmetic intensity 往上推</strong>。這個判斷法叫 roofline，完整的推導在 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉。</p>
+                  <p>Arithmetic intensity 是 workload 每讀 1 byte 做幾次運算。GPU 也有一個對應的比值，算力 ÷ 頻寬，也就是每秒能做的運算次數 ÷ 每秒能讀的 byte 數，H100 約 295（989 TFLOPS ÷ 3.35 TB/s；TFLOPS 是每秒幾兆次浮點運算）。<strong>Arithmetic intensity 低於 GPU 的算力 ÷ 頻寬，瓶頸在頻寬</strong>，因為 GPU 算得比讀得快；高於它，瓶頸在算力。</p>
+                  <p>Arithmetic intensity 這樣估：每個參數佔 2 byte，每個 token 用到一個參數約做 2 次運算（一次乘、一次加），兩者相除是 1。所以讀一次參數替幾個 token 算，arithmetic intensity 就約是幾，再拿它和 H100 的 295 比：</p>
+                  <ul>
+                    <li><b>Decode，batch 1。</b>讀一次參數只替 1 個 token 算，約 1，遠低於 295，瓶頸在頻寬。</li>
+                    <li><b>Prefill，2,000 token 的 prompt。</b>讀一次參數就替 2,000 個 token 算，約 2,000，高於 295，瓶頸在算力。</li>
+                    <li><b>Decode，batch 有 n 個請求。</b>讀一次參數替 n 個 token 算，約 n，n 越大越接近 295。</li>
+                  </ul>
+                  <p>所以 <strong>batching 就是把 decode 的 arithmetic intensity 往上推</strong>。這個判斷法叫 roofline，完整的推導在 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉。</p>
                 </div>
               </details>
               <p id="i7-1"><b>Batching：整張 GPU 變快，每個請求變慢。</b>既然 decode 卡在讀記憶體，把多個請求併成一步算，<strong>同一份權重讀一次就能分給所有請求</strong>，這是 serving 系統一定要做 batching 的原因。但 KV cache 每個請求各一份，不能分攤。下面用四個量估一步 decode 要多久；只算讀記憶體的時間，所以估出來的是速度的上限：</p>
@@ -205,18 +211,18 @@
               </div>
               <figcaption>藍色是 weights，粉色是 KV cache。深紅也是 KV cache：batch 32 時，它已經比 weights 大。</figcaption>
             </figure>
-              <p id="i7-2"><b>Workload 的瓶頸：輸入長卡在 prefill，輸出長卡在 decode。</b>同一張 GPU 服務不同的用法（workload），吃緊的地方也不同，先看輸入和輸出各多長：</p>
+              <p id="i7-2"><b>Workload 的瓶頸：輸入長卡在 prefill，輸出長卡在 decode。</b>同一張 GPU 服務不同的用法（workload），吃緊的地方也不同，看的是輸入和輸出各多長、有沒有人在等：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Workload</th><th>長什麼樣</th><th>最吃緊的地方</th></tr></thead>
                 <tbody>
-                  <tr><td>多輪聊天</td><td>互動式，每一輪都有人在等</td><td><strong>第一個 token 要快（TTFT）</strong></td></tr>
+                  <tr><td>多輪聊天</td><td>互動式：輸入和輸出都短（第 1 章），兩段都不重，但每一輪都有人在等回應開始出現</td><td><strong>第一個 token 要快（TTFT）</strong></td></tr>
                   <tr><td>Reasoning</td><td>先寫出一長段推理過程再給答案，所以輸出很長</td><td><strong>Decode 要快（TPOT）</strong></td></tr>
                   <tr><td>RAG</td><td>先檢索文件，放進輸入再回答，所以輸入很長</td><td><strong>Prefill 要快</strong>，TTFT 就卡在這一段</td></tr>
-                  <tr><td><b>Agent</b></td><td>Model 要求執行一個 tool（例如跑測試），結果接在後面，整段再送回 model，一圈一圈做到完；每一圈的輸入很長，輸出很短</td><td><strong>上一圈送過的部分不能重算，否則每一圈都要重做整段 prefill</strong></td></tr>
+                  <tr><td><b>Agent</b></td><td>每一圈都把前面的全部加上新的 tool 結果再送回 model（第 1 章），所以每一圈的輸入很長，輸出很短</td><td><strong>上一圈送過的部分不能重算，否則每一圈都要重做整段 prefill</strong></td></tr>
                 </tbody>
               </table></div>
               <p>Agent 每一圈的輸入都很長，但前面的部分和上一圈一模一樣，只有尾巴的 tool 結果是新的。上一圈的 KV cache 還留著，前面那段就不必重算，只要 prefill 尾巴，這叫 cache 命中；沒留著，就要整段重算。所以 <strong>agent 的 prefill 重不重，看的是 KV cache 還在不在</strong>，也就是下一章的主題。</p>
-              <p id="i7-3"><b>Disaggregated serving：prefill 與 decode 拆到不同的 GPU，代價是搬 KV cache。</b>兩段放在同一張 GPU 上時，GPU 在算一個長 prompt 的 prefill，同一批正在 decode 的請求要等它算完才能生成下一個 token，TPOT 就突然變長；反過來，為了讓 decode 順，prefill 只能切碎或延後，TTFT 又變長。兩段缺的資源不同，一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定，不必互相遷就。<a href="https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin" target="_blank" rel="noopener">DistServe</a>（OSDI 2024）提出把兩段拆到不同的 GPU，prefill 算完再把 KV cache 傳給 decode 的機器；作者的實驗裡，同樣的延遲目標下，能服務的請求比放在一起時多好幾倍。NVIDIA 的 serving framework <a href="https://docs.nvidia.com/dynamo/latest/kubernetes/disaggregated-serving/overview" target="_blank" rel="noopener">Dynamo</a> 現在把它當成內建選項：</p>
+              <p id="i7-3"><b>Disaggregated serving：prefill 與 decode 拆到不同的 GPU，代價是搬 KV cache。</b>兩段放在同一張 GPU 上時，GPU 在算一個長 prompt 的 prefill，同一批正在 decode 的請求要等它算完才能生成下一個 token，TPOT 就突然變長；反過來，為了讓 decode 順，prefill 只能延後，TTFT 又變長。兩段缺的資源不同，一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定，不必互相遷就。<a href="https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin" target="_blank" rel="noopener">DistServe</a>（OSDI 2024）提出把兩段拆到不同的 GPU，prefill 算完再把 KV cache 傳給 decode 的機器；作者的實驗裡，同樣的延遲目標下，能服務的請求比放在一起時多好幾倍。NVIDIA 的 serving framework <a href="https://docs.nvidia.com/dynamo/latest/kubernetes/disaggregated-serving/overview" target="_blank" rel="noopener">Dynamo</a> 現在把它當成內建選項：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 206" role="img" aria-label="兩種部署。上：prefill 和 decode 放在同一張 GPU，一個長 prefill 會卡住所有正在 decode 的請求。下：disaggregated，request 先到 prefill pool，算完後多搬一趟：把 KV cache 透過 RDMA（網卡直接讀寫對方機器的記憶體，繞過 CPU 和 OS）傳給 decode pool，由 decode pool 生成 token。Prefill pool 的瓶頸是 compute，decode pool 的瓶頸是 memory bandwidth，兩邊不再互相卡住，也能各自擴充。">
@@ -244,15 +250,15 @@
               </div>
               <figcaption>拆開之後長 prefill 不再卡住 decode，代價是 KV cache 要從一台機器搬到另一台（深紅）。</figcaption>
             </figure>
-              <p>拆開不是免費的：每個請求都多付一趟搬 KV cache 的時間。換到的是 decode 不再等長 prefill，所以<strong>要 prefill 真的重，拆開才划算</strong>。Prompt 短，或同時跑的請求少時，prefill 本來就卡不到別人，拆開省不到什麼，卻多搬一趟。線路也要夠快：跨機器傳 KV cache 要靠 RDMA，沒有的話會退回 TCP，搬的時間可能佔掉大半的 TTFT。Dynamo 的文件也說，這幾種情況下不拆比較簡單，也常常比較快（依 2026-12 的版本）。</p>
-              <p>Agent 要不要拆，本文的判斷是<strong>看 cache 命中後還剩多少要算，不是看 prompt 多長</strong>。以 Claude Code（Anthropic 的 coding agent）為例，有一份使用紀錄叫 TraceLab，是一個研究團隊記錄自己的用法。紀錄裡一個請求的中位數，是 126K token 上一圈送過、857 token 新增，差約 150 倍。命中時，要 prefill 的只有這 857 token，等於 prompt 很短，不拆比較好；沒命中時，126K 也要重算，才是該拆的那種。</p>
+              <p>拆開換到的是 decode 不再等長 prefill，付的是每個請求多一趟搬 KV cache 的時間，所以<strong>要 prefill 真的重，拆開才划算</strong>。Prompt 短，或同時跑的請求少時，prefill 本來就卡不到別人，拆開省不到什麼，卻多搬一趟。線路也要夠快：跨機器傳 KV cache 要靠 RDMA，沒有的話會退回 TCP，搬的時間可能佔掉大半的 TTFT。Dynamo 的文件也說，這幾種情況下不拆比較簡單，也常常比較快（依 2026-12 的版本）。</p>
+              <p>Agent 要不要拆，本文的判斷是<strong>看 cache 命中後還剩多少要算，不是看 prompt 多長</strong>。以 Claude Code（Anthropic 的 coding agent）為例，第 1 章的使用紀錄 TraceLab 裡，一個請求的中位數，是 126K token 上一圈送過、857 token 新增，差約 150 倍。命中時，要 prefill 的只有這 857 token，等於 prompt 很短，不拆比較好；沒命中時，126K 也要重算，才是該拆的那種。</p>
             </div>
           </div>
 
           <div class="idea" id="i8">
             <h3><span class="idea-no">8</span>KV cache：放哪裡、留多久，是 serving 的首要決定</h3>
             <div class="prose">
-              <p>一個 session 是一個使用者從頭到尾的整段互動。傳統的 web 服務替它只存幾 KB 的狀態，LLM 要存的大得多。權重從幾 GB 到幾 TB，但所有請求共用一份。KV cache 就不能這樣共用：一個 session 有很多個請求，每一個都重送前面的全部，所以上一個請求的 KV cache 要留給下一個用（第 4 章的 <a href="l01.html#i4-1">prefix cache</a>），等於每個 session 佔著一份。</p>
+              <p>一個 session 是一個使用者從頭到尾的整段互動。傳統的 web 服務替它只存幾 KB 的狀態，LLM 要存的大得多：權重和 KV cache（第 7 章）。權重從幾 GB 到幾 TB，但所有請求共用一份。KV cache 就不能這樣共用：一個 session 有很多個請求，每一個都重送前面的全部，所以上一個請求的 KV cache 要留給下一個用（第 4 章的 <a href="l01.html#i4-1">prefix cache</a>），等於每個 session 佔著一份。這一章講這一份有多大、放哪裡、留多久。</p>
               <p>KV cache 存的是 attention 要用的東西。Model 由幾十層疊成，每一層都讓新的 token 參考前面的 token，這個機制叫 attention。參考的時候，前面每個 token 要拿出兩種向量：key 用來比對，value 是取出的內容（<a href="l01.html#n-attn">第 6 章的註</a>）。Model 把它們存起來，生成下一個 token 時直接用，不重算。</p>
               <p id="i8-1"><span class="anchor" id="t3"></span><b>KV cache 的大小：由層數、KV head 數、head 維度算出，長 context 時和權重同一個量級。</b>每個 token 在每一層存 key 和 value 兩份。每份是幾組向量，組數叫 KV head 數；每組向量的長度叫 head 維度；每個數字佔幾個 byte。以 32 層、8 個 KV head、head 維度 128、每個數字 2 byte 的 8B model 為例：</p>
               <figure class="file"><figcaption>每個 token 的 KV cache</figcaption><pre><code class="lang-text">每個 token = 2 × 層數 × KV head 數 × head 維度 × byte 數
@@ -291,12 +297,12 @@
               <p id="i8-2"><b>KV cache 搬回 GPU 的時間：看頻寬，比重算快就值得存。</b>KV cache 可以搬出這張 GPU，要用時再搬回來，叫 KV cache offloading。但離運算單元越遠，路越窄：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 252" role="img" aria-label="照比例的長條：把 13 GB 的 KV cache 從不同地方搬回來要多久，以 H100 為例。HBM 約 3.35 TB/s，約 4 毫秒，對應放在 GPU 自己的記憶體。NVLink 合計約 900 GB/s，約 15 毫秒，對應放在同一台機器的另一張 GPU。PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒，對應放在 CPU memory。100 Gbps 網卡約 12.5 GB/s，約 1 秒，對應放在別台機器。丟掉重做 prefill，100K token，至少約 1.6 秒：100K token 乘 80 億參數乘 2 次運算，除以理論算力 989 TFLOPS；真實的 prefill 更慢，還要佔用 GPU。">
+                <svg viewBox="0 0 720 252" role="img" aria-label="照比例的長條：把 13 GB 的 KV cache 從不同地方搬回來要多久，以 H100 為例。HBM（GPU 自己的記憶體）約 3.35 TB/s，KV cache 留在這裡不必搬，讀一遍約 4 毫秒。NVLink 約 900 GB/s，約 15 毫秒，對應放在同一台機器的另一張 GPU。PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒，對應放在 CPU memory。100 Gbps 網卡約 12.5 GB/s，約 1 秒，對應放在別台機器。丟掉重做 prefill，100K token，至少約 1.6 秒：100K token 乘 80 億參數乘 2 次運算，除以理論算力 989 TFLOPS；真實的 prefill 更慢，還要佔用 GPU。">
                   <defs><marker id="l1v-ladder-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l1v-ladder-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="20" class="dg-h">離運算單元越遠，路越窄（H100，長條照比例）</text>
                   <text x="706" y="20" text-anchor="end" class="dg-cb">13 GB 要多久</text>
-                  <text x="14" y="48" class="dg-cb">HBM</text>
-                  <text x="14" y="64" class="dg-c">GPU 自己的記憶體</text>
+                  <text x="14" y="48" class="dg-cb">HBM：GPU 的記憶體</text>
+                  <text x="14" y="64" class="dg-c">留在 GPU，不搬，讀一遍</text>
                   <rect x="170" y="38" width="420.0" height="26" rx="1" class="dg-n-a"/>
                   <text x="598" y="56" class="dg-c">3.35 TB/s</text>
                   <text x="706" y="56" text-anchor="end" class="dg-cb">4 ms</text>
@@ -408,7 +414,7 @@
               <figcaption>數字取自第 7 章的 TraceLab：作者從紀錄裡的閒置時間推算，不是實際開著 cache 量的。</figcaption>
             </figure>
               <p>留多久沒有固定答案：<strong>多留的時間要多佔多少記憶體、少重算多少 prefill，要拿自己的 trace 算</strong>。</p>
-              <p id="i8-4"><b>KV cache 塞滿（thrashing）：命中率與速度一起掉，concurrency 的上限看 KV cache 容量。</b>一份<a href="https://arxiv.org/abs/2605.26297" target="_blank" rel="noopener">自架 GPU 的量測</a>（2026，兩張 H100 NVL）一點一點增加同時跑的 agent 數：</p>
+              <p id="i8-4"><b>KV cache 塞滿（thrashing）：命中率與速度一起掉，concurrency 的上限看 KV cache 容量。</b>同時跑的請求多到 GPU memory 放不下時，新請求的 KV cache 會一直擠掉還用得到的舊 KV cache，這叫 thrashing。Yuan 等在<a href="https://arxiv.org/abs/2605.26297" target="_blank" rel="noopener">自架 GPU 上的量測</a>（2026，兩張 H100）一點一點增加 concurrency，也就是同時跑幾個 agent、同時有幾個請求要服務：</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 398" role="img" aria-label="上下兩部分。上半是示意，標題是多一個 agent 就放不下：每個請求都 miss。GPU memory 放得下 3 份 KV cache，被擠掉的那一份直接丟掉；畫成一列三個位置，四列是四個時間點。第一列：A、B、C 輪流送請求，三個位置是 A、B、C，都找得到自己的 KV cache，hit。第二列：第 4 個 agent D 進來，沒有空位，擠掉最久沒用的 A（LRU），位置變成 D、B、C，A 的 KV cache 被擠掉（粉色）。第三列：A 的下一個請求 miss，整份重新 prefill（深紅），擠掉 B，位置變成 D、A、C。第四列：B 的下一個請求 miss，整份重新 prefill，擠掉 C，位置變成 D、A、B。下面一行深紅字：GPU memory 放不下，新請求的 KV cache 一直擠掉還用得到的舊 KV cache（thrashing）。下半是照比例的兩組長條，Qwen 3.6 跑 Terminal-Bench 2.0，同時跑的 agent 從 15 個加到 25 個。左：prefix cache 命中率一次掉下去，沒有慢慢變差的過程：15 個是 98.85%，20 個是 16.78%，25 個是 19.21%。右：每個請求的生成速度一路掉，15 個是 30.08 tok/s，20 個是 16.96，25 個是 10.30。">
@@ -506,8 +512,8 @@
               </div>
               <figcaption>上半是示意：深紅是 miss 之後重算的 KV cache，粉色是被擠掉的。下半是 benchmark 的量測，不是 production：model 是 Qwen 3.6，agent 做 Terminal-Bench 2.0 的終端機任務。</figcaption>
             </figure>
-              <p>追 tokens/sec 的直覺是多塞一點請求，但塞過 KV cache 的容量，擠出去的 KV cache 要重新 prefill，多出來的 prefill 又拖慢正在 decode 的請求，命中率和速度一起掉。這時 <strong>GPU 忙著重算擠出去的那些，使用率不會因此下降，儀表板上看不出問題</strong>。所以 concurrency（同時跑的請求數）的上限要看 KV cache 的容量，不能只看 GPU 使用率。</p>
-              <p id="i8-5"><b>KV cache 當成一層儲存：GPU 放不下就放 CPU memory 與 SSD。</b>前面講的搬和留，合起來就是一層儲存：<strong>turn 結束時把 KV cache 搬到 CPU memory，放滿了再往 SSD 放</strong>，下一個請求來了再搬回 GPU，不必重算，也就是用更多儲存換更少計算。</p>
+              <p>追 tokens/sec 的直覺是多塞一點請求，但塞過 KV cache 的容量，擠出去的 KV cache 要重新 prefill，多出來的 prefill 又拖慢正在 decode 的請求，命中率和速度一起掉。這時 <strong>GPU 忙著重算擠出去的那些，使用率不會因此下降，儀表板上看不出問題</strong>。所以 concurrency 的上限要看 KV cache 的容量，不能只看 GPU 使用率。</p>
+              <p id="i8-5"><b>KV cache 當成一層儲存：GPU 放不下就放 CPU memory 與 SSD。</b>前面講的 KV cache offloading 和保留時間，合起來就是替 KV cache 在 GPU memory 之外多做一層儲存，業界叫 tiered storage（分層儲存）。做法是 <strong>turn 結束時把 KV cache 搬到 CPU memory，放滿了再往 SSD 放</strong>，超過保留時間才清掉；下一個請求來了再搬回 GPU，不必重算，也就是用更多儲存換更少計算。</p>
               <p><a href="https://www.usenix.org/conference/fast25/presentation/qin" target="_blank" rel="noopener">Mooncake</a>（聊天服務 Kimi 背後的 serving 平台）把這一層擴大到整個叢集：各台機器的 CPU memory 合成一層，KV cache 存在別台機器上也能用，經網路搬過來就好。上線後，它處理的請求比先前的系統多一倍以上。它靠的是網路，所以網路低於 100 Gbps 時效能明顯變差：搬回來不夠快，存著就不划算。</p>
             </div>
           </div>
@@ -517,7 +523,7 @@
             <div class="prose">
               <p>第 6 章的五個假設裡，還有兩個是「同樣的輸入給同樣的輸出」和「機器很少壞」。這兩條打破之後，直接改變團隊怎麼寫測試、怎麼設計長任務。</p>
               <p id="i9-1"><b>Nondeterminism 的來源：浮點數的加總順序隨 batch size 改變，temperature 0 也不保證相同。</b>Model 每一步先替每個候選 token 算一個分數（logit），再挑一個。平常是照分數隨機挑；temperature 設成 0，就固定挑分數最高的，照理每次的輸出都一樣。實際上不一定，因為<strong>分數本身每次算出來，最後幾位可能不同</strong>。</p>
-              <p>差別出在加總的順序。一個 logit 是幾千個數字加起來的；浮點數每加一次就捨入一次，換個順序加，最後幾位就不同。順序由 kernel（GPU 上跑的小程式）決定：它把加總切成小塊平行算，怎麼切，看同一批有幾個請求（batch size）。而你的請求和幾個別人的請求同一批，要看伺服器當時忙不忙：</p>
+              <p>差別出在加總的順序。一個 logit 是幾千個數字加起來的；浮點數每加一次就捨入一次，換個順序加，最後幾位就不同。順序由 kernel（GPU 上跑的小程式）決定：它把矩陣乘法裡的加總切成小塊平行算，怎麼切，看同一批有幾個請求（batch size）。而你的請求和幾個別人的請求同一批，要看伺服器當時忙不忙：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 220" role="img" aria-label="同一個 prompt、temperature 0，送到伺服器兩次。伺服器負載你控制不了，kernel 把矩陣乘法怎麼切，依 batch size 選，logit 是 model 給候選 token 的分數，選分數最高的。第一次伺服器閒，batch 1，kernel 用切法 1，候選 token A 的 logit 是 45.4947968，大於候選 token B 的 45.49479，選 A。第二次伺服器忙，batch 64，kernel 用切法 2，token A 的 logit 是 45.4947853，小於 token B，選 B。之後每一步的 context 都不同，整段文字分岔。">
@@ -579,7 +585,7 @@
                 </div>
               </details>
               <p id="i9-2"><span class="anchor" id="x1"></span><b>LLM 功能的測試：程式的部分要全過，model 的行為看通過率。</b>傳統的測試假設同樣的輸入得到同樣的輸出，所以可以直接比對字串。LLM 功能沒有這個保證，於是字串比對的測試時好時壞，團隊習慣「失敗就重跑」之後，真正的退步也跟著漏掉。</p>
-              <p>本文的判斷是<strong>把會變和不會變的分開測</strong>。以一個把 bug 描述轉成 JSON 的功能為例：包在 model 外面的程式（harness）拿到 model 的回覆，解析後填進欄位，同樣的回覆一定得到同樣的結果。所以先錄下 model 的一次回覆，測試時重播給這段程式（record/replay），不呼叫 model，每次都要過。Model 會寫出什麼，每次可能不同，就真的呼叫它，同一題跑多次、看通過率，這種測試叫 eval：</p>
+              <p>本文的判斷是<strong>把會變和不會變的分開測</strong>。以一個把 bug 描述轉成 JSON 的功能為例：包在 model 外面的程式（harness）拿到 model 的回覆，解析後填進欄位，同樣的回覆一定得到同樣的結果。所以先錄下 model 的一次回覆，測試時重播給這段程式（record/replay），不呼叫 model，每次都要過。Model 會寫出什麼，每次可能不同，就真的呼叫它，同一題跑多次、看通過率，和上一版的通過率（基準線）比，這種測試叫 eval：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 178" role="img" aria-label="測試分兩層。第一層，harness 的程式，是確定性的：錄下 model 的回覆，用 record / replay 跑一般的 unit test，必須 100% 通過，失敗就是程式的錯。第二層，model 的行為：同一題跑多次，檢查輸出的性質，看通過率，低於基準線才算退步。">
@@ -608,7 +614,7 @@
                   <text x="587" y="142.0" text-anchor="middle" class="dg-c-on">低於基準線才算退步</text>
                 </svg>
               </div>
-              <figcaption>LLM 功能的測試怎麼在 CI 裡穩定地抓到退步？把會變和不會變的分開測：上面那層不呼叫 model，下面那層接受輸出每次不同。</figcaption>
+              <figcaption>LLM 功能的測試怎麼在 CI 裡穩定地抓到退步？上面那層不呼叫 model，下面那層接受輸出每次不同。</figcaption>
             </figure>
               <figure class="file"><figcaption>test_ticket.py：一個把 bug 描述轉成 JSON 的功能</figcaption><pre><code class="lang-py"># 第一層：不呼叫 model，必須 100% 通過
 def test_parse_recorded_reply():
@@ -634,7 +640,7 @@ def test_model_properties():
                   <tr><td><b>16,384（16K）</b></td><td><strong>3.05 小時</strong></td><td>一天約 8 次</td></tr>
                 </tbody>
               </table></div>
-              <p>實際的叢集也差不多。<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Meta 訓練 Llama 3</a> 用 16K 張 H100，54 天內有 419 次非預期中斷，近六成和 GPU 有關，算下來 GPU 約每 5 小時出一次問題，和表上的 3 小時在同一個量級；有效訓練時間仍維持在 90% 以上。所以故障是常態，不是例外：<strong>訓練要靠 checkpoint（定期存下進度）和快速重啟，serving 要能把請求搬走</strong>。</p>
+              <p><a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Meta 訓練 Llama 3</a> 用的也是 16K 張 H100，GPU 約每 5 小時出一次問題（54 天內有 419 次非預期中斷，近六成和 GPU 有關），和表上最後一列在同一個量級；有效訓練時間仍維持在 90% 以上。所以故障是常態，不是例外：<strong>訓練要靠 checkpoint（定期存下進度）和快速重啟，serving 要能把請求搬走</strong>。</p>
               <p id="i9-4"><span class="anchor" id="x2"></span><b>單一 agent run 的風險：tool 失敗比 GPU 故障常見，靠 checkpoint 和安全的重試應對。</b>換成單一個 agent run 看，風險的排序就不同了。一個 run 是你交代一件事、agent 跑到做完，也就是第 8 章的一個 turn。下表的情境是假設的：用一台 8 張 GPU 的 server，跑 0.5 小時，共 40 圈，每一圈 tool 出錯的機率是 1%；一天有 10 萬個 run：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>風險</th><th>算法</th><th>結果</th></tr></thead>
@@ -859,7 +865,7 @@ def test_model_properties():
     {
      "id": "k24.1",
      "type": "mechanism",
-     "t": "Prefill 和 decode 放在同一張 GPU 上會互相干擾：GPU 在算一個長 prompt 的 prefill 時，同一批正在 decode 的請求要等它算完，TPOT 突然變長；反過來為了讓 decode 順，prefill 只能切碎或延後，TTFT 就變長。",
+     "t": "Prefill 和 decode 放在同一張 GPU 上會互相干擾：GPU 在算一個長 prompt 的 prefill 時，同一批正在 decode 的請求要等它算完，TPOT 突然變長；反過來為了讓 decode 順，prefill 只能延後，TTFT 就變長。",
      "at": [
       "#i7 ¶11",
       "#i7 圖4 內容"
@@ -1018,7 +1024,7 @@ def test_model_properties():
     {
      "id": "k27.6",
      "type": "evidence",
-     "t": "用 13 GB（100K token 的 session）、H100 SXM 規格算：HBM 約 3.35 TB/s，約 4 毫秒；NVLink 合計約 900 GB/s，約 15 毫秒；PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒；100 Gbps 網卡約 12.5 GB/s，約 1 秒；丟掉重做 prefill 至少約 1.6 秒，這是本文的估算（100K token × 80 億參數 × 每個參數約 2 次運算，除以 989 TFLOPS）。",
+     "t": "用 13 GB（100K token 的 session）、H100 SXM 規格算：HBM 約 3.35 TB/s，約 4 毫秒；NVLink 約 900 GB/s，約 15 毫秒；PCIe 5.0 x16 單向約 64 GB/s，約 0.2 秒；100 Gbps 網卡約 12.5 GB/s，約 1 秒；丟掉重做 prefill 至少約 1.6 秒，這是本文的估算（100K token × 80 億參數 × 每個參數約 2 次運算，除以 989 TFLOPS）。",
      "at": [
       "#i8 圖3 內容",
       "#i8 圖3 說明"
@@ -1152,7 +1158,7 @@ def test_model_properties():
     {
      "id": "k29.6",
      "type": "evidence",
-     "t": "一份自架 GPU 的量測（2026，兩張 H100 NVL），Qwen 3.6 跑 Terminal-Bench 2.0：同時跑 15、20、25 個 agent，prefix cache 命中率是 98.85%、16.78%、19.21%，每個請求的生成速度是 30.08、16.96、10.30 tok/s；這是 benchmark，不是 production。",
+     "t": "一份自架 GPU 的量測（Yuan 等，2026，兩張 H100），Qwen 3.6 跑 Terminal-Bench 2.0：同時跑 15、20、25 個 agent，prefix cache 命中率是 98.85%、16.78%、19.21%，每個請求的生成速度是 30.08、16.96、10.30 tok/s；這是 benchmark，不是 production。",
      "at": [
       "#i8 ¶11",
       "#i8 圖6 內容",
@@ -1755,7 +1761,7 @@ def test_model_properties():
     }
    ],
    "key": [
-    "同一張 GPU 上，長 prompt 的 prefill 會讓正在 decode 的請求等，TPOT 突然變長；為了讓 decode 順，prefill 只能切碎或延後，TTFT 又變長。兩段一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定。"
+    "同一張 GPU 上，長 prompt 的 prefill 會讓正在 decode 的請求等，TPOT 突然變長；為了讓 decode 順，prefill 只能延後，TTFT 又變長。兩段一個缺算力、一個缺頻寬，拆開之後才能各自配 GPU 數量和設定。"
    ],
    "covers": [
     "k24.1",
