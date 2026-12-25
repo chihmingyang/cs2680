@@ -448,7 +448,7 @@ L9–L11 沒有舊頁面，直接寫成 v7。三堂由三個 subagent 同時寫�
 
 留著的事：
 
-- **L2〈Sandbox〉寫「開 sandbox 守住邊界」**，和 2026-12 的官方文件有出入（Sandboxing 頁：Bash sandbox 不是 security boundary）。L8c 照新文件寫，L2 沒有動，等 James 決定。
+- **L2〈Sandbox〉原本寫「開 sandbox 守住邊界」**，和 2026-12 的官方文件有出入（Sandboxing 頁：Bash sandbox 不是 security boundary），也和照新文件寫的 L8c 矛盾。2026-12-25 James 決定改掉：正文、題庫的解說與觀念都改成「縮小 Bash 碰得到的範圍」。
 - （2026-12-25 已做，見〈全站精簡〉）~~L9 第 6 章可以縮~~：6.1–6.5 各縮成一段加連結到 L13b（`#i3`、`#i2-2`、`#i4`、`#i5`），留章首五小圖與 6.6 的圖。兩處事實要對齊：L9 6.5「讀的量封頂在 2,048」（indexer 每步仍掃全部 token）；L9 7.1 的 DeepSeek-V3.2 68.6 KiB 不含 indexer key（L13b 算 83.9 KiB）。等 James 看過 L13b 再做。
 - 別頁還沒連過來：L2〈Prompt injection 的防禦〉→ L8c `#i3-3`、L5〈安全〉→ `#i2-3`、L6b〈安全〉→ `#i2-2`、L6b〈Session 之間的整理〉→ L8d `#i3-3`、L7〈Dev set overfitting〉→ L8d `#i5-1`、L10 與 L14 指到「後面的講次」或 L9 `#i6` 的地方 → L13b。
 - OWASP Top 10 for Agentic Applications 的 PDF 讀不到（下載連結回錯誤），L8c〈查閱〉的十項名稱取自 OWASP 的發布文。
