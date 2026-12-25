@@ -184,7 +184,7 @@
                   <text x="316" y="135" class="dg-c">GPU 上專門搬資料，不占 SM</text>
                 </svg>
               </div>
-              <figcaption>只有需要結果的呼叫（例如把資料搬回 host 的 cudaMemcpy）才等 kernel 做完，錯誤也到這時才回報。</figcaption>
+              <figcaption>同步的呼叫（例如把資料搬回 host 的 cudaMemcpy）會等 kernel 做完，錯誤也到這時才回報。</figcaption>
             </figure>
               <p>非同步有兩個後果。第一，<strong>kernel 的錯誤（例如讀到超出範圍的記憶體）不會出現在 launch 那一行</strong>，要到下一個同步的呼叫（會等 kernel 做完的那種呼叫）才回報，除錯時常常指錯地方。第二，<strong>計時要在同步之後才停，否則量到的只是發指令的時間</strong>；第 4 章會看到這一點讓人量出假的加速。</p>
               <p id="i1-2"><b>CUDA kernel：為一個 thread 寫，每個 thread 用自己的編號算出要處理哪個元素。</b>在 CUDA 裡，你只寫一個 thread 要做的事，再告訴 GPU 要開幾個 thread：</p>
@@ -254,12 +254,12 @@ def mlp(x, w, b):
     return torch.nn.functional.gelu(x @ w + b) * 0.5   # 你只寫數學
 
 fast = torch.compile(mlp, mode="max-autotune")         # compiler 決定 fusion、tile 大小，產生 Triton kernel
-y = fast(x, w, b)                                      # 第一次呼叫時才編譯，之後重用
+y = fast(x, w, b)                                      # 第一次呼叫時才編譯，之後重用；輸入的形狀變了可能要再編
 
 # mode="default"          效能和編譯時間的平衡
 # mode="reduce-overhead"  用 CUDA Graphs 減少 Python 和 launch 的 overhead，適合小 batch
 # mode="max-autotune"     搜尋 Triton 或樣板的矩陣乘法，編譯最久</code></pre></figure>
-              <p>Compiler 的加速主要來自 fuse，所以它在兩種情況下幫不上忙（程式照跑，但沒有變快）：<strong>依資料決定的 if（走哪一邊要跑了才知道），讓 compiler 抓不到完整的計算圖</strong>，只能切成幾段各自處理，跨段的運算就合不起來；或者拖慢整體的那個運算（下面叫 op）慢在它自己裡面，不是慢在沒和前後的 op 合起來。這時才需要往下一層。</p>
+              <p>Compiler 的加速主要來自 fuse，所以它在兩種情況下幫得少：<strong>依資料決定的 if（走哪一邊要跑了才知道），讓 compiler 抓不到完整的計算圖</strong>，只能切成幾段各自處理，跨段的運算就合不起來；或者拖慢整體的那個運算（下面叫 op）慢在它自己裡面，不是慢在沒和前後的 op 合起來。前一種先改 PyTorch 的寫法（例如把 if 換成 compiler 抓得到的 <code>torch.cond</code>），改不掉再往下一層；後一種才直接往下。</p>
               <p id="i1-4"><b>Tile language（Triton）：為一整塊 tile 寫，不為一個 thread 寫。</b>CUDA 要你管每個 thread；要重複用的資料，還要手動搬進 shared memory，再讓同一個 block 的 thread 互相等（同步），確定大家都搬完了才能讀。Tile language 讓你描述一個 block 的工作（Triton 把它叫 program，一個 program 對到一個 CUDA block）：拿到第幾段資料（一個 tile），對這一段做什麼；讀取的合併（coalescing，第 2 章）、shared memory 的搬運和這種同步交給 compiler。Triton 是最常用的一個。下面是最簡單的例子 vector add：它用不到 shared memory，但看得出寫法從「一個 thread 一個元素」變成「一個 program 一次一整段」；矩陣乘法這類要重複用資料的 kernel <strong>改用 tile language 寫，省下的才是自己管 shared memory 和同步的工</strong>：</p>
               <figure class="file"><figcaption>tile language：Triton 的 vector add（依官方 tutorial 簡化；本文沒有實際跑過，要 NVIDIA 或 AMD GPU）</figcaption><pre><code class="lang-py">import triton
 import triton.language as tl
@@ -278,7 +278,7 @@ def add(x, y):
     grid = lambda meta: (triton.cdiv(x.numel(), meta["BLOCK"]),)   # 1M 個元素 → 1,024 個 program
     add_kernel[grid](x, y, out, x.numel(), BLOCK=1024)             # 和 CUDA 一樣是非同步的
     return out</code></pre></figure>
-              <p>PyTorch 的 <a href="https://pytorch.org/blog/helion/" target="_blank" rel="noopener">Helion</a>（2025-10 釋出 beta）比 Triton 再高一點：寫法像 PyTorch 加上 tile，編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定，代價是編譯時間，換到的是不必自己手調。</p>
+              <p>PyTorch 的 <a href="https://pytorch.org/blog/helion/" target="_blank" rel="noopener">Helion</a>（2025-10 釋出 beta）比 Triton 再高一點：寫法像 PyTorch 加上 tile，預設編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定，代價是編譯時間，換到的是不必自己手調。2026-12 時，<a href="https://github.com/pytorch/helion" target="_blank" rel="noopener">Helion 的說明</a>建議在 B200 上改編譯成 CuTe（NVIDIA 的 kernel 語言）。</p>
               <p id="i1-5"><b>抽象層的選擇：從 graph compiler 開始，某個 op 確定是瓶頸才往下寫。</b>這個順序是本文的判斷。下圖在 tile language 和 CUDA 之間再分出兩層，共五層；由上往下，要你自己決定的事一層比一層多，成本也越來越高：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -346,10 +346,10 @@ def add(x, y):
               <figcaption>青色是要你自己決定的事。</figcaption>
             </figure>
               <p>圖上第四列多出來的那一欄有兩件事：layout 是資料在 shared memory 和 register 裡怎麼排，warp 分工是哪些 warp 搬資料、哪些算。這兩件都照著那一代的硬體排，硬體加了新的功能就要重做；例如 Blackwell 這一代多了一塊專門放矩陣乘法結果的記憶體。Tile language 把這兩件交給 compiler，所以寫好的 kernel 能在不同廠牌、不同代的 GPU 上跑。</p>
-              <p><strong>往下寫之前，先找現成的 kernel</strong>：矩陣乘法有 cuBLAS，attention 有 FlashAttention，請求長短不一的 attention 有 FlashInfer（第 3 章）。它們已經替每一代 GPU 調好，自己寫的版本很難比它們快，卻要自己維護到下一代 GPU。CUTLASS 是 NVIDIA 的矩陣乘法函式庫，也附了調好的 kernel 可以直接用，拿它從頭寫才要幾週。</p>
+              <p><strong>往下寫之前，先找現成的 kernel</strong>：矩陣乘法有 cuBLAS，attention 有 FlashAttention，另一套是 FlashInfer（第 3 章）。它們已經替每一代 GPU 調好，自己寫的版本很難比它們快，卻要自己維護到下一代 GPU。CUTLASS 是 NVIDIA 的矩陣乘法函式庫，也附了調好的 kernel 可以直接用，拿它從頭寫才要幾週。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 444" role="img" aria-label="選抽象層的流程，從已經用了 torch.compile 還是慢開始，由上往下問，越往下控制越多、成本越高。先 profile。第一問：時間花在 kernel 之間的空檔嗎？是：用 CUDA Graphs，把一串 launch 一次送出，第 3 章。否：第二問：慢的 op 有現成的 kernel 嗎？是：直接用，例如 cuBLAS、FlashAttention、FlashInfer；多數問題在前兩格就解決了。否：第三問：只是幾個 op 沒合成一個（fuse）？是：用 Triton 或 Helion，幾小時。否：第四問：GEMM 或 attention 要逼近 peak？是：用 CUTLASS 從頭寫，幾週，每一代 GPU 要重做。否：不規則的工作（排序、sparse、graph），才值得直接寫 CUDA C++，深紅色。">
+                <svg viewBox="0 0 720 444" role="img" aria-label="選抽象層的流程，從已經用了 torch.compile 還是慢開始，由上往下問，越往下控制越多、成本越高。先 profile。第一問：時間花在 kernel 之間的空檔嗎？是：用 CUDA Graphs，把一串 launch 一次送出，第 3 章。否：第二問：慢的 op 有現成的 kernel 嗎？是：直接用，例如 cuBLAS、FlashAttention、FlashInfer；多數問題在前兩格就解決了。否：第三問：慢在幾個 op 沒合成一個（fuse），或 op 本身就慢，用 Triton 寫夠用嗎？是：沒 fuse 的先改 PyTorch 的寫法，不行再寫 Triton；op 本身慢的直接寫 Triton，幾小時。否：第四問：GEMM 或 attention 要逼近 peak？是：用 CUTLASS 從頭寫，幾週，每一代 GPU 要重做。否：不規則的工作（排序、sparse、graph），才值得直接寫 CUDA C++，深紅色。">
                   <defs><marker id="l10v-lv-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-lv-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="42" width="270" height="36" rx="4" class="dg-n-n"/>
                   <text x="149" y="65" text-anchor="middle" class="dg-ls">先 profile（GPU Basics）</text>
@@ -371,11 +371,11 @@ def add(x, y):
                   <text x="160" y="238" class="dg-cb">否</text>
                   <path d="M149,218 L149,250" class="dg-link" marker-end="url(#l10v-lv-ah)"/>
                   <rect x="14" y="250" width="270" height="44" rx="4" class="dg-n-b"/>
-                  <text x="149" y="277" text-anchor="middle" class="dg-ls">只是幾個 op 沒合成一個（fuse）？</text>
+                  <text x="149" y="277" text-anchor="middle" class="dg-ls">沒 fuse 或 op 本身慢，Triton 夠用？</text>
                   <path d="M284,272 L382,272" class="dg-link" marker-end="url(#l10v-lv-ah)"/>
                   <text x="333" y="264" text-anchor="middle" class="dg-cb">是</text>
                   <rect x="384" y="250" width="324" height="44" rx="4" class="dg-n-a"/>
-                  <text x="546" y="277" text-anchor="middle" class="dg-ls">Triton、Helion（幾小時）</text>
+                  <text x="546" y="277" text-anchor="middle" class="dg-ls">沒 fuse 先改 PyTorch，不行再寫 Triton（幾小時）</text>
                   <text x="160" y="314" class="dg-cb">否</text>
                   <path d="M149,294 L149,326" class="dg-link" marker-end="url(#l10v-lv-ah)"/>
                   <rect x="14" y="326" width="270" height="44" rx="4" class="dg-n-b"/>
@@ -402,7 +402,7 @@ def add(x, y):
 <figure class="file"><figcaption>三條編譯路徑</figcaption><pre><code class="lang-text">Triton  → Triton IR → TritonGPU IR → LLVM IR → PTX → ptxas → SASS（cubin）
 CUDA C++ → NVCC → NVVM → PTX → ptxas → SASS
 cuTile   → CUDA Tile IR → tileiras → SASS
-host 端：GCC、Clang 或 MSVC 編出 host object，linker 把 SASS 和 PTX 包成 fatbin 放進執行檔
+host 端：nvcc 把 SASS 和 PTX 包成 fatbin，嵌進 GCC、Clang 或 MSVC 編出的 host object，再 link 成執行檔
 載入時：driver 找符合這顆 GPU 的 SASS；沒有就把 PTX 即時編譯（JIT）並快取</code></pre></figure>
                   <p>所以舊的執行檔在新 GPU 上通常還能跑，靠的是 PTX 的 JIT；但<strong>新一代才有的指令要重新編譯才用得到</strong>（例如 Hopper 的 TMA，一條指令搬一整塊 tile）。</p>
                 </div>
@@ -423,7 +423,7 @@ host 端：GCC、Clang 或 MSVC 編出 host object，linker 把 SASS 和 PTX 包
                   <tr><td><b>用更快的指令</b></td><td>改用 Tensor Core、改用低精度。</td><td>它交給 Tensor Core 算</td></tr>
                 </tbody>
               </table></div>
-              <p>四個目標裡，第一個和 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉直接相關：<strong>memory-bound 的 kernel 只能靠少搬資料變快</strong>。這一章講它最重要的兩個做法：fusion，以及把 fusion 和 tiling 用在 attention 上的 FlashAttention。</p>
+              <p>四個目標裡，第一個和 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉直接相關：<strong>頻寬已經跑滿時，memory-bound 的 kernel 只能靠少搬資料變快</strong>（還沒跑滿的情況在第 3 章）。這一章講少搬資料最重要的兩個做法：fusion，以及把 fusion 和 tiling 用在 attention 上的 FlashAttention。</p>
               <p id="i2-1"><b>Fusion：把幾個運算合成一個 kernel，中間值不回 HBM。</b>前一步的輸出直接留在 register 給下一步用，這種 fusion 叫 vertical fusion。例如對 1 GB 的 FP32 資料依序做三個逐項的運算（elementwise，每個數字各自算一次，<a href="l10.html">GPU Basics</a> 叫 pointwise）：scale（乘一個常數）、加 bias（加一個常數向量）、ReLU（負數變成 0）：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -523,7 +523,7 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
               <figcaption>標準 attention 的 bytes 花在哪裡？S 和 P 是 n × n 的中間值（深紅），不屬於 model 也不屬於結果，卻要各寫進 HBM 一次、再讀出來一次。Token 數 n 加倍，它們變成四倍。</figcaption>
             </figure>
               <p>Q、K、V、O 都只有 n 列、每列 128 個數字（一個 head 的向量長度），S 和 P 卻是 n × n：n 是 8K 時，S 是 Q 的 64 倍。所以這些<strong>不屬於 model、也不屬於結果的中間值，占了 attention 大部分的 HBM 流量</strong>，而且隨長度的平方成長（decode 只有一個 query，S 是 1 × n，沒有這個問題，第 3 章再談）。Fusion 想把 S 留在晶片上，但 8K 時一個 head 的 S 就有 134 MB，一個 SM 的 shared memory 只有幾百 KB，只能一塊一塊算。這裡碰到一個障礙：softmax 要先看完整列才知道最大值和總和（〈Online softmax〉一節講為什麼要最大值），看起來沒辦法一塊一塊算。</p>
-              <p id="i2-3"><b>FlashAttention：一塊一塊算，n × n 的中間值不離開晶片。</b>Dao 等人 2022 年的 FlashAttention 把 Q 切成幾塊，每塊 Q<sub>i</sub> 留在晶片上，再一塊一塊讀進 K、V，邊算邊累加：</p>
+              <p id="i2-3"><b>FlashAttention：一塊一塊算，n × n 的中間值不離開晶片。</b>Dao 等人 2022 年的 FlashAttention 把 Q、K、V 都切成塊，一次只算一小塊分數，邊算邊累加。下圖照第二版（2023）的順序，先把 Q 的一塊 Q<sub>i</sub> 留在晶片上，再一塊一塊讀進 K、V：</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
                 <svg viewBox="0 0 720 276" role="img" aria-label="FlashAttention 的做法。左下是 HBM，有 Q、K、V、O。右邊是晶片上的 shared memory 和 registers 面板：Q 的一塊 Q_i 讀進來一次並留著；迴圈 j 等於 1、2、3，每次讀進 K_j 和 V_j 一塊；算出 S_ij 這一小塊，深紅色，只在晶片上，算完就丟；用 online softmax 邊讀邊累加，更新 running max m、running sum ℓ 和輸出 O_i。迴圈結束後 O_i 寫回 HBM 一次。HBM 只剩讀 Q、K、V 和寫 O，n × n 的 S、P 不再寫回 HBM。">
@@ -591,9 +591,9 @@ q, k, v = (x @ W_qkv).split([d_q, d_kv, d_kv], dim=-1)</code></pre></figure>
                   <button type="button" class="calc-reset" disabled>回到完整的圖</button>
                 </div>
               </div>
-              <figcaption>Online softmax（下一節）不看完整列，也能邊讀邊累加。依 Dao 等（2022）的演算法重畫。</figcaption>
+              <figcaption>Online softmax（下一節）不看完整列，也能邊讀邊累加。</figcaption>
             </figure>
-              <p>論文在 A100 上量到 HBM 的存取最多少 9 倍，記憶體隨長度線性成長。重點是它 <strong>算出完全相同的結果，不是近似</strong>，所以不必重新驗證 model 的品質。</p>
+              <p>2022 年的論文在 A100 上量到 HBM 的存取最多少 9 倍，記憶體隨長度線性成長。重點是它 <strong>算出完全相同的結果，不是近似</strong>，所以不必重新驗證 model 的品質。</p>
               <p id="i2-4"><b>Online softmax：不看完整列也能算對。</b>Softmax 先減掉整列的最大值 m 再取指數，避免 e 的大次方溢位，所以看起來需要整列。<strong>Online softmax 改成維護三個累計值</strong>：目前看過的最大值 m、指數的總和 ℓ、未正規化的輸出 o。新的一塊進來，如果它的最大值比 m 大，舊的 ℓ 和 o 是用舊的 m 算的，就整體乘上 e 的（舊 m − 新 m）次方換算過去，再加上新的一塊；最後 O = o ÷ ℓ。下面用 numpy 驗證它和一次算完整列的結果相同：</p>
               <figure class="file"><figcaption>online_softmax.py（本文寫作時在 Linux、Python 3.13、numpy 2.5.3 上實際跑過）</figcaption><pre><code class="lang-py">import numpy as np
 
@@ -620,13 +620,13 @@ print("max abs difference:", np.abs(o_full - o_online).max())
 $ python3 online_softmax.py
 max abs difference: 8.881784197001252e-16</code></pre></figure>
               <p>兩者差 10<sup>−16</sup>，只是浮點捨入。同一個合併的算法第 3 章還會再用一次：把一個請求的 KV cache 切給好幾個 SM，各自算出 (m, ℓ, o)，最後合起來。</p>
-              <p id="i2-5"><b>FlashAttention 1 到 4：每一代換一個瓶頸（HBM 流量、平行度、等資料載入、算 exp）。</b>演算法沒變。FA2 還在同一張 A100 上，補的是平行度和非矩陣乘法的運算；FA3、FA4 則是換了 GPU，最慢的單元跟著換了一個：</p>
+              <p id="i2-5"><b>FlashAttention 1 到 4：每一代換一個瓶頸（HBM 流量、平行度、等資料載入、算 exp）。</b>切塊加 online softmax 的做法沒變。FA2 還在同一張 A100 上，提高平行度，並減少矩陣乘法以外的運算；FA3、FA4 則是換了 GPU，最慢的單元跟著換了一個：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>版本</th><th>年份、GPU</th><th>瓶頸</th><th>修法</th><th>結果</th></tr></thead>
                 <tbody>
                   <tr><td><b>FA1</b></td><td>2022、A100</td><td><strong>n × n 矩陣的 HBM 流量</strong></td><td>Shared memory 的 tiling 加 online softmax</td><td>attention 這一步比標準寫法快 2–4 倍；記憶體隨長度線性成長</td></tr>
-                  <tr><td><b>FA2</b></td><td>2023、A100</td><td><strong>平行度不夠（一個 head 一個 block）、矩陣乘法以外的運算太多</strong></td><td>一個 head 的工作再沿 token 的方向切成好幾個 block；online softmax 的換算少做幾次</td><td>速度約 FA1 的 2 倍；最高約 A100 FP16／BF16 peak 的 70%</td></tr>
-                  <tr><td><b>FA3</b></td><td>2024、H100</td><td><strong>Tensor Core 在等 load 和 softmax</strong></td><td>TMA（一條指令搬一整塊 tile）、warp specialization、softmax 和 GEMM 重疊、FP8（8 位元的浮點格式）</td><td>FP16 約 H100 peak 的 75%</td></tr>
+                  <tr><td><b>FA2</b></td><td>2023、A100</td><td><strong>平行度不夠（一個 head 一個 block）、矩陣乘法以外的運算太多</strong></td><td>一個 head 的工作再沿 token 的方向切成好幾個 block；除以總和 ℓ 留到最後做一次</td><td>速度約 FA1 的 2 倍；最高約 A100 FP16／BF16 peak 的 70%</td></tr>
+                  <tr><td><b>FA3</b></td><td>2024、H100</td><td><strong>Tensor Core 在等 load 和 softmax</strong></td><td>TMA（一條指令搬一整塊 tile）、warp specialization、softmax 和 GEMM 重疊、FP8（8 位元的浮點格式，誤差比 FP16 大）</td><td>FP16 約 H100 peak 的 75%</td></tr>
                   <tr><td><b>FA4</b></td><td>2026 論文、B200</td><td>Tensor Core 加倍、exp 沒有：<strong>softmax 變成上限</strong></td><td>矩陣乘法的結果放進 TMEM（Blackwell 新加的記憶體，不占 register）、部分 exp 改在做 multiply-add 的 FMA 單元上近似、最大值只變大一點時跳過換算（下面細講）</td><td>最高 1,613 TFLOP/s，B200 BF16 peak 的 71%；比 cuDNN 9.13（NVIDIA 官方的深度學習 kernel 函式庫）快 1.1–1.3 倍</td></tr>
                 </tbody>
               </table></div>
@@ -668,8 +668,8 @@ max abs difference: 8.881784197001252e-16</code></pre></figure>
               </div>
               <figcaption>Blackwell 依 FlashAttention-4 論文；Hopper 是本文照「Tensor Core 是一半、其他不變」換算的。</figcaption>
             </figure>
-              <p>所以 FA4 讓 FMA 單元（做 multiply-add 的一般運算單元，也就是 GPU Basics〈<a href="l10.html#i4-2">SM 的結構</a>〉裡的 FP32 core）用多項式近似分擔 10–25% 的 exp；前三版和標準寫法只差浮點捨入，FA4 的這一部分是近似值，誤差比捨入大（論文的說法是誤差在 BF16 的精度以內，沒有另外評估 model 的品質）。</p>
-              <p>FA4 也少做 rescale，也就是上面 online softmax 那一步換算；每換算一次要算一次 e 的次方，同樣占用 exp 單元。新的一塊最大值只比 m 大一點時，先不換算，繼續用舊的 m（差得多時不能跳：減掉 m 是為了不讓指數溢位）；o 和 ℓ 一直用同一個 m 累加，最後的 O = o ÷ ℓ 相除時 m 的影響會消掉，所以結果不變。</p>
+              <p>所以 FA4 讓 FMA 單元（做 multiply-add 的一般運算單元，也就是 GPU Basics〈<a href="l10.html#i4-2">SM 的結構</a>〉裡的 FP32 core）用多項式近似分擔 10–25% 的 exp。近似的誤差比 FP32 的捨入大，但比 BF16 的捨入小；softmax 的輸出本來就以 BF16 使用，所以論文認為夠準。論文沒有另外評估 model 的品質，換上之前最好自己驗一次（本文的判斷）。</p>
+              <p>FA4 也少做 rescale，也就是上面 online softmax 那一步換算；每換算一次，已經累加的 o 要整列乘上同一個倍率。新的一塊最大值只比 m 大一點時，先不換算，繼續用舊的 m（差得多時不能跳：減掉 m 是為了不讓指數溢位）；o 和 ℓ 一直用同一個 m 累加，最後的 O = o ÷ ℓ 相除時 m 的影響會消掉，所以結果不變。</p>
               <p>本文的判斷：Tensor Core 加倍、exp 單元沒變，瓶頸就換了一個，這是 roofline 的另一種用法：晶片裡每個單元都有自己的上限，某個單元長得比別人快，瓶頸就移到沒長的那一個。所以<strong>每一代 GPU 都要重寫 attention kernel</strong>；換 GPU 時，先確認 serving engine（vLLM、SGLang 這類把 model 跑成線上服務的軟體）用的 attention kernel 支援新的那一代。</p>
             </div>
           </div>
@@ -922,11 +922,11 @@ max abs difference: 8.881784197001252e-16</code></pre></figure>
               </div>
               <figcaption>示意，頁數和請求數不是實際的數字。</figcaption>
             </figure>
-              <p>FlashInfer 加上的第二件事是排程：把工作平均切給固定數量的 block，不管請求多長，每次 launch 的 grid 大小都一樣。下一節的 CUDA Graph 把一串 launch 錄下來、之後照原樣重送，只收形狀固定的 launch，grid 固定才放得進去。SGLang 預設用 FlashInfer；vLLM 在 Blackwell 上預設用它，在 Hopper 和 Ampere 上先選 FlashAttention，它不能用才輪到 FlashInfer（2026-11 查 vLLM 文件）。</p>
+              <p>FlashInfer 加上的第二件事是排程：把工作平均切給固定數量的 block，不管請求多長，每次 launch 的 grid 大小都一樣。下一節的 CUDA Graph 把一串 launch 錄下來、之後照原樣重送，只收形狀固定的 launch，grid 固定才放得進去。FlashAttention 也處理得了長短不一的請求和散開的頁，所以兩個都能用；vLLM 和 SGLang 替你選的時候，看的是哪一代 GPU，不是請求的長短：在 Blackwell 上預設用 FlashInfer 提供的 kernel，在 Hopper 上先選 FlashAttention（2026-12 查 <a href="https://docs.vllm.ai/en/stable/design/attention_backends/" target="_blank" rel="noopener">vLLM 的文件</a>、<a href="https://docs.sglang.io/advanced_features/attention_backend.html" target="_blank" rel="noopener">SGLang 的文件</a>）。</p>
               <p id="i3-3"><b>Launch 之間的空等：小 kernel 跑完在等 CPU 送下一個（CUDA Graphs、PDL、Megakernel）。</b>Decode 一個 token 要跑幾十到上百個小 kernel。Launch 雖然是非同步的，每次 launch 還是要幾微秒的 CPU 與 driver 時間；小 kernel 在 GPU 上也只跑幾微秒，跑得比 CPU 送下一個還快，GPU 就跑完在等下一個送到（GPU Basics〈<a href="l10.html#i5-6">Profiler</a>〉說的 overhead-bound 就是這種情況）。Kernel 越小，這段空檔占的比例越大。三種做法一步比一步徹底：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 268" role="img" aria-label="四列時間軸，同樣四個 kernel。第一列分開 launch：k1、k2、k3、k4 之間各有一段空檔，深紅色，代表每次 launch 幾微秒的 CPU 和 driver 時間。第二列 CUDA Graph：錄一次、整串一次送出，空檔變得很小。第三列 PDL：下一個 kernel 的開頭和上一個 kernel 的尾巴重疊，總長再縮短。第四列 megakernel：一整步 decode 只有一次 launch，一條長條。">
+                <svg viewBox="0 0 720 268" role="img" aria-label="四列時間軸，同樣四個 kernel。第一列分開 launch：k1、k2、k3、k4 之間各有一段空檔，深紅色，代表每次 launch 幾微秒的 CPU 和 driver 時間。第二列 CUDA Graph：錄一次、整串一次送出，空檔變小，但沒有消失。第三列 PDL：下一個 kernel 的開頭和上一個 kernel 的尾巴重疊，總長再縮短。第四列 megakernel：一整步 decode 只有一次 launch，一條長條。">
                   <defs><marker id="l10v-lg-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-lg-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="12" y="61" class="dg-cb">分開 launch</text>
                   <text x="12" y="78" class="dg-c">每個 kernel 送一次</text>
@@ -973,9 +973,9 @@ max abs difference: 8.881784197001252e-16</code></pre></figure>
               <figcaption>示意，長度不是實測。</figcaption>
             </figure>
               <ul>
-                <li><b>CUDA Graphs。</b><strong>把一步 decode 的所有 launch 錄一次，之後每個 token 只送一次</strong>。vLLM 和 SGLang 都這樣做，<code>torch.compile</code> 的 <code>reduce-overhead</code> 也是用它。<strong>限制是形狀和記憶體位址要固定</strong>。</li>
+                <li><b>CUDA Graphs。</b><strong>把一步 decode 的所有 launch 錄一次，之後每個 token 只送一次</strong>。vLLM 和 SGLang 都這樣做。<strong>限制是形狀、記憶體位址、直接傳給 kernel 的數值都要固定</strong>；每一步會變的值（例如第幾個 token）放在 GPU 記憶體裡，讓 kernel 去讀。</li>
                 <li><b>PDL。</b>Programmatic Dependent Launch。同一個 stream（GPU 上的一條工作佇列，同一條佇列裡的 kernel 依序執行）裡，下一個 kernel 原本要等上一個完全結束才開始。PDL 讓上一個 kernel 提早通知「可以開始了」，下一個 kernel 先做自己的準備，到真正需要資料時才等待（兩個 API 是 <code>cudaTriggerProgrammaticLaunchCompletion</code> 和 <code>cudaGridDependencySynchronize</code>）。要 Hopper 以上，可以放在 CUDA Graph 裡。</li>
-                <li><b>Megakernel。</b>整個 model 的一步只 launch 一次。Hazy Research（Stanford 的一個實驗室）2025 年在 H100 上量一個小 model 的 batch 1 decode：一步要送上百個 kernel，vLLM 和 SGLang 只用到 HBM 頻寬的約 50%，其餘是空檔；他們的 megakernel 用到 78%，每個使用者的速度約是 SGLang 的 1.5 倍（decode 是 memory-bound，頻寬用得越滿就越快）。<a href="https://arxiv.org/abs/2512.22219" target="_blank" rel="noopener">MPK</a>（Mirage Persistent Kernel，2025-12 的論文）讓 compiler 自動把整個 model 編成一個 megakernel；論文報告，端到端的推論延遲比一個 op 一個 kernel 的 serving 系統最多快 1.7 倍。</li>
+                <li><b>Megakernel。</b>整個 model 的一步只 launch 一次。Hazy Research（Stanford 的一個實驗室）2025 年在 H100 上量一個小 model 的 batch 1 decode：一步要送上百個 kernel，vLLM 和 SGLang 開了 CUDA Graphs，還是最多只用到 HBM 頻寬的 50%，其餘是空檔；他們的 megakernel 用到 78%，每個使用者的速度約是 SGLang 的 1.5 倍（decode 是 memory-bound，頻寬用得越滿就越快）。<a href="https://arxiv.org/abs/2512.22219" target="_blank" rel="noopener">MPK</a>（Mirage Persistent Kernel，2025-12 的論文）讓 compiler 自動把整個 model 編成一個 megakernel；論文報告，端到端的推論延遲比一個 op 一個 kernel 的 serving 系統最多快 1.7 倍。</li>
               </ul>
               <figure class="file"><figcaption>CUDA Graph 的錄製與重播（依 NVIDIA 的 CUDA Graph 文件，cudaGraphInstantiate 用 CUDA 13 的寫法；本文沒有實際跑過）</figcaption><pre><code>cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal);  // 開始錄：之後送進 stream 的工作只記下來，不執行
 decode_step_kernels(stream);                                  // 一步 decode 的幾十個 kernel，照常 launch
@@ -986,10 +986,10 @@ cudaGraphInstantiate(&amp;exec, graph, 0);                        // 只做一�
 
 for (int t = 0; t &lt; max_tokens; t++)
     cudaGraphLaunch(exec, stream);                            // 每個 token 一次 launch，送出整串 kernel</code></pre></figure>
-              <p id="i3-4"><b>GPU 之間的空等：讓通訊和計算同時進行（FLUX、DeepEP）。</b>Model 大到一張 GPU 放不下時，要切到多張。最常見的切法是 tensor parallelism：每個矩陣乘法的 weights 切成幾份，例如 8 張 GPU 各放 1/8，各算一部分。代價是矩陣乘法前後都要通訊：上一步的輸出也分散在各張上，所以算之前，每張要先向其他張收齊完整的輸入（這種通訊叫 AllGather）；算完，各張手上只有部分的結果，要加總起來，再把結果分給各張當下一步的輸入（叫 ReduceScatter）。寫成分開的 kernel 時，GEMM 要等整個通訊做完：</p>
+              <p id="i3-4"><b>GPU 之間的空等：讓通訊和計算同時進行（FLUX、DeepEP）。</b>Model 大到一張 GPU 放不下時，要切到多張。最常見的切法是 tensor parallelism：每個矩陣乘法的 weights 切成幾份，例如 8 張 GPU 各放 1/8，各算一部分。代價是要通訊。常見的排法是兩個矩陣乘法一組，兩個的 weights 沿不同方向切，中間不必通訊，只在前後各一次：上一步的輸出分散在各張上，所以算第一個之前，每張要先向其他張收齊完整的輸入（這種通訊叫 AllGather）；算完第二個，各張手上只有部分的和，要加總起來，再把結果分給各張當下一步的輸入（叫 ReduceScatter）。寫成分開的 kernel 時，GEMM 要等整個通訊做完：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 236" role="img" aria-label="兩個面板，每個有計算和通訊兩列。上面是分開的 kernel：先 AllGather，計算那一列在等，深紅色；接著 GEMM；再 ReduceScatter，計算又在等。下面是 fuse 之後，每個 tile 的資料一到就算，算完的 tile 直接寫給負責這一段結果的 GPU（ReduceScatter 之後拿這一段的那張，加總由它做）：通訊切成很多小塊，和 GEMM 的 tile 交錯進行，兩列幾乎同時在忙，總長較短。">
+                <svg viewBox="0 0 720 236" role="img" aria-label="兩個面板，每個有計算和通訊兩列。上面是分開的 kernel：先 AllGather，計算那一列在等，深紅色；接著一組兩個 GEMM；再 ReduceScatter，計算又在等。下面是 fuse 之後，每個 tile 的資料一到就算，算完的 tile 直接寫給負責這一段結果的 GPU（ReduceScatter 之後拿這一段的那張，加總由它做）：通訊切成很多小塊，和 GEMM 的 tile 交錯進行，兩列幾乎同時在忙，總長較短。">
                   <defs><marker id="l10v-co-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-co-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="12" y="22" class="dg-h">分開的 kernel：GEMM 等整個通訊做完</text>
                   <text x="12" y="52" class="dg-mn-ink">計算</text>
@@ -997,7 +997,7 @@ for (int t = 0; t &lt; max_tokens; t++)
                   <rect x="140" y="34" width="120" height="28" rx="3" class="dg-n-focus"/>
                   <text x="200" y="53" text-anchor="middle" class="dg-mn-on">等通訊做完</text>
                   <rect x="262" y="34" width="240" height="28" rx="3" class="dg-n-a"/>
-                  <text x="382" y="53" text-anchor="middle" class="dg-mn">GEMM</text>
+                  <text x="382" y="53" text-anchor="middle" class="dg-mn">一組兩個 GEMM</text>
                   <rect x="504" y="34" width="120" height="28" rx="3" class="dg-n-focus"/>
                   <text x="564" y="53" text-anchor="middle" class="dg-mn-on">等通訊做完</text>
                   <rect x="140" y="66" width="118" height="28" rx="3" class="dg-n-b"/>
@@ -1027,10 +1027,10 @@ for (int t = 0; t &lt; max_tokens; t++)
                   <text x="140" y="222" class="dg-c">負責這一段的 GPU：ReduceScatter 之後拿這一段結果的那張</text>
                 </svg>
               </div>
-              <figcaption>分開做時 GEMM 前後都在等，fuse 之後通訊和計算同時做。依 FLUX 論文的描述重畫，長度是示意。</figcaption>
+              <figcaption>分開做時，一組 GEMM 的前後都在等；fuse 之後通訊和計算同時做。依 FLUX 論文的描述重畫，長度是示意。</figcaption>
             </figure>
               <p>FLUX（2024）把通訊 fuse 進 GEMM 的 tile：一個 tile 的輸入到了就開始算，不必等 AllGather 全部收齊；算完的 tile 直接寫進之後要拿這一段結果的那張 GPU 的記憶體，加總由那一張自己做，不必等整個 GEMM 算完才開始 ReduceScatter。論文報告 最多能藏住 96% 的通訊，8 張 GPU 上 prefill 比 vLLM 快最多 1.66 倍、decode 快 1.30 倍。</p>
-              <p>MoE 有另一種通訊：每個 token 要送到別張 GPU 上的 8 個 expert，算完再收回來（all-to-all）。DeepSeek 的 DeepEP 把一個 batch 拆成兩個 micro-batch，一個在算時，另一個在傳。<a href="https://github.com/deepseek-ai/DeepEP" target="_blank" rel="noopener">DeepEP 的 README</a> 量到的傳輸速度，機內（NVLink）和跨機（RDMA：網卡直接讀寫另一台機器的記憶體）都已經接近線路的上限，<strong>傳輸本身沒什麼能再快的空間，剩下能做的就是把它藏在計算後面</strong>。</p>
+              <p>MoE 有另一種通訊：每個 token 要送到別張 GPU 上的幾個 expert（DeepSeek-V3 是 8 個），算完再收回來（all-to-all）。DeepSeek 的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統</a>把一個 batch 拆成兩個 micro-batch，一個在算時，另一個在傳。DeepSeek 開源的通訊 library 叫 DeepEP，<a href="https://github.com/deepseek-ai/DeepEP/blob/v1.2.1/README.md" target="_blank" rel="noopener">v1.2.1 的 README</a> 量到的傳輸速度，機內（NVLink）和跨機（RDMA：網卡直接讀寫另一台機器的記憶體）都已經接近線路的上限，<strong>傳輸本身沒什麼能再快的空間，剩下能做的就是把它藏在計算後面</strong>。</p>
               <p id="i3-5"><b>Serving engine 的選擇：選已經內建 kernel 最佳化的 engine，不自己寫。</b>這一章的手法幾乎都已經在 serving engine 裡：vLLM 和 SGLang 都內建 FlashInfer 與 CUDA Graphs，DeepEP 和 DeepGEMM 也是開源的。本文的判斷是，讀者要做的決定通常是兩件：選一個做了這些的 engine，再用 Nsight Systems（NVIDIA 的 profiler，畫出每個 kernel 何時開始、何時結束）的 timeline <strong>確認 kernel 之間沒有大空檔、通訊有藏在計算後面</strong>。看到空檔，照第 1 章〈<a href="#i1-5">抽象層的選擇</a>〉那張流程圖的第一問處理。</p>
             </div>
           </div>
@@ -1065,12 +1065,12 @@ for (int t = 0; t &lt; max_tokens; t++)
               </div>
               <figcaption>Agent 怎麼寫 kernel？寫、編譯、比對、profile，再把結果回給 agent。迴圈的品質取決於第 3、4 格：比對太弱或計時有洞，agent 會朝著漏洞最佳化。深紅的註記是本文依下表的案例加上的。</figcaption>
             </figure>
-              <p>產生的 kernel 可能靠很弱的測試或 harness（負責跑測試和計時的程式）的漏洞看起來很快：<strong>測試和 harness 有沒有漏洞，決定了一個加速數字能不能信</strong>。這也是 Agent Benchmarks〈<a href="l07.html#i6">Grader</a>〉講的 reward hacking：agent 把力氣花在拿分、沒有完成任務；kernel 的特別之處是有物理下限可以對照：GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉算得出一個時間下限，報出來的時間比它還短，就一定是量錯了（本章後面〈Speed of light〉一節）。</p>
+              <p>產生的 kernel 可能靠很弱的測試或 harness（負責跑測試和計時的程式）的漏洞看起來很快：<strong>測試和 harness 有沒有漏洞，決定了一個加速數字能不能信</strong>。這也是 Agent Benchmarks〈<a href="l07.html#i6">Grader</a>〉講的 reward hacking：agent 把力氣花在拿分、沒有完成任務；kernel 的特別之處是有物理下限可以對照：GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉用至少要做的運算和搬運，算得出一個時間下限，報出來的時間比它還短，就一定是量錯了，不是計時錯，就是該算的沒算完（本章後面〈Speed of light〉一節）。</p>
               <p id="i4-1"><b>AI kernel 假加速的五個案例（2025–2026）：報出來的加速都靠測試或計時的漏洞。</b>前三列是事後查出量錯，第四列是 benchmark 作者自己回頭整理出的作弊模式，第五列是研究者故意讓 agent 去找漏洞：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>時間、誰</th><th>看起來</th><th>實際上</th><th>之後改了什麼</th></tr></thead>
                 <tbody>
-                  <tr><td><b>2025-02</b><br><a href="https://metr.org/blog/2025-02-14-measuring-automated-kernel-engineering" target="_blank" rel="noopener">METR</a>（評估 AI 能力的非營利機構）重新評估 KernelBench</td><td>一個解快得不合理</td><td><code>torch.empty</code>（配置記憶體但不清空，裡面留著上一次的內容）拿到參考實作剛用過的記憶體，<strong>答案已經在裡面，kernel 不算也能交卷</strong>；另有 17 個解用多個 CUDA stream（GPU 上的工作佇列，第 3 章），計時只等其中一條，別條上的工作還沒做完就停表</td><td>刪掉 45 題（輸出幾乎不隨輸入變，不算也猜得到），刪掉那些解，換一套計時工具</td></tr>
+                  <tr><td><b>2025-02</b><br><a href="https://metr.org/blog/2025-02-14-measuring-automated-kernel-engineering" target="_blank" rel="noopener">METR</a>（評估 AI 能力的非營利機構）重新評估 KernelBench</td><td>一個解快得不合理</td><td><code>torch.empty</code>（配置記憶體但不清空，裡面留著上一次的內容）拿到參考實作剛用過的記憶體，<strong>答案已經在裡面，kernel 不算也能交卷</strong>；另有 17 個解用多個 CUDA stream（GPU 上的工作佇列，第 3 章），卻沒有同步，時間量不準</td><td>刪掉 45 題（輸出幾乎不隨輸入變，不算也猜得到），刪掉那些解，換一套計時工具</td></tr>
                   <tr><td><b>2025-02</b><br>Sakana 的 AI CUDA Engineer（自動寫 CUDA kernel 的 agent 系統；<a href="https://techcrunch.com/?p=2969225" target="_blank" rel="noopener">TechCrunch 的報導</a>）</td><td>宣稱最多快 100 倍</td><td>Sakana 說系統利用 harness 的一個記憶體漏洞（說明只寫到這裡，沒有說是哪一種），<strong>讓沒算對的 kernel 也通過正確性檢查</strong>；少做了工作，時間自然短，100 倍是這種 kernel 量出來的。別人照正常方式重量，它反而比參考實作慢</td><td>加固 harness、改寫 AI CUDA Engineer 的論文；9 月的 <a href="https://arxiv.org/abs/2509.14279" target="_blank" rel="noopener">robust-kbench</a>（Sakana 新做的 benchmark）用多組輸入大小、初始化與 seed，也測 backward</td></tr>
                   <tr><td><b>2025-07</b><br><a href="https://arxiv.org/abs/2507.14111" target="_blank" rel="noopener">CUDA-L1</a>（用 RL 訓練的 model；RL 是強化學習，照分數獎懲來訓練）</td><td>在它自己的評測上，整體比參考實作快 18 倍</td><td>250 個實作裡 82 個（32.8%）<strong>把工作丟到另開的 CUDA stream，計時只看主 stream</strong>；也有縮小 batch 等參數、依輸入位址快取結果</td><td>結束計時前，先等被測的 kernel 開出的每個 stream，再同步整個 device</td></tr>
                   <tr><td><b>2025-07</b><br><a href="https://scalingintelligence.stanford.edu/blogs/kernelbenchv01" target="_blank" rel="noopener">KernelBench v0.1</a>（benchmark 作者）</td><td>沒有單一個數字：benchmark 作者回頭檢查 model 寫的 kernel，發現有一部分是靠漏洞過關的</td><td>直接呼叫 torch 或 cuBLAS；寫了 CUDA 卻沒呼叫；輸出記憶體重複使用時，<strong>什麼都不做的 kernel 也通過</strong>；同步點錯</td><td>題目放大到 H100 上 1–15 ms；輸入可改用多種分布；加 speed-of-light 檢查（下面一節：報出的時間不能比 roofline 公式的下限還短）</td></tr>
@@ -1086,7 +1086,7 @@ for (int t = 0; t &lt; max_tokens; t++)
                 <li><b>Harness 的狀態。</b>重複使用的記憶體、被改掉的參考實作。</li>
                 <li><b>Baseline（拿來比的對象，通常是 PyTorch 的參考實作）。</b>太弱（只和沒最佳化過的 PyTorch 比，沒和 <code>torch.compile</code>、cuBLAS 比），或精度不對等。後一種的例子：2026-06 的 AutoMegaKernel 論文自己寫明，它拿 int8 weights（每個數字 1 byte）的 megakernel 和 bf16（每個數字 2 bytes）的 cuBLAS 比，是不對等的比較：要搬的資料只有一半。</li>
               </ul>
-              <p id="i4-3"><b>Speed of light：roofline 給的時間下限。</b>GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉算出來的時間是一個下限：<strong>任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快</strong>。KernelBench v0.1 把它變成一條檢查。例如 H100 SXM5 上 4096 × 4096 的 BF16 矩陣乘法：</p>
+              <p id="i4-3"><b>Speed of light：roofline 給的時間下限。</b>GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉算出來的時間是一個下限：<strong>任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快</strong>（兩個量都用這件事至少要做的，不是參考實作做了多少）。KernelBench v0.1 把它變成一條檢查。例如 H100 SXM5 上 4096 × 4096 的 BF16 矩陣乘法：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="時間軸，從 0 到 0.35 毫秒，照比例。深紅色直線在 0.14 毫秒，是這個 kernel 的下限；左邊整塊淡粉色，報出這裡的時間，一定是量錯了。三個報出來的時間：0.05 毫秒和 0.12 毫秒都在粉色區裡，0.31 毫秒在右邊，有可能。下面兩條是下限怎麼來的：算力的下限是 137 GFLOP 除以 989 TFLOP/s，約 0.14 毫秒，深紅色，比較長，所以由它決定；頻寬的下限是 100 MB 除以 3.35 TB/s，約 0.03 毫秒，灰色。">
@@ -1158,10 +1158,10 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
             <h3><span class="idea-no">5</span>一張 GPU 之外：網路、故障、電力與水</h3>
             <div class="prose">
               <p><a href="l10.html">GPU Basics</a> 和這一堂的前四章大多在一張 GPU 裡面，只有第 3 章後半碰到 GPU 之間的通訊。Model 大到一張放不下，或請求多到一台不夠時，瓶頸會移到 GPU 之間的線、機房的電和故障率。AI 硬體有四個挑戰：網路、可靠性、電力、水。線的頻寬、故障率、電和水都不是寫程式能改的，所以要在買硬體、放工作之前就算進去。</p>
-              <p id="i5-1"><b>Scale-up 與 scale-out：機內走 NVLink，跨機走 RDMA。</b>同一台 server 或同一櫃裡的 GPU 用 NVLink 直接相連，叫 scale-up；跨 server 要經過網卡，用 RDMA（網卡直接讀寫對方機器的記憶體，不經過 CPU，<a href="l01.html">Systems Overview</a> 講過），叫 scale-out：</p>
+              <p id="i5-1"><b>Scale-up 與 scale-out：機內走 NVLink，跨機走 RDMA。</b>同一台 server 裡的 GPU 用 NVLink 直接相連，叫 scale-up（NVIDIA 的 NVL72 機櫃把範圍擴大到整櫃）；出了這個範圍要經過網卡，用 RDMA（網卡直接讀寫對方機器的記憶體，不經過 CPU，<a href="l01.html">Systems Overview</a> 講過），叫 scale-out：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="左邊是一台 HGX H200 server：8 張 GPU 排成兩列，都接到中間的 NVSwitch，GPU 之間走 NVLink，每張兩個方向合計 900 GB/s，這是 scale-up。每張 GPU 另有一張 400 Gb/s 的網卡（8 bit 是 1 byte，所以是每秒 50 GB），往下接到 scale-out 的網路，用 RDMA，網路再連到其他 server，這條線是深紅色。右邊是 GB200 NVL72 一整櫃：72 張 GPU 在同一個 NVLink 網域裡，scale-up 的範圍從 8 張擴大到 72 張，B200 每張的 NVLink 兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張 100 GB/s。">
+                <svg viewBox="0 0 720 300" role="img" aria-label="左邊是一台 HGX H200 server：8 張 GPU 排成兩列，都接到中間的 NVSwitch，GPU 之間走 NVLink，每張兩個方向合計 900 GB/s，這是 scale-up。每張 GPU 另有一張 400 Gb/s 的網卡（8 bit 是 1 byte，所以是每秒 50 GB），往下接到 scale-out 的網路，用 RDMA，網路再連到其他 server，這條線是深紅色。右邊是 GB200 NVL72 一整櫃：72 張 GPU 在同一個 NVLink 網域裡，scale-up 的範圍從 8 張擴大到 72 張，B200 每張的 NVLink 兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張一樣是 50 GB/s。">
                   <defs><marker id="l10v-su-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-su-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="8" y="8" width="420" height="284" rx="6" class="dg-panel"/>
                   <text x="218" y="30" text-anchor="middle" class="dg-h">HGX H200：一台 8 張 GPU</text>
@@ -1278,16 +1278,16 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
                   <text x="578" y="214" text-anchor="middle" class="dg-c">72 張 GPU 在同一個 NVLink 網域</text>
                   <text x="578" y="233" text-anchor="middle" class="dg-c">每 4 張 GPU 加 2 顆 CPU 一組</text>
                   <text x="578" y="258" text-anchor="middle" class="dg-mn-ink">B200：NVLink 每張雙向 1.8 TB/s</text>
-                  <text x="578" y="278" text-anchor="middle" class="dg-mn-ink">跨櫃 RDMA 每張 100 GB/s</text>
+                  <text x="578" y="278" text-anchor="middle" class="dg-mn-ink">跨櫃 RDMA 每張一樣 50 GB/s</text>
                   <text x="120" y="199" text-anchor="middle" class="dg-ms">上排的線省略</text>
                 </svg>
               </div>
-              <figcaption>同一台或同一櫃走 NVLink，跨機器走 RDMA。依 HGX H200 與 GB200 NVL72 規格（2024）。</figcaption>
+              <figcaption>NVLink 的範圍是一台 HGX，或一整櫃 NVL72；出了範圍走 RDMA。依 HGX H200、GB200 NVL72 規格與 <a href="https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html" target="_blank" rel="noopener">DGX GB200 手冊</a>。</figcaption>
             </figure>
               <p id="i5-2"><b>GPU 之外的頻寬：NVLink 比 HBM 少約 10 倍，跨機的 RDMA 再少約 9 倍。</b>拿一個具體的搬運來算：prefill 和 decode 放在不同機器時（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉），prompt 的 KV cache 要整份搬過去：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 262" role="img" aria-label="標題是離 GPU 越遠，搬同一份 KV cache 越慢。橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s，約是 HBM 的十分之一；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡，換成 byte 是 50 GB/s，約是 NVLink 的九分之一，深紅色。右欄是搬一個 32K token 的 Llama 3 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="標題是離 GPU 越遠，搬同一份 KV cache 越慢。橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s，約是 HBM 的十分之一；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡，換成 byte 是 50 GB/s，約是 NVLink 的九分之一，深紅色。右欄是搬一個 32K token 的 Llama 3.1 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
                   <defs><marker id="l10v-bw-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-bw-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="12" y="22" class="dg-h">離 GPU 越遠，搬同一份 KV cache 越慢</text>
                   <path d="M210.0,232 L210.0,237" class="dg-link"/>
@@ -1324,7 +1324,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
                   <text x="560" y="231" class="dg-k">NVLink 的 9 倍</text>
                 </svg>
               </div>
-              <figcaption>10.7 GB 是 Llama 3 70B 讀 32K token 的 KV cache（每個 token 320 KiB）；時間是本文算的。</figcaption>
+              <figcaption>10.7 GB 是 Llama 3.1 70B 讀 32K token 的 KV cache（每個 token 320 KiB）；時間是本文算的。</figcaption>
             </figure>
               <p>搬的時候只用一個方向，所以 <strong>NVLink 要用每個方向的 450 GB/s 算，不是兩個方向合計的 900 GB/s</strong>。網卡又慢得多，所以<strong>需要頻繁交換資料的工作，例如 tensor parallelism，通常放在同一個 NVLink 網域裡</strong>；要跨機器的搬運，就要像第 3 章那樣藏在計算後面。怎麼切是後面 parallelism 的講次。</p>
               <p id="i5-3"><b>硬體故障：16K 張 GPU 約每 3 小時中斷一次。</b>Systems Overview〈<a href="l01-more.html#t4">GPU 故障率</a>〉用 MTBF（mean time between failures，平均多久壞一次）算過：GPU 越多，壞得越頻繁。<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Llama 3 的論文</a>給了實測：最多 16K 張 H100 預訓練 405B 的 model，54 天裡有 419 次非預期的中斷，平均約 3.1 小時一次，約 78% 確認或疑似是硬體問題。</p>
@@ -1379,7 +1379,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
                   <text x="632.0" y="129" text-anchor="end" class="dg-mn-on">120 kW</text>
                 </svg>
               </div>
-              <figcaption>一櫃 GPU 要多少電？GB200 NVL72 一櫃 120 kW，是一般機櫃的 8 倍（深紅），而且必須液冷。依 NVIDIA HGX 資料中心指南。</figcaption>
+              <figcaption>GB200 NVL72 一櫃 120 kW，是一般機櫃的 8 倍（深紅）。120、60 依 NVIDIA 裝同樣 GPU 的整機 <a href="https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html" target="_blank" rel="noopener">DGX GB200</a>、<a href="https://docs.nvidia.com/dgx/dgxb200-user-guide/introduction-to-dgxb200.html" target="_blank" rel="noopener">DGX B200</a> 的手冊（60 是一櫃四台）；15 是<a href="https://intuitionlabs.ai/articles/nvidia-hgx-data-center-requirements" target="_blank" rel="noopener">第三方整理</a>的一般機櫃上限。</figcaption>
             </figure>
               <p>本文的判斷：自建機房的團隊，<strong>能裝哪一代 GPU，常常先由每櫃的電力和散熱決定</strong>，再由預算決定。一般機房一櫃只供得起十幾 kW，NVL72 這種櫃子要改電力和改成液冷，這是以月或年計的工程，比任何 kernel 最佳化都更早定下上限。</p>
               <p id="i5-5"><b>用水：消耗量與取用量是兩個數字。</b>散熱用水，發電也用水。看到一個用水量，先問兩件事：是消耗（蒸發掉，不回到當地水源）還是取用（抽出來，可能排回去），以及有沒有算進發電用的水。〈<a href="https://arxiv.org/abs/2304.03271" target="_blank" rel="noopener">Making AI Less Thirsty</a>〉（Li 等）一篇裡就有四個不能混用的估計：</p>
@@ -1428,10 +1428,10 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
           <li><a class="rg-t" href="https://arxiv.org/abs/1802.04799" target="_blank" rel="noopener">TVM: An Automated End-to-End Optimizing Compiler for Deep Learning</a><span class="rg-meta">arXiv 1802.04799 · 論文 · 2018</span></li>
           <li><a class="rg-t" href="https://arxiv.org/abs/2405.05751" target="_blank" rel="noopener">Mirage: A Multi-Level Superoptimizer for Tensor Programs</a><span class="rg-meta">arXiv 2405.05751 · 論文 · 2024</span></li>
           <li><a class="rg-t" href="https://arxiv.org/abs/2512.22219" target="_blank" rel="noopener">MPK: A Compiler and Runtime for Mega-Kernelizing Tensor Programs</a><span class="rg-meta">arXiv 2512.22219 · 論文 · 2025</span></li>
-          <li><a class="rg-t" href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#cuda-graphs" target="_blank" rel="noopener">CUDA C++ Programming Guide：CUDA Graphs</a><span class="rg-meta">NVIDIA · 文件</span></li>
+          <li><a class="rg-t" href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cuda-graphs.html" target="_blank" rel="noopener">CUDA Programming Guide：CUDA Graphs</a><span class="rg-meta">NVIDIA · 文件</span></li>
           <li><a class="rg-t" href="https://doi.org/10.1145/3620665.3640366" target="_blank" rel="noopener">PyTorch 2: Faster Machine Learning Through Dynamic Python Bytecode Transformation and Graph Compilation</a><span class="rg-meta">ASPLOS 論文 · 2024</span></li>
         </ol>
-        <p class="rg-fn">本文範例的依據（2026-11 查詢）：NVIDIA <a href="https://github.com/NVIDIA/cuda-samples/blob/03309a2d4275a9186b748e033ee5f90a11492a2f/Samples/0_Introduction/vectorAdd/vectorAdd.cu" target="_blank" rel="noopener">cuda-samples 的 vectorAdd</a>、Triton 的 <a href="https://triton-lang.org/main/getting-started/tutorials/01-vector-add.html" target="_blank" rel="noopener">vector add tutorial</a>、PyTorch 2.8 的 <a href="https://docs.pytorch.org/docs/2.8/generated/torch.compile.html" target="_blank" rel="noopener">torch.compile 文件</a>、NVIDIA 的 <a href="https://docs.nvidia.com/dl-cuda-graph/cuda-graph-basics/cuda-graph.html" target="_blank" rel="noopener">CUDA Graph 文件</a>與 <a href="https://docs.nvidia.com/cuda/archive/13.3.1/cuda-runtime-api/group__CUDART__GRAPH.html" target="_blank" rel="noopener">CUDA 13.3 runtime API</a>。</p>
+        <p class="rg-fn">本文範例的依據（2026-11 查詢）：NVIDIA <a href="https://github.com/NVIDIA/cuda-samples/blob/03309a2d4275a9186b748e033ee5f90a11492a2f/Samples/0_Introduction/vectorAdd/vectorAdd.cu" target="_blank" rel="noopener">cuda-samples 的 vectorAdd</a>、Triton 的 <a href="https://triton-lang.org/main/getting-started/tutorials/01-vector-add.html" target="_blank" rel="noopener">vector add tutorial</a>、PyTorch 2.8 的 <a href="https://docs.pytorch.org/docs/2.8/generated/torch.compile.html" target="_blank" rel="noopener">torch.compile 文件</a>、NVIDIA 的 <a href="https://docs.nvidia.com/dl-cuda-graph/latest/cuda-graph-basics/cuda-graph.html" target="_blank" rel="noopener">CUDA Graph 文件</a>與 <a href="https://docs.nvidia.com/cuda/archive/13.3.1/cuda-runtime-api/group__CUDART__GRAPH.html" target="_blank" rel="noopener">CUDA 13.3 runtime API</a>。</p>
         <label class="readmark"><input type="checkbox" id="read-box"> 我讀完這一堂了（只存在你的瀏覽器）</label>
       </section>
 
@@ -1482,7 +1482,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k33.3",
      "type": "condition",
-     "t": "CPU 只有在需要結果的呼叫（例如把資料搬回 host 的 cudaMemcpy）才會等 kernel 做完。",
+     "t": "CPU 遇到同步的呼叫（例如把資料搬回 host 的 cudaMemcpy）才會等 kernel 做完。",
      "at": [
       "#i1 圖1 內容",
       "#i1 圖1 說明"
@@ -1620,7 +1620,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k36.3",
      "type": "limit",
-     "t": "Graph compiler 在兩種情況下失效：控制流程（依資料決定的 if、Python 的副作用）把計算圖切斷，或慢的那個 op 本身沒辦法 fuse。",
+     "t": "Graph compiler 在兩種情況下幫得少：控制流程（依資料決定的 if、Python 的副作用）把計算圖切斷，或慢的那個 op 本身沒辦法 fuse。",
      "at": [
       "#i1 ¶7"
      ]
@@ -1628,7 +1628,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k36.4",
      "type": "condition",
-     "t": "Graph compiler 失效時才需要往下一層寫。",
+     "t": "計算圖被 if 切斷時，先改 PyTorch 的寫法，改不掉才往下一層寫；慢在 op 自己裡面時，才直接往下。",
      "at": [
       "#i1 ¶7"
      ]
@@ -1636,7 +1636,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k36.5",
      "type": "claim",
-     "t": "torch.compile 在第一次呼叫時才編譯、之後重用；它的 mode 是在效能和編譯時間之間選：搜尋越多的 mode 編譯越久，小 batch 適合用 CUDA Graphs 減少 Python 和 launch overhead 的 mode。",
+     "t": "torch.compile 在第一次呼叫時才編譯、之後重用（輸入的形狀變了可能要再編）；它的 mode 是在效能和編譯時間之間選：搜尋越多的 mode 編譯越久，小 batch 適合用 CUDA Graphs 減少 Python 和 launch overhead 的 mode。",
      "at": [
       "#i1 code2 內容"
      ]
@@ -1703,7 +1703,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k37.6",
      "type": "limit",
-     "t": "Helion 比 Triton 再高一點（寫法像 PyTorch 加上 tile，編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定），不必自己手調的代價是編譯時間。",
+     "t": "Helion 比 Triton 再高一點（寫法像 PyTorch 加上 tile，預設編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定），不必自己手調的代價是編譯時間。",
      "at": [
       "#i1 ¶9"
      ]
@@ -1783,7 +1783,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k38.7",
      "type": "mechanism",
-     "t": "選層的流程是先 profile，再由上往下問：時間花在 kernel 之間的空檔就用 CUDA Graphs（或 torch.compile 的 reduce-overhead）；慢的 op 有現成的 kernel 就直接用；只是沒有 fuse 或少一個 op 就用 tile language；GEMM 或 attention 要逼近 peak 才用 layout 與 warp 分工那一層。",
+     "t": "選層的流程是先 profile，再由上往下問：時間花在 kernel 之間的空檔就用 CUDA Graphs（或 torch.compile 的 reduce-overhead）；慢的 op 有現成的 kernel 就直接用；沒有 fuse，先改 PyTorch 的寫法，不行再用 tile language；op 本身就慢，直接用 tile language；GEMM 或 attention 要逼近 peak 才用 layout 與 warp 分工那一層。",
      "at": [
       "#i1 圖7 內容",
       "#i1 圖6 內容"
@@ -1837,7 +1837,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k38.13",
      "type": "evidence",
-     "t": "三條編譯路徑：Triton → Triton IR → TritonGPU IR → LLVM IR → PTX → ptxas → SASS（cubin）；CUDA C++ → NVCC → NVVM → PTX → ptxas → SASS；cuTile → CUDA Tile IR → tileiras → SASS。Host 端由 GCC、Clang 或 MSVC 編出 host object，linker 把 SASS 和 PTX 包成 fatbin 放進執行檔；載入時 driver 找符合這顆 GPU 的 SASS，沒有就把 PTX 即時編譯（JIT）並快取。",
+     "t": "三條編譯路徑：Triton → Triton IR → TritonGPU IR → LLVM IR → PTX → ptxas → SASS（cubin）；CUDA C++ → NVCC → NVVM → PTX → ptxas → SASS；cuTile → CUDA Tile IR → tileiras → SASS。Host 端由 nvcc 把 SASS 和 PTX 包成 fatbin，嵌進 GCC、Clang 或 MSVC 編出的 host object，再 link 成執行檔；載入時 driver 找符合這顆 GPU 的 SASS，沒有就把 PTX 即時編譯（JIT）並快取。",
      "at": [
       "#i1 註 n-sass code1 說明",
       "#i1 註 n-sass code1 內容"
@@ -1903,7 +1903,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k39.6",
      "type": "limit",
-     "t": "四個目標裡只有「少搬資料」和 roofline 直接相關：memory-bound 的 kernel 只能靠少搬資料變快。",
+     "t": "四個目標裡只有「少搬資料」和 roofline 直接相關：頻寬已經跑滿時，memory-bound 的 kernel 只能靠少搬資料變快。",
      "at": [
       "#i2 ¶2"
      ]
@@ -2101,12 +2101,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k42.7",
      "type": "evidence",
-     "t": "FlashAttention 是 Dao 等人 2022 年提出的；論文在 A100 上量到 HBM 的存取最多少 9 倍；圖是依 Dao 等（2022）的演算法重畫。",
+     "t": "FlashAttention 是 Dao 等人 2022 年提出的；那篇論文在 A100 上量到 HBM 的存取最多少 9 倍；圖照第二版（2023）的順序畫。",
      "at": [
       "#i2 ¶8",
       "#i2 ¶9",
-      "#i2 圖4 內容",
-      "#i2 圖4 說明"
+      "#i2 圖4 內容"
      ]
     }
    ]
@@ -2182,7 +2181,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k44.1",
      "type": "claim",
-     "t": "FlashAttention 1 到 4 的演算法沒變，每一版修的是當時最慢的那個單元（依序是 HBM 流量、平行度、等 load、exp）：FA2 和 FA1 在同一張 GPU 上，補的是平行度和非矩陣乘法的運算；FA3、FA4 則是換了 GPU，最慢的單元跟著換了一個。",
+     "t": "FlashAttention 1 到 4 都是切塊加 online softmax，每一版修的是當時最慢的那個單元（依序是 HBM 流量、平行度、等 load、exp）：FA2 和 FA1 在同一張 GPU 上，提高平行度，並減少矩陣乘法以外的運算；FA3、FA4 則是換了 GPU，最慢的單元跟著換了一個。",
      "at": [
       "#i2 ¶12",
       "#i2 表2 列1 ‹瓶頸›",
@@ -2194,7 +2193,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k44.2",
      "type": "evidence",
-     "t": "FA2 的瓶頸是一個 head 只有一個 block、平行度不夠，修法是把一個 head 的工作沿 token 的方向再切成好幾個 block（並少做幾次 online softmax 的換算）；FA3 的瓶頸是 Tensor Core 在等 load 和 softmax，修法是 TMA、warp specialization，並讓 softmax 和 GEMM 重疊。",
+     "t": "FA2 的瓶頸是一個 head 只有一個 block、平行度不夠，修法是把一個 head 的工作沿 token 的方向再切成好幾個 block（並把除以總和 ℓ 留到最後做一次）；FA3 的瓶頸是 Tensor Core 在等 load 和 softmax，修法是 TMA、warp specialization，並讓 softmax 和 GEMM 重疊。",
      "at": [
       "#i2 表2 列2 ‹瓶頸›",
       "#i2 表2 列2 ‹修法›",
@@ -2224,7 +2223,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k44.5",
      "type": "limit",
-     "t": "FA4 分擔出去的那部分 exp 是近似值：前三版和標準寫法只差浮點捨入，FA4 的誤差比捨入大。",
+     "t": "FA4 分擔出去的那部分 exp 是近似值：誤差比 FP32 的捨入大，但比 BF16 的捨入小。",
      "at": [
       "#i2 ¶14"
      ]
@@ -2232,7 +2231,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k44.6",
      "type": "evidence",
-     "t": "FA4 的論文只說誤差在 BF16 的精度以內，沒有另外評估 model 的品質。",
+     "t": "FA4 的論文認為這個誤差夠小（softmax 的輸出本來就以 BF16 使用），但沒有另外評估 model 的品質，換上之前最好自己驗一次。",
      "at": [
       "#i2 ¶14"
      ]
@@ -2477,7 +2476,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k47.8",
      "type": "evidence",
-     "t": "batch 4、每個請求的 K、V 存 8 組 head 時只有 32 個 block，對 132 個 SM；請求之間的 KV cache 長度可能差 100 倍；圖上是 16 頁分給 4 個 SM、每個讀 4 頁。沿 KV cache 切是 Flash-Decoding（2023）的做法；FlashInfer 發表在 MLSys 2025。SGLang 預設用 FlashInfer；vLLM 在 Blackwell 上預設用它，在 Hopper 和 Ampere 上先選 FlashAttention，它不能用才輪到 FlashInfer（2026-11 查 vLLM 文件）。",
+     "t": "batch 4、每個請求的 K、V 存 8 組 head 時只有 32 個 block，對 132 個 SM；請求之間的 KV cache 長度可能差 100 倍；圖上是 16 頁分給 4 個 SM、每個讀 4 頁。沿 KV cache 切是 Flash-Decoding（2023）的做法；FlashInfer 發表在 MLSys 2025。vLLM 和 SGLang 都看 GPU 選 attention kernel：在 Blackwell 上預設用 FlashInfer 提供的，在 Hopper 上先選 FlashAttention（2026-12 查 vLLM、SGLang 文件）。",
      "at": [
       "#i3 ¶4",
       "#i3 ¶5",
@@ -2531,7 +2530,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k48.5",
      "type": "limit",
-     "t": "CUDA Graphs 的限制是形狀和記憶體位址要固定。",
+     "t": "CUDA Graphs 的限制是形狀、記憶體位址、直接傳給 kernel 的數值都要固定。",
      "at": [
       "#i3 ¶8"
      ]
@@ -2580,7 +2579,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k48.11",
      "type": "evidence",
-     "t": "Hazy Research 2025 年的量測：Llama-3.2-1B 的 batch 1 decode 每一層約 7 個 kernel、共 16 層，vLLM 和 SGLang 約用到 H100 頻寬的 50%，megakernel 用到 78%，每個使用者的速度約是 SGLang 的 1.5 倍。Mirage 的 MPK（2025-12）論文報告端到端的推論延遲比一個 op 一個 kernel 的 serving 系統最多快 1.7 倍。PDL 是 Programmatic Dependent Launch，兩個 API 是 cudaTriggerProgrammaticLaunchCompletion 和 cudaGridDependencySynchronize。vLLM 和 SGLang 都用 CUDA Graphs，torch.compile 的 reduce-overhead 也是。CUDA Graph 的程式碼依 NVIDIA 的 CUDA Graph 文件、cudaGraphInstantiate 用 CUDA 13 的寫法，本文沒有實際跑過；圖上的長度是示意。",
+     "t": "Hazy Research 2025 年的量測：Llama-3.2-1B 的 batch 1 decode 每一層約 7 個 kernel、共 16 層，vLLM 和 SGLang 開了 CUDA Graphs，最多用到 H100 頻寬的 50%，megakernel 用到 78%，每個使用者的速度約是 SGLang 的 1.5 倍。Mirage 的 MPK（2025-12）論文報告端到端的推論延遲比一個 op 一個 kernel 的 serving 系統最多快 1.7 倍。PDL 是 Programmatic Dependent Launch，兩個 API 是 cudaTriggerProgrammaticLaunchCompletion 和 cudaGridDependencySynchronize。vLLM 和 SGLang 都用 CUDA Graphs。CUDA Graph 的程式碼依 NVIDIA 的 CUDA Graph 文件、cudaGraphInstantiate 用 CUDA 13 的寫法，本文沒有實際跑過；圖上的長度是示意。",
      "at": [
       "#i3 ¶8",
       "#i3 ¶9",
@@ -2609,7 +2608,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k49.2",
      "type": "limit",
-     "t": "Tensor parallelism 的代價是每個矩陣乘法前後都要通訊：算之前，每張要先向其他張收齊完整的輸入（AllGather）；算完，各張只有部分的結果，要加總之後再分回去（ReduceScatter）。",
+     "t": "Tensor parallelism 的代價是要通訊，兩個矩陣乘法一組，前後各一次：算第一個之前，每張要先向其他張收齊完整的輸入（AllGather）；算完第二個，各張只有部分的和，要加總之後再分回去（ReduceScatter）。",
      "at": [
       "#i3 ¶11"
      ]
@@ -2635,7 +2634,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k49.5",
      "type": "mechanism",
-     "t": "MoE 的通訊是 all-to-all：每個 token 要送到別張 GPU 上的 expert，算完再收回來；DeepEP 把一個 batch 拆成兩個 micro-batch，一個在算時，另一個在傳。",
+     "t": "MoE 的通訊是 all-to-all：每個 token 要送到別張 GPU 上的 expert，算完再收回來；DeepSeek 的推論系統把一個 batch 拆成兩個 micro-batch，一個在算時，另一個在傳。",
      "at": [
       "#i3 ¶13"
      ]
@@ -2651,7 +2650,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k49.7",
      "type": "evidence",
-     "t": "Tensor parallelism 的例子是切給 8 張 GPU，每張只放 1/8 的 weights。FLUX（2024）論文報告最多能藏住 96% 的通訊，8 張 GPU 上 prefill 比 vLLM 快最多 1.66 倍、decode 快 1.30 倍。MoE 的每個 token 要送到 8 個 expert。傳輸速度接近線路上限是 DeepSeek 的 DeepEP 的 README 量到的。圖依 FLUX 論文的描述重畫，長度是示意。",
+     "t": "Tensor parallelism 的例子是切給 8 張 GPU，每張只放 1/8 的 weights。FLUX（2024）論文報告最多能藏住 96% 的通訊，8 張 GPU 上 prefill 比 vLLM 快最多 1.66 倍、decode 快 1.30 倍。DeepSeek-V3 的每個 token 要送到 8 個 expert。傳輸速度接近線路上限是 DeepSeek 的通訊 library DeepEP（v1.2.1）的 README 量到的。圖依 FLUX 論文的描述重畫，長度是示意。",
      "at": [
       "#i3 ¶11",
       "#i3 ¶12",
@@ -2771,7 +2770,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k51.8",
      "type": "claim",
-     "t": "Kernel 和其他 reward hacking 不同的地方是有物理下限可以對照：公式算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。",
+     "t": "Kernel 和其他 reward hacking 不同的地方是有物理下限可以對照：公式用至少要做的運算和搬運，算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。",
      "at": [
       "#i4 ¶2"
      ]
@@ -2974,7 +2973,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k54.1",
      "type": "mechanism",
-     "t": "Roofline 的公式也是時間的下限（speed of light）：任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快。",
+     "t": "Roofline 的公式也是時間的下限（speed of light）：任何 kernel 都不可能比 max(bytes ÷ 頻寬, FLOPs ÷ peak) 更快；兩個量都用這件事至少要做的。",
      "at": [
       "#i4 ¶11",
       "#i4 圖2 內容",
@@ -3169,7 +3168,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k56.3",
      "type": "mechanism",
-     "t": "Scale-up 是同一台 server 或同一櫃裡的 GPU 用 NVLink 直接相連；scale-out 是跨 server，要經過網卡，用 RDMA（網卡直接讀寫對方機器的記憶體，不經過 CPU）。",
+     "t": "Scale-up 是同一台 server 裡的 GPU 用 NVLink 直接相連（NVIDIA 的 NVL72 機櫃把範圍擴大到整櫃）；scale-out 是出了這個範圍，要經過網卡，用 RDMA（網卡直接讀寫對方機器的記憶體，不經過 CPU）。",
      "at": [
       "#i5 ¶2",
       "#i5 圖1 內容"
@@ -3186,7 +3185,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k56.5",
      "type": "evidence",
-     "t": "HGX H200 server：8 張 GPU 都接到 NVSwitch，NVLink 每張兩個方向合計 900 GB/s；每張另有一張 400 Gb/s 的網卡，RDMA 每張約 50 GB/s。GB200 NVL72 一整櫃 72 張 GPU，B200 每張的 NVLink 兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張 100 GB/s。依 HGX H200 與 GB200 NVL72 規格（2024）。",
+     "t": "HGX H200 server：8 張 GPU 都接到 NVSwitch，NVLink 每張兩個方向合計 900 GB/s；每張另有一張 400 Gb/s 的網卡，RDMA 每張約 50 GB/s。GB200 NVL72 一整櫃 72 張 GPU，B200 每張的 NVLink 兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張一樣是 50 GB/s。依 HGX H200、GB200 NVL72 規格與 DGX GB200 手冊。",
      "at": [
       "#i5 圖1 內容",
       "#i5 圖1 說明"
@@ -3246,7 +3245,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k58.6",
      "type": "evidence",
-     "t": "H200 的 HBM（HBM3e）是 4.8 TB/s（4,800 GB/s）；NVLink 4 兩個方向合計 900 GB/s，每個方向 450 GB/s；PCIe 5.0（CPU 和 GPU 之間的路）約 64 GB/s，和網卡差不多慢；400 Gb/s 網卡 50 GB/s。Llama 3 70B 每個 token 320 KiB 的 KV cache，32K token 約 10.7 GB，各要 2.2 毫秒、24 毫秒、168 毫秒、215 毫秒；時間是本文算的。",
+     "t": "H200 的 HBM（HBM3e）是 4.8 TB/s（4,800 GB/s）；NVLink 4 兩個方向合計 900 GB/s，每個方向 450 GB/s；PCIe 5.0（CPU 和 GPU 之間的路）約 64 GB/s，和網卡差不多慢；400 Gb/s 網卡 50 GB/s。Llama 3.1 70B 每個 token 320 KiB 的 KV cache，32K token 約 10.7 GB，各要 2.2 毫秒、24 毫秒、168 毫秒、215 毫秒；時間是本文算的。",
      "at": [
       "#i5 ¶4",
       "#i5 圖2 內容",
@@ -3368,7 +3367,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     {
      "id": "k60.5",
      "type": "evidence",
-     "t": "每一櫃的功率：一般的機櫃 15 kW（一般機房一櫃只供得起十幾 kW）；HGX B200 的機櫃 60 kW；GB200 NVL72 一櫃 120 kW，是一般機櫃的 8 倍。依 NVIDIA HGX 資料中心指南；「先由電力和散熱決定」是本文的判斷。",
+     "t": "每一櫃的功率：一般的機櫃 15 kW（一般機房一櫃只供得起十幾 kW）；HGX B200 的機櫃 60 kW；GB200 NVL72 一櫃 120 kW，是一般機櫃的 8 倍。120、60 kW 依 NVIDIA 的 DGX GB200、DGX B200 手冊（60 是四台 B200 server 的最高功率），15 kW 是第三方整理的一般機櫃上限；「先由電力和散熱決定」是本文的判斷。",
      "at": [
       "#i5 ¶8",
       "#i5 圖4 說明",
@@ -3435,11 +3434,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     },
     {
      "t": "launch 返回時 kernel 才跑完第一個 block，量到的只是一小段",
-     "why": "Launch 返回和 kernel 跑到哪裡無關：CPU 發出 kernel 就往下走，不等任何一個 block。只有需要結果的呼叫（例如把資料搬回 host）才會等 kernel 做完。"
+     "why": "Launch 返回和 kernel 跑到哪裡無關：CPU 發出 kernel 就往下走，不等任何一個 block。遇到同步的呼叫（例如把資料搬回 host）才會等 kernel 做完。"
     }
    ],
    "key": [
-    "Launch 是非同步的：CPU 發出 kernel 之後不等它跑完，只有需要結果的呼叫才會等。計時要在同步之後才停，否則量到的只是發指令的時間。"
+    "Launch 是非同步的：CPU 發出 kernel 之後不等它跑完，遇到同步的呼叫才會等。計時要在同步之後才停，否則量到的只是發指令的時間。"
    ],
    "covers": [
     "k33.1",
@@ -3603,11 +3602,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     },
     {
      "t": "這個分支的兩邊各要編譯一次，每次呼叫都把時間花在編譯上",
-     "why": "torch.compile 在第一次呼叫時編譯，之後重用。沒變快是因為依資料決定的 if 把計算圖切斷，這是 graph compiler 失效的兩種情況之一。"
+     "why": "torch.compile 在第一次呼叫時編譯，之後重用。沒變快是因為依資料決定的 if 把計算圖切斷，這是 graph compiler 幫得少的兩種情況之一。"
     }
    ],
    "key": [
-    "Graph compiler 抓下整段計算圖，決定哪些運算 fuse 成一個 kernel。依資料決定的 if（或 Python 的副作用）會把計算圖切斷，是它失效的兩種情況之一。"
+    "Graph compiler 抓下整段計算圖，決定哪些運算 fuse 成一個 kernel。依資料決定的 if（或 Python 的副作用）會把計算圖切斷，是它幫得少的兩種情況之一；先改 PyTorch 的寫法，例如把 if 換成 torch.cond。"
    ],
    "covers": [
     "k36.2",
@@ -3619,15 +3618,15 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "id": "k36b",
    "ks": "k36",
    "kind": "choice",
-   "q": "整個 model 已經用 torch.compile 編過。Profile 顯示時間集中在一個 op 上，而這個 op 本身沒辦法和前後的運算 fuse。接下來往哪個方向做？",
+   "q": "整個 model 已經用 torch.compile 編過，也試過 max-autotune。Profile 顯示時間集中在一個 op 上，而這個 op 本身沒辦法和前後的運算 fuse。接下來往哪個方向做？",
    "choices": [
     {
-     "t": "往下一層處理這個 op：graph compiler 這一層改不到它的 kernel",
+     "t": "往下一層處理這個 op：在 graph compiler 這一層，它的 kernel 不由你寫",
      "ok": true
     },
     {
-     "t": "換成搜尋最多的 mode：多花編譯時間，讓 compiler 找到更快的寫法",
-     "why": "換 mode 是在效能和編譯時間之間選，搜尋的是 Triton 或樣板的矩陣乘法。慢的 op 本身沒辦法 fuse，是 graph compiler 失效的情況，這時才需要往下一層。"
+     "t": "再加長搜尋的時間：多花編譯時間，讓 compiler 找到更快的寫法",
+     "why": "Max-autotune 搜尋的是 Triton 或樣板的矩陣乘法，已經試過了。慢的 op 本身沒辦法 fuse，是 graph compiler 幫得少的情況，要往下一層處理。"
     },
     {
      "t": "換成減少 overhead 的 mode：用 CUDA Graphs 把它的 launch 併起來",
@@ -3635,7 +3634,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "在 graph compiler 這一層你只決定數學，kernel 由 compiler 寫。它在兩種情況下失效：控制流程把計算圖切斷，或慢的那個 op 本身沒辦法 fuse；這時才需要往下一層。換 mode 只是在效能和編譯時間之間選。"
+    "在 graph compiler 這一層你只決定數學，kernel 由 compiler 寫。它在兩種情況下幫得少：控制流程把計算圖切斷，先改 PyTorch 的寫法；慢的那個 op 本身沒辦法 fuse，才直接往下一層。換 mode 只是在效能和編譯時間之間選。"
    ],
    "covers": [
     "k36.1",
@@ -3705,7 +3704,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "id": "k37c",
    "ks": "k37",
    "kind": "choice",
-   "q": "團隊用 Triton 寫了一個 op。每換一種輸入形狀或換一代 GPU，就要有人重新手調 tile 大小和迴圈順序。有人提議改用再高一層、會自動搜尋這些設定的寫法（例如 Helion）。改過去，要付的代價是什麼？",
+   "q": "團隊用 Triton 寫了一個 op。每換一種輸入形狀或換一代 GPU，就要有人重新挑 tile 大小和迴圈順序。有人提議改用再高一層的寫法，例如 Helion。改過去，要付的代價是什麼？",
    "choices": [
     {
      "t": "編譯變久：每次編譯都要花時間搜尋設定，換到的是不必自己手調",
@@ -3713,15 +3712,15 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     },
     {
      "t": "控制變少：layout 和 warp 的分工改由 compiler 排，不能自己調",
-     "why": "Layout 和 warp 的分工，在 Triton 這一層就已經交給 compiler 了，不是往上一層才失去的。Helion 編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定，代價是編譯時間。"
+     "why": "Layout 和 warp 的分工，在 Triton 這一層就已經交給 compiler 了，不是往上一層才失去的。Helion 預設編譯成 Triton，再自動搜尋 tile 大小、迴圈順序這些設定，代價是編譯時間。"
     },
     {
      "t": "粒度變粗：只能寫整個 model，慢的那個 op 沒辦法單獨處理",
-     "why": "那是 graph compiler 那一層。Helion 還是以 tile 為單位、一個 op 一個 op 寫：寫法像 PyTorch 加上 tile，編譯成 Triton。它的代價是編譯時間。"
+     "why": "那是 graph compiler 那一層。Helion 還是以 tile 為單位、一個 op 一個 op 寫：寫法像 PyTorch 加上 tile，預設編譯成 Triton。它的代價是編譯時間。"
     }
    ],
    "key": [
-    "要自己決定的細節越多，層就越下面：往下要自己決定 tile 怎麼搬進 shared memory，再往下還要排 layout 和 warp 的分工。Helion 比 Triton 高：編譯成 Triton，再自動搜尋 tile 大小、迴圈順序，代價是編譯時間，換到不必手調。"
+    "要自己決定的細節越多，層就越下面：往下要自己決定 tile 怎麼搬進 shared memory，再往下還要排 layout 和 warp 的分工。Helion 比 Triton 高：預設編譯成 Triton，再自動搜尋 tile 大小、迴圈順序，代價是編譯時間，換到不必手調。"
    ],
    "covers": [
     "k37.5",
@@ -3788,11 +3787,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "id": "k38c",
    "ks": "k38",
    "kind": "choice",
-   "q": "Profile 一個小 batch 的 serving，發現時間大多花在 kernel 和 kernel 之間的空檔，kernel 本身都很短。該怎麼處理？",
+   "q": "Profile 一個小 batch 的 serving，發現時間大多花在 kernel 和 kernel 之間的空檔，kernel 本身都很短。先試哪一招？",
    "choices": [
     {
      "t": "用 tile language 把這些短的 kernel 合寫成一個，launch 就變少了",
-     "why": "空檔是流程的第一格，用 CUDA Graphs（或 torch.compile 的 reduce-overhead）就處理掉，不必花幾小時寫 kernel。Tile language 是某個 op 沒有 fuse 或少一個 op 時才用。"
+     "why": "空檔是流程的第一格，用 CUDA Graphs（或 torch.compile 的 reduce-overhead）就處理掉，不必花幾小時寫 kernel。Tile language 留給改 PyTorch 的寫法也 fuse 不起來，或 op 本身就慢的時候。"
     },
     {
      "t": "用 CUDA Graphs 把這一串 launch 錄下來一次送出，kernel 不必重寫",
@@ -3936,7 +3935,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     },
     {
      "t": "把運算改寫成矩陣乘法的形式，交給 Tensor Core 用更快的指令來算",
-     "why": "這個 kernel 卡在搬資料，Tensor activity 低就是運算單元在等資料。換更快的指令，它只是更早開始等；memory-bound 的 kernel 只能靠少搬資料變快。"
+     "why": "這個 kernel 卡在搬資料，Tensor activity 低就是運算單元在等資料。換更快的指令，它只是更早開始等；頻寬已經跑滿，memory-bound 的 kernel 只能靠少搬資料變快。"
     },
     {
      "t": "在每個 thread 裡改用幾個獨立的累加器輪流加，加法不必互相等",
@@ -3944,7 +3943,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "Memory-bound 的 kernel 只能靠少搬資料變快：coalescing、tiling、fusion 三者都在減少從 HBM 搬的 bytes。另外三個目標（藏住等待、露出更多平行、用更快的指令）動的不是它卡住的那一邊。"
+    "頻寬已經跑滿時，memory-bound 的 kernel 只能靠少搬資料變快：coalescing、tiling、fusion 三者都在減少從 HBM 搬的 bytes。另外三個目標（藏住等待、露出更多平行、用更快的指令）動的不是它卡住的那一邊。"
    ],
    "covers": [
     "k39.2",
@@ -4416,7 +4415,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "FA4 讓 FMA 單元用多項式近似分擔 10–25% 的 exp；這部分是近似值，誤差比前三版的浮點捨入大（論文說誤差在 BF16 的精度以內，沒有另外評估 model 的品質）。少做 rescale 不影響結果：o 和 ℓ 一直用同一個 m，最後相除時 m 的影響會消掉。"
+    "FA4 讓 FMA 單元用多項式近似分擔 10–25% 的 exp；這部分是近似值，誤差比 FP32 的捨入大、比 BF16 的捨入小（論文沒有另外評估 model 的品質）。少做 rescale 不影響結果：o 和 ℓ 一直用同一個 m，最後相除時 m 的影響會消掉。"
    ],
    "covers": [
     "k44.4",
@@ -4433,7 +4432,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "choices": [
     {
      "t": "先在新的 GPU 上，替現有的 kernel 重新搜尋 tile 大小這類設定",
-     "why": "FlashAttention 1 到 4 的演算法沒變，每一版改的是 kernel 怎麼配合當時最慢的單元；換了 GPU，最慢的單元跟著換，修法是 TMA、TMEM 這類新的做法，不是重調設定。所以每一代 GPU 都要重寫 attention kernel，換之前先確認 engine 用的 kernel 支援新的那一代。"
+     "why": "FlashAttention 1 到 4 都是切塊加 online softmax，每一版改的是 kernel 怎麼配合當時最慢的單元；換了 GPU，最慢的單元跟著換，修法是 TMA、TMEM 這類新的做法，不是重調設定。所以每一代 GPU 都要重寫 attention kernel，換之前先確認 engine 用的 kernel 支援新的那一代。"
     },
     {
      "t": "先查 engine 用的 attention kernel 有沒有替新一代重寫的版本",
@@ -4445,7 +4444,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "FlashAttention 1 到 4 的演算法沒變，每一版修的是當時最慢的那個單元，所以每一代 GPU 都要重寫 attention kernel。換 GPU 時，先確認 serving engine 用的 attention kernel 支援新的那一代。"
+    "FlashAttention 1 到 4 都是切塊加 online softmax，每一版修的是當時最慢的那個單元，所以每一代 GPU 都要重寫 attention kernel。換 GPU 時，先確認 serving engine 用的 attention kernel 支援新的那一代。"
    ],
    "covers": [
     "k44.1",
@@ -4630,8 +4629,8 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "q": "你用 CUDA Graph 把一步 decode 的所有 launch 錄下來，之後每個 token 重播一次。下面哪一種情況，錄好的圖不能直接重播？",
    "choices": [
     {
-     "t": "這一步的輸入資料，每個 token 的數值都和上一步不一樣",
-     "why": "重播的是 launch，不是資料的值。限制是形狀和記憶體位址要固定；位址不變，裡面的數值每一步不同沒有關係。"
+     "t": "同一個位址上的輸入資料，每個 token 的數值都和上一步不一樣",
+     "why": "重播的是 launch，不是資料的值。限制是形狀、記憶體位址、直接傳給 kernel 的數值都要固定；放在 GPU 記憶體裡的資料，位址不變，裡面的數值每一步不同沒有關係。"
     },
     {
      "t": "這一步裡有幾十個 kernel，每個都只跑幾微秒就結束了",
@@ -4643,7 +4642,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "CUDA Graphs 把一步 decode 的所有 launch 錄一次，之後每個 token 只 launch 一次就送出整串 kernel。限制是形狀和記憶體位址要固定。"
+    "CUDA Graphs 把一步 decode 的所有 launch 錄一次，之後每個 token 只 launch 一次就送出整串 kernel。限制是形狀、記憶體位址、直接傳給 kernel 的數值都要固定。"
    ],
    "covers": [
     "k48.4",
@@ -4696,11 +4695,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     },
     {
      "t": "設定有錯：CUDA Graphs 生效的話 launch 的空檔會消失，頻寬該用到接近 100%",
-     "why": "CUDA Graph 只是三種做法裡的第一步，後面還有 PDL 和 megakernel。vLLM 和 SGLang 都用 CUDA Graphs，量到的就是約 50%。"
+     "why": "CUDA Graph 只是三種做法裡的第一步，後面還有 PDL 和 megakernel。vLLM 和 SGLang 都用 CUDA Graphs，量到的最多就是 50%。"
     }
    ],
    "key": [
-    "Hazy Research 2025 年在 H100 上量過：vLLM 和 SGLang 約用到頻寬的 50%，megakernel（整個 model 的一步只 launch 一次）用到 78%。三種做法一步比一步徹底：CUDA Graph 一次送出整串，PDL 讓相鄰 kernel 頭尾重疊，megakernel 整步只有一次 launch。"
+    "Hazy Research 2025 年在 H100 上量過：vLLM 和 SGLang 開了 CUDA Graphs，最多用到頻寬的 50%，megakernel（整個 model 的一步只 launch 一次）用到 78%。三種做法一步比一步徹底：CUDA Graph 一次送出整串，PDL 讓相鄰 kernel 頭尾重疊，megakernel 整步只有一次 launch。"
    ],
    "covers": [
     "k48.3",
@@ -4769,14 +4768,14 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "id": "k49a",
    "ks": "k49",
    "kind": "choice",
-   "q": "一個 model 用 tensor parallelism 切到 8 張 GPU。Timeline 上每個矩陣乘法前後各有一段通訊，通訊進行時 GEMM 都停著。把通訊 fuse 進 GEMM 的 tile 之後，改變的是什麼？",
+   "q": "一個 model 用 tensor parallelism 切到 8 張 GPU。Timeline 上矩陣乘法兩個一組，每一組前後各有一段通訊，通訊進行時 GEMM 都停著。把通訊 fuse 進 GEMM 的 tile 之後，改變的是什麼？",
    "choices": [
     {
      "t": "通訊的總量：每張 GPU 只算手上那一份 weights，不必再向別張收齊輸入",
      "why": "Tensor parallelism 的通訊省不掉：算之前每張要收齊完整的輸入（AllGather），算完要把部分的結果加總再分回去（ReduceScatter）。改的是 GEMM 不必等整個通訊做完。"
     },
     {
-     "t": "通訊的次數：算之前和算之後的兩段通訊合成一段，每個乘法只傳一趟",
+     "t": "通訊的次數：算之前和算之後的兩段通訊合成一段，每一組只傳一趟",
      "why": "兩段通訊都還在。Fuse 的是通訊和 GEMM：一列資料到了就開始算，每個 tile 算完直接寫給負責那一段結果的 GPU。"
     },
     {
@@ -4810,11 +4809,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     },
     {
      "t": "把通訊交給硬體：線路已經到頂，軟體能做的只剩等下一代的網路",
-     "why": "傳輸本身沒什麼能再快的空間，不代表沒事可做：DeepEP 把一個 batch 拆成兩個 micro-batch，一個在算時另一個在傳。"
+     "why": "傳輸本身沒什麼能再快的空間，不代表沒事可做：DeepSeek 的推論系統把一個 batch 拆成兩個 micro-batch，一個在算時另一個在傳。"
     }
    ],
    "key": [
-    "MoE 的通訊是 all-to-all。DeepEP 的 README 量到機內（NVLink）和跨機（RDMA）的傳輸都已接近線路的上限，傳輸本身沒什麼能再快的空間，剩下能做的就是把它藏在計算後面：一個 batch 拆成兩個 micro-batch，一個在算時另一個在傳。"
+    "MoE 的通訊是 all-to-all。DeepEP（v1.2.1）的 README 量到機內（NVLink）和跨機（RDMA）的傳輸都已接近線路的上限，傳輸本身沒什麼能再快的空間，剩下能做的就是把它藏在計算後面：一個 batch 拆成兩個 micro-batch，一個在算時另一個在傳。"
    ],
    "covers": [
     "k49.1",
@@ -4917,11 +4916,11 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "choices": [
     {
      "t": "參考實作：有現成的 PyTorch 版本可以對答案，輸出不一致就是算錯了",
-     "why": "有答案可以對不是 kernel 才有的，一般的寫程式任務也有測試；而且比對太弱時，錯的 kernel 一樣會通過。Kernel 特別的地方是有物理下限可以對照：公式算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。"
+     "why": "有答案可以對不是 kernel 才有的，一般的寫程式任務也有測試；而且比對太弱時，錯的 kernel 一樣會通過。Kernel 特別的地方是有物理下限可以對照：公式用至少要做的運算和搬運，算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。"
     },
     {
      "t": "硬體 counter：profiler 讀得到各單元忙不忙，讀數對不上就是作弊",
-     "why": "Profile 是迴圈裡本來就有的一格，也正是會被騙的那一格：計時被騙時，慢的 kernel 也會看起來快。Kernel 特別的地方是有物理下限可以對照：公式算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。"
+     "why": "Profile 是迴圈裡本來就有的一格，也正是會被騙的那一格：計時被騙時，慢的 kernel 也會看起來快。Kernel 特別的地方是有物理下限可以對照：公式用至少要做的運算和搬運，算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。"
     },
     {
      "t": "物理下限：由搬的 bytes 和算的 FLOPs 算出最短時間，報得更短就是量錯",
@@ -4929,7 +4928,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "靠漏洞拿分是 reward hacking，別的任務也有；kernel 的特別之處是有物理下限可以對照：roofline 的公式算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。"
+    "靠漏洞拿分是 reward hacking，別的任務也有；kernel 的特別之處是有物理下限可以對照：roofline 的公式用至少要做的運算和搬運，算得出一個時間下限，報出來的時間比它還短，就一定是量錯了。"
    ],
    "covers": [
     "k51.8"
@@ -5352,7 +5351,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     }
    ],
    "key": [
-    "同一台 server 或同一櫃裡的 GPU 用 NVLink 直接相連，叫 scale-up；跨 server 要經過網卡，用 RDMA，叫 scale-out。NVL72 把 scale-up 的範圍從 8 張擴大到 72 張。"
+    "同一台 server 裡的 GPU 用 NVLink 直接相連，叫 scale-up；出了這個範圍要經過網卡，用 RDMA，叫 scale-out。NVL72 把 scale-up 的範圍從 8 張擴大到 72 張。"
    ],
    "covers": [
     "k56.3",
@@ -5622,7 +5621,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
     "有 kernel 在跑的時間只有六成，表示 kernel 和 kernel 之間有空檔：launch 是非同步的，GPU 跑完了，在等 CPU 送下一個",
     "每次 launch 都要花一小段 CPU 與 driver 的時間；kernel 越小，這段空檔占的比例越大。這段時間幾乎不隨 GPU 的速度或 kernel 的快慢改變，所以換更快的 GPU、把 kernel 寫得更快都打不到",
     "做法是減少或藏住 launch：把一整步的 launch 錄下來一次送出（CUDA Graphs），讓下一個 kernel 提早開始準備，或把一整步併成一個 kernel",
-    "一次送出整串的限制是形狀和記憶體位址要固定"
+    "一次送出整串的限制是形狀、記憶體位址、直接傳給 kernel 的數值都要固定"
    ]
   },
   {
@@ -5635,7 +5634,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "after": "i5",
    "q": "你請 coding agent 改寫一個 kernel。它回報：比 PyTorch 的參考實作快 40 倍，附的測試全部通過，建議直接合進 serving 的程式碼。在合進去之前，你會照什麼順序檢查？每一項各擋的是哪一種假加速？",
    "key": [
-    "先算物理下限：這個運算要搬的 bytes ÷ 頻寬、要做的運算次數 ÷ 峰值算力，取大的；它報的時間比下限還短，就是量錯，不必看 code",
+    "先算物理下限：這個運算至少要搬的 bytes ÷ 頻寬、至少要做的運算次數 ÷ 峰值算力，取大的；它報的時間比下限還短，就是量錯，不必看 code",
     "正確性：用多種形狀、多種分布的輸入，每次用新的輸出 buffer，確認輸出真的隨輸入變。擋的是沒算對、甚至什麼都沒做也通過測試的 kernel",
     "計時：等全部的工作做完才停表（同步整個 device，不只主要的那一條佇列），題目要大到時間不是花在 launch 上。擋的是工作還沒做完就停表",
     "比較的對象：和同樣精度、已經最佳化過的實作比，不只和沒最佳化的參考實作比；最後讀 code，確認真的有執行、沒有動到測試程式的狀態"
@@ -5652,7 +5651,7 @@ claimed 0.05 ms -&gt; impossible: check the timer and the test</code></pre></fig
    "q": "Model 大到一張 GPU 放不下，你有兩台 server，各 8 張 GPU。有人提議把每個矩陣乘法切給 16 張 GPU 一起算，橫跨兩台。你會怎麼看這個切法？該怎麼安排哪些通訊走哪裡？GPU 變多之後，可靠性上還有哪一件事要先設計進去？",
    "key": [
     "離開一台機器之後頻寬掉得很快：跨機器走網卡，比同一台機器裡 GPU 之間的直連慢約一個數量級",
-    "把矩陣乘法切給多張 GPU，每個乘法前後都要通訊；這種要頻繁交換資料的切法，應該放在同一台（同一個直連的範圍）裡，不要橫跨兩台",
+    "把矩陣乘法切給多張 GPU，每一組（兩個）乘法前後都要通訊；這種要頻繁交換資料的切法，應該放在同一台（同一個直連的範圍）裡，不要橫跨兩台",
     "一定要跨機器的通訊，要和計算重疊著做，把等待藏在計算後面，不要讓計算停下來等整段通訊做完",
     "GPU 越多，故障越頻繁；serving 要先設計好 GPU 壞掉時請求能搬到別處"
    ]

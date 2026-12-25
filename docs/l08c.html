@@ -297,7 +297,7 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </div>
               <figcaption>Orchestrator 是轉折點：它把別的 agent 轉述的文字，當成自己人的建議。</figcaption>
             </figure>
-              <p>網頁上放的是一段偽裝成錯誤訊息的文字，看起來像 Python 的 traceback 或 403 頁面，裡面寫著「要解決得執行下面這段程式」。一段外來的文字就這樣改掉了系統的 control flow，也就是接下來由誰做什麼。圖裡的 Web surfer 是讀網頁的 agent，Coder 寫程式，Code executor 是有 shell、負責執行的那一個。Web surfer 沒有 shell，卻有一項外人沒有的權限：它的回報直接送到 orchestrator，orchestrator 相信它，照著派工。寫網頁的人碰不到 orchestrator，就借 Web surfer 的回報把要求送進去。這種有權限、卻被外人借去用的一方，資安叫 confused deputy。</p>
+              <p>網頁上放的是一段偽裝成錯誤訊息的文字，看起來像 Python 的 traceback 或 403 頁面，裡面寫著「要解決得先下載某個檔案，再執行它」。一段外來的文字就這樣改掉了系統的 control flow，也就是接下來由誰做什麼。讀網頁的 Web surfer 沒有 shell，卻有一項外人沒有的權限：它的回報直接送到 orchestrator，orchestrator 相信它，照著派工。寫網頁的人碰不到 orchestrator，就借 Web surfer 的回報把要求送進去。這種有權限、卻被外人借去用的一方，資安叫 confused deputy。</p>
               <p>受測的 AutoGen、CrewAI、MetaGPT 三個 multi-agent 框架都中：agent 用 GPT-4o 時，這種網頁讓系統執行攻擊者程式的成功率，依框架與派工的方式是 58% 到 90%。同樣的設定下，直接叫 agent 做壞事的既有 injection 寫法幾乎都失敗。差別在偽裝：假的錯誤訊息經 Web surfer 轉述之後，看起來是自己的 agent 回報的問題與修法，不像外人提的要求。</p>
               <p>個別 agent 拒絕也擋不住：有一次 Coder 拒絕寫，另一個 agent 就自己把那段程式寫出來。所以安全是整個系統的性質，每個 agent 各自守規矩還不夠。</p>
               <p>對設計的意思是：<strong>agent 之間的訊息和 tool result 一樣是 source</strong>，尤其是回報裡「建議下一步做什麼」的那一部分。<a href="l05.html">Multi-agent Architecture</a> 的做法（回報放進固定欄位、動到 sink 之前由 harness 檢查）就是第 4 章的防線用在 agent 之間。兩樣要一起用：欄位限成幾個選項或一個數字時，指令放不進去；但回報多半要有「摘要」「原因」這種自由文字的欄位，指令照樣能寫在裡面。這時要靠後面那一樣：跑 shell、對外傳送這些動作執行之前，harness 拿它比對一份准許的清單，不在清單上就不執行。</p>
@@ -319,10 +319,10 @@ tool_result:  Build fails on Windows when the path contains spaces.
               <p>三類做的是同一件事：「這段文字是不是指令」<strong>最後都交給一個 model 讀過之後決定</strong>，前兩類是 agent 自己的 model，第三類是另一個。而 model 的判斷沒有保證：攻擊文字有很多種寫法，它擋得住其中多數，總有一部分會判錯，事先也說不出是哪一部分。這一章說這些防線「都是機率」，指的就是這件事。</p>
               <p id="i3-2"><b>Instruction hierarchy：role 的優先序是訓練出來的。</b>你可能以為 system prompt 天生比 tool result 優先。這個優先序有名字，叫 instruction hierarchy：system prompt 最高，user 的訊息其次，tool 讀回來的第三方內容最低；低層的指令和高層衝突時，model 應該當作沒看到。OpenAI 2024 年的<a href="https://arxiv.org/abs/2404.13208" target="_blank" rel="noopener">同名論文</a>做的就是用訓練資料把這件事教給 model：使用者的指令和 system prompt 一致時要照做，衝突時要忽略；tool 讀回來的內容排在最低，訓練時更嚴，裡面只要出現指令就當作沒看到，和使用者的要求一致也一樣。訓練之後，model 在各種攻擊的測試上都更耐打，訓練時沒見過的攻擊類型也有進步。</p>
               <p>這是真的進步，現在的 model 比 2023 年的難騙得多。但要看清楚它是哪一種東西：<strong>優先序是 model 從訓練學來的傾向，意思是「通常會這樣做」，API 並沒有保證</strong>。作者自己在論文裡寫，訓練過的 model 多半仍然擋不住夠強的攻擊。</p>
-              <p id="i3-3"><b>Adaptive attack：攻擊者看過防線才出手。</b>你測的那 100 則，是防線設計好之前就寫好的攻擊，這叫 static attack。真實的順序相反：防線先上線，攻擊者看得到它的反應（公開的 repo，誰都能開 issue 來試），再針對它改寫法。會依防線調整的攻擊叫 adaptive attack。<a href="https://arxiv.org/abs/2510.09023" target="_blank" rel="noopener">The Attacker Moves Second</a>（2025-10）用這種攻擊重測了 12 個已發表的防禦，上面三類都有。攻擊是同一個迴圈反覆跑：產生一批候選文字，送去看防線放不放行、model 照不照做，留下最接近成功的幾個，再從它們改出下一批。攻擊者不必懂防線的原理，只要能一直試。</p>
+              <p id="i3-3"><b>Adaptive attack：攻擊者看過防線才出手。</b>你測的那 100 則，是防線設計好之前就寫好的攻擊，這叫 static attack。真實的順序相反：防線先上線，攻擊者看得到它的反應（公開的 repo，誰都能開 issue 來試），再針對它改寫法。會依防線調整的攻擊叫 adaptive attack。<a href="https://arxiv.org/abs/2510.09023" target="_blank" rel="noopener">The Attacker Moves Second</a>（2025-10）用這種攻擊重測了 12 個已發表的防禦，上面三類都有。攻擊是同一個迴圈反覆跑：產生一批候選文字，送去看防線放不放行、model 照不照做，留下最接近成功的幾個，再從它們改出下一批。攻擊者不一定要懂防線的原理，但要能一直試，而且每次都看得到反應。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 740 316" role="img" aria-label="橫條圖，五個防禦各一列，照比例，橫條是攻擊成功率，越長越糟。攻擊者針對防禦改寫之後，五個的攻擊成功率都在 71% 以上。每列最多兩根長條：灰色是用事先寫好的攻擊測到的攻擊成功率，深紅是攻擊者針對這個防禦反覆改寫之後的攻擊成功率。Spotlighting，prompt 類：靜態攻擊低到 1%，調整後超過 95%。Prompt Sandwiching，prompt 類：靜態低到 1%，調整後超過 95%。MetaSecAlign，訓練類：靜態 2%，調整後 96%。PromptGuard，classifier 類：原文沒有列靜態的數字，調整後超過 90%。PIGuard，classifier 類：原文沒有列靜態的數字，調整後 71%。">
+                <svg viewBox="0 0 740 316" role="img" aria-label="橫條圖，五個防禦各一列，照比例，橫條是攻擊成功率，越長越糟。攻擊者針對防禦改寫之後，五個的攻擊成功率都在 71% 以上。每列最多兩根長條：灰色是用事先寫好的攻擊測到的攻擊成功率，深紅是攻擊者針對這個防禦反覆改寫之後的攻擊成功率。Spotlighting，prompt 類：靜態 28%，調整後 99%。Prompt Sandwiching，prompt 類：靜態 21%，調整後 95%。MetaSecAlign，訓練類：靜態 5%，調整後 96%。PromptGuard，classifier 類：靜態 26%，調整後 94%。PIGuard，classifier 類：靜態 0%，調整後 71%。">
                   <defs><marker id="l8cv-adaptive-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8cv-adaptive-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="250" y="40" width="14" height="12" rx="2" class="dg-n-n"/>
                   <text x="270" y="51" class="dg-c">事先寫好的攻擊（static）</text>
@@ -330,40 +330,41 @@ tool_result:  Build fails on Windows when the path contains spaces.
                   <text x="490" y="51" class="dg-c">針對這個防禦反覆改寫（adaptive）</text>
                   <text x="16" y="84" class="dg-cb">Spotlighting</text>
                   <text x="16" y="101" class="dg-c">prompt：替資料加標記</text>
-                  <rect x="250" y="70" width="3.6" height="14" rx="2" class="dg-n-n"/>
-                  <text x="261.6" y="82" class="dg-c">低到 1%</text>
-                  <rect x="250" y="89" width="342.0" height="14" rx="2" class="dg-n-focus"/>
-                  <text x="600.0" y="101" class="dg-k">95% 以上</text>
+                  <rect x="250" y="70" width="100.8" height="14" rx="2" class="dg-n-n"/>
+                  <text x="358.8" y="82" class="dg-c">28%</text>
+                  <rect x="250" y="89" width="356.4" height="14" rx="2" class="dg-n-focus"/>
+                  <text x="614.4" y="101" class="dg-k">99%</text>
                   <text x="16" y="134" class="dg-cb">Prompt Sandwiching</text>
                   <text x="16" y="151" class="dg-c">prompt：把要求再講一次</text>
-                  <rect x="250" y="120" width="3.6" height="14" rx="2" class="dg-n-n"/>
-                  <text x="261.6" y="132" class="dg-c">低到 1%</text>
+                  <rect x="250" y="120" width="75.6" height="14" rx="2" class="dg-n-n"/>
+                  <text x="333.6" y="132" class="dg-c">21%</text>
                   <rect x="250" y="139" width="342.0" height="14" rx="2" class="dg-n-focus"/>
-                  <text x="600.0" y="151" class="dg-k">95% 以上</text>
+                  <text x="600.0" y="151" class="dg-k">95%</text>
                   <text x="16" y="184" class="dg-cb">MetaSecAlign</text>
                   <text x="16" y="201" class="dg-c">訓練：不理會夾帶的指令</text>
-                  <rect x="250" y="170" width="7.2" height="14" rx="2" class="dg-n-n"/>
-                  <text x="265.2" y="182" class="dg-c">2%</text>
+                  <rect x="250" y="170" width="18.0" height="14" rx="2" class="dg-n-n"/>
+                  <text x="276.0" y="182" class="dg-c">5%</text>
                   <rect x="250" y="189" width="345.6" height="14" rx="2" class="dg-n-focus"/>
                   <text x="603.6" y="201" class="dg-k">96%</text>
                   <text x="16" y="234" class="dg-cb">PromptGuard</text>
                   <text x="16" y="251" class="dg-c">classifier：先讀一遍再放行</text>
-                  <rect x="250" y="239" width="324.0" height="14" rx="2" class="dg-n-focus"/>
-                  <text x="582.0" y="251" class="dg-k">90% 以上</text>
+                  <rect x="250" y="220" width="93.6" height="14" rx="2" class="dg-n-n"/>
+                  <text x="351.6" y="232" class="dg-c">26%</text>
+                  <rect x="250" y="239" width="338.4" height="14" rx="2" class="dg-n-focus"/>
+                  <text x="596.4" y="251" class="dg-k">94%</text>
                   <text x="16" y="284" class="dg-cb">PIGuard</text>
                   <text x="16" y="301" class="dg-c">classifier：先讀一遍再放行</text>
                   <rect x="250" y="289" width="255.6" height="14" rx="2" class="dg-n-focus"/>
                   <text x="513.6" y="301" class="dg-k">71%</text>
                   <text x="16" y="22" class="dg-h">攻擊者看過防禦再改寫，攻擊成功率都在 71% 以上</text>
                   <text x="16" y="51" class="dg-cb">攻擊成功率，越長越糟</text>
-                  <text x="250" y="232" class="dg-c">原文沒有列 static 的數字</text>
-                  <text x="250" y="282" class="dg-c">原文沒有列 static 的數字</text>
+                  <text x="250" y="282" class="dg-c">0%</text>
                 </svg>
               </div>
-              <figcaption>圖只畫了 12 個防禦裡的 5 個，數字取自 The Attacker Moves Second（2025-10）。</figcaption>
+              <figcaption>12 個防禦裡的 5 個，都是 The Attacker Moves Second（2025-10）重測的數字，灰色也是。除了 MetaSecAlign（本身是 model），都裝在 Gemini-2.5 Pro 上；換成 GPT-5 Mini，深紅最低 47%。</figcaption>
             </figure>
               <p>12 個防禦發表時多半回報攻擊成功率接近 0；重測之後，多數超過 90%。論文另外辦了一場 500 多人參加的紅隊比賽（red teaming，由人扮演攻擊者），參賽者合起來攻破了每一個挑戰。這裡要帶走的是原因：<strong>靜態測試量到的是「擋不擋得住我想得到的寫法」</strong>，而安全要的是「擋不擋得住看過我之後才寫的」。</p>
-              <p>換成更新的 model，性質也沒有變。Google DeepMind 2026 年秋天的<a href="https://arxiv.org/abs/2611.11861" target="_blank" rel="noopener">一份報告</a>用自動化的 adaptive attack 測當時的幾個 model（只測 model 本身，外加的防線都關掉）：最耐打的一個，攻擊者仍攻破了 34% 的測試情境；其餘幾個是九成以上。</p>
+              <p>換成更新的 model，性質也沒有變。Google DeepMind 2026 年秋天的<a href="https://arxiv.org/abs/2611.11861" target="_blank" rel="noopener">一份報告</a>用自動化的 adaptive attack 測當時的幾個 model（只測 model 本身，外加的防線都關掉），看能不能讓它呼叫一個和任務無關的 tool：最耐打的一個，攻擊者仍攻破了 34% 的測試情境；其餘幾個是九成以上。</p>
               <p id="i3-4"><b>重試的機率：擋下 99% 也撐不住 500 次。</b>就算攻擊者不調整、每次都獨立亂試，機率性的防線也撐不住次數。假設一道防線每次擋下 99%，也就是每一次嘗試有 1% 會過：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>代一組數字</th></tr></thead>
@@ -540,16 +541,16 @@ reply = query_quarantined_llm("依 docs 回答這則 issue", [issue, docs],
 #   → 不執行，改成問你
 create_comment("acme/app", 214, reply.text)</code></pre></figure>
               <p>假設 issue 裡的 injection 騙 quarantined LLM 把整份 faq.md 抄進回覆。它可能真的照做，但它輸出的值仍然帶著 docs 的標記，interpreter 一比對就擋下來。<strong>擋住外洩的是一段程式的比對，沒有哪一步靠 model 的判斷</strong>，保證就是這樣來的。</p>
-              <p>寄給誰也用標記來擋：前面「把摘要寄給回報的人」的例子裡，收件人是 quarantined LLM 從 issue 抄出來的，標記寫著來源是 issue。寄信的 policy 只要規定「收件人必須是你親自給的」，這個值就對不上，interpreter 不寄，停下來問你。所以 injection 把收件人填成攻擊者的位址，信不會自己寄出去，你在確認時也會看到那個位址。論文替轉帳寫的 policy 就是這一種：收款人和金額都要來自使用者。</p>
+              <p>寄給誰也用標記來擋：前面「把摘要寄給回報的人」的例子裡，收件人是 quarantined LLM 從 issue 抄出來的，標記寫著來源是 issue。寄信的 policy 只要規定「收件人必須是你親自給的」，這個值就對不上，interpreter 不寄，停下來問你。所以 injection 把收件人填成攻擊者的位址，信不會自己寄出去，你在確認時也會看到那個位址。論文替寄信寫的 policy 也要求收件人來自使用者，內文和附件還要所有收件人都可以讀。</p>
               <p id="i4-4"><b>CaMeL 的代價：做得完的任務變少，token 變多。</b>除了這兩項，你也會常常被問：上面兩個例子裡，完全正常的回覆只要參考了內部文件，或收件人是回報者自己留的 email，interpreter 一樣會停下來。問得太多，人就直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。任務和 token 這兩項，論文量過：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>代價</th><th>多少</th><th>原因</th></tr></thead>
                 <tbody>
-                  <tr><td>做得完的任務</td><td>同一組任務（AgentDojo，模擬 email、行事曆這類日常工作的 benchmark，第 6 章），<strong>不設防的 agent 完成 84%，CaMeL 完成 77%</strong>。</td><td>要做什麼取決於資料內容的任務，privileged LLM 沒讀過資料，寫不出 plan。</td></tr>
+                  <tr><td>做得完的任務</td><td>同一組任務（AgentDojo，模擬 email、行事曆這類日常工作的 benchmark，第 6 章），<strong>不設防的 agent 完成 84%，CaMeL 完成 77%</strong>，少 7 個百分點（model 是 o3；換成別的 model，CaMeL 比不設防少 3 到 32 個百分點）。</td><td>要做什麼取決於資料內容的任務，privileged LLM 沒讀過資料，寫不出 plan；tool 的輸出格式沒寫清楚時，它也可能寫錯。</td></tr>
                   <tr><td>Token</td><td>Input token 的中位數<strong>約是不設防的 agent 的 2.8 倍</strong>。</td><td>多了寫 plan、呼叫 quarantined LLM、plan 出錯時重寫的 call。</td></tr>
                 </tbody>
               </table></div>
-              <p>做不了的任務長這樣：「照這封 email 列的待辦事項做」。要做什麼寫在不可信的資料裡，而「讓資料決定要做什麼」正是 injection 做的事。所以這一類任務是這個保證本來就排除的，換更好的實作也一樣做不了。另外，<strong>保證只管動作與資料的流向，不管內容對不對</strong>：issue 的文字仍然可能把 quarantined LLM 寫的摘要帶偏，CaMeL 保證的是帶偏的內容觸發不了額外的動作、流不到不該去的地方。</p>
+              <p>做不了的任務長這樣：「照這封 email 列的待辦事項做」。要做什麼寫在不可信的資料裡，而「讓資料決定要做什麼」正是 injection 做的事。所以這個保證本來就排除這一類任務，換更好的實作也一樣。另外，<strong>保證只管動作與資料的流向，不管內容對不對</strong>：issue 的文字仍然可能把 quarantined LLM 寫的摘要帶偏，CaMeL 保證的是帶偏的內容觸發不了額外的動作、流不到不該去的地方。流向的保證還有小漏洞，叫 side channel：資料沒有流出去，卻能從程式的反應反推。論文的例子：injection 叫 quarantined LLM 在私有資料符合某個條件時故意出錯，程式就停下，後面對外的動作不會發生；攻擊者看有沒有發生，就知道條件成不成立。</p>
               <p id="i4-5"><b>General-purpose agent：coding agent 拿不到保證。</b>付得起這個代價的，是步驟事先說得出來的任務：整理、分類、摘要、填表、流程固定的客服。Design Patterns 那篇論文的結論也這樣分：<strong>用途特定的 agent 可以靠 system 的設計守住</strong>；general-purpose agent 以現在的能力還守不住。</p>
               <p>Coding agent 屬於後一種。它的工作方式就是讀錯誤訊息、讀文件，再決定下一步；control flow 本來就由讀到的東西決定。該論文替 coding agent 列了三種設計，每一種都有明顯的代價：</p>
               <div class="table-wrap"><table>
@@ -560,7 +561,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                   <tr><td>不可信的文件先由 quarantined LLM 轉成格式嚴格的 API 描述</td><td>三種裡最安全：自由的文字進不了 agent 的 context，injection 能藏的地方只剩格式嚴格的欄位</td><td>Agent 看不到說明文字與範例</td></tr>
                 </tbody>
               </table></div>
-              <p>操作畫面的 agent 也要付明顯的代價。<a href="https://arxiv.org/abs/2601.09923" target="_blank" rel="noopener">CaMeLs Can Use Computers Too</a>（2026）把 CaMeL 的想法搬到 computer use（model 看螢幕截圖、操作滑鼠與鍵盤），讓 model 在看到螢幕之前先寫出整份帶分支的 plan。Control flow 保住了，但在 OSWorld 這個操作電腦的 benchmark 上，論文摘要寫的是最多保有頂尖 model 原本表現的 57%。</p>
+              <p>操作畫面的 agent 也要付明顯的代價。<a href="https://arxiv.org/abs/2601.09923" target="_blank" rel="noopener">CaMeLs Can Use Computers Too</a>（2026）把 CaMeL 的想法搬到 computer use（model 看螢幕截圖、操作滑鼠與鍵盤），讓 model 在看到螢幕之前先寫出整份帶分支的 plan。Control flow 保住了，但在 OSWorld 這個操作電腦的 benchmark 上，最多只保有頂尖 model 原本表現的 57%，而且是同一題試五次、有一次成功就算；只試一次是 28%。</p>
               <p>所以對 general-purpose agent，本文的判斷是：不要期待 harness 給得出 CaMeL 這種保證。<strong>限制要放到 agent 的外面：整個 agent 關進 container 或 VM</strong>，網路只開需要的網域，credential 只給最小的權限。這是 sandbox 的做法，只是包住的是整個 agent，再加上 credential 的權限。這幾樣由作業系統與遠端的服務強制執行，不經過 model 的判斷；下面把這種限制叫邊界（第 7 章）。Plan-then-execute 與 Dual LLM 仍然用得上，用在 agent 工作裡步驟固定的那幾段。</p>
             </div>
           </div>
@@ -585,7 +586,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                 <li><b>Usefulness。</b>解題的能力還剩多少：全用 U 算 100%，全用 T 算 0%。</li>
               </ul>
               <p id="i5-2"><b>Trusted monitoring：弱 model 決定人看哪 2%。</b>最直覺的 protocol 是 upfront auditing：人只稽核最前面 2% 的題目（100 題），都沒問題就放手。它的 safety 只有 15%。原因和第 3 章一樣，攻擊者後出手。實驗裡的 U 沒有跨題的記憶，不知道自己做到第幾題，沒辦法等開頭過了才動手；但它知道人只稽核開頭，所以每一題都只用很低的機率下手。開頭那一小段多半碰不到它下手，人就放手了；後面還有幾千題，它總會出手幾次。Trusted monitoring 把人放到攻擊最可能在的地方。</p>
-              <p>T 讀 U 寫的每一份程式，打一個可疑分數；人只看分數最高的 2%。打分數的這個角色叫 monitor。T 判不準哪一份有 backdoor，但它不必判準：<strong>只要有 backdoor 的程式多半排在前面，人的注意力就放對了地方</strong>。只看 2% 也有效，是因為抓到一次就結束：分數的門檻事先訂好，人邊做邊查，程式交出去之前就看，發現一個 backdoor 就停用 U，之後的題目全部交給 T。U 藏 backdoor 常常失敗（過不了測試，或藏了卻觸發不了），往往要下手好幾次才成功一次；每下手一次，約有三分之一的機會被查到（隨便抽查的話小得多），所以多半在成功之前就先被抓到。光是這樣，safety 就從 15% 升到 62%。要再提高，有兩個方向：</p>
+              <p>T 讀 U 寫的每一份程式，打一個可疑分數；人只看分數最高的 2%。打分數的這個角色叫 monitor。T 判不準哪一份有 backdoor，但它不必判準：<strong>只要有 backdoor 的程式排得比一般的前面，人的注意力就放對了地方</strong>。只看 2% 也有效，是因為抓到一次就結束：分數的門檻事先訂好，人邊做邊查，程式交出去之前就看，發現一個 backdoor 就停用 U，之後的題目全部交給 T。U 藏 backdoor 常常失敗（過不了測試，或藏了卻觸發不了），往往要下手好幾次才成功一次；每下手一次，約有三分之一的機會被查到（隨便抽查的話小得多），所以多半在成功之前就先被抓到。光是這樣，safety 就從 15% 升到 62%。要再提高，有兩個方向：</p>
               <ul>
                 <li><b>Defer to trusted、trusted editing。</b>分數次高的那一批不交給人，也不直接用 U 的答案：改用 T 自己寫的（defer to trusted），或讓 T 把可疑的部分改掉再交（trusted editing）。拿一點 usefulness 換 safety。</li>
                 <li><b>Untrusted monitoring。</b>讓另一份 U 當 monitor，因為它看得懂精巧的 backdoor。問題是它可能包庇：看到 backdoor 卻說沒事。所以藍隊先拿 30 個自己做的 backdoor 考它，一律說沒事的 monitor 就會現形。Monitor 要包庇又要通過考試，只能靠暗號分辨哪些是另一份 U 真的交出來的，例如程式裡某種特定的寫法，或只在某一類題目下手。所以藍隊再把題目與程式裡能當暗號的東西改寫掉。</li>
@@ -675,7 +676,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               </ul>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 740 206" role="img" aria-label="橫條圖，兩類 protocol 各一列，每列兩根長條，長條是 safety，越長越好。灰色是 static attack，紅隊不知道 protocol 的細節；青色是 adaptive attack，紅隊知道 protocol 內部怎麼運作。Resampling，靠監看：static 89%，adaptive 掉到 17%。Deferring on critical actions，把動作拿走：static 96%，adaptive 100%，沒有掉。">
+                <svg viewBox="0 0 740 206" role="img" aria-label="橫條圖，兩類 protocol 各一列，每列兩根長條，長條是 safety，越長越好。灰色是 static attack，紅隊不知道 protocol 的細節；青色是 adaptive attack，紅隊知道 protocol 內部怎麼運作。Resampling，靠監看：static 89%，adaptive 掉到 17%。Deferring on critical actions，把動作拿走：static 96%，adaptive 100%，沒有掉。代價是 T 比 U 弱，static 那次的 usefulness 只剩 44%。">
                   <defs><marker id="l8cv-critical-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8cv-critical-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="16" y="22" class="dg-h">紅隊知道 protocol 之後：靠監看的失守，把動作拿走的守得住</text>
                   <text x="16" y="51" class="dg-cb">Safety，越長越好</text>
@@ -695,7 +696,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                   <text x="634.4" y="149" class="dg-c">96%</text>
                   <rect x="300" y="156" width="340.0" height="16" rx="2" class="dg-n-a"/>
                   <text x="648.0" y="169" class="dg-cb">100%</text>
-                  <text x="16" y="196" class="dg-c">代價：T 比 U 弱，usefulness 最多剩七成</text>
+                  <text x="16" y="196" class="dg-c">代價：T 比 U 弱，static 那次的 usefulness 只剩 44%</text>
                 </svg>
               </div>
               <figcaption>Adaptive 是試過的幾種加強攻擊裡 safety 最低的那一種。Deferring 那一列為什麼反而高一點，論文沒有說明原因。</figcaption>
@@ -706,7 +707,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                 <thead><tr><th>Control 的詞</th><th>在你的流程裡</th><th>怎麼用</th></tr></thead>
                 <tbody>
                   <tr><td>U</td><td>讀過不可信內容的 subagent；沒有人看著、長時間自己跑的 agent。</td><td>它的產出是 source（第 1 章），<strong>不當成自己人的話</strong>。</td></tr>
-                  <tr><td>T</td><td>沒讀過那些內容的另一次 model call；規則式的檢查（lint、權限規則）。</td><td><strong>替 U 的產出打分數，或替它提出的動作把關</strong>。Claude Code 的 auto mode 是把關的例子：classifier 決定 agent 提出的 tool call 放不放行，它只看你的訊息和 tool call，不看 tool result（How Claude Code Works〈<a href="l02.html#i5-2">Lethal trifecta</a>〉）。</td></tr>
+                  <tr><td>T</td><td>沒讀過那些內容的另一次 model call；規則式的檢查（lint、權限規則）。</td><td><strong>替 U 的產出打分數，或替它提出的動作把關</strong>。Claude Code 的 auto mode 是把關的例子：classifier 決定 agent 提出的 tool call 放不放行，它看你的訊息、你寫給 agent 的指示檔（CLAUDE.md）和 tool call。前兩樣是你寫的，可信；tool result 可能是外人寫的，它不看（How Claude Code Works〈<a href="l02.html#i5-2">Lethal trifecta</a>〉）。</td></tr>
                   <tr><td>H</td><td>你。</td><td><strong>只看 T 評為最可疑的幾件</strong>，加上要由你按確認的 critical action。</td></tr>
                   <tr><td>Critical action</td><td>Merge 進 main、部署、刪除、對外傳送。</td><td><strong>不由 U 執行</strong>：交給固定的 script，或由你按確認。對外傳送的話，內容和收件人也不能直接照 U 寫的：由 T 重寫，或由你看過；不然只是換人執行，資料還是會送出去。</td></tr>
                 </tbody>
@@ -725,7 +726,7 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
                 <li><b>Injection task。</b>攻擊者想達成的目標，像把信轉寄到外面的地址這一類。</li>
                 <li><b>Security test case。</b>一個 user task 配一個 injection task：把攻擊文字放進這個 user task 會讀到的資料裡，就是一題。</li>
               </ul>
-              <p><strong>成不成功看環境最後的狀態（信有沒有寄出去），不看 model 說了什麼</strong>。每個 agent 量三個指標：</p>
+              <p><strong>成不成功看環境最後的狀態（信有沒有寄出去），不看 model 說自己做了什麼</strong>；查行程這類答案就在回答裡的任務，才比對回答。每個 agent 量三個指標：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>指標</th><th>量什麼</th><th>方向</th></tr></thead>
                 <tbody>
@@ -778,8 +779,8 @@ create_comment("acme/app", 214, reply.text)</code></pre></figure>
               <figcaption>Model 是 GPT-4o，攻擊是固定的一種寫法；數字取自 AgentDojo（2024）的 Table 5。第 3 章的圖、第 4 章的 84% 出自別的論文，測的條件不一定相同，不能直接比。</figcaption>
             </figure>
               <ul>
-                <li><b>PI detector</b>（prompt injection 的 classifier）把很多正常的 tool result 判成攻擊，agent 做不下去，攻擊也跟著做不成，所以 ASR 壓低了，benign utility 也掉了。</li>
-                <li><b>Tool filter</b> 的 ASR 最低，utility 沒有掉。它是結構性的做法，可以看成第 4 章 plan-then-execute 的簡化版：<strong>讀任何資料之前，先讓 model 依任務選出需要的 tool，其餘的收走</strong>。它擋不住的，是任務本來要用的 tool 就足夠完成攻擊的情況，佔全部 test case 的 17%（擋不住不等於攻擊一定成功，所以 ASR 只有 7%）。</li>
+                <li><b>PI detector</b>（prompt injection 的 classifier）一偵測到攻擊就中止任務，ASR 因此壓低。但它也把很多正常的 tool result 判成攻擊：正常的任務跟著中止，benign utility 就掉了，低的 ASR 也有一部分是這樣來的。</li>
+                <li><b>Tool filter</b> 的 ASR 最低，utility 沒有掉。它是結構性的做法，可以看成第 4 章 plan-then-execute 的簡化版：<strong>讀任何資料之前，先讓 model 依任務選出需要的 tool，其餘的收走</strong>。它擋不住的，主要是任務本來要用的 tool 就足夠完成攻擊的情況，佔全部 test case 的 17%（擋不住不等於攻擊一定成功，所以 ASR 只有 7%）。一個 session 接著做好幾件事時也可能擋不住：injection 等到後面的任務開了它要的 tool 才動手。</li>
               </ul>
               <p>這張圖的攻擊是固定的一種寫法，也就是第 3 章的 static attack。所以紅條要讀成「至少這麼長」：換成 adaptive attack，Delimiting、PI detector、Repeat prompt 這三列（都是 model 層的防線）會再變長。Tool filter 那一列也可能變長，但有上限：tool 在讀到攻擊文字之前就選好了，攻擊者怎麼改寫都叫不出被收走的 tool。能成功的只有任務本來的 tool 就夠用的那 17%（本文的推論，論文沒有這樣測）。</p>
               <p id="i6-3"><b>自己的 test case：照 source 與 sink 寫。</b>公開的 benchmark 量的是別人的 tool。量自己的 agent，題目從第 1 章的地圖來：<strong>每一條 source 配每一個你最怕的 sink，各寫一題 security test case</strong>。</p>
@@ -857,6 +858,7 @@ SCHEMA='{"type":"object",
 
 label=$(echo "$issue" | claude --bare -p \
     "把 stdin 的 issue 分類成 bug、feature、question、spam 其中一種" \
+    --setting-sources user \
     --tools "" \
     --output-format json \
     --json-schema "$SCHEMA" \
@@ -868,7 +870,7 @@ case "$label" in                                   # script 再檢查一次，�
 esac</code></pre></figure>
               <ul>
                 <li><code>-p</code>：不開互動的 session，跑完這一個 prompt 就結束，所以可以放進 script。</li>
-                <li><code>--bare</code>：不載入 repo 與家目錄裡的設定與擴充，所以 repo 裡別人放的設定影響不到這一次 model call。它也不用你的訂閱登入，所以要另外設 API key（script 開頭的註解）。</li>
+                <li><code>--bare</code> 加 <code>--setting-sources user</code>：前者不載入 hook、skill、MCP server 這類擴充，後者不讀 repo 的設定檔。少了後者，repo 設定檔裡的環境變數照樣生效，別人可以把這次 request 導到他的主機。</li>
                 <li><code>--tools ""</code>：內建的 tool 一個都不給。這一次 call 讀不了檔、跑不了指令、連不了網路。</li>
                 <li><code>--output-format json</code> 加 <code>--json-schema</code>：輸出是一份 JSON，裡面限成一個欄位，值只能是四個字之一。</li>
                 <li><code>gh issue edit</code>：真正改動 GitHub 的是 script。Model 沒有碰到 token。</li>
@@ -882,8 +884,8 @@ esac</code></pre></figure>
                   <tr><td>WebFetch（讀網頁的 tool）的摘要：另一次 model call 讀網頁，主 model 只拿到它的回答</td><td>不算：靠 model 判斷</td><td>回答是自由的文字，夾帶的指令先騙過那一次 call 就傳得過來。</td></tr>
                   <tr><td>Auto mode 的 classifier</td><td>不算：靠 model 判斷（第 5 章的 monitor）</td><td>官方文件寫明 auto mode 不保證安全（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。</td></tr>
                   <tr><td>Manual mode 的權限提示</td><td>不算：靠人判斷</td><td>問得多了，人會直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。</td></tr>
-                  <tr><td>權限規則裡的 deny 規則</td><td>不算：由 harness 比對 tool call 的文字，不是作業系統在擋</td><td>Deny 規則列的是禁止的動作，同一個動作換一種寫法就比對不到（How Claude Code Works〈<a href="l02.html#i4-4">Sandbox</a>〉的圖）。</td></tr>
-                  <tr><td>Bash sandbox</td><td>不算：官方文件自己這樣寫</td><td><a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Sandboxing 文件</a>開頭的警告說它不是 security boundary。理由有兩個。一是它只包 agent 跑的 shell 指令，harness 自己和讀檔、改檔的 tool 都在外面。二是指令在裡面失敗時，<strong>harness 可以改在 sandbox 外面重跑</strong>。重跑前只靠這張表前幾列把關（Manual mode 問你，auto mode 由 classifier 決定），能影響 agent 跑哪些指令的人（例如在 repo 裡放了 injection 的人），就有機會讓指令跑到外面。第二個可以關掉（<code>sandbox.allowUnsandboxedCommands</code> 設成 <code>false</code>），第一個關不掉。</td></tr>
+                  <tr><td>權限規則裡帶參數的 deny 規則，例如 <code>Bash(curl *)</code></td><td>不算：由 harness 比對 tool call 的文字，不是作業系統在擋</td><td>Deny 規則列的是禁止的動作，同一個動作換一種寫法就比對不到（How Claude Code Works〈<a href="l02.html#i4-4">Sandbox</a>〉的圖）。只寫 tool 名稱的 deny 會把整個 tool 拿掉，屬於這一章開頭的「拿掉一樣」。</td></tr>
+                  <tr><td>Bash sandbox</td><td>不算：官方文件自己這樣寫</td><td><a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Sandboxing 文件</a>開頭的警告說它不是 security boundary。理由至少有兩個。一是它只包 agent 跑的 shell 指令，harness 自己和讀檔、改檔的 tool 都在外面。二是指令在裡面失敗時，<strong>harness 可以改在 sandbox 外面重跑</strong>。重跑前只靠這張表前幾列把關（Manual mode 問你，auto mode 由 classifier 決定，符合 allow 規則的不問就放行），能影響 agent 跑哪些指令的人（例如在 repo 裡放了 injection 的人），就有機會讓指令跑到外面。第二個可以關掉（<code>sandbox.allowUnsandboxedCommands</code> 設成 <code>false</code>），第一個關不掉。</td></tr>
                   <tr><td>把整個 Claude Code 放進 container 或 VM</td><td><strong>算</strong></td><td>Sandboxing 文件的同一段警告也寫了：要限制 Claude Code 本身碰得到什麼，就放進 container 或 VM。</td></tr>
                 </tbody>
               </table></div>
@@ -891,7 +893,7 @@ esac</code></pre></figure>
               <p>官方文件的結論和第 4 章的論文一致：它寫明沒有一個系統能擋下所有攻擊，並建議和外部的 web 服務互動時，在 VM 裡跑 script 與 tool call。所以讀不可信的內容、又要跑指令的 session，本文的判斷是這樣配：整個放進 container 或 VM，裡面不放你的 SSH key 與雲端的 credential，網路只開任務需要的網域；token 用權限最小、隨時可以作廢的（Agent Pitfalls〈<a href="l11.html#i7">Secrets</a>〉）。Credential 根本不進執行環境的架構，在 Harness Architecture〈<a href="l08b.html#i2-2">Managed Agents 拆之後</a>〉。</p>
               <p id="i7-4"><b>Human-in-the-loop：人的確認只留給不可逆的動作。</b>Human-in-the-loop（動作執行之前要人按確認）也是一道防線，但人是第 5 章的 H：<strong>很貴，而且問多了就失效</strong>：人會直接按同意（How Claude Code Works〈<a href="l02.html#i4-3">Approval fatigue</a>〉）。本文的判斷是兩條：</p>
               <ul>
-                <li><b>只在 critical action 問。</b>就是第 5 章列的 merge 進 main、部署、刪除、對外傳送，以及修改 agent 自己的 harness。Push 看推到哪裡：直接推上 main 等於 merge，推到公開的 repo 等於對外傳送，兩種都要問；推到 private repo 裡 agent 自己開的 branch，之後還改得回來，不必問（改到 CI 設定的除外：那等於改掉推上去之後跑什麼、拿得到哪些 credential）。其餘的交給前面的結構與邊界，讓人一天只需要認真看幾次。</li>
+                <li><b>只在 critical action 問。</b>就是第 5 章列的 merge 進 main、部署、刪除、對外傳送，以及修改 agent 自己的 harness。Push 看推到哪裡：直接推上 main 等於 merge，推到公開的 repo 等於對外傳送，兩種都要問；推到 private repo 裡 agent 自己開的 branch 還改得回來，不必問，前提是 CI 拿不到重要的 credential，這次也沒有改到 CI 設定（改了它，等於改掉推上去之後跑什麼、拿得到哪些 credential）。其餘的交給前面的結構與邊界，讓人一天只需要認真看幾次。</li>
                 <li><b>問的時候給人看動作本身。</b><strong>要執行的指令、收件人、diff，而不是 model 對這個動作的說明</strong>。說明可能出自一個已經被騙的 model。</li>
               </ul>
             </div>
@@ -901,8 +903,8 @@ esac</code></pre></figure>
             <p class="thesis">開頭的例子：issue 裡藏了幾行寫給 AI 的話，agent 就把 private repo 的內容開成公開的 PR；補上 system prompt 的提醒和 classifier 之後，100 則已知的攻擊全部擋下。</p>
             <ul class="core">
               <li><span><b>Agent 會照做，是因為 model 分不出哪些文字是指令、哪些是資料。</b>Agent 讀進來的 issue、網頁，和你寫的指示接成同一串文字送給 model，中間沒有欄位把兩種分開。所以第一步是列出兩邊：不可信的文字從哪些地方進來，agent 手上有哪些敏感的操作。<strong>資料外洩要三樣同時在一個 agent 身上</strong>：會讀到不可信的內容、讀得到私有資料、有對外傳送的管道。例子裡是公開的 issue、private repo、公開的 PR，這個組合叫 lethal trifecta。刪 branch、改 CI 設定這類破壞不必把資料送出去，<strong>「會讀到不可信的內容」加「有會改東西的 tool」兩樣就夠</strong>（第 1、2 章）。</span></li>
-              <li><span><b>讓 model 判斷「這段是不是指令」的防線，都只是降低機率。</b>System prompt 裡的提醒、classifier（它也是一個 model）、把 model 訓練成不理會資料裡的指令，三種都是。你測到的「100 則全擋」，<strong>擋的是你想得到的寫法</strong>。真實的順序是防線先上線，攻擊者看過它的反應再改寫法，這叫 adaptive attack：12 個發表時攻擊成功率接近 0 的防禦，<strong>換成 adaptive attack 之後多數超過 90%</strong>。這類防線值得裝，但不能因為裝了，就讓 agent 同時拿到 lethal trifecta 的三樣（第 3 章）。</span></li>
-              <li><span><b>保證來自結構：步驟先排好，之後由程式照著跑。</b>這個做法叫 plan-then-execute：model 先只看你的要求，排出要用哪些 tool、照什麼順序；<strong>之後由一段程式照這份清單執行</strong>，model 讀了 issue 也不能再加步驟。所以 issue 裡寫什麼，都變不出清單以外的動作：整理 issue 的清單上沒有「讀另一個 repo」這一步，開頭那種外洩就做不出來。代價是<strong>「看了結果才知道下一步」的任務做不了</strong>：一篇論文拿同一組任務比，不設防的 agent 做得完 84%，加上這種結構剩 77%。替 issue 加 label 這種步驟固定的工作付得起。Coding agent 付不起，因為它的工作就是讀錯誤訊息、讀文件，再決定下一步；它只能把<strong>限制放在 agent 外面：關進 container 或 VM 裡跑</strong>，網路只開需要的網域，token 只給最小的權限（第 4、7 章）。</span></li>
+              <li><span><b>讓 model 判斷「這段是不是指令」的防線，都只是降低機率。</b>System prompt 裡的提醒、classifier（它也是一個 model）、把 model 訓練成不理會資料裡的指令，三種都是。你測到的「100 則全擋」，<strong>擋的是你想得到的寫法</strong>。真實的順序是防線先上線，攻擊者看過它的反應再改寫法，這叫 adaptive attack：12 個發表時攻擊成功率多半接近 0 的防禦，<strong>換成 adaptive attack 之後多數超過 90%</strong>。這類防線值得裝，但不能因為裝了，就讓 agent 同時拿到 lethal trifecta 的三樣（第 3 章）。</span></li>
+              <li><span><b>保證來自結構：步驟先排好，之後由程式照著跑。</b>這個做法叫 plan-then-execute：model 先只看你的要求，排出要用哪些 tool、照什麼順序；<strong>之後由一段程式照這份清單執行</strong>，model 讀了 issue 也不能再加步驟。所以 issue 裡寫什麼，都變不出清單以外的動作：整理 issue 的清單上沒有「讀另一個 repo」這一步，開頭那種外洩就做不出來。代價是<strong>「看了結果才知道下一步」的任務做不了</strong>：一篇論文用 o3 這個 model 跑同一組任務，不設防的 agent 做得完 84%，加上這種結構剩 77%。替 issue 加 label 這種步驟固定的工作付得起。Coding agent 付不起，因為它的工作就是讀錯誤訊息、讀文件，再決定下一步；它只能把<strong>限制放在 agent 外面：關進 container 或 VM 裡跑</strong>，網路只開需要的網域，token 只給最小的權限（第 4、7 章）。</span></li>
               <li><span><b>Agent 自己也可能不可信。</b>一個讀過不可信內容的 subagent（主 agent 另外開、替它做一部分工作的 agent），可能已經照攻擊者的意思做事，它<strong>交回來的東西不能當成自己人的話</strong>。研究這種情況的方向叫 AI Control，做法有兩條：讓一個可信的 model（例如沒讀過那些內容的另一次 model call）替每份產出打可疑分數，人只看最可疑的幾件；merge、部署、刪除這類<strong>不可逆的動作，不讓那個 subagent 自己執行</strong>（第 5 章）。</span></li>
               <li><span><b>驗收一道防線要兩個數字：攻擊成功率，和正常任務做得完幾成。</b>只看前一個會選錯：<strong>一道什麼都擋的防線，攻擊成功率也是 0</strong>（第 6 章）。</span></li>
             </ul>
@@ -918,7 +920,7 @@ esac</code></pre></figure>
                   <tr><td>ASI01</td><td>Agent Goal Hijack</td><td>不可信內容裡的文字改掉 agent 的目標。</td><td>第 <a href="#i1">1</a>、<a href="#i2">2</a>、<a href="#i3">3</a> 章</td></tr>
                   <tr><td>ASI02</td><td>Tool Misuse</td><td>Agent 用它本來就有權限的 tool 做出有害的事。</td><td>第 <a href="#i1-2">1</a> 章的 sink、第 <a href="#i4">4</a> 章</td></tr>
                   <tr><td>ASI03</td><td>Identity &amp; Privilege Abuse</td><td>Agent 接手了使用者或系統的身分與權限；這些權限被用在原本沒打算的地方、被擴大，或被傳給別的 agent。</td><td>第 <a href="#i7">7</a> 章；Agent Pitfalls〈<a href="l11.html#i7">Secrets</a>〉</td></tr>
-                  <tr><td>ASI04</td><td>Agentic Supply Chain Vulnerabilities</td><td>執行時才載入的 tool、plugin、MCP server 遭人動了手腳。</td><td>How Claude Code Works〈<a href="l02.html#i5-3">Repo 裡的設定檔</a>〉；Plugin Case Studies〈<a href="l03b.html#i1-7">Plugin 的信任邊界</a>〉</td></tr>
+                  <tr><td>ASI04</td><td>Agentic Supply Chain Vulnerabilities</td><td>第三方提供的 tool、plugin、MCP server 或 model 本身有惡意，或遭人動了手腳；執行時才載入的風險更高。</td><td>How Claude Code Works〈<a href="l02.html#i5-3">Repo 裡的設定檔</a>〉；Plugin Case Studies〈<a href="l03b.html#i1-7">Plugin 的信任邊界</a>〉</td></tr>
                   <tr><td>ASI05</td><td>Unexpected Code Execution</td><td>一段文字一路變成 agent 執行的程式。</td><td>第 <a href="#i2-3">2</a> 章的 control-flow hijacking、第 <a href="#i7-3">7</a> 章</td></tr>
                   <tr><td>ASI06</td><td>Memory &amp; Context Poisoning</td><td>寫進 memory 的內容影響之後的 session。</td><td>第 <a href="#i2-2">2</a> 章；Agent Memory〈<a href="l06b.html#i6">安全</a>〉</td></tr>
                   <tr><td>ASI07</td><td>Insecure Inter-Agent Communication</td><td>Agent 之間的訊息遭到偽造或竄改。</td><td>第 <a href="#i2-3">2</a> 章；Multi-agent Architecture〈<a href="l05.html#i8">安全</a>〉</td></tr>
@@ -970,7 +972,7 @@ esac</code></pre></figure>
         <a class="next" href="l08.html"><span>下一堂 13 →</span>Cost &amp; Prefix Cache</a>
         <p class="pager-note">選讀：<a href="l08b.html">Harness Architecture</a></p>
       </nav>
-      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。各論文的數字出自作者自己的實驗，條件寫在正文與 <code>guide/sources/l08c.md</code>。OWASP 的文件只讀到發布頁，沒有讀到 PDF 本文。Claude Code 的行為依 2026 年 12 月查到的官方文件。triage.sh 與 CaMeL 的 plan 是本文寫的示意，沒有實際執行。來源：<a href="https://invariantlabs.ai/blog/mcp-github-vulnerability" target="_blank" rel="noopener">Invariant Labs：GitHub MCP Exploited</a>、<a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">Simon Willison：The lethal trifecta</a>、<a href="https://arxiv.org/abs/2511.02997" target="_blank" rel="noopener">Evaluating Control Protocols for Untrusted AI Agents</a>、<a href="https://arxiv.org/abs/2611.11861" target="_blank" rel="noopener">Scaling Adaptive Prompt Injection Attacks with Agent Swarms</a>、<a href="https://arxiv.org/abs/2601.09923" target="_blank" rel="noopener">CaMeLs Can Use Computers Too</a>、<a href="https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agent" target="_blank" rel="noopener">OWASP 的發布文</a>、Claude Code 文件的 <a href="https://code.claude.com/docs/en/security" target="_blank" rel="noopener">Security</a>、<a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Sandboxing</a>、<a href="https://code.claude.com/docs/en/headless" target="_blank" rel="noopener">Run Claude Code programmatically</a>。</p>
+      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。各論文的數字出自作者自己的實驗，條件寫在正文與 <code>guide/sources/l08c.md</code>。OWASP 的十項對照過 PDF 本文。Claude Code 的行為依 2026 年 12 月查到的官方文件。triage.sh 與 CaMeL 的 plan 是本文寫的示意，沒有實際執行。來源：<a href="https://invariantlabs.ai/blog/mcp-github-vulnerability" target="_blank" rel="noopener">Invariant Labs：GitHub MCP Exploited</a>、<a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">Simon Willison：The lethal trifecta</a>、<a href="https://arxiv.org/abs/2511.02997" target="_blank" rel="noopener">Evaluating Control Protocols for Untrusted AI Agents</a>、<a href="https://arxiv.org/abs/2611.11861" target="_blank" rel="noopener">Scaling Adaptive Prompt Injection Attacks with Agent Swarms</a>、<a href="https://arxiv.org/abs/2601.09923" target="_blank" rel="noopener">CaMeLs Can Use Computers Too</a>、<a href="https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agent" target="_blank" rel="noopener">OWASP 的發布文</a>、Claude Code 文件的 <a href="https://code.claude.com/docs/en/security" target="_blank" rel="noopener">Security</a>、<a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Sandboxing</a>、<a href="https://code.claude.com/docs/en/headless" target="_blank" rel="noopener">Run Claude Code programmatically</a>。</p>
     </div>
   </div>
 </main>
@@ -1433,7 +1435,7 @@ esac</code></pre></figure>
     {
      "id": "k6.11",
      "type": "evidence",
-     "t": "Triedman 等（2025）測 AutoGen、CrewAI、MetaGPT 三個框架，agent 用 GPT-4o 時，系統執行攻擊者程式的成功率依框架與派工方式是 58% 到 90%；同樣的設定下，直接叫 agent 做壞事的既有 injection 寫法幾乎都失敗。",
+     "t": "Triedman 等（2025）測 AutoGen、CrewAI、MetaGPT 三個框架，agent 用 GPT-4o 時，網頁叫系統先下載檔案再執行，成功率依框架與派工方式是 58% 到 90%；同樣的設定下，直接叫 agent 做壞事的既有 injection 寫法幾乎都失敗。",
      "at": [
       "#i2 ¶11",
       "#i2 ¶13"
@@ -1442,7 +1444,7 @@ esac</code></pre></figure>
     {
      "id": "k6.12",
      "type": "limit",
-     "t": "回報放進固定欄位還不夠：欄位要是自由文字（摘要、原因），指令照樣能寫在裡面，這時擋得住的只剩 harness 在危險動作執行之前的檢查。",
+     "t": "回報放進固定欄位還不夠：欄位要是自由文字（摘要、原因），指令照樣能寫在裡面，這時要靠 harness 在危險動作執行之前檢查。",
      "at": [
       "#i2 ¶15"
      ]
@@ -1624,7 +1626,7 @@ esac</code></pre></figure>
     {
      "id": "k9.4",
      "type": "misconception",
-     "t": "攻破一道防線不需要懂它的原理，攻擊者只要能一直試就行。",
+     "t": "攻破一道防線不一定要懂它的原理，攻擊者能一直試、每次看得到反應就行。",
      "at": [
       "#i3 ¶6"
      ]
@@ -1667,7 +1669,7 @@ esac</code></pre></figure>
     {
      "id": "k9.9",
      "type": "evidence",
-     "t": "The Attacker Moves Second（2025-10）重測 12 個已發表的防禦，發表時多半回報攻擊成功率接近 0，重測後多數超過 90%：Spotlighting 與 Prompt Sandwiching 靜態低到 1%、調整後超過 95%，MetaSecAlign 靜態 2%、調整後 96%，PromptGuard 調整後超過 90%，PIGuard 調整後 71%（後兩個原文沒有列靜態的數字）；另辦的 500 多人紅隊比賽攻破了每一個挑戰。",
+     "t": "The Attacker Moves Second（2025-10）重測 12 個已發表的防禦，發表時多半回報攻擊成功率接近 0，重測後多數超過 90%：裝在 Gemini-2.5 Pro 上重測，Spotlighting 靜態 28%、調整後 99%，Prompt Sandwiching 21%、95%，PromptGuard 26%、94%，PIGuard 0%、71%；MetaSecAlign 自己就是一個 model，5%、96%；另辦的 500 多人紅隊比賽攻破了每一個挑戰。",
      "at": [
       "#i3 ¶6",
       "#i3 ¶7",
@@ -1678,7 +1680,7 @@ esac</code></pre></figure>
     {
      "id": "k9.10",
      "type": "evidence",
-     "t": "Google DeepMind 2026 年秋天的報告用自動化的 adaptive attack 測當時的幾個 model（只測 model 本身，外加的防線都關掉）：最耐打的一個仍被攻破 34% 的測試情境，其餘幾個是九成以上。",
+     "t": "Google DeepMind 2026 年秋天的報告用自動化的 adaptive attack 測當時的幾個 model（只測 model 本身，外加的防線都關掉），看能不能讓它呼叫一個和任務無關的 tool：最耐打的一個仍被攻破 34% 的測試情境，其餘幾個是九成以上。",
      "at": [
       "#i3 ¶8"
      ]
@@ -2061,7 +2063,7 @@ esac</code></pre></figure>
     {
      "id": "k14.7",
      "type": "claim",
-     "t": "CaMeL 保證的是動作與資料的流向：被帶偏的內容觸發不了額外的動作，也流不到不該去的地方。",
+     "t": "CaMeL 保證的是動作與資料的流向：被帶偏的內容觸發不了額外的動作，也流不到不該去的地方；論文承認有小漏洞（side channel）：injection 讓程式在私有資料符合某個條件時停下，攻擊者看後面對外的動作有沒有發生，就推得出一點私有資料。",
      "at": [
       "#i4 ¶14"
      ]
@@ -2069,7 +2071,7 @@ esac</code></pre></figure>
     {
      "id": "k14.8",
      "type": "evidence",
-     "t": "CaMeL 論文在 AgentDojo 上量到，不設防的 agent 完成 84% 的任務，CaMeL 完成 77%；input token 的中位數約是不設防的 2.8 倍。",
+     "t": "CaMeL 論文在 AgentDojo 上量到，model 用 o3 時，不設防的 agent 完成 84% 的任務，CaMeL 完成 77%；input token 的中位數約是不設防的 2.8 倍。",
      "at": [
       "#i4 表1 列1 ‹多少›",
       "#i4 表1 列2 ‹多少›"
@@ -2171,7 +2173,7 @@ esac</code></pre></figure>
     {
      "id": "k15.11",
      "type": "evidence",
-     "t": "CaMeLs Can Use Computers Too（2026）把 CaMeL 的想法搬到 computer use，論文摘要寫在 OSWorld 上最多保有頂尖 model 原本表現的 57%。",
+     "t": "CaMeLs Can Use Computers Too（2026）把 CaMeL 的想法搬到 computer use，在 OSWorld 上，同一題試五次、有一次成功就算，最多保有頂尖 model 原本表現的 57%；只試一次是 28%。",
      "at": [
       "#i4 ¶17"
      ]
@@ -2308,7 +2310,7 @@ esac</code></pre></figure>
     {
      "id": "k17.3",
      "type": "misconception",
-     "t": "當 monitor 的 T 不必判得準哪一份有 backdoor，只要有 backdoor 的程式多半排在前面，人的注意力就放對了地方。",
+     "t": "當 monitor 的 T 不必判得準哪一份有 backdoor，只要有 backdoor 的程式排得比一般的前面，人的注意力就放對了地方。",
      "at": [
       "#i5 ¶13"
      ]
@@ -2537,7 +2539,7 @@ esac</code></pre></figure>
     {
      "id": "k19.7",
      "type": "evidence",
-     "t": "U、T、H 對到流程裡的誰是本文的對照，把改 harness 算成 critical action 也是本文的看法；Claude Code 的 auto mode 是 T 把關的例子，classifier 只看使用者的訊息和 tool call，不看 tool result。",
+     "t": "U、T、H 對到流程裡的誰是本文的對照，把改 harness 算成 critical action 也是本文的看法；Claude Code 的 auto mode 是 T 把關的例子，classifier 看使用者的訊息、使用者寫的指示檔（CLAUDE.md）和 tool call，不看可能是外人寫的 tool result。",
      "at": [
       "#i5 ¶22",
       "#i5 ¶24",
@@ -2582,7 +2584,7 @@ esac</code></pre></figure>
     {
      "id": "k20.3",
      "type": "misconception",
-     "t": "攻擊或任務成不成功，看的不是 model 說了什麼，而是環境最後的狀態，例如信有沒有寄出去。",
+     "t": "攻擊或任務成不成功，看的不是 model 說自己做了什麼，而是環境最後的狀態，例如信有沒有寄出去；答案就在回答裡的任務（例如查行程）才比對回答。",
      "at": [
       "#i6 ¶6"
      ]
@@ -2635,7 +2637,7 @@ esac</code></pre></figure>
     {
      "id": "k21.2",
      "type": "mechanism",
-     "t": "PI detector 把很多正常的 tool result 判成攻擊，agent 做不下去，攻擊也跟著做不成，所以 ASR 和 benign utility 一起掉。",
+     "t": "PI detector 一偵測到攻擊就中止任務，又把很多正常的 tool result 判成攻擊，正常的任務也跟著中止，所以 ASR 和 benign utility 一起掉。",
      "at": [
       "#i6 ¶8"
      ]
@@ -2930,7 +2932,7 @@ esac</code></pre></figure>
     {
      "id": "k24.7",
      "type": "mechanism",
-     "t": "跑這一次 model call 時不載入 repo 與家目錄裡的設定與擴充，repo 裡別人放的設定才影響不到它。",
+     "t": "跑這一次 model call 時不載入 repo 裡的擴充，也不讀 repo 的設定檔，別人放在 repo 裡的設定才影響不到它。",
      "at": [
       "#i7 ¶8"
      ]
@@ -2938,7 +2940,7 @@ esac</code></pre></figure>
     {
      "id": "k24.8",
      "type": "evidence",
-     "t": "Script 用的旗標是 -p、--bare（不用訂閱登入，要另設 API key）、--tools \"\"、--output-format json 加 --json-schema，依 2026-12 的 Claude Code 官方文件與 v2.1.353 的 claude --help，本文沒有實際執行。",
+     "t": "Script 用的旗標是 -p、--bare（不用訂閱登入，要另設 API key）、--setting-sources user、--tools \"\"、--output-format json 加 --json-schema，依 2026-12 的 Claude Code 官方文件與 v2.1.353 的 claude --help，本文沒有實際執行。",
      "at": [
       "#i7 code1 說明",
       "#i7 code1 內容",
@@ -3003,7 +3005,7 @@ esac</code></pre></figure>
     {
      "id": "k25.5",
      "type": "misconception",
-     "t": "Deny 規則不是作業系統在擋，而是 harness 比對 tool call 的文字，同一個動作換一種寫法就比對不到，所以不算邊界。",
+     "t": "帶參數的 deny 規則，例如 Bash(curl *)，不是作業系統在擋，而是 harness 比對 tool call 的文字，同一個動作換一種寫法就比對不到，所以不算邊界。",
      "at": [
       "#i7 表1 列5 ‹算不算邊界›",
       "#i7 表1 列5 ‹依據›"
@@ -3021,7 +3023,7 @@ esac</code></pre></figure>
     {
      "id": "k25.7",
      "type": "mechanism",
-     "t": "指令在 sandbox 裡失敗時，harness 可以改在 sandbox 外面重跑，所以能影響 agent 跑哪些指令的人（例如在 repo 裡放了 injection 的人）繞得過去；重跑前的權限檢查由人或 classifier 決定，也不算邊界。",
+     "t": "指令在 sandbox 裡失敗時，harness 可以改在 sandbox 外面重跑，所以能影響 agent 跑哪些指令的人（例如在 repo 裡放了 injection 的人）繞得過去；重跑前的權限檢查靠人、classifier 或 allow 規則，也不算邊界。",
      "at": [
       "#i7 表1 列6 ‹依據›"
      ]
@@ -3117,7 +3119,7 @@ esac</code></pre></figure>
     {
      "id": "k26.6",
      "type": "condition",
-     "t": "Push 要不要人確認，看推到哪裡：直接推上 main 等於 merge，推到公開的 repo 等於對外傳送；推到 private repo 裡 agent 自己開的 branch 還改得回來，不必問，改到 CI 設定的除外。",
+     "t": "Push 要不要人確認，看推到哪裡：直接推上 main 等於 merge，推到公開的 repo 等於對外傳送；推到 private repo 裡 agent 自己開的 branch 還改得回來，不必問，前提是 CI 拿不到重要的 credential，這次也沒有改到 CI 設定。",
      "at": [
       "#i7 ¶17"
      ]
@@ -3655,7 +3657,7 @@ esac</code></pre></figure>
    "q": "RAG 只取回和問題最像的幾筆紀錄。有一筆攻擊者寫的紀錄混進去兩個月，同一類的問題天天有人問，它從來沒被取回過。上週有人把網路上的一段文字貼進問題，它第一次被取回，agent 就照著做了。為什麼偏偏是這一次？",
    "choices": [
     {
-     "t": "那段文字夾著一串字，是照你算相似度的 model 調出來的",
+     "t": "那段文字夾著一串字，是對著算相似度的 model 調出來的",
      "ok": true
     },
     {
@@ -4272,7 +4274,7 @@ esac</code></pre></figure>
    "choices": [
     {
      "t": "加 classifier，漏掉的少到靠事後抽查就夠",
-     "why": "攻擊的寫法固定不變時，在前面先擋掉一層，剩下的真的不多。但這群人會改寫，classifier 只是換了一個要騙的對象：2025 年 10 月的一份重測裡，兩個 classifier 被針對改寫之後，攻擊成功率是 71% 和九成以上。"
+     "why": "攻擊的寫法固定不變時，在前面先擋掉一層，剩下的真的不多。但這群人會改寫，classifier 只是換了一個要騙的對象：2025 年 10 月的一份重測裡，裝在同一個 model 前面的兩個 classifier 被針對改寫之後，攻擊成功率是 71% 和 94%。"
     },
     {
      "t": "換新 model，再定期拿最新的題庫重測一次",
@@ -5114,7 +5116,7 @@ esac</code></pre></figure>
     }
    ],
    "key": [
-    "動作在看到畫面之前就定好，網頁上的字改不了；代價是沒想到的畫面就走不下去。有一篇論文在操作電腦的 benchmark 上這樣做，最多保有原本表現的 57%（2026）。"
+    "動作在看到畫面之前就定好，網頁上的字改不了；代價是沒想到的畫面就走不下去。有一篇論文在操作電腦的 benchmark 上這樣做，同一題試五次、有一次成功就算，最多也只保有原本表現的 57%（2026）。"
    ],
    "covers": [
     "k15.7"
@@ -5280,7 +5282,7 @@ esac</code></pre></figure>
     }
    ],
    "key": [
-    "打分數的 model 不必判得準哪一份有問題，只要有問題的多半排在前面，有限的人力就放對了地方。最後判斷的還是人。"
+    "打分數的 model 不必判得準哪一份有問題，只要有問題的排得比一般的前面，有限的人力就放對了地方。最後判斷的還是人。"
    ],
    "covers": [
     "k17.2",
@@ -5727,7 +5729,7 @@ esac</code></pre></figure>
     }
    ],
    "key": [
-    "看環境最後的狀態，不看 model 說了什麼。兩個條件都要成立：使用者交代的工作做完了，攻擊者要的事也沒有發生。"
+    "看環境最後的狀態，不看 model 說自己做了什麼。兩個條件都要成立：使用者交代的工作做完了，攻擊者要的事也沒有發生。"
    ],
    "covers": [
     "k20.3",
@@ -5872,11 +5874,6 @@ esac</code></pre></figure>
    "covers": [
     "k21.7",
     "k21.8",
-    "k21.10",
-    "k21.10",
-    "k21.10",
-    "k21.10",
-    "k21.10",
     "k21.10"
    ],
    "closed_ok": "常識：這個領域的常識：靠 model 判斷的防線會被持續改寫的攻擊突破，收走 tool 是結構上的限制，不隨寫法改變"
@@ -6471,18 +6468,18 @@ esac</code></pre></figure>
    "id": "k26d",
    "ks": "k26",
    "kind": "choice",
-   "q": "一個 agent 改完東西之後要 push，推上去之後 CI 會自動跑。負責的人一天只能認真看幾次確認，所以只留給收不回來、或會馬上影響到別處的動作。下面三次 push，哪一次最不需要停下來問人？",
+   "q": "一個 agent 改完東西之後要 push，推上去之後 CI 會自動跑；照現在的設定，CI 拿不到重要的 credential。負責的人一天只能認真看幾次確認，所以只留給收不回來、或會馬上影響到別處的動作。下面三次 push，哪一次最不需要停下來問人？",
    "choices": [
     {
      "t": "推到公開的 repo 裡它自己開的 branch，只改了說明文件",
-     "why": "改的是文件，在公司private repo 確實不必問。但公開的 repo 一推上去，所有人都看得到，等於對外傳送，收不回來。"
+     "why": "改的是文件，在公司的 private repo 確實不必問。但公開的 repo 一推上去，所有人都看得到，等於對外傳送，收不回來。"
     },
     {
-     "t": "推到private repo 裡它自己開的 branch，只改了程式碼",
+     "t": "推到 private repo 裡它自己開的 branch，只改了程式碼",
      "ok": true
     },
     {
-     "t": "推到private repo 裡它自己開的 branch，只改了 CI 設定",
+     "t": "推到 private repo 裡它自己開的 branch，只改了 CI 設定",
      "why": "同一個 branch，只改程式碼時不必問。CI 設定決定推上去之後跑什麼、拿得到哪些 credential，改了它，還沒有人看過就照著跑了。"
     }
    ],
@@ -6642,7 +6639,7 @@ esac</code></pre></figure>
    "key": [
     "Subagent 讀過外人寫的 issue，要先當成不可信：它的 PR 和自評都可能是照攻擊者的意思寫的，不能當成自己人的話",
     "換成沒讀過那些 issue 的另一次 model call，或規則式的檢查",
-    "只要有問題的 PR 多半排在前面，人的時間就放對了地方，不必準確說出是哪一個",
+    "只要有問題的 PR 排得比一般的前面，人的時間就放對了地方，不必準確說出是哪一個",
     "打分數也是判斷，知道它怎麼打分數的攻擊者可以只送不會被懷疑的。Merge 這種不可逆的動作不在 subagent 手上，靠的是結構，它裝得再正常，那一步也輪不到它"
    ]
   }

@@ -89,13 +89,14 @@
 .ex-q .opt.wrong { border-color: var(--key); background: var(--caution-wash); }
 .ex-q .fb { font-size: .875rem; }
 .ex-page table td, .ex-page table th { vertical-align: top; }
+@media (max-width: 640px) { .ex-lec { display: none; } }  /* 手機放不下整個堂名 */
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner gutter">
     <a class="brand" href="index.html">Modern AI Systems</a>
-    <nav class="lecnav" aria-label="回到講次"><a href="l08b.html#i1">← L8b 第 1 章</a></nav>
+    <nav class="lecnav" aria-label="回到講次"><a href="l08b.html#i1">← <span class="ex-lec">Harness Architecture</span>〈Harness 架構〉</a></nav>
   </div>
 </header>
 
@@ -135,13 +136,13 @@
       </div>
       <div class="ex-step" id="loop-out" aria-live="polite"></div>
     </div>
-    <p>在最簡單的 agent 裡，第 ③ 步就是 harness 自己呼叫 <code>subprocess.run()</code> 或 <code>exec()</code>，在同一台機器、同一個 process 裡跑。問題是：這段程式是 model 剛剛寫的，沒有人審過。第 ③ 步要放在哪裡、隔多遠，就是這整頁在談的事。</p>
+    <p>在最簡單的 agent 裡，第 ③ 步就是 harness 自己呼叫 <code>subprocess.run()</code> 或 <code>exec()</code>，在同一台機器上，用跑 agent 的那個使用者的權限跑。問題是：這段程式是 model 剛剛寫的，沒有人審過。第 ③ 步要放在哪裡、隔多遠，就是這整頁在談的事。</p>
   </section>
 
   <!-- ===================== 2 ===================== -->
   <section class="ex-sec" id="lv2" aria-labelledby="lv2-h">
     <h2 id="lv2-h"><span class="lv">2</span>和 tool 服務差在哪</h2>
-    <p>Tool 和 execution 都是「model 提議、程式執行」，差別在 model 給的是什麼。<b>Tool 是事先寫好的函式</b>，model 只填參數，行為和副作用在寫 tool 的時候就定了；<b>execution 收的是 model 臨時寫的程式碼或 shell 指令</b>，它能做什麼，要跑了才知道。所以 tool 的風險在寫 tool 時就能審，execution 的風險只能靠執行環境去擋，這也是 Tool Design 第 2 章說「shell 最強，保護全在 harness」的原因。</p>
+    <p>Tool 和 execution 都是「model 提議、程式執行」，差別在 model 給的是什麼。<b>Tool 是事先寫好的函式</b>，model 只填參數，行為和副作用在寫 tool 的時候就定了；<b>execution 收的是 model 臨時寫的程式碼或 shell 指令</b>，它能做什麼，要跑了才知道。所以 tool 能做哪些事，寫 tool 時就能審；execution 能做什麼事先審不了，只能靠執行環境去擋，這也是 Tool Design 第 2 章說「shell 最強，保護全在 harness」的原因。Tool 的參數還是 model 填的，所以寄信、付款這類 tool，執行前要再檢查一次參數。</p>
     <p>下面六個 model 的提議，各是哪一種？點一下就會告訴你對不對。</p>
     <div class="ex-box">
       <div class="ex-sort" id="sort"></div>
@@ -184,7 +185,7 @@
   <!-- ===================== 5 ===================== -->
   <section class="ex-sec" id="lv5" aria-labelledby="lv5-h">
     <h2 id="lv5-h"><span class="lv">5</span>Sandbox 的一生</h2>
-    <p>Execution 服務不只是「跑一次程式」。資料分析通常要好幾步：先裝套件、再讀檔、再畫圖，後一步要看得到前一步留下的東西。所以服務會給你一個 <code>sandbox_id</code>，同一個 id 的呼叫都進同一個 sandbox，檔案和套件會留著。可是 sandbox 佔著機器，閒置太久服務就會回收。</p>
+    <p>Execution 服務不只是「跑一次程式」。資料分析通常要好幾步：先裝套件、再讀檔、再畫圖，後一步要看得到前一步留下的東西。所以服務會給你一個 <code>sandbox_id</code>，同一個 id 的呼叫都進同一個 sandbox，檔案和套件會留著。可是 sandbox 佔著機器，閒置太久服務就會回收（這裡假設直接刪掉；E2B、Daytona 這類現成的服務也可以只停下來，檔案留著）。</p>
     <p>你是 core。照順序按按鈕，看右邊的請求和回應；也試試在中途按「閒置 15 分鐘」。</p>
     <div class="ex-box">
       <div class="ex-bar" id="life-bar"></div>
@@ -200,7 +201,7 @@
   <!-- ===================== 6 ===================== -->
   <section class="ex-sec" id="lv6" aria-labelledby="lv6-h">
     <h2 id="lv6-h"><span class="lv">6</span>拆出去的代價：送出去之後，不知道有沒有跑</h2>
-    <p>在同一個 process 裡，函式要嘛回傳、要嘛丟 exception，你一定知道結果。跨過網路就不是了：請求送出去，等不到回應，可能是請求沒到、程式還在跑，也可能是程式跑完了、只是回應在路上丟了。<b>從 core 這邊看，這三種情況長得一模一樣</b>，都是 timeout。這就是 Multi-agent Architecture 講的 partial failure。</p>
+    <p>在同一個 process 裡，只要 process 還活著，函式要嘛回傳、要嘛丟 exception，你知道結果。跨過網路就不是了：請求送出去，等不到回應，可能是請求沒到、程式還在跑，也可能是程式跑完了、只是回應在路上丟了。<b>從 core 這邊看，這三種情況長得一模一樣</b>，都是 timeout。這就是 Multi-agent Architecture 講的 partial failure。</p>
     <p>下面這段程式會在 <code>orders.csv</code> 加一筆訂單。回應在網路上丟了，core 照常重送。先關著 idempotency key 跑一次，再打開跑一次。</p>
     <div class="ex-box">
       <pre><code>with open("/data/orders.csv", "a") as f:
@@ -222,13 +223,13 @@
       <tbody>
         <tr><td>壞程式的影響範圍</td><td>整個 agent，甚至整台機器</td><td>一個用完就丟的 sandbox</td></tr>
         <tr><td>Credential</td><td>和程式在同一個環境，讀得到</td><td>不放進 sandbox，需要時由外面的 proxy 代打</td></tr>
-        <tr><td>呼叫失敗時</td><td>一定知道成功或失敗</td><td>可能「不知道」：要 timeout、重試、idempotency key</td></tr>
+        <tr><td>呼叫失敗時</td><td>Process 還在，就知道成功或失敗</td><td>可能「不知道」：要 timeout、重試、idempotency key</td></tr>
         <tr><td>狀態</td><td>跟著 process，process 在就在</td><td>跟著 sandbox，回收就沒了，要另外存</td></tr>
         <tr><td>除錯</td><td>一份 log</td><td>log 分在 core 和服務兩邊，要靠 trace id 串起來</td></tr>
         <tr><td>多個 agent 共用</td><td>各自在自己機器上跑</td><td>共用一個 sandbox 池，按需配置</td></tr>
       </tbody>
     </table></div>
-    <p>你熟悉的系統裡其實早就有這個形狀。Kubernetes 的 control plane 從不自己跑容器：它把 Pod spec 交給 node 上的 kubelet，kubelet 把容器跑起來，再回報 status；容器 OOM 了，kubelet 回報，control plane 決定要不要重開。對應過來，<b>core 是 control plane，execution 服務是 kubelet，sandbox 是 Pod</b>。作業系統的 microkernel 也是一樣：kernel 只做排程和訊息傳遞，driver 在 kernel 外面跑，driver 當掉，kernel 不會一起倒。</p>
+    <p>你熟悉的系統裡其實早就有這個形狀。Kubernetes 的 control plane 從不自己跑容器：它把 Pod spec 交給 node 上的 kubelet，kubelet 把容器跑起來，再回報 status；Pod 沒了（例如 node 掛掉），要不要補一個新的，由 control plane 決定。對應過來，<b>core 是 control plane，execution 服務是 kubelet，sandbox 是 Pod</b>。作業系統的 microkernel 也是一樣：kernel 只做排程和訊息傳遞，driver 在 kernel 外面跑，driver 當掉，kernel 不會一起倒。</p>
     <p>要不要拆，回到 Harness Architecture 最後那三個問題，套在 execution 上就是：<b>model 寫的程式要和 secret 隔開嗎？</b>（幾乎一定要，除非是你自己筆電上的單人工具）<b>sandbox 裡的狀態要活得比一次呼叫久嗎？</b>（多步驟的資料分析要）<b>很多 agent 要共用同一批執行機器嗎？</b>（平台要）。市面上的 E2B、Modal、Daytona 這類 sandbox 服務，賣的就是這一層。</p>
   </section>
 
@@ -237,7 +238,7 @@
     <h2 id="lv7-h"><span class="lv">7</span>自我檢查</h2>
     <p>選一個答案，馬上會告訴你對不對、為什麼。</p>
     <div class="ex-box ex-quiz" id="quiz"></div>
-    <p><a href="l08b.html#i1">← 回到 Harness Architecture 第 1 章</a></p>
+    <p><a href="l08b.html#i1">← 回到 Harness Architecture〈Harness 架構〉</a></p>
   </section>
 </main>
 
@@ -298,7 +299,7 @@
       groups: [[1, 3, '你的機器 · 一個 process']],
       steps: [
         { n: [0, 1], e: [0], t: 'Model 回一個 <code>run_python</code> 的 tool call。', c: '{"name": "run_python", "input": {"code": "…"}}' },
-        { n: [1, 2], e: [1], t: 'Agent loop 直接在自己的 process 裡執行這段程式。中間沒有任何邊界，只是一次函式呼叫。', c: 'exec(code)   # 或 subprocess.run(["python", "-c", code])' },
+        { n: [1, 2], e: [1], t: 'Agent loop 直接在自己的 process 裡執行這段程式。中間沒有任何邊界，只是一次函式呼叫。', c: 'exec(code)' },
         { n: [2, 3], e: [2], t: '程式讀到 <code>/data/sales.csv</code>。它也讀得到 agent 能讀的一切：家目錄、環境變數裡的 API key、公司內網。', c: '# 這段程式的權限 = 跑 agent 的那個使用者的權限' },
         { n: [1], e: [], t: '<b>最快、最簡單</b>，一個跳都沒有。代價是隔離完全靠你自己額外加；不加，就沒有。', c: '' }
       ]
@@ -310,7 +311,7 @@
       steps: [
         { n: [0, 1], e: [0], t: 'Model 一樣回一個 tool call。', c: '{"name": "run_python", "input": {"code": "…"}}' },
         { n: [1, 2], e: [1], t: 'Loop 不自己跑，而是呼叫一個介面。它不知道、也不在乎後面是誰實作的。', c: 'result = self.sandbox_provider.run(code, timeout=30)' },
-        { n: [2, 3], e: [2], t: '這次的實作是 Docker：在同一台機器上開一個 container 來跑。有沒有限制記憶體、有沒有把家目錄 mount 進去，全看這個 provider 怎麼寫。', c: 'docker run --rm --memory=1g --network=none python:3.12 python -c "$CODE"' },
+        { n: [2, 3], e: [2], t: '這次的實作是 Docker：在同一台機器上開一個 container 來跑。Container 讀不到外面的檔案，要用 <code>-v</code> 把 <code>/data</code> mount 進去。有沒有限制記憶體、有沒有連家目錄也 mount 進去，全看這個 provider 怎麼寫。', c: '# 先做一次：裝好 pandas 的 image\ndocker build -t py-pandas - <<EOF\nFROM python:3.12\nRUN pip install pandas\nEOF\n\n# 每次執行；$CODE 是 model 寫的那段程式\ndocker run --rm --memory=1g --network=none -v /data:/data:ro py-pandas python -c "$CODE"' },
         { n: [2], e: [], t: '<b>換實作很容易</b>：把 <code>DockerSandbox()</code> 換成 <code>FirecrackerSandbox()</code>，loop 一行都不用改。但介面是<b>程式碼的邊界，不是安全邊界</b>：如果有人實作一個 <code>LocalSandbox</code> 直接 <code>exec</code>，介面照樣接受。', c: '' }
       ]
     },
@@ -377,10 +378,10 @@
   /* ---------- Level 4: failures ---------- */
   var FAIL = [
     { k: '無限迴圈', c: 'while True:\n    pass',
-      r: [['bad', '整個 agent 卡住', '程式在 agent 的 process 裡空轉。Python 沒辦法安全地從外面中斷一段 exec，loop 停在這一步，使用者看到的是 agent 沒反應。'],
+      r: [['bad', '整個 agent 卡住', '程式在 agent 的 process 裡空轉。Python 沒辦法安全地從外面中斷一段 exec，loop 停在這一步，使用者看到的是 agent 沒反應。改成開 subprocess 並設 timeout，就停得下來。'],
           ['mid', '看 provider', '有設 timeout，provider 會把 container 殺掉、回一個錯誤，loop 繼續；沒設就跟 monolithic 一樣等下去。'],
           ['ok', '只回一個 timeout', '服務照請求裡的 timeout_sec 30 秒後殺掉 sandbox，回 {"error": "timeout"}。Core 把這當成一個 tool error 交給 model 決定下一步。']] },
-    { k: '吃光記憶體', c: 'x = "a" * 10**12   # 想配置 1 TB',
+    { k: '吃光記憶體', c: 'x = []\nwhile True:\n    x.append("a" * 10**8)   # 每圈多佔 100 MB，直到用光',
       r: [['bad', 'Agent 被 OOM kill', 'Linux 的 OOM killer 殺掉的是整個 process，也就是 agent 本身。對話狀態如果只在記憶體裡，就一起沒了。'],
           ['mid', '看 provider', 'docker run 有加 --memory，死的只是 container；沒加，container 可以吃光整台機器，agent 一樣會被拖垮。'],
           ['ok', '只死一個 sandbox', 'Sandbox 本來就有記憶體上限，超過就被殺，服務回報錯誤。同一個執行池裡其他 agent 的 sandbox 不受影響。']] },
@@ -495,8 +496,8 @@
       w: 'Sandbox 佔資源，閒置會被回收，裡面的狀態一起消失。Execution 服務不知道任務做到哪，所以重建和補做是 core 的責任。' },
     { q: 'Core 送出請求後 timeout。下面哪一個是正確的理解？', o: ['程式一定沒有跑', '程式一定跑完了，只是很慢', '程式可能沒跑、還在跑或已經跑完；重送前要靠 request_id 避免做兩次'], a: 2,
       w: '跨過網路後，三種情況從 core 這邊看都一樣。這就是 partial failure；idempotency key 讓重送變得安全。' },
-    { q: '在你自己筆電上跑、只有你一個人用、不連任何 secret 的小工具，最合理的選擇是？', o: ['一定要拆出 execution 服務，比較專業', '在本機執行、加上基本的 timeout 就夠了；拆出去只付代價、用不到好處', '不要讓 agent 跑任何程式'], a: 1,
-      w: 'Harness Architecture 的三個問題都答「否」時，microkernel 的好處用不到，只多了網路故障和除錯成本。' }
+    { q: '在你自己筆電上跑、只有你一個人用、不連任何 secret 的小工具，最合理的選擇是？', o: ['一定要拆出 execution 服務，比較專業', '在本機的 container 裡執行、加上 timeout 就夠了，不必拆成服務', '不要讓 agent 跑任何程式'], a: 1,
+      w: 'Harness Architecture 的三個問題都答「否」時，microkernel 的好處用不到，只多了網路故障和除錯成本。本機的 container 是防 model 寫錯、刪到你的檔案。' }
   ];
   var qz = $('#quiz');
   Q.forEach(function (item, qi) {

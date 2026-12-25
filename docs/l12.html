@@ -207,7 +207,7 @@
             </figure>
               <p id="i1-2"><b>三個性質帶出的設計問題：prefill 與 decode 誰先做、batch 的位置佔多久、KV cache 放不放得下。</b></p>
               <ol>
-                <li><b>兩個階段缺的資源不同，卻共用一張 GPU。</b>不管這一步算幾個 token，model 都要把整份 weights（model 的參數）從記憶體讀一遍，因為每個 token 的運算都用到全部的參數。Prefill 一步算幾千個 token，運算量大，慢在運算能力（compute-bound）。Decode 一步只替每個 request 算 1 個 token，運算很少，時間幾乎都花在讀 weights，慢在搬資料（memory-bound）。兩種工作排進同一步時，prefill 的運算量大，會把這一步拉長，正在 decode 的 request 都要等。先做誰是第 4 章的主題。</li>
+                <li><b>兩個階段缺的資源不同，卻共用一張 GPU。</b>不管這一步算幾個 token，model 都要把整份 weights（model 的參數）從記憶體讀一遍，因為每個 token 的運算都用到全部的參數（MoE 這類每個 token 只用一部分參數的 model 例外，見 Inference Basics〈<a href="l09.html#i5-3">MoE 的 Decode</a>〉）。Prefill 一步算幾千個 token，運算量大，慢在運算能力（compute-bound）。Decode 一步只替每個 request 算 1 個 token，運算很少，時間幾乎都花在讀 weights，慢在搬資料（memory-bound）。兩種工作排進同一步時，prefill 的運算量大，會把這一步拉長，正在 decode 的 request 都要等。先做誰是第 4 章的主題。</li>
                 <li><b>Output 長度事先不知道。</b>Prompt 多長，request 一到就知道。回答多長，要等 model 自己產生代表「說完了」的 stop token 才知道。所以 engine 事先不知道一個 request 會佔用 batch 的位置多久（第 3 章）、排在後面的人要等多久（第 4 章）、它的 KV cache 最後會長到多大（第 5 章）。</li>
                 <li><b>每個 request 帶著一份又大又會長的 state。</b>這份 state 就是 KV cache：model 算過的每個 token 留下的中間結果，後面每一步 decode 都要讀。以 Llama 3.1 70B 為例，一個 token 佔 320 KiB，一段 4,000 個 token 的對話就是 1.2 GiB。放不放得下這些 KV cache，決定一張 GPU 能同時收幾個 request（第 5 章）。它也可以重用：下一個 request 的開頭相同時，不必重算，這叫 prefix cache（第 6 章）。</li>
               </ol>
@@ -349,7 +349,7 @@
               <figcaption>只算讀記憶體的時間，算法在 Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉。</figcaption>
             </figure>
               <p>所以<strong>只報 throughput 的數字沒辦法解讀</strong>。「每秒 5,000 個 token」可以是 50 個人各每秒 100 個，也可以是 500 個人各每秒 10 個，每個人看到的速度差十倍。</p>
-              <p id="i2-4"><b>Goodput：只算達到 SLO 的 request。</b>SLO（service level objective）是你替服務品質訂的目標，例如「TTFT 不超過 1 秒、TPOT 不超過 25 ms（每人每秒至少 40 個 token）」。Goodput 把 SLO 和 throughput 合成一個數字：它也是整張 GPU 每秒產生的 token 數，但只算達到 SLO 的那些 request。</p>
+              <p id="i2-4"><b>Goodput：只算達到 SLO 的 request。</b>SLO（service level objective）是你替服務品質訂的目標，例如「TTFT 不超過 1 秒、TPOT 不超過 25 ms（每人每秒至少 40 個 token）」。Goodput 把 SLO 和 throughput 合成一個數字：在大部分 request（例如 90%）都達到 SLO 的前提下，每張 GPU 每秒最多能接幾個 request（<a href="https://arxiv.org/abs/2401.09670" target="_blank" rel="noopener">DistServe</a> 論文的定義）。它數的是 request，上面的 throughput 數的是 token，兩個數字不能直接比。</p>
               <p>拿上一張圖試算，SLO 就用上面的每人每秒至少 40 個 token。Batch 32 那一列每人 48 個，達標。Batch 64 那一列每人只有 32 個，整個 batch 沒有一個 request 達標：throughput 是四列裡最高的，goodput 卻是 0。照 throughput 調，你會選最大的 batch；<strong>照 goodput 調，batch 開到每個人都還達標的最大值就停</strong>。Throughput 仍然有用，估每個 token 的成本、估要幾張 GPU 時看的是它（Systems Overview〈<a href="l01.html#i2-3">Throughput 的用途</a>〉）。</p>
               <p id="i2-5"><b>量測的四個坑：transient run、不透明的指標、不真實的 workload、不公平的比較。</b><strong>指標定義對了，量的方法還是可能讓數字失真</strong>。第一個坑最常見，一次送幾百個 request 就結束的短測試：</p>
               <figure class="diagram">
@@ -702,10 +702,10 @@ histogram_quantile(0.99,
               </div>
               <figcaption>不切，對上切成四塊。92 ms 與 23 ms 是課程舉例用的數字，不是量測（<a href="index.html#source-h">首頁〈來源〉</a>）。</figcaption>
             </figure>
-              <p>這個做法由 <a href="https://arxiv.org/abs/2403.02310" target="_blank" rel="noopener">Sarathi-Serve</a> 這篇論文（2024）提出。切塊有兩個代價，還有一個它解決不了的地方：</p>
+              <p>切塊由 <a href="https://arxiv.org/abs/2308.16369" target="_blank" rel="noopener">SARATHI</a> 這篇論文（2023）提出，同一群作者的 <a href="https://arxiv.org/abs/2403.02310" target="_blank" rel="noopener">Sarathi-Serve</a>（2024）再加上每一步的 token budget。切塊有兩個代價，還有一個它解決不了的地方：</p>
               <ol>
                 <li><b>長 prompt 自己的 TTFT 變長。</b>圖上兩種做法的 prefill 都在 92 ms 做完，那是理想的情況。實際上每一步的額度先給 decode，剩下的才輪到它。Decode 中的 request 越多、budget 訂得越小，它每一步分到的越少，第一個字就越晚出來。</li>
-                <li><b>KV cache 要重複讀取。</b>後面的塊要參考前面的塊，所以每一步都要把前面幾塊算好的 KV 從記憶體讀回來，讀的時間算在這一步裡。塊切得越小，重讀越多（下圖數的是重讀了幾個 token，沒有換成時間）。</li>
+                <li><b>Weights 和 KV cache 要重複讀取。</b>每一步都要把整份 weights 讀一遍，還要讀回前面幾塊算好的 KV，因為後面的塊要參考它們。塊切得越小，步數越多，重讀越多；小到讀 weights 比算這一塊還久時，整段 prefill 會明顯變慢（下圖只數重讀了幾個 token 的 KV，沒有換成時間）。</li>
                 <li><b>干擾變小，沒有消失。</b>帶著一塊 prefill 的一步，仍然比只有 decode 的一步長。<strong>TBT 的 SLO 訂得很緊時，切了塊還是可能超過</strong>。</li>
               </ol>
               <figure class="diagram">
@@ -763,11 +763,11 @@ histogram_quantile(0.99,
               </div>
               <figcaption>切成 4 塊，每塊 512 個 token。</figcaption>
             </figure>
-              <p>所以 <strong>token budget 是一個旋鈕：調小，TBT 好，TTFT 差；調大則反過來</strong>。依 2026-12 查到的<a href="https://docs.vllm.ai/en/v0.14.1/configuration/optimization/" target="_blank" rel="noopener">文件</a>，vLLM 預設就開著 chunked prefill，而且每一步先排 decode，有剩的額度才給 prefill。它的寫法（SGLang 的對應參數在〈查閱〉）：</p>
+              <p>所以 <strong>token budget 是一個旋鈕：調小，TBT 好，TTFT 差；調大則反過來</strong>。依 2026-12 查到的<a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">文件</a>，vLLM 預設就開著 chunked prefill，而且每一步先排 decode，有剩的額度才給 prefill。它的寫法（SGLang 的對應參數在〈查閱〉）：</p>
               <figure class="file"><figcaption>vLLM 啟動參數裡和這一節有關的兩個（本文沒有實際跑過；← 後面是本文的註解）</figcaption><pre><code class="lang-text">$ vllm serve meta-llama/Llama-3.1-8B-Instruct \
     --max-num-batched-tokens 2048 \   ← 每一步的 token budget。調小：TBT 比較穩；調大：TTFT 比較好
     --max-num-seqs 64                 ← 同時在跑的 request 上限，也就是 batch 最多放幾個 request</code></pre></figure>
-              <p id="i4-4"><b>PD disaggregation：prefill 與 decode 各用一組 GPU，代價是搬 KV cache。</b>另一條路是乾脆不共用。PD 是 prefill 和 decode 的縮寫，disaggregation 是拆開：一組機器只做 prefill，另一組只做 decode，每一組叫一個 pool。一個 request 先到 prefill pool，算完 prompt，再把 KV cache 搬到 decode pool 繼續：</p>
+              <p id="i4-4"><b>PD disaggregation：prefill 與 decode 各用一組 GPU，代價是搬 KV cache。</b>另一條路是乾脆不共用。PD 是 prefill 和 decode 的縮寫，disaggregation 是拆開：一組 GPU 只做 prefill，另一組只做 decode，每一組叫一個 pool。一個 request 先到 prefill pool，算完 prompt，再把 KV cache 搬到 decode pool 繼續：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 252" role="img" aria-label="由左到右的流程。Prompt 先進到左邊的 prefill pool，裡面的 GPU 只做 prefill，算完吐出第 1 個 token。接著一條深紅色的箭頭 KV transfer，把這個 request 的 KV cache 搬到右邊的 decode pool，這是拆開之後多出來的一段。Decode pool 的 GPU 只做 decode，載入 KV 之後用大 batch 產生第 2 個到最後一個 token。Prefill pool 下面三行：目標是 TTFT；一步只放一個或幾個 prompt；要運算快的 GPU。Decode pool 下面三行：目標是 TPOT；一步放幾百個 request；要讀記憶體快的 GPU。兩個 pool 不再共用 step，各自決定 GPU 的型號、數量與 batch 大小。">
@@ -820,43 +820,43 @@ histogram_quantile(0.99,
               <figcaption>拆開之後兩邊可以各自調設定，代價是每個 request 多搬一次 KV cache。</figcaption>
             </figure>
               <p>拆開有兩個好處。干擾消失：decode pool 的每一步只有 decode，不會有 prefill 擠進來。兩邊也可以各自配置：prefill 缺運算能力，decode 缺記憶體頻寬（每秒能從記憶體讀多少資料），兩個 pool 可以各自決定 GPU 的型號、數量和 batch 大小，不必互相遷就。</p>
-              <p>代價有三個。每個 request 要搬一次 KV cache。兩個 pool 的機器比例要跟著流量調：prompt 變長就要多一點 prefill 的機器，回答變長就要多一點 decode 的機器，配錯就是一邊閒著、一邊排隊。還有，機器只有幾台時，比例調不細：三台只能分成 1 對 2 或 2 對 1，流量要的比例落在中間時，總有一邊閒著。</p>
+              <p>代價有三個。每個 request 要搬一次 KV cache。兩個 pool 的 GPU 比例要跟著流量調：prompt 變長就要多一點 prefill 的 GPU，回答變長就要多一點 decode 的 GPU，配錯就是一邊閒著、一邊排隊。還有，GPU 只放得下幾份 model 時，比例調不細：放得下三份，就只能分成 1 對 2 或 2 對 1，流量要的比例落在中間時，總有一邊閒著。</p>
               <p>搬 KV cache 要多久，可以直接算。例子是 Llama 3.1 70B，prompt 有 65,536 個 token，prefill pool 的 4 張 GPU 一起算這個 prompt、每張實際做到每秒 200 兆次浮點運算（200 TFLOP/s），算完經 InfiniBand（資料中心機器之間常用的高速網路）搬到 decode pool：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>代入這個例子</th></tr></thead>
                 <tbody>
                   <tr><td>這段 prompt 的 KV cache</td><td class="eq">每個 token 的 KV × token 數</td><td class="eq">327,680 bytes × 65,536 ≈ 21.5 GB</td></tr>
-                  <tr><td>Prefill 的時間（每個 token 走過每個參數，各做一次乘法和一次加法，所以乘 2）</td><td class="eq">2 × 參數量 × token 數 ÷ 算力</td><td class="eq">2 × 70 × 10<sup>9</sup> × 65,536 ÷ (4 × 200 × 10<sup>12</sup>) ≈ 11.5 s</td></tr>
+                  <tr><td>Prefill 的時間（每個 token 走過每個參數，各做一次乘法和一次加法，所以乘 2；第二行是 attention 的運算）</td><td class="eq">(2 × 參數量 × token 數<br>+ 2 × token 數<sup>2</sup> × d × 層數)<br>÷ 算力</td><td class="eq">(2 × 70 × 10<sup>9</sup> × 65,536<br>+ 2 × 65,536<sup>2</sup> × 8,192 × 80)<br>÷ (4 × 200 × 10<sup>12</sup>) ≈ 18.5 s</td></tr>
                   <tr><td>搬 KV 的時間</td><td class="eq">KV 的大小 ÷ 線路每秒能傳的量</td><td class="eq">21.5 GB ÷ 50 GB/s ≈ 0.43 s</td></tr>
                 </tbody>
               </table></div>
-              <p>第一列的 327,680 bytes 就是 320 KiB，算法在 Inference Basics〈<a href="l09.html#i3-6">GQA</a>〉。第二列是粗估，算法在 Inference Basics〈<a href="l09.html#i2-5">每個 token 的 FLOPs</a>〉；算它是為了拿搬 KV 的時間和它比。第三列的 50 GB/s 是 InfiniBand 400 Gb/s 的規格換算成 bytes。換幾種線路：</p>
+              <p>第一列的 327,680 bytes 就是 320 KiB，算法在 Inference Basics〈<a href="l09.html#i3-6">GQA</a>〉。第二列是粗估，d 是代表一個 token 的 vector 有幾個數字，算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉；算它是為了拿搬 KV 的時間和它比。第三列的 50 GB/s 是 InfiniBand 400 Gb/s 的規格換算成 bytes。換幾種線路：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 226" role="img" aria-label="照比例的橫條，例子是 Llama 3.1 70B，比較搬 21.5 GB 的 KV cache 要多久，和算出它的 prefill 要多久。第一條是黃色的 prefill，65,536 個 token，約 11.5 秒。下面三條是搬 KV 的時間：InfiniBand 400 Gb/s 是資料中心常用的快線路，約 0.43 秒，是 prefill 的 3.7%；Ethernet 100 Gb/s 約 1.7 秒，15%；Ethernet 25 Gb/s 約 6.9 秒，用深紅標出，是 prefill 的 60%，也就是六成。搬的時間照線路規格上的速度算。">
+                <svg viewBox="0 0 720 226" role="img" aria-label="照比例的橫條，例子是 Llama 3.1 70B，比較搬 21.5 GB 的 KV cache 要多久，和算出它的 prefill 要多久。第一條是黃色的 prefill，65,536 個 token，約 18.5 秒。下面三條是搬 KV 的時間：InfiniBand 400 Gb/s 是資料中心常用的快線路，約 0.43 秒，是 prefill 的 2.3%；Ethernet 100 Gb/s 約 1.7 秒，9%；Ethernet 25 Gb/s 約 6.9 秒，用深紅標出，是 prefill 的 37%，將近四成。搬的時間照線路規格上的速度算。">
                   <defs><marker id="l12v-kvmove-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-kvmove-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="20" y="34" class="dg-cb">Prefill（65,536 token）</text>
                   <rect x="220" y="14" width="412.9" height="28" rx="4" class="dg-n-b"/>
-                  <text x="640.9" y="33" class="dg-cb">11.5 s</text>
+                  <text x="640.9" y="33" class="dg-cb">18.5 s</text>
                   <text x="20" y="72" class="dg-h">搬這段 prompt 的 KV（21.5 GB）：算不算多，看線路</text>
                   <text x="20" y="103" class="dg-c">InfiniBand 400 Gb/s</text>
-                  <rect x="220" y="84" width="15.5" height="28" rx="4" class="dg-n-d"/>
-                  <text x="243.5" y="103" class="dg-cb">0.43 s（prefill 的 3.7%），資料中心常用的快線路</text>
+                  <rect x="220" y="84" width="9.6" height="28" rx="4" class="dg-n-d"/>
+                  <text x="237.6" y="103" class="dg-cb">0.43 s（prefill 的 2.3%），資料中心常用的快線路</text>
                   <text x="20" y="143" class="dg-c">Ethernet 100 Gb/s</text>
-                  <rect x="220" y="124" width="61.8" height="28" rx="4" class="dg-n-d"/>
-                  <text x="289.8" y="143" class="dg-cb">1.7 s（prefill 的 15%）</text>
+                  <rect x="220" y="124" width="38.3" height="28" rx="4" class="dg-n-d"/>
+                  <text x="266.3" y="143" class="dg-cb">1.7 s（prefill 的 9%）</text>
                   <text x="20" y="183" class="dg-c">Ethernet 25 Gb/s</text>
-                  <rect x="220" y="164" width="247.4" height="28" rx="4" class="dg-n-focus"/>
-                  <text x="475.4" y="183" class="dg-k">6.9 s（prefill 的 60%）</text>
+                  <rect x="220" y="164" width="153.3" height="28" rx="4" class="dg-n-focus"/>
+                  <text x="381.3" y="183" class="dg-k">6.9 s（prefill 的 37%）</text>
                   <text x="20" y="218" class="dg-c">搬的時間 = KV 的大小 ÷ 線路規格上每秒能傳的量</text>
                 </svg>
               </div>
               <figcaption>例子是 Llama 3.1 70B；prefill 的時間是上表的粗估。</figcaption>
             </figure>
-              <p>搬的這段時間，加在第一個和第二個 token 之間：使用者看到第一個字之後，要等 KV 搬完才有第二個字。機器之間用 InfiniBand 這類快線路時，這一停約 0.4 秒；使用者在第一個字之前已經等了 11.5 秒的 prefill，多這一下感覺不出來。線路只有 25 Gb/s 時要停將近 7 秒：拆開本來是為了不讓字停住，結果每個長 prompt 的 request 一開頭就自己停一次，多半不划算。</p>
-              <p>表裡的 KV cache 大小和 prefill 時間都和 token 數成正比，所以搬的時間佔 prefill 的幾成和 prompt 多長無關，只看 model、線路和算力（這是本文的推論）。</p>
-              <p>什麼時候不該拆，也從代價推得出來。Prompt 都很短時，沒有長 prefill 會卡住別人，chunked prefill 就夠用。<strong>跨機器的線路慢時，搬 KV 的那一停太長</strong>。Agent（自己呼叫工具做事的程式，每呼叫一次 model 送一個 request）的流量要看命中 prefix cache 之後的長度：它的 prompt 很長，但大部分是上一個 request 算過的，真的要 prefill 的只有新增的一小段，所以算在「prompt 短」那一類，通常不必拆（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉）。</p>
-              <p>這個架構出自 2024 年的論文 <a href="https://arxiv.org/abs/2401.09670" target="_blank" rel="noopener">DistServe</a>。它的作者群在 2025-11 寫的<a href="https://haoailab.com/blogs/distserve-retro/" target="_blank" rel="noopener">回顧</a>說，2024 年幾乎沒有人採用，因為要大改既有的 engine；到 2025 年，vLLM、SGLang 和主要的部署工具都支援了。本文的判斷是：一兩台機器、prompt 不長時，用預設的 chunked prefill，調 token budget 就好；<strong>機器多、prompt 長、TBT 的 SLO 又緊時，才值得拆</strong>。</p>
+              <p>搬的這段時間加在 TTFT。第 1 個 token 在 prefill pool 就算出來了，但 <a href="https://docs.vllm.ai/en/v0.34.0/features/disagg_prefill/" target="_blank" rel="noopener">vLLM</a> 這類 engine 要等 KV 搬到 decode pool，才從那裡把回答串流給使用者。機器之間用 InfiniBand 這類快線路時，多等的 0.4 秒和 18.5 秒的 prefill 比，感覺不出來。線路只有 25 Gb/s 時，每個長 prompt 的 request 要多等將近 7 秒，多半不划算；想縮短，可以每算完一層就先搬那一層的 KV，讓搬和 prefill 同時進行（<a href="https://arxiv.org/abs/2311.18677" target="_blank" rel="noopener">Splitwise</a> 這篇論文的做法）。</p>
+              <p>搬 KV 的時間和 token 數成正比；prefill 的時間長得更快，因為 attention 那一項和 token 數的平方成正比。所以 prompt 越長，搬的時間佔 prefill 的比例越小（這是本文的推論）。</p>
+              <p>什麼時候不該拆，也從代價推得出來。Prompt 都很短時，沒有長 prefill 會卡住別人，chunked prefill 就夠用。<strong>跨機器的線路慢時，等 KV 搬完的時間太長</strong>。Agent（自己呼叫工具做事的程式，每呼叫一次 model 送一個 request）的流量要看命中 prefix cache 之後的長度：它的 prompt 很長，但大部分是上一個 request 算過的，真的要 prefill 的只有新增的一小段，所以算在「prompt 短」那一類，通常不必拆（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉）。</p>
+              <p>這個架構在 2023 年底到 2024 年初由幾篇論文各自提出，例如 Splitwise 和 <a href="https://arxiv.org/abs/2401.09670" target="_blank" rel="noopener">DistServe</a>。DistServe 的作者群在 2025-11 寫的<a href="https://haoailab.com/blogs/distserve-retro/" target="_blank" rel="noopener">回顧</a>說，2024 年幾乎沒有人採用，因為要大改既有的 engine；到 2025 年，vLLM、SGLang 和主要的部署工具都支援了（vLLM 的文件在 2026-12 仍標為 experimental）。本文的判斷是：一兩台機器、prompt 不長時，用預設的 chunked prefill，調 token budget 就好；<strong>機器多、prompt 長、TBT 的 SLO 又緊時，才值得拆</strong>。</p>
               <p id="i4-5"><b>Request 的排隊順序：FCFS、head-of-line blocking、SJF。</b>前面講的是一步裡放什麼。另一個決定是：記憶體或 batch 滿了，等待中的 request 誰先進來。vLLM 和 SGLang 預設都是 FCFS（first-come, first-served，先到先做）。它簡單，也沒有人會永遠排不到。缺點是 head-of-line blocking。為了只看順序的影響，先假設 GPU 一次只做一個 request：位置空出來時，進去的一定是排在最前面的那一個，它很長的話，後面的短 request 都得等它做完。作業系統課本的解法是 SJF（shortest job first，最短的先做），它讓所有 request 的平均完成時間最短：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1006,7 +1006,7 @@ histogram_quantile(0.99,
                   <path d="M420,91 L442,91 L442,234 L474,234" class="dg-link-key" marker-end="url(#l12v-page-ak)"/>
                   <path d="M420,151 L452,151 L452,98 L474,98" class="dg-link" marker-end="url(#l12v-page-ah)"/>
                   <path d="M420,211 L462,211 L462,166 L474,166" class="dg-link" marker-end="url(#l12v-page-ah)"/>
-                  <text x="20" y="254" class="dg-c">畫成一塊 4 個 token；vLLM 預設一塊 16 個</text>
+                  <text x="20" y="254" class="dg-c">畫成一塊 4 個 token；實際一塊放得更多</text>
                   <text x="280" y="122" class="dg-k">block 0 放在 5 號</text>
                   <text x="500" y="272" class="dg-cb">不需要連續的空間，也不用預留</text>
                 </svg>
@@ -1016,14 +1016,14 @@ histogram_quantile(0.99,
               <div class="table-wrap"><table>
                 <thead><tr><th>OS 的 virtual memory</th><th>PagedAttention</th></tr></thead>
                 <tbody>
-                  <tr><td>Page：固定大小的一塊記憶體，通常 4 KB</td><td>Block：固定放 16 個 token 的 KV cache，這個 model 是 5 MiB（這一章的圖為了畫得下，畫成一塊 4 個 token）</td></tr>
+                  <tr><td>Page：固定大小的一塊記憶體，通常 4 KB</td><td>Block：固定放 64 個 token 的 KV cache（vLLM v0.34.0 的預設），這個 model 是 20 MiB（這一章的圖為了畫得下，畫成一塊 4 個 token）</td></tr>
                   <tr><td>Page table：程式的第幾頁對到實體記憶體的哪一格</td><td>Block table：每個 request 一張，logical block 對到 physical block</td></tr>
                   <tr><td>Demand paging：用到才給</td><td><strong>最後一個 block 填滿了，才給下一個</strong></td></tr>
                   <tr><td>共用的 page 與 copy-on-write（寫入時才複製，下一節）</td><td>好幾個 request 的 block table 指到同一個 physical block</td></tr>
                   <tr><td>Swap：記憶體不夠時把 page 換出去</td><td>Preemption：記憶體不夠時把一個 request 的 block 全部收回（最後一節）</td></tr>
                 </tbody>
               </table></div>
-              <p>〈Contiguous allocation〉那張圖的三種空位，換成 block 之後：reserved 沒有了，因為不預留。External fragmentation 沒有了，因為每個 block 一樣大，任何一個空的 block 都能給任何人用。Internal fragmentation 縮到每個 request 最多一個沒填滿的 block，也就是最多 15 個 token。</p>
+              <p>〈Contiguous allocation〉那張圖的三種空位，換成 block 之後：reserved 沒有了，因為不預留。External fragmentation 沒有了，因為每個 block 一樣大，任何一個空的 block 都能給任何人用。Internal fragmentation 縮到每個 request 最多一個沒填滿的 block。</p>
               <p>代價是多一層查表：attention 要照 block table，把散在各處的 block 找齊。vLLM 的論文量到 attention 這一段運算慢了 20% 到 26%；但<strong>同樣的記憶體放得下更多 request，batch 變大</strong>，在同樣的 latency 下整體 throughput 是之前系統的 2 到 4 倍。</p>
               <p id="i5-3"><b>Block 的共用與 copy-on-write：同一段 prompt 的 KV cache 只存一份。</b>有了 block table，兩個 request 的 logical block 可以指到同一個 physical block。每個 physical block 記著有幾個 request 在用它，這個數字叫 reference count。最直接的用途是同一個 prompt 要好幾個不同的回答（例如 API 的 <code>n</code> 參數）。每個回答各有一張 block table，prompt 的部分指到同一批 physical block。其中一個回答<strong>要寫進共用的 block 時，先複製一份再寫</strong>，這叫 copy-on-write（寫入時才複製）：</p>
               <figure class="diagram" data-calc="steps">
@@ -1080,7 +1080,7 @@ histogram_quantile(0.99,
               </div>
               <figcaption>一塊放 4 個 token，prompt 共 6 個 token，所以 block 1 有 2 格空位可以寫。</figcaption>
             </figure>
-              <p>不同使用者的 request 共用同一段 system prompt（應用放在每個 request 最前面的固定指示）時，也是同一個機制。Engine 怎麼發現兩個 request 的開頭相同，是第 6 章的主題。</p>
+              <p>不同使用者的 request 共用同一段 system prompt（應用放在每個 request 最前面的固定指示）時，也是指到同一批 physical block，而且只共用填滿的 block，所以用不到 copy-on-write；現在的 vLLM 把上面的 n 個回答也拆成 n 個 request，走的是這一種。Engine 怎麼發現兩個 request 的開頭相同，是第 6 章的主題。</p>
               <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b>不預留就等於超收（overcommit）。Engine 照每個 request 現在的長度收人，但它們都還在變長，記憶體用完時要有人讓出來。vLLM 的做法是暫停最晚到的那個 request。它的 block 只能整份留著或整份收回，因為 attention 每一步都要讀一個 request 全部的 KV：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1181,10 +1181,10 @@ histogram_quantile(0.99,
               </div>
               <figcaption>示意圖，block 的數目是舉例。</figcaption>
             </figure>
-              <p>Recompute 做得到，靠的是第 1 章的推論：token 是 KV cache 的 checkpoint。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.14.1/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute，發生時 log 裡會有這一行：</p>
-              <figure class="file"><figcaption>vLLM 的 log：KV cache 放不下，engine 暫停一個 request（取自 vLLM 文件的範例，前後省略；log 裡的 sequence group 就是一個 request）</figcaption><pre><code class="lang-text">WARNING ... Sequence group 0 is preempted by PreemptionMode.RECOMPUTE mode
-because there is not enough KV cache space. ...</code></pre></figure>
-              <p>暫停的 request 之前算好的 KV 等於白算，它的使用者也會看到一次長的 stall。偶爾發生沒有關係；<strong>常常發生，表示 engine 收的人超過記憶體放得下的量</strong>。觀察的指標是 <code>vllm:num_preemptions</code>（累計的暫停次數）。對策照 vLLM 文件有兩個方向：<strong>把 <code>--max-num-seqs</code> 調小，少收一點人；或把 <code>--gpu-memory-utilization</code> 調高，多給 KV cache 一點記憶體</strong>。</p>
+              <p>Recompute 做得到，靠的是第 1 章的推論：token 是 KV cache 的 checkpoint。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">vLLM v0.34.0 文件</a>，預設用 recompute。有 request 被暫停時，vLLM 定期印的統計 log 會多出 <code>Preemptions</code> 一欄：</p>
+              <figure class="file"><figcaption>vLLM 的統計 log：這段時間裡暫停了 3 次（格式照 v0.34.0 的程式碼，數字是舉例，前後省略）</figcaption><pre><code class="lang-text">INFO ... Engine 000: ... Running: 58 reqs, Waiting: 12 reqs,
+Preemptions: 3, GPU KV cache usage: 99.2%, ...</code></pre></figure>
+              <p>暫停的 request 回來時要重做一次 prefill，它的使用者會看到一次長的 stall（收回的 block 還沒裝別的 token 的那幾塊可以直接用，見第 6 章）。偶爾發生沒有關係；<strong>常常發生，表示 engine 收的人超過記憶體放得下的量</strong>。觀察的指標是 <code>vllm:num_preemptions_total</code>（累計的暫停次數，文件的表省略了 <code>_total</code>）。對策照 vLLM 文件有兩個方向：<strong>把 <code>--max-num-seqs</code> 調小，少收一點人；或多給 KV cache 一點記憶體</strong>。後者從 v0.34.0 起通常不用調：NVIDIA 與 AMD 的 GPU 上，不設 <code>--gpu-memory-utilization</code> 就會用到滿，設了反而可能變少。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -1266,14 +1266,14 @@ because there is not enough KV cache space. ...</code></pre></figure>
                   <text x="580.0" y="201.5" text-anchor="middle" class="dg-ls">miss → 從這一塊起自己算</text>
                   <text x="150.0" y="168" class="dg-c">查 hash table</text>
                   <text x="20" y="238" class="dg-k">深紅的箭頭：前一塊的 hash 是後一塊 hash 的輸入，所以 h2 代表的是全部 12 個 token，不只最後 4 個</text>
-                  <text x="20" y="256" class="dg-c">畫成一塊 4 個 token；vLLM 預設一塊 16 個，沒填滿的最後一塊不進表</text>
+                  <text x="20" y="256" class="dg-c">畫成一塊 4 個 token；實際一塊放得更多，沒填滿的最後一塊不進表</text>
                   <text x="20" y="20" class="dg-h">從頭一塊一塊查，查到第一次 miss 為止</text>
                   <text x="370" y="168" class="dg-c">hit：直接用那一塊的 KV</text>
                 </svg>
               </div>
               <figcaption>沿用 vLLM 的做法；這個 prompt 的前兩塊以前算過，第三塊沒有。</figcaption>
             </figure>
-              <p>算過的 block 能留多久，看有沒有人在用、有沒有別人要這塊空間（依 <a href="https://docs.vllm.ai/en/v0.8.5/design/v1/prefix_caching.html" target="_blank" rel="noopener">vLLM 的設計文件</a>）：</p>
+              <p>算過的 block 能留多久，看有沒有人在用、有沒有別人要這塊空間（依 <a href="https://docs.vllm.ai/en/v0.34.0/design/prefix_caching/" target="_blank" rel="noopener">vLLM 的設計文件</a>）：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 206" role="img" aria-label="標題：Request 結束後 KV cache 還留著，別人要這塊空間時才丟掉。一個 block 的三個狀態，由左到右。第一個是青色的「使用中」，reference count 至少是 1；這時有別的 prompt 查到它也算命中，兩個 request 一起用。Request 結束、沒有人在用時，走到第二個深紅色的「沒有人用，還留著」：它掛在 free 清單上，KV 和 hash 都還在。有 prompt 查到同一個 hash 時，從第二個回到第一個：直接拿回來用，不複製，reference count 加一。Engine 要配新的 block 時，從清單上最久沒有人用的開始拿，走到第三個灰色的「換裝別的 token」：舊的 KV 沒了。">
@@ -1362,12 +1362,12 @@ because there is not enough KV cache space. ...</code></pre></figure>
               <div class="table-wrap"><table>
                 <thead><tr><th></th><th>Block hash（vLLM）</th><th>Radix tree（SGLang）</th></tr></thead>
                 <tbody>
-                  <tr><td><b>比對的粒度</b></td><td>一個 block 16 個 token，只比填滿的 block；相同的開頭停在 block 中間時，那半個 block 用不上</td><td><strong>1 個 token；相同的開頭停在哪裡都用得上</strong></td></tr>
-                  <tr><td><b>Scheduler 看得到的結構</b></td><td>一張 hash 對到 block 的表。vLLM 的 scheduler 不拿它排順序：排隊的順序只有 <code>fcfs</code> 與 <code>priority</code> 兩種（〈查閱〉的參數表）</td><td>一棵樹，直接看得出哪些 request 共用哪一段；SGLang 的 scheduler 可以照重疊的長度排順序（下一節）</td></tr>
+                  <tr><td><b>比對的粒度</b></td><td>一個 block（vLLM v0.34.0 預設 64 個 token），只比填滿的 block；相同的開頭停在 block 中間時，那半個 block 用不上</td><td><strong>1 個 token；相同的開頭停在哪裡都用得上</strong></td></tr>
+                  <tr><td><b>Scheduler 看得到的結構</b></td><td>一張 hash 對到 block 的表。vLLM 的 scheduler 預設不拿它排順序，先到先做；要用得另外開一個參數（〈查閱〉的參數表）</td><td>一棵樹，直接看得出哪些 request 共用哪一段；SGLang 的 scheduler 可以照重疊的長度排順序（下一節）</td></tr>
                 </tbody>
               </table></div>
-              <p>本文的判斷是：<strong>能重用多少 KV 主要由 prompt 怎麼排決定</strong>（上面的 exact prefix match），block hash 與 radix tree 差的那不到一個 block（最多 15 個 token）通常不是重點，不必為了它選 engine。</p>
-              <p id="i6-6"><b>Cache-aware scheduling 與公平：先做 cache 重疊最長的 request，其他人會等。</b>知道誰和現有的 cache 重疊多少之後，scheduler 多了一種排法：等待中的 request 裡，先做重疊最長的那一個。理由是它要用的 KV 現在還在，再晚一點可能就丟了。命中的 token 變多，throughput 因此上升。代價是公平。這裡把送 request 的一方叫 client（一個使用者或一個應用）：一個<strong>不斷送相同開頭的 client 會一直排到前面，其他 client 可能一直排不到</strong>，SGLang 的論文自己就指出這一點。後續的研究替每個 client 記下已經用了多少 token 的服務，用得多的讓用得少的先（〈查閱〉的 VTC 與 DLPM）。<strong>只有一個 client 的服務不必處理；好幾個 client 共用一台 engine 時才要</strong>。</p>
+              <p>本文的判斷是：<strong>能重用多少 KV 主要由 prompt 怎麼排決定</strong>（上面的 exact prefix match），block hash 與 radix tree 差的那不到一個 block（最多幾十個 token）通常不是重點，不必為了它選 engine。</p>
+              <p id="i6-6"><b>Cache-aware scheduling 與公平：先做 cache 重疊最長的 request，其他人會等。</b>知道誰和現有的 cache 重疊多少之後，scheduler 多了一種排法：等待中的 request 裡，先做重疊最長的那一個。理由是它要用的 KV 現在還在，再晚一點可能就丟了。命中的 token 變多，throughput 因此上升。代價是公平。這裡把送 request 的一方叫 client（一個使用者或一個應用）：一個<strong>不斷送相同開頭的 client 會一直排到前面，其他 client 可能一直排不到</strong>，SGLang 的論文自己就指出這一點。後續的研究替每個 client 記下已經用了多少 token 的服務，用得多的讓用得少的先（〈查閱〉的 VTC 與 DLPM）。<strong>好幾個 client 共用一台 engine 時，才要處理 client 之間的公平</strong>；只有一個 client 時，開頭少見的 request 一樣可能一直排不到，所以還是要看 TTFT 的 P99。</p>
             </div>
           </div>
           <section class="tldr recap" aria-labelledby="recap-h">
@@ -1375,7 +1375,7 @@ because there is not enough KV cache space. ...</code></pre></figure>
             <p class="thesis">開頭的例子：壓測的兩個數字都沒有錯，上線之後回答卻會停住 3 秒左右，每次都剛好有人丟進來一份六十頁的文件。</p>
             <ul class="core">
               <li><span><b>指標：平均值看不到停頓，要逐個 token 量間隔，看最慢的那一端。</b>一個 100 個 token 的回答，只要在 5 秒內出完，平均間隔就是 50 ms，中間有沒有停 3 秒都一樣。相鄰兩個 token 的間隔叫 TBT，每個 token 量一次；把所有的 TBT 排起來，<strong>看最慢的那一端（例如最慢的 1%，叫 P99）</strong>，同事抱怨的停頓才會出現。另一個數字「每秒 5,000 個 token」叫 throughput：<strong>一起算的 request 越多它越高，每個人的字卻出得越慢</strong>（第 2 章）。</span></li>
-              <li><span><b>Scheduling（誰先誰後）：所有 request 共用同一步，長 prompt 一進來，這一步就變長。</b>一個 request 分兩段：先把整段輸入（prompt）算過一遍，叫 prefill；再一步一個 token 地出字，叫 decode。六十頁的文件併進某一步，那一步就要多算幾萬個 token，<strong>同一步裡正在 decode 的人全部等它</strong>。先算新來的，正在 decode 的人會停住；先顧正在 decode 的人，新來的就要等。Chunked prefill 把長 prompt 切成小塊，每一步只做一塊；<strong>代價是那份文件自己的第一個字比較晚出來</strong>。PD disaggregation（P 是 prefill，D 是 decode）讓一組 GPU 只做 prefill、另一組只做 decode；代價是<strong>每個 request 的 KV cache 要從前一組搬到後一組</strong>，還要多養一組機器（第 3、4 章）。</span></li>
+              <li><span><b>Scheduling（誰先誰後）：所有 request 共用同一步，長 prompt 一進來，這一步就變長。</b>一個 request 分兩段：先把整段輸入（prompt）算過一遍，叫 prefill；再一步一個 token 地出字，叫 decode。六十頁的文件併進某一步，那一步就要多算幾萬個 token，<strong>同一步裡正在 decode 的人全部等它</strong>。先算新來的，正在 decode 的人會停住；先顧正在 decode 的人，新來的就要等。Chunked prefill 把長 prompt 切成小塊，每一步只做一塊；<strong>代價是那份文件自己的第一個字比較晚出來</strong>。PD disaggregation（P 是 prefill，D 是 decode）讓一組 GPU 只做 prefill、另一組只做 decode；代價是<strong>每個 request 的 KV cache 要從前一組搬到後一組</strong>，還要多養一組 GPU（第 3、4 章）。</span></li>
               <li><span><b>KV cache 的記憶體：一張 GPU 能同時服務幾個人，由它決定。</b>Request 沒結束，它的 KV cache 就一直佔著 GPU 記憶體，而且回答會有多長事先不知道。照最長的可能替每個人預留，記憶體大半是空的。Engine 改用作業系統管記憶體的辦法（paging）：<strong>切成固定大小的小塊，用到才給</strong>。六十頁的文件會佔掉一大塊記憶體；記憶體滿了，後面新來的 request 連開始都不行，只能排隊（第 5 章）。</span></li>
               <li><span><b>Prefix cache：同一份文件有人問第二次，不必再算一次。</b>Request 結束之後，engine 可以把它的 KV cache 留著。下一個 request 的 prompt 開頭和這個 request 的一字不差時，直接接上去用，跳過那一段 prefill。<strong>能重用的只有開頭</strong>：文件放在 prompt 最前面、問題放後面，第二個問題才接得上；順序反過來，一個 token 都重用不到（第 6 章）。</span></li>
             </ul>
@@ -1407,14 +1407,14 @@ because there is not enough KV cache space. ...</code></pre></figure>
               <p class="h-minor"><b>Learning to rank：預測相對順序。</b>準確預測一個回答有幾個 token 做不到，但<strong>只是排順序的話，不需要長度，只需要知道誰比誰長</strong>。做法是訓練一個小 model，看 prompt 替等待中的 request 排出回答長短的順序；scheduler 每一步照這個順序挑 request 進 batch。</p>
               <p class="h-minor"><b>Skip-join multi-level feedback queue：邊做邊觀察。</b>Multi-level feedback queue（MLFQ）是作業系統的老辦法：幾層 queue，上層的優先權高，但 job 一次能連續做的時間短，往下每一層加倍。新的 job 從最上層開始，時間用完還沒做完就降一層。<strong>長的 job 自己沉到下面，短的在上層很快做完，不必事先知道誰長誰短</strong>。</p>
               <p>FastServe 改了一處，叫 skip-join。LLM request 的第一步是 prefill，prompt 越長這一步越久。長 prompt 放進最上層，prefill 還沒做完時間就用完了。FastServe 把 prefill 當成一整步，在這一步中途暫停，算到一半的中間結果只能丟掉、之後重算；不暫停，它就佔著最優先的位置，擋住短的 request。Prompt 的長度一到就知道，所以 FastServe 直接把新的 request 放進時間夠它做完 prefill 的那一層。之後在 decode 途中被暫停的 request，算好的 KV cache 還佔著 GPU 記憶體，所以它還配了一套把閒置的 KV 搬到 CPU 那一側記憶體的機制。</p>
-              <p id="i7-3"><b>vLLM 與 SGLang 的參數：token budget、同時在跑的 request 數、KV cache 的記憶體、排隊的順序、prefix cache 丟誰。</b>名稱依 2026-12 查到的文件（<a href="https://docs.vllm.ai/en/v0.14.1/configuration/optimization/" target="_blank" rel="noopener">vLLM</a>、<a href="https://docs.sglang.io/docs/advanced_features/server_arguments" target="_blank" rel="noopener">SGLang</a>），版本更新後可能改名。「—」是本文沒有查到對應的參數。</p>
+              <p id="i7-3"><b>vLLM 與 SGLang 的參數：token budget、同時在跑的 request 數、KV cache 的記憶體、排隊的順序、prefix cache 丟誰。</b>名稱與預設值依 2026-12 查到的文件（<a href="https://docs.vllm.ai/en/v0.34.0/cli/serve/" target="_blank" rel="noopener">vLLM v0.34.0</a>、<a href="https://docs.sglang.io/docs/advanced_features/server_arguments" target="_blank" rel="noopener">SGLang</a>），版本更新後可能會改。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要調的東西</th><th>vLLM</th><th>SGLang</th></tr></thead>
                 <tbody>
                   <tr><td>Chunked prefill 每一步的額度（<a href="#i4-3">第 4 章</a>）</td><td><code>--max-num-batched-tokens</code>：每一步的 token budget，decode 的 token 也算在內</td><td><code>--chunked-prefill-size</code>：prefill 的每一塊最多幾個 token</td></tr>
                   <tr><td>同時在跑的 request 上限（<a href="#i5-4">第 5 章</a>）</td><td><code>--max-num-seqs</code></td><td><code>--max-running-requests</code></td></tr>
-                  <tr><td>給 KV cache 的記憶體（<a href="#i5-4">第 5 章</a>）</td><td><code>--gpu-memory-utilization</code></td><td>—</td></tr>
-                  <tr><td>排隊的順序（<a href="#i4-5">第 4 章</a>）</td><td><code>--scheduling-policy</code>：預設 <code>fcfs</code>，另有 <code>priority</code>（照 request 自己帶的優先權）</td><td><code>--schedule-policy</code>：預設 <code>fcfs</code>，另有 <code>lpm</code>（prefix 重疊最長的先做）、<code>shortest-prefill-first</code> 等</td></tr>
+                  <tr><td>給 KV cache 的記憶體（<a href="#i5-4">第 5 章</a>）</td><td><code>--gpu-memory-utilization</code>：NVIDIA 與 AMD 的 GPU 上通常不必設</td><td><code>--mem-fraction-static</code>：weights 加 KV cache 佔 GPU 記憶體的比例</td></tr>
+                  <tr><td>排隊的順序（<a href="#i4-5">第 4 章</a>）</td><td><code>--scheduling-policy</code>：預設 <code>fcfs</code>，另有 <code>priority</code>（照 request 自己帶的優先權）。<code>--cache-aware-admission-window</code>：等待的前 N 個裡，prefix 已經在 cache 裡的先進，預設關</td><td><code>--schedule-policy</code>：預設 <code>fcfs</code>，另有 <code>lpm</code>（prefix 重疊最長的先做）、<code>shortest-prefill-first</code> 等</td></tr>
                   <tr><td>Prefix cache 丟誰（<a href="#i6-4">第 6 章</a>）</td><td>LRU（本文沒有查到可以換的參數）</td><td><code>--radix-eviction-policy</code>：預設 <code>lru</code></td></tr>
                 </tbody>
               </table></div>
@@ -1442,7 +1442,7 @@ because there is not enough KV cache space. ...</code></pre></figure>
           <li><a class="rg-t" href="https://arxiv.org/abs/2401.00588" target="_blank" rel="noopener">Fairness in Serving Large Language Models（VTC）</a><span class="rg-meta">Sheng 等 · 論文 · 2023</span></li>
           <li><a class="rg-t" href="https://arxiv.org/abs/2501.14312" target="_blank" rel="noopener">Locality-aware Fair Scheduling in LLM Serving（DLPM）</a><span class="rg-meta">Cao 等 · 論文 · 2025</span></li>
         </ol>
-        <p class="rg-fn">本文範例的依據（2026-12 查詢）：<a href="https://docs.vllm.ai/en/latest/usage/metrics.html" target="_blank" rel="noopener">vLLM 的 production metrics</a>、<a href="https://docs.vllm.ai/en/v0.14.1/configuration/optimization/" target="_blank" rel="noopener">vLLM 的 Optimization and Tuning</a>、<a href="https://docs.vllm.ai/en/v0.8.5/design/v1/prefix_caching.html" target="_blank" rel="noopener">vLLM 的 Automatic Prefix Caching 設計文件</a>、<a href="https://docs.sglang.io/docs/advanced_features/server_arguments" target="_blank" rel="noopener">SGLang 的 server arguments</a>。</p>
+        <p class="rg-fn">本文範例的依據（2026-12 查詢）：<a href="https://docs.vllm.ai/en/latest/usage/metrics.html" target="_blank" rel="noopener">vLLM 的 production metrics</a>、<a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">vLLM 的 Optimization and Tuning</a>、<a href="https://docs.vllm.ai/en/v0.34.0/design/prefix_caching/" target="_blank" rel="noopener">vLLM 的 Automatic Prefix Caching 設計文件</a>、<a href="https://docs.sglang.io/docs/advanced_features/server_arguments" target="_blank" rel="noopener">SGLang 的 server arguments</a>。</p>
 
         <label class="readmark"><input type="checkbox" id="read-box"> 我讀完這一堂了（只存在你的瀏覽器）</label>
       </section>

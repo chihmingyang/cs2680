@@ -579,8 +579,8 @@
 <p>先看量和單價這兩欄，方向相反：量最多的 cache read 單價最低，單價最高的 output 量最少。Cache read 的單價低，是因為 provider 只要讀留下來的結果，不用重算。Output 的單價為什麼最高，要從 GPU 的帳算起，在第 3 章〈<a href="#i3-7">單價的來源</a>〉。兩欄相乘就是「花的錢」那一欄：<strong>cache read 的單價最低，仍佔約八成的花費</strong>。</p>
 <p>三種裡沒有不經過 cache 的 input。Input 就是這一步送給 model 的整個 context，每個 token 只收一次錢：cache hit 的部分照 cache read 收，cache miss 的部分照 cache write 收。Prefix cache 沒開的時候，整個 context 照原價收。原價是圖上 cache read 的 10 倍，比 cache write 低一點；cache write 為什麼比原價高，在第 3 章〈<a href="#i3-2">Hit rate 對成本的影響</a>〉。</p>
 <p>圖上的單價是一組常見的比例。較新的 model 把 cache read 收得更低，只有圖上的一半到四分之一（見<a class="tm" href="#t2">單價註</a>）。這時 cache read 佔的比例會降到五到七成，仍是最大的一筆。</p>
-<p id="i2-3"><b>Cache 過期：舊內容變成 cache miss，要重算一次。</b>Cache 只留幾分鐘，使用者停下來的時間常常更久。過期之後，同一段舊內容讀不到 cache，變成 cache miss，要重算一次，照 cache write 收錢。所以 cache write 裝了兩種內容：真正的新內容，和過期之後重算的舊內容。在上圖的單價欄，這等於同一個 token 從 cache read 那一列掉到 cache write 那一列：cache miss 的 token，錢是 cache read 的 12.5 倍。Cache read 收得更低的 model，最多差到 50 倍。</p>
-<p>帳單上只看得到 cache write 的總量，分不出裡面哪些是新內容、哪些是過期之後重算的舊內容。華盛頓大學的 <a href="https://syfi.cs.washington.edu/blog/2026-06-25-tracelab/" target="_blank" rel="noopener">TraceLab</a>（2026-06）分析自己實驗室的 coding agent session，逐段比對內容之前有沒有送過，把 cache write 拆開看：81% 是過期之後重算的舊內容，真正的新內容不到兩成。換算成花費：</p>
+<p id="i2-3"><b>Cache 過期：舊內容變成 cache miss，要重算一次。</b>Cache 只留幾分鐘，使用者停下來的時間常常更久。過期之後，同一段舊內容讀不到 cache，變成 cache miss，要重算一次，照 cache write 收錢。所以 cache write 裝了三種內容：真正的新內容、上一步的 output（到這一步才第一次送進去），和過期之後重算的舊內容。在上圖的單價欄，這等於同一個 token 從 cache read 那一列掉到 cache write 那一列：cache miss 的 token，錢是 cache read 的 12.5 倍。Cache read 收得更低的 model，最多差到 50 倍。</p>
+<p>帳單上只看得到 cache write 的總量，分不出裡面哪些是新內容。華盛頓大學的 <a href="https://arxiv.org/abs/2606.30560" target="_blank" rel="noopener">TraceLab</a>（2026-06）分析自己實驗室的 coding agent session，看每一步的 context 長了多少，再扣掉上一步的 output，算出真正的新內容：不到 cache write 的兩成。其餘 81% 都是重算的舊內容，上一步的 output 也算在內。換算成花費：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 96" role="img" aria-label="一條 100% 堆疊長條，TraceLab 的 session 花費怎麼分：cache read 58%，cache write 裡重算的舊內容 26%、新內容 6%，output 10%。Cache read 和重算的舊內容上方有一個括號，標著重讀同一批舊內容，合計 84%。">
@@ -600,7 +600,7 @@
               </div>
               <figcaption>TraceLab 的 session，錢花在哪裡？Cache read 和重算的舊內容都是在重讀同一批舊內容，合計約八成；重算的舊內容和新內容都照 cache write 收錢。花費是本文用上一張圖的單價換算的，長條照比例畫。</figcaption>
             </figure>
-<p>這八成決定了先動哪一筆。過期之後重算的那一部分，可以不丟任何內容就變便宜：cache 留多久可以設定（第 3 章算要多付多少），讓 cache 撐過使用者的停頓，這些舊內容就還是 cache hit，從 cache write 的價錢降成 cache read 的價錢。</p>
+<p>這八成決定了先動哪一筆。過期之後重算的那一部分，可以不丟任何內容就變便宜：cache 留多久可以設定（第 3 章算要多付多少），讓 cache 撐過使用者的停頓，這些舊內容就還是照 cache read 收。重算的舊內容裡，停頓造成的最多佔五成多（照 TraceLab 的估計），全部避開，總花費最多少 13%（重算佔總花費的 26%，見上圖）；其餘像上一步的 output，cache 留再久也要照 cache write 收。</p>
 <p>縮小 context 也能省，但要決定丟什麼，丟錯了要重做（本章最後一節與第 4 章）。Output 只佔一成上下，省掉一半也動不了多少。所以<strong>先保住 cache hit，再縮小 context，最後才管 output</strong>。</p>
 <p id="i2-4"><span class="anchor" id="t1"></span><b>重送總量：隨 turn 數的平方成長。</b>先算最簡單的情況：每個 turn 只呼叫一次 model，新增 L 個 token。第 k 個 turn 要把前面 k − 1 個 turn 的內容重送一次，再加上自己的 L，一共送 kL。n 個 turn 全部加起來：</p>
 <figure class="file"><figcaption>n 個 turn 送出的總量</figcaption><pre><code class="lang-text">總量 = L × (1 + 2 + … + n) = L × n(n + 1) ÷ 2</code></pre></figure>
@@ -668,7 +668,7 @@
 <p>平方來自重送，不是 API 的收費方式：API 照 token 數收費，是每個 turn 都重送一次歷史，加總之後才變成平方。Prefix cache 讓重送的每個 token 變便宜，平方的形狀不變。</p>
 <p>實際的 agent 在一個 turn 裡會呼叫 model 好幾次，每次都重送整段歷史，所以算式裡該數的是 model call，不是 turn。<strong>同一個 session 裡 model call 的次數加倍，送出的總量約變 4 倍</strong>。反過來，上圖那個 session 是 20 次 call（每個 turn 一次），拆成兩個各 10 次的 session，送出的量就從 210L 降到 110L，少了將近一半。所以<strong>換任務就開新 session</strong>，代價是第二個 session 不記得第一個做過什麼。怎麼少呼叫幾次，在下一堂 <a href="l08e.html#i1">Cost Levers &amp; Latency</a>。</p>
 <p id="i2-5"><b>Context 大小：留著的 token 每一步都再付一次。</b>重送的另一面是：一段內容進了 context，留多久就付多少次。一份 20K token 的測試 log 留在 context 裡，後面每一步都要再付一次它的錢。換成 500 token 的錯誤摘要，這一份內容之後每一步只重送 500 token，是原來的 1/40，model 需要的資訊都還在。</p>
-<p>所以<strong>處理要在源頭：內容一進來就決定留多少</strong>，不要等它在 context 裡陪著走了幾十步才補救。做法是 Context Management〈<a href="l04.html#i4">Context 管理</a>〉的主題，順序是先擋在外面（或存成檔案，context 裡只留檔案路徑），其次照固定規則截短，最後才請 model 把歷史摘要成一段。最後這一招叫 <a class="tm" href="#n-compaction">compaction</a>，它要多一次 model call，丟掉的內容也拿不回來。第 4 章會算它幾步才回本。</p>
+<p>所以<strong>處理要在源頭：內容一進來就決定留多少</strong>，不要等它在 context 裡陪著走了幾十步才補救。做法是 Context Management〈<a href="l04.html#i4">Context 管理</a>〉的主題，順序是先擋在外面（或存成檔案，context 裡只留檔案路徑），其次照固定規則截短，最後才請 model 把歷史摘要成一段。最後這一招叫 <a class="tm" href="#n-compaction">compaction</a>，它要多一次 model call，摘要漏掉的內容也不在 context 裡了，要用得回頭查完整的對話紀錄（harness 有存的話）。第 4 章會算它幾步才回本。</p>
 <details class="gloss" id="n-compaction" data-no-red>
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Compaction 與 Context Management 的四種 context 管理策略</span></summary>
                 <div class="gloss-body prose">
@@ -793,25 +793,25 @@
             </figure>
 <p>看上圖：hit rate 95% 聽起來很高，但 cache miss 的那 5% 付了四成的錢。Cache read 收得越低的 model，同樣的 5% 佔的比例越高。</p>
 <p>Cache miss 收的比原價還高。Claude API 的 prefix cache 可以不開；不開時，每個送進去的 token 照原價收，這個原價叫 base input。開了之後，cache miss 的 token 要寫進 cache，收 base input 的 1.25×。所以<strong>每次都 cache miss，比不開 cache 還貴 25%</strong>。Claude Code 團隊因此對 hit rate 設告警，太低就當事故處理（<a href="https://claude.com/blog/lessons-from-building-claude-code-prompt-caching-is-everything" target="_blank" rel="noopener">他們的文章</a>）。</p>
-<p>實測也看得到這筆差距。<a href="https://arxiv.org/abs/2601.06007v1" target="_blank" rel="noopener">Don't Break the Cache</a>（2026-01）在同一組任務上故意破壞 cache 當對照組：開著 cache 的那一邊，成本低 28% 到 81%，依 model 而定；第一個 token 的等待時間（TTFT）則從進步 31% 到退步 9% 都有。省錢比較有把握，變快要自己量。</p>
+<p>實測也看得到這筆差距。<a href="https://arxiv.org/abs/2601.06007" target="_blank" rel="noopener">Don't Break the Cache</a>（2026-01）在同一組任務上故意破壞 cache 當對照組：開著 cache 的那一邊，成本低 28% 到 81%，依 model 而定；第一個 token 的等待時間（TTFT）則從進步 31% 到退步 9% 都有。省錢比較有把握，變快要自己量。</p>
 <p id="i3-3"><b>Cache miss 的三個原因：開頭變了、換了 model、cache 過期。</b>從上面的機制可以直接推出來。要 cache hit，三件事都要成立：算的是同一個 model、開頭一字不差、上次留下的結果還沒過期。所以打斷它的動作也只有三類：</p>
 <ul>
                 <li><b>開頭變了。</b>例如 system prompt 裡放了時間戳、中途增減 tool 定義、改了 messages 中間的一筆（compaction 也算）。<strong>變的那一點之後全部重算，所以會變的內容只加在尾端</strong>。</li>
-                <li><b>換了 model。</b>中間結果是用某一個 model 的參數算出來的。換一個 model，參數不同，同樣的 token 算出來的結果也不同，留下來的就不能用。所以每個 model 各有一份 cache；換過去，整段 context 要重算（Cost Levers &amp; Latency〈<a href="l08e.html#i2-2">換 model 時機</a>〉算這筆帳）。</li>
+                <li><b>換了 model。</b>中間結果是用某一個 model 的參數算出來的。換一個 model，參數不同，同樣的 token 算出來的結果也不同，留下來的就不能用。所以每個 model 各有一份 cache；換過去，整段 context 要重算（Cost Levers &amp; Latency〈<a href="l08e.html#i2-2">換 model 時機</a>〉算這筆帳）。Fast mode（加價換更快的 output）雖是同一個 model，cache 卻另外存一份，開或關也等於換 model。</li>
                 <li><b>等太久。</b>停頓超過 cache 的壽命，留下的結果就丟了，見下面的〈<a href="#i3-4">TTL</a>〉。</li>
               </ul>
 <details class="gloss" id="n-breakers">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">七種會打斷 cache 的動作，各怎麼避開</span></summary>
                 <div class="gloss-body prose">
-                  <p>依 2026-11 Anthropic 的官方文件整理，JSON key 那一條另見 agent 產品 Manus 團隊寫的<a href="https://manus.im/en/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" target="_blank" rel="noopener">工程文章</a>。</p>
+                  <p>依 2026-12 Anthropic 的官方文件整理，JSON key 那一條另見 agent 產品 Manus 團隊寫的<a href="https://manus.im/en/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" target="_blank" rel="noopener">工程文章</a>。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>動作</th><th>為什麼斷</th><th>怎麼避開</th></tr></thead>
                 <tbody>
                   <tr><td>System prompt 放時間戳、request ID</td><td>開頭就不同，後面全部重算</td><td><strong>會變的放最後</strong></td></tr>
                   <tr><td>中途增減 tool 定義</td><td>Tools 排在最前面，全部失效</td><td><strong>開始時就定好</strong>。Tool 很多時用 tool search：tools 區只放一個搜尋工具，其他 tool 標成延後載入，model 搜到某個 tool 時，它的完整定義接在 messages 尾端，前面的 tools 區不變</td></tr>
                   <tr><td><span style="color: var(--key)"><b>JSON key 順序不固定</b></span></td><td>如果把 prompt message 改成 json format , 但 json 不保證 object key 順序, 只保證 array 順序。<br><br>RFC 8259 把 object 定義為 “unordered collection”。<b><span style="color: var(--key)">所以 {"a":1,"b":2} 和 {"b":2,"a":1} 在語意上相等，parser 和 serializer 可以用任何順序輸出。</span></b></td><td>序列化固定順序</td></tr>
-                  <tr><td>換 model</td><td>每個 model 一份 cache</td><td><strong>另開一個從乾淨 context 開始的 agent（subagent）用那個 model 做</strong>，主對話的 cache 不動（Cost Levers &amp; Latency〈<a href="l08e.html#i2-2">換 model 時機</a>〉）</td></tr>
-                  <tr><td><b><span style="color: var(--key)">改 effort 或 thinking 設定（model 回答前想多久，Cost Levers &amp; Latency〈<a href="l08e.html#i2-3">Effort</a>〉）</span></b></td><td><b><span style="color: var(--key)">一般來說，這個設定會寫進送給 model 的 context，位置在 messages 之前，所以 messages 要重算</span></b>；有的 model 把它寫在更前面（tools 和 system 之前），就全部重算。官方的 API 範例把 effort 從 medium 改成 low，cache read 變成 0</td><td>Session 開始時定好。中途要換，request 最上層的 effort 設定不動，改在 messages 尾端加一則只帶 effort 的訊息，前面的 cache 保留（Cost Levers &amp; Latency〈<a href="l08e.html#i2-3">Effort</a>〉的 per-turn effort）。在 Claude Code 裡用較新的 model（文件列了 Opus 5.5 等四個）時不必避，官方文件說改 effort 會保留 cache</td></tr>
+                  <tr><td>換 model，或開關 fast mode</td><td>每個 model、每種速度各一份 cache</td><td><strong>另開一個從乾淨 context 開始的 agent（subagent）用那個 model 做</strong>，主對話的 cache 不動（Cost Levers &amp; Latency〈<a href="l08e.html#i2-2">換 model 時機</a>〉）。Fast mode 要用就在 session 開始時開</td></tr>
+                  <tr><td><b><span style="color: var(--key)">改 effort 或 thinking 設定（model 回答前想多久，Cost Levers &amp; Latency〈<a href="l08e.html#i2-3">Effort</a>〉）</span></b></td><td><b><span style="color: var(--key)">一般來說，這個設定會寫進送給 model 的 context，位置在 messages 之前，所以 messages 要重算</span></b>；較舊的 model（Opus 5、Sonnet 5、Fable 5 和更早的）可能連 tools 和 system 也要重算</td><td>Session 開始時定好。中途要換，request 最上層的 effort 設定不動，改在 messages 尾端加一則只帶 effort 的訊息，前面的 cache 保留（Cost Levers &amp; Latency〈<a href="l08e.html#i2-3">Effort</a>〉的 per-turn effort）。Claude Code 在較新的 model（Opus 5.5、Sonnet 5.5、Fable 5.1 以後，和 Haiku 5.5）上就是這樣換的，所以改 effort 通常會保留 cache</td></tr>
                   <tr><td>改 messages 中間的一筆</td><td>那一點之後全部重算，compaction 和清 tool 結果都算</td><td><strong>新內容只加在尾端</strong>。Compaction 避不開重算，就挑 cache 還沒過期的時候做：摘要那次 call 送的仍是原來那段 context，開頭沒變，還是 cache hit（第 4 章算幾步回本）</td></tr>
                   <tr><td>停頓或一次 tool call 超過 cache 的壽命（TTL）</td><td>Cache 過期</td><td><strong>改用 1 小時的 TTL，或在過期前送一個續命的 request（keep-alive）</strong>；怎麼選見下面的〈<a href="#i3-4">TTL</a>〉</td></tr>
                 </tbody>
@@ -821,7 +821,7 @@
 <p id="i3-4"><b>TTL：5 分鐘與 1 小時。</b>Cache 的壽命叫 TTL（time to live）。Claude API 有兩種：5 分鐘的，cache write 收 base input 的 1.25×，每次 cache hit 重新計時；1 小時的，cache write 收 base input 的 2×。人一停下來，5 分鐘很快就到了：</p>
 <figure class="diagram" data-calc="ttl">
               <div class="scroll">
-                <svg viewBox="0 0 720 208" role="img" aria-label="兩條時間軸，橫軸 0 到 40 分鐘，從對話進行到一半開始，200K 的 context 已經在 cache 裡。使用者在第 0、2、4 分鐘送 request，離開 26 分鐘，第 30、32 分鐘回來。5 分鐘 TTL，新內容的 cache write 收 base input 的 1.25 倍：cache 活到第 9 分鐘就過期，第 30 分鐘的 request 是 cache miss，要重寫整個 context，照 1.25 倍收 cache write。1 小時 TTL，新內容的 cache write 收 base input 的 2 倍：cache 一直活著，第 30 分鐘的 request 仍是 cache read，只要讀。">
+                <svg viewBox="0 0 720 208" role="img" aria-label="兩條時間軸，橫軸 0 到 40 分鐘，從對話進行到一半開始，200K 的 context 已經寫進 cache，這一筆 5 分鐘 TTL 收 1.25 倍、1 小時 TTL 收 2 倍。使用者在第 0、2、4 分鐘送 request，離開 26 分鐘，第 30、32 分鐘回來。5 分鐘 TTL，新內容的 cache write 收 base input 的 1.25 倍：cache 活到第 9 分鐘就過期，第 30 分鐘的 request 是 cache miss，要重寫整個 context，照 1.25 倍收 cache write。1 小時 TTL，新內容的 cache write 收 base input 的 2 倍：cache 一直活著，第 30 分鐘的 request 仍是 cache read，只要讀。">
                   <text x="14.0" y="40" class="dg-cb">5 分鐘 TTL</text>
                   <text x="14.0" y="57" class="dg-c">write 1.25×</text>
                   <text x="14.0" y="130" class="dg-cb">1 小時 TTL</text>
@@ -876,35 +876,35 @@
                   <output for="ttl-d" data-v="d">26 分鐘（5 分鐘的 cache 會過期）</output>
                 </div>
                 <div class="calc-bars">
-                  <div class="calc-h">到這時候各花了多少錢（只算下面三種，換算成幾個 base input token）</div>
+                  <div class="calc-h">到這時候各花了多少錢（只算下面四種，換算成幾個 base input token）</div>
                   <div class="calc-bar">
                     <label for="ttl-c5">5 分鐘 TTL</label>
-                    <span class="calc-track" data-bar="c5"><span class="calc-seg calc-seg-b" style="width: 13.04%;"></span><span class="calc-seg calc-seg-d" style="width: 86.96%;"></span><span class="calc-seg calc-seg-a" style="width: 0%;"></span></span>
-                    <output id="ttl-c5" data-v="c5">287.5K</output>
+                    <span class="calc-track" data-bar="c5"><span class="calc-seg calc-seg-n" style="width: 46.51%;"></span><span class="calc-seg calc-seg-b" style="width: 6.98%;"></span><span class="calc-seg calc-seg-d" style="width: 46.51%;"></span><span class="calc-seg calc-seg-a" style="width: 0%;"></span></span>
+                    <output id="ttl-c5" data-v="c5">537.5K</output>
                   </div>
                   <div class="calc-bar">
                     <label for="ttl-c1">1 小時 TTL</label>
-                    <span class="calc-track" data-bar="c1"><span class="calc-seg calc-seg-b" style="width: 20.87%;"></span><span class="calc-seg calc-seg-d" style="width: 0%;"></span><span class="calc-seg calc-seg-a" style="width: 6.96%;"></span></span>
-                    <output id="ttl-c1" data-v="c1" class="calc-win">80K</output>
+                    <span class="calc-track" data-bar="c1"><span class="calc-seg calc-seg-n" style="width: 74.42%;"></span><span class="calc-seg calc-seg-b" style="width: 11.16%;"></span><span class="calc-seg calc-seg-d" style="width: 0%;"></span><span class="calc-seg calc-seg-a" style="width: 3.72%;"></span></span>
+                    <output id="ttl-c1" data-v="c1" class="calc-win">480K</output>
                   </div>
-                  <div class="calc-key"><span><i class="calc-seg-b"></i>新內容寫進 cache</span><span><i class="calc-seg-d"></i>過期後重寫整個 context</span><span><i class="calc-seg-a"></i>回來時讀 cache</span></div>
+                  <div class="calc-key"><span><i class="calc-seg-n"></i>一開始那 200K 寫進 cache</span><span><i class="calc-seg-b"></i>後來的新內容寫進 cache</span><span><i class="calc-seg-d"></i>過期後重寫整個 context</span><span><i class="calc-seg-a"></i>回來時讀 cache</span></div>
                 </div>
                 <div class="calc-foot">
-                  <output class="calc-out" aria-live="polite">結算：5 分鐘 TTL 花 287.5K，1 小時 TTL 花 80K，1 小時 TTL 便宜約 3.6 倍。</output>
+                  <output class="calc-out" aria-live="polite">結算：5 分鐘 TTL 花 537.5K，1 小時 TTL 花 480K，1 小時 TTL 便宜約 11%。</output>
                   <button type="button" class="calc-reset" disabled>回到本文的例子：離開 26 分鐘</button>
                 </div>
               </div>
-              <figcaption>從對話進行到一半開始：200K 的 context 已經在 cache 裡，五個 request 共新增 30K。</figcaption>
+              <figcaption>從對話進行到一半開始：200K 的 context 已經寫進 cache，五個 request 共新增 30K。</figcaption>
             </figure>
 <p>哪一種划算，算得出來。平常每一步 cache read 的錢兩邊相同，下面只比不同的部分：</p>
-<figure class="file"><figcaption>這段時間的 cache 花費（換算成幾個 base input token 的錢）</figcaption><pre><code class="lang-text">5 分鐘 TTL = 1.25 × G + k × 1.25 × C
+<figure class="file"><figcaption>整個 session 的 cache 花費（換算成幾個 base input token 的錢）</figcaption><pre><code class="lang-text">5 分鐘 TTL = 1.25 × G + k × 1.25 × C
 1 小時 TTL = 2 × G    + k × r × C
-  G：這段時間新增的 token（上圖是 30K）
+  G：整個 session 寫進 cache 的 token，過期後重寫的不算（上圖是一開始的 200K 加後來的 30K）
   C：停頓時的 context（上圖約 200K）
   k：超過 5 分鐘、少於 1 小時的停頓次數（上圖是 1 次）
   r：cache read 相對於 base input 的倍率（上圖用 0.1）</code></pre></figure>
-<p>上圖就是這條算式停頓一次的情況，兩根長條是代進去的結果：粉色那一大段是 k × 1.25 × C，重寫整個 context 的那一筆，第 2 章 TraceLab 那些重算的舊內容就是這樣來的。把「離開多久」拖到 5 分鐘以內，cache 沒有過期，粉色就不見了，5 分鐘 TTL 反而便宜。</p>
-<p>完全沒停過才是 5 分鐘划算；上圖的例子只要停過一次，1 小時 TTL 就便宜三倍以上。Agent 的 context 通常比新增的內容大得多，換別的數字方向也一樣。所以<strong>有人會停下來想的互動 session 用 1 小時</strong>。<strong>中間不等人的短任務用 5 分鐘</strong>，例如 subagent（你直接對話的 agent 派出去做一件子任務的另一個 agent），它就是沒有停頓的情況。Uber 也是這樣設的：互動 session 改成 1 小時，subagent 維持 5 分鐘。</p>
+<p>上圖就是這條算式停頓一次的情況，兩根長條是代進去的結果：粉色那一大段是 k × 1.25 × C，重寫整個 context 的那一筆；第 2 章 TraceLab 那些重算的舊內容，有一部分就是這樣來的。1 小時 TTL 省下這一筆，但每一筆寫入都貴六成，所以只便宜約一成。把「離開多久」拖到 5 分鐘以內，cache 沒有過期，粉色就不見了，5 分鐘 TTL 反而便宜。</p>
+<p>沒停過是 5 分鐘划算。停過也不一定要換成 1 小時：要看每次停頓時的 context 加起來（k × C），有沒有超過整個 session 寫進 cache 的量（G）的三分之二左右。只在開頭停一次還不到，因為那時的 context 還小；一路上常停的互動 session 通常會超過，所以<strong>有人會停下來想的互動 session 用 1 小時</strong>。<strong>中間不等人的短任務用 5 分鐘</strong>，例如 subagent（你直接對話的 agent 派出去做一件子任務的另一個 agent），它就是沒有停頓的情況。Uber 也是這樣設的：互動 session 改成 1 小時，subagent 維持 5 分鐘。</p>
 <p class="h-minor"><b>Claude Code 的預設看你怎麼付錢。</b>下表是 Claude Code 預設用哪一種 TTL，依 2026-11 的官方文件。付錢的方式有兩種：Claude 訂閱，方案裡含一定的用量額度；或是按 token 付錢。訂閱的額度用完還繼續用，多用的部分也按 token 計費，叫 usage credits。Main conversation 是你直接對話的那一串；不在這一串裡的 request，例如 subagent 和 compaction 產生摘要的那次 call，都算「其他 request」：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>怎麼付錢</th><th>Main conversation</th><th>其他 request</th></tr></thead>
@@ -913,22 +913,22 @@
                   <tr><td>按 token 付錢：API key、Amazon Bedrock 這類雲端平台，或訂閱超過額度後扣的 usage credits</td><td>5 分鐘。訂閱用戶一超過額度，就從 1 小時降回 5 分鐘</td><td>5 分鐘</td></tr>
                 </tbody>
               </table></div>
-<p>按 token 付錢時，每一筆 cache write 都照單價記在你的帳上，Claude Code 就全部預設用單價較低的 5 分鐘。照上面的帳，這個預設只在沒有停頓時划算；<strong>常停下來想的人，把 main conversation 改成 1 小時比較划算</strong>，做法是在 <code>~/.claude/settings.json</code> 寫 <code>"promptCacheTtl": "1h"</code>。自己設的值優先於預設；訂閱用戶這樣設，超過額度也不會降回 5 分鐘。其他 request 那一類，另外用 <code>"subagentPromptCacheTtl"</code> 設。</p>
+<p>按 token 付錢時，每一筆 cache write 都照單價記在你的帳上，Claude Code 就全部預設用單價較低的 5 分鐘。照上面的帳，這個預設在很少停頓時划算；<strong>常停下來想的人，把 main conversation 改成 1 小時比較划算</strong>，做法是在 <code>~/.claude/settings.json</code> 寫 <code>"promptCacheTtl": "1h"</code>。自己設的值優先於預設；訂閱用戶這樣設，超過額度也不會降回 5 分鐘。其他 request 那一類，另外用 <code>"subagentPromptCacheTtl"</code> 設。</p>
 <p>還有一個陷阱：TTL 從 request 開始時算，agent 等 tool 的時候沒有新的 request 送出去，所以 <strong>agent 等一個跑超過 5 分鐘的測試，cache 一樣會過期</strong>。除了改用 1 小時 TTL，另一種做法是 keep-alive，在過期前送一個 request 續命。它也要錢，所以要先算省下的夠不夠付：Pi（一個開源的 coding agent harness，見 Harness Architecture〈<a href="l08b.html#i4">八個 harness</a>〉）只在預期省得夠多時才送。</p>
-<p id="i3-5"><b>Hit rate 怎麼量：API usage、vLLM /metrics。</b><strong>不要只看 prefix cache 開了沒有，要看實際的數字</strong>。每個 API 回應的 <code>usage</code> 都分開列出 cache read 和 cache write 的 token 數，cache read 佔 input 總量的比例就是 hit rate。自架時看 server 自己記的數字。以 vLLM（常見的開源 model 服務程式）為例：它在跑的時候會開一個網址 <code>/metrics</code>，列出 server 自己累計的各種計數，其中兩個和 prefix cache 有關：一個數送去查 cache 的 token（本文的理解：就是 request 送進來的 input token），一個數其中 cache hit 的 token。這兩個數字是整台 server 從啟動到現在、所有 request 的累計，所以要看某一段時間的 hit rate，要隔一段時間各看一次，取兩次的差再相除。例如你想知道過去十分鐘的 hit rate：</p>
-<figure class="file"><figcaption>terminal：隔十分鐘各看一次 vLLM 的兩個計數（數字是示意，名稱依 2026-11 的 vLLM 文件）</figcaption><pre><code class="lang-sh">$ curl -s http://localhost:8000/metrics | grep prefix_cache
-vllm:prefix_cache_queries  1200000   ← 送去查 cache 的 token 數，從啟動累計到現在
-vllm:prefix_cache_hits      900000   ← 其中 cache hit 的 token 數
+<p id="i3-5"><b>Hit rate 怎麼量：API usage、vLLM /metrics。</b><strong>不要只看 prefix cache 開了沒有，要看實際的數字</strong>。每個 API 回應的 <code>usage</code> 都分開列出 cache read 和 cache write 的 token 數，cache read 佔 input 總量的比例就是 hit rate。自架時看 server 自己記的數字。以 vLLM（常見的開源 model 服務程式）為例：它在跑的時候會開一個網址 <code>/metrics</code>，列出 server 自己累計的各種計數，其中兩個和 prefix cache 有關：一個數送去查 cache 的 token（就是 request 送進來的 input token），一個數其中 cache hit 的 token。這兩個數字是整台 server 從啟動到現在、所有 request 的累計，所以要看某一段時間的 hit rate，要隔一段時間各看一次，取兩次的差再相除。例如你想知道過去十分鐘的 hit rate：</p>
+<figure class="file"><figcaption>terminal：隔十分鐘各看一次 vLLM 的兩個計數（數字是示意，名稱依 2026-12 的 vLLM 文件，省略 label）</figcaption><pre><code class="lang-sh">$ curl -s http://localhost:8000/metrics | grep prefix_cache
+vllm:prefix_cache_queries_total  1200000   ← 送去查 cache 的 token 數，從啟動累計到現在
+vllm:prefix_cache_hits_total      900000   ← 其中 cache hit 的 token 數
 
 # 十分鐘後再跑一次
-vllm:prefix_cache_queries  1500000
-vllm:prefix_cache_hits     1185000
+vllm:prefix_cache_queries_total  1500000
+vllm:prefix_cache_hits_total     1185000
 
 # 這十分鐘查了 1500000 − 1200000 = 300000 個 token
 # 其中 cache hit 的是 1185000 − 900000 = 285000 個
 # 這十分鐘的 hit rate = 285000 ÷ 300000 = 95%
 # 直接拿第二次的兩個數字相除是 79%，那是從啟動到現在的平均，不是這十分鐘</code></pre></figure>
-<p id="i3-6"><b>Batch API：離線工作的折扣。</b>Batch 把 request 排隊處理，<strong>input 和 output 都打 5 折，多數在 1 小時內跑完，最長要等 24 小時</strong>。它適合批次跑評估題（eval）、回頭補算舊資料這類離線工作，正在和使用者互動的 agent 用不上。<b>Batch 的折扣可以和 cache 疊</b>，但同一批 request 什麼時候跑由 provider 決定，同時跑的讀不到彼此還沒寫好的 cache，所以 hit rate 不穩。一批常常跑超過 5 分鐘，所以<strong>共用同一段開頭的 batch 要搭配 1 小時 TTL</strong>。</p>
+<p id="i3-6"><b>Batch API：離線工作的折扣。</b>Batch 把 request 排隊處理，<strong>input 和 output 都打 5 折，多數在 1 小時內跑完</strong>；24 小時還沒跑到的會過期，不收費，要自己重送。它適合批次跑評估題（eval）、回頭補算舊資料這類離線工作，正在和使用者互動的 agent 用不上。<b>Batch 的折扣可以和 cache 疊</b>，但同一批 request 什麼時候跑由 provider 決定，同時跑的讀不到彼此還沒寫好的 cache，所以 hit rate 不穩。一批常常跑超過 5 分鐘，所以<strong>共用同一段開頭的 batch 要搭配 1 小時 TTL</strong>。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 228" role="img" aria-label="七根水平長條，依比例畫出相對於 base input 的價格：batch 加 cache read 0.05 倍，cache read 0.1 倍，batch input 0.5 倍，base input 1 倍，5 分鐘 cache write 1.25 倍，1 小時 cache write 2 倍，output 5 倍，是最便宜的 batch 加 cache read 的 100 倍。">
@@ -960,33 +960,33 @@ vllm:prefix_cache_hits     1185000
               <figcaption>每個 token 的單價，以 base input 為 1 倍；較新的 model cache read 更低，見下面的單價註。</figcaption>
             </figure>
 <details class="gloss" id="t2">
-                <summary><span class="gloss-k">查閱</span><span class="gloss-t">單價（2026-11-03 查官方定價）</span></summary>
+                <summary><span class="gloss-k">查閱</span><span class="gloss-t">單價（2026-12-25 查官方定價）</span></summary>
                 <div class="gloss-body prose">
                   <p>每百萬 token 的美元價格，「—」表示官方沒有列這個價格。這張表會過時，正文只用倍率；<strong>要算自己的帳時回官方頁面查</strong>。</p>
                   <div class="table-wrap"><table>
                 <thead><tr><th>Model</th><th>Input</th><th>Cache read</th><th>5 分鐘 write</th><th>1 小時 write</th><th>Output</th></tr></thead>
                 <tbody>
-                  <tr><td>Fable 5.1</td><td>$10</td><td>$0.25（0.025×）</td><td>$12.50</td><td>$20</td><td>$50</td></tr>
-                  <tr><td>Opus 5.5</td><td>$4</td><td>$0.20（0.05×）</td><td>$5</td><td>$8</td><td>$20</td></tr>
-                  <tr><td>Sonnet 5.5</td><td>$2</td><td>$0.10（0.05×）</td><td>$2.50</td><td>$4</td><td>$10</td></tr>
+                  <tr><td>Fable 5.2</td><td>$8</td><td>$0.20（0.025×）</td><td>$10</td><td>$16</td><td>$40</td></tr>
+                  <tr><td>Opus 5.6</td><td>$4</td><td>$0.20（0.05×）</td><td>$5</td><td>$8</td><td>$20</td></tr>
+                  <tr><td>Sonnet 5.6</td><td>$2</td><td>$0.10（0.05×）</td><td>$2.50</td><td>$4</td><td>$10</td></tr>
                   <tr><td>Haiku 5.5<br><small>prompt ≤ 100K</small></td><td>$0.10</td><td>$0.01（0.1×）</td><td>$0.125</td><td>$0.20</td><td>$0.50</td></tr>
                   <tr><td>Haiku 5.5<br><small>prompt &gt; 100K</small></td><td>$0.50</td><td>$0.05（0.1×）</td><td>$0.625</td><td>$1</td><td>$2.50</td></tr>
-                  <tr><td>GPT-5.6 Sol<br><small>促銷價至少到 11/21</small></td><td>$4</td><td>$0.40（0.1×）</td><td>$5（1.25×）</td><td>—</td><td>$20</td></tr>
-                  <tr><td>Gemini 4 Argon<br><small>12/1 起全部加倍</small></td><td>$2</td><td>$0.10（0.05×）</td><td>—</td><td>—</td><td>$10</td></tr>
+                  <tr><td>GPT-5.6 Sol</td><td>$5</td><td>$0.50（0.1×）</td><td>$6.25（1.25×，留 30 分鐘）</td><td>—</td><td>$30</td></tr>
+                  <tr><td>Gemini Carbon</td><td>$4</td><td>$0.20（0.05×）</td><td>—</td><td>—</td><td>$20</td></tr>
                 </tbody>
               </table></div>
                   <ul>
                     <li><b>Batch。</b>Claude 的 input 與 output 都打 5 折，可以和 cache 折扣疊加。</li>
-                    <li><b>Fast mode。</b>Opus 5.5 是 input $8、output $40，標準價的 2 倍，output 速度最多 2.5 倍，不能用 batch。</li>
+                    <li><b>Fast mode。</b>Opus 5.6 是 input $8、output $40，標準價的 2 倍，output 速度最多 2.5 倍，不能用 batch。</li>
                     <li><b>長 prompt。</b>Claude 4.6 以後的 model（Haiku 5.5 除外）整個 1M context 同價。GPT-5.6 Sol 的 prompt 超過 272K 時，input 收 2 倍、output 收 1.5 倍。</li>
                   </ul>
-                  <p>出處：<a href="https://platform.claude.com/docs/en/about-claude/pricing" target="_blank" rel="noopener">Claude pricing</a>、<a href="https://developers.openai.com/api/docs/models/gpt-5.6-sol" target="_blank" rel="noopener">GPT-5.6 Sol</a>、<a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">Gemini pricing</a>。其他 provider 的 cache 規則不同，例如 Gemini 4 Argon 的 prefix cache 不必設定，遇到共同的開頭自動打折；官方只列 cache read 的價格，沒有 cache write 的價格，所以表上寫「—」。</p>
+                  <p>出處：<a href="https://platform.claude.com/docs/en/about-claude/pricing" target="_blank" rel="noopener">Claude pricing</a>、<a href="https://developers.openai.com/api/docs/models/gpt-5.6-sol" target="_blank" rel="noopener">GPT-5.6 Sol</a>、<a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">Gemini pricing</a>。其他 provider 的 cache 規則不同，例如 Gemini Carbon 的 prefix cache 不必設定，遇到共同的開頭自動打折；cache write 目前不另外收錢，所以表上寫「—」，2027-01-12 起收 input 的 1.25×。</p>
                 </div>
               </details>
-<p id="i3-7"><span class="anchor" id="n-prefill"></span><b>Input 與 output 單價的來源：prefill 與 decode。</b>Provider 的成本主要是 GPU 的時間，所以<strong>一個 token 的成本，約等於 GPU 每秒的花費除以它每秒處理幾個 token</strong>。Model 處理一個 request 分兩個階段：讀 input 的階段叫 prefill，產生回覆的階段叫 decode。比 <b>input 和 output 的單價，就是比同一組 GPU 每秒能 prefill 幾個 token、能 decode 幾個 token。</b>下面借 <a href="l09.html#i4">Inference Basics 算帳的那一組設定</a>：Llama 3 70B，一個 700 億參數的 model，跑在 2 張 NVIDIA H200 GPU 上。Provider 不公開自己的成本，所以下面的數字是本文的推算，是理論上限，只看量級。</p>
+<p id="i3-7"><span class="anchor" id="n-prefill"></span><b>Input 與 output 單價的來源：prefill 與 decode。</b>Provider 的成本主要是 GPU 的時間，所以<strong>一個 token 的成本，約等於 GPU 每秒的花費除以它每秒處理幾個 token</strong>。Model 處理一個 request 分兩個階段：讀 input 的階段叫 prefill，產生回覆的階段叫 decode。比 <b>input 和 output 的單價，就是比同一組 GPU 每秒能 prefill 幾個 token、能 decode 幾個 token。</b>下面借 <a href="l09.html#i4">Inference Basics 算帳的那一組設定</a>：Llama 3.1 70B，一個 700 億參數的 model，跑在 2 張 NVIDIA H200 GPU 上。Provider 不公開自己的成本，所以下面的數字是本文的推算，是理論上限，只看量級。</p>
 <p class="h-minor"><b>Prefill 卡在算力，叫 compute-bound。</b>每個 input token 都要和全部權重各做一次乘法、一次加法。<strong>Prompt 裡的幾千個 token 一起算，權重從記憶體讀一次就給它們全部用</strong>，所以讀的時間不是問題，GPU 的運算單元一直是忙的。每秒能算幾個 token，看 GPU 每秒能做幾次運算。</p>
 <p class="h-minor"><b>Decode 卡在記憶體頻寬，叫 memory-bound。</b><strong>Decode 每一輪只替一個 request 產生一個 token，卻要把全部權重從 GPU 記憶體讀一遍</strong>。這裡的「一輪」是 GPU 算出一個 token 的一次計算，不是 agent 的一步；agent 的一步要跑幾百輪才產生一段回覆。運算單元多半在等資料，每秒能產生幾個 token，看 GPU 每秒能從記憶體讀幾 byte。batch 只有一個 request 時，兩個上限算出來差約兩百倍：</p>
-<figure class="file"><figcaption>上限怎麼算（Llama 3 70B、2 張 H200）</figcaption><pre><code class="lang-text">權重      705 億個參數 × 2 byte（BF16 格式）= 141 GB
+<figure class="file"><figcaption>上限怎麼算（Llama 3.1 70B、2 張 H200）</figcaption><pre><code class="lang-text">權重      705 億個參數 × 2 byte（BF16 格式）= 141 GB
 GPU       2 張 H200 合計：每秒 1,978 TFLOP 運算，每秒從記憶體讀 9.6 TB，記憶體 282 GB
 
 prefill   每個 token：705 億個參數 × 2 次運算（一乘一加）= 141 GFLOP
@@ -1088,7 +1088,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
               </div>
               <figcaption>本文用 <a href="l09.html">Inference Basics</a> 的規格推算，是理論上限，長條照比例畫。</figcaption>
             </figure>
-<p data-num-own>所以 batching 有用，但幫助有限。Context 短時（上圖的 4K、8K），它把和 prefill 的差距從兩百倍縮到幾倍；context 越長，差距又拉開。幫助有限的原因是 KV cache 攤不掉，而且它先用完記憶體，算力還沒用滿。API 的單價不隨 context 長度變（Claude 整個 1M context 同價，見<a class="tm" href="#t2">單價註</a>），本文的解讀是：output 約 5 倍是平均後的定價，不是每一種長度的成本。它和短 context 的差距同一量級；長 context 的 decode 實際上更貴，provider 用平均價把它攤掉。</p>
+<p data-num-own>所以 batching 有用，但幫助有限。Context 短時（上圖的 4K、8K），它把和 prefill 的差距從兩百倍縮到幾倍；context 越長，差距又拉開。幫助有限的原因是 KV cache 攤不掉，而且它先用完記憶體，算力還沒用滿。多數 Claude model 的單價不隨 context 長度變（整個 1M context 同價，見<a class="tm" href="#t2">單價註</a>），本文的解讀是：output 約 5 倍是平均後的定價，不是每一種長度的成本。它和短 context 的差距同一量級；長 context 的 decode 實際上更貴，provider 用平均價把它攤掉，也有的直接對長 prompt 加價（同一個註裡有例子）。</p>
 <p>同一筆帳也解釋了價目表上的另外三個價格。三個都是本文的解讀，provider 沒有公開成本：</p>
 <ul>
                 <li><b>Cache read 最便宜。</b>Prefix 的 KV cache 已經算好，連 prefill 的運算都省了。Provider 付的是把 KV cache 存著、再搬回 GPU 的成本。</li>
@@ -1271,16 +1271,16 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                 <thead><tr><th>情況</th><th>怎麼做</th><th>為什麼</th></tr></thead>
                 <tbody>
                   <tr><td>Cache 還沒過期，任務快結束，剩下的步數比回本步數少</td><td>不壓</td><td>一次付的錢還沒省回來，任務就結束了</td></tr>
-                  <tr><td>要換任務</td><td>用 Claude Code 的 <code>/clear</code> 清掉整段對話，下一則訊息從空的 context 開始</td><td>不需要 model 寫摘要，所以<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">官方文件</a>說它不花錢；代價是之前的內容全部不見</td></tr>
+                  <tr><td>要換任務</td><td>用 Claude Code 的 <code>/clear</code> 清掉整段對話，下一則訊息從空的 context 開始</td><td>不需要 model 寫摘要，所以<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">官方文件</a>說它不花錢；代價是新對話看不到之前的內容（用 <code>/resume</code> 可以回到舊的）</td></tr>
                   <tr><td>剩下的步數比回本步數多，cache 還沒過期</td><td>現在壓</td><td>產生摘要的那次 call 還讀得到 cache，一次付的最少</td></tr>
                   <tr><td>剩下的步數比回本步數多，但自己要離開一陣子</td><td>離開前壓（本文的推論）</td><td>等到 cache 過期了才壓，產生摘要的那次 call 讀不到 cache，整段 context 要照原價重算。上圖的例子裡，光是讀 context 這一筆的花費，就從 20K 變成 200K 個 base input token</td></tr>
-                  <tr><td>Cache 已經過期，任務還要繼續</td><td>壓</td><td>壓和不壓先付的差不多：上圖的例子裡，摘要夠好時，壓的只多付 15K，之後每一步省 16K，再走一步就追平</td></tr>
+                  <tr><td>Cache 已經過期，任務還要繼續</td><td>壓；只剩一兩步時，清掉用不到的舊 tool 結果就好，不必請 model 寫摘要</td><td>壓和不壓先付的差不多：上圖的例子裡，摘要夠好時，壓的只多付 15K，之後每一步省 16K，再走一步就追平</td></tr>
                 </tbody>
               </table></div>
-<p>上面的例子照 cache read 0.1× 算，較新的 model 更低，例如 Opus 5.5 是 0.05×。倍率從 0.1 降到 0.05 時，每步省的減半，一次付的卻只少一點（三筆裡只有讀 context 那一筆跟著變便宜），所以回本要走的步數變多。<b><span style="color: var(--key)">Cache read 越便宜，縮小 context 的回報越小，保住 hit rate 的回報越大</span></b>。</p>
-<p>壓的時機也可以照 context 有多滿來定。Hermes Agent（Nous Research 做的 agent）在 context window（model 一次最多能讀的 token 數）用掉一半時就壓。門檻設得越低，每一步讀得越少，但壓的次數越多，每次都要再付一次 added cost。</p>
+<p>上面的例子照 cache read 0.1× 算，較新的 model 更低，例如 Opus 5.6 是 0.05×。倍率從 0.1 降到 0.05 時，每步省的減半，一次付的卻只少一點（三筆裡只有讀 context 那一筆跟著變便宜），所以回本要走的步數變多。<b><span style="color: var(--key)">Cache read 越便宜，縮小 context 的回報越小，保住 hit rate 的回報越大</span></b>。</p>
+<p>壓的時機也可以照 context 有多滿來定。Hermes Agent（Nous Research 做的 agent）預設在 context window（model 一次最多能讀的 token 數）用掉一半時就壓，window 不到 512K 的 model 則等到 75%。門檻設得越低，每一步讀得越少，但壓的次數越多，每次都要再付一次 added cost。</p>
 <p>怕摘要漏掉細節，可以先把重要的事記在 context 外面。OpenClaw（接聊天頻道的 agent 助理）就是這樣：壓之前，先讓 agent 寫進有日期的筆記檔，例如 <code>memory/2026-11-06.md</code>。摘要漏掉的，之後從檔案搜回來，不必重做。</p>
-<p id="i4-3"><span class="anchor" id="x1"></span><b>Net savings 怎麼量：同一組任務、每題跑多次、看分布。</b>開著省法跑一遍，關掉再跑一遍，整個任務的花費相減就是 net savings：added cost 已經花在裡面，不必另外算。兩邊要跑同一組任務，因為不同的任務步數本來就差很多，各跑各的，差別可能來自題目。每題要跑好幾次，因為同一個任務跑兩次，step 數可能差一倍；要比的是這幾次花費的分布，不是其中一次。方法見 Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉與〈<a href="l07.html#t5">Standard error</a>〉。</p>
+<p id="i4-3"><span class="anchor" id="x1"></span><b>Net savings 怎麼量：同一組任務、每題跑多次、看分布。</b>開著省法跑一遍，關掉再跑一遍，整個任務的花費相減就是 net savings：added cost 已經花在裡面，不必另外算。兩邊要跑同一組任務，因為不同的任務步數本來就差很多，各跑各的，差別可能來自題目。每題要跑好幾次，因為同一個任務跑兩次，<a href="https://arxiv.org/abs/2604.22750" target="_blank" rel="noopener">花費可能差一倍</a>；要比的是這幾次花費的分布，不是其中一次。方法見 Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉與〈<a href="l07.html#t5">Standard error</a>〉。</p>
 <p><strong>調設定時用過的題，不能拿來報成績</strong>。Anthropic 的客服 benchmark 是例子：同一個設定，在調設定用的那批題上分數是 98.9%，換成 14 張沒碰過的工單是 90.5%，低了 8.4 個百分點。14 張太少，兩批題的難度也可能不同，這個差距不能全算在做法上。但只要照同一批題的分數改設定，設定就會越改越貼合那批題，這叫 overfitting。所以題目要分兩份：一份拿來改 prompt、挑設定，另一份（held-out set）留到最後才跑，報它的成績。</p>
 <p id="i4-4"><b>優化迴圈：記錄、量、只改一件事、同一組任務重測。</b>同時改兩件事，就分不出是誰的功勞。所以<strong>每一圈只改一件事，用同一組任務重測，沒有變好就退回</strong>，再試下一件。這裡用的是拿來挑設定的那一份題，held-out set 不進這個迴圈：</p>
 <figure class="diagram">
@@ -1382,8 +1382,8 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                   <div class="table-wrap"><table>
                     <thead><tr><th>做法</th><th>省下什麼</th><th>論文</th></tr></thead>
                     <tbody>
-                      <tr><td>重用以前的計畫與經驗</td><td>不必從頭摸索，少走幾步</td><td>存成技能：Voyager 2023（技能是可以執行的程式）、SkillRL 2026。存成心得、策略或計畫模板：ExpeL 2023、ReasoningBank 2025（失敗的 run 也留）、Test-Time Plan Caching 2025。存成對話記憶：Mem0 2025、LightMem 2025、SimpleMem 2026。</td></tr>
-                      <tr><td>把 context 變短</td><td>每一步重送的 token</td><td>摘要歷史：ACON 2025、Active Context Compression 2026。TRACE 2026 量到反面：<strong>摘要本身會造成重工</strong>，也就是 agent 把做過的事再做一次。壓縮整個 context（論文裡叫 prompt）：LLMLingua 2023（最多壓到原來的 1/20）和它的後續 LongLLMLingua、LLMLingua-2。Prompt Compression in the Wild 2026 發現<strong>只有長的 prompt 才划算</strong>（本文的理解：壓縮本身也要花運算，prompt 短就省不回來）。</td></tr>
+                      <tr><td>重用以前的計畫與經驗</td><td>不必從頭摸索，少走幾步</td><td>存成技能：Voyager 2023（技能是可以執行的程式）、SkillRL 2026。存成心得、策略或計畫模板：ExpeL 2023、ReasoningBank 2025（失敗的 run 也留）、Agentic Plan Caching 2025。存成對話記憶：Mem0 2025、LightMem 2025、SimpleMem 2026。</td></tr>
+                      <tr><td>把 context 變短</td><td>每一步重送的 token</td><td>摘要歷史：ACON 2025、Active Context Compression 2026。TRACE 2026 量到反面：<strong>摘要本身會造成重工</strong>，也就是 agent 把做過的事再做一次。壓縮整個 context（論文裡叫 prompt）：LLMLingua 2023（最多壓到原來的 1/20）和它的後續 LongLLMLingua、LLMLingua-2。Prompt Compression in the Wild 2026 量的是時間：<strong>壓縮本身也要花時間，prompt 短就省不回來</strong>；prompt 長也不一定省得回來，在 vLLM 上快不了多少，在商用 API 上常常還變慢。</td></tr>
                       <tr><td>Offloading：內容放在 context 外面</td><td>每一步重送的 token</td><td>MemGPT 2023（記憶分兩層：context 是快的那層，放不下的存在外面，要用再搬進來）、Scroll 2026（log 完整存在外面，由程式決定 model 看到哪一段）。</td></tr>
                       <tr><td>Tool 的定義和結果少進 context</td><td>每一步重送的 tool 定義、tool 結果</td><td>定義用到才載入：Tool Search 2025（tool 定義的 token 少 85%）、Code execution with MCP 2025（MCP 是把外部服務接成 tool 的標準）。結果留在程式裡，只把需要的送回 context：Programmatic Tool Calling 2025（model 寫程式呼叫 tool）。</td></tr>
                       <tr><td>少寫推理</td><td>Output 裡的推理 token</td><td>限制推理（chain of thought，CoT：model 回答前寫出的逐步推理）的長度：Concise CoT、CCoT 2024、Chain of Draft 2025、TALE 2024、s1、L1 2025。需要時才多想：Ares 2026（每一步各選 effort，也就是要想多久）、When to Plan 2025（有用時才先規劃）。</td></tr>
@@ -1430,7 +1430,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
         <a class="prev" href="l08c.html"><span>← 上一堂 12</span>Agent Safety</a>
         <a class="next" href="l08e.html"><span>下一堂 14 →</span>Cost Levers &amp; Latency</a>
       </nav>
-      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。單價與 Claude Code 的設定依 2026 年 11 月 3 日查到的官方文件，<a href="https://platform.claude.com/docs/en/about-claude/pricing" target="_blank" rel="noopener">pricing</a>、<a href="https://platform.claude.com/docs/en/build-with-claude/prompt-caching" target="_blank" rel="noopener">prompt caching</a>、<a href="https://platform.claude.com/docs/en/build-with-claude/batch-processing" target="_blank" rel="noopener">batch processing</a>、<a href="https://platform.claude.com/docs/en/build-with-claude/fast-mode" target="_blank" rel="noopener">fast mode</a>、<a href="https://code.claude.com/docs/en/prompt-caching.md" target="_blank" rel="noopener">Claude Code prompt caching</a>、<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">costs</a>、<a href="https://code.claude.com/docs/en/monitoring-usage" target="_blank" rel="noopener">monitoring</a>、<a href="https://code.claude.com/docs/en/cli-reference" target="_blank" rel="noopener">CLI reference</a>、<a href="https://code.claude.com/docs/en/sub-agents" target="_blank" rel="noopener">subagents</a>；標明「假設」的數字是假設。來源：<a href="https://syfi.cs.washington.edu/blog/2026-06-25-tracelab/" target="_blank" rel="noopener">TraceLab</a>、<a href="https://arxiv.org/abs/2601.06007v1" target="_blank" rel="noopener">Don't Break the Cache</a>、<a href="https://arize.com/blog/cost-per-successful-task-ai-model-benchmark.md" target="_blank" rel="noopener">Cost per Successful Task</a>、<a href="https://claude.com/blog/lessons-from-building-claude-code-prompt-caching-is-everything" target="_blank" rel="noopener">Prompt caching is everything</a>、<a href="https://claude.com/resources/articles/reducing-cost-and-improving-performance-with-claude-platform" target="_blank" rel="noopener">Reducing cost and improving performance with Claude Platform</a>、<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">Uber 的 Software Factory</a>、<a href="https://manus.im/en/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" target="_blank" rel="noopener">Manus</a>。</p>
+      <p class="fineprint">本站的骨架與版權說明集中寫在<a href="index.html#source-h">首頁〈來源〉</a>。標明「本文」的段落是本站的判斷。單價與 Claude Code 的設定依 2026 年 11 到 12 月查到的官方文件，<a href="https://platform.claude.com/docs/en/about-claude/pricing" target="_blank" rel="noopener">pricing</a>、<a href="https://platform.claude.com/docs/en/build-with-claude/prompt-caching" target="_blank" rel="noopener">prompt caching</a>、<a href="https://platform.claude.com/docs/en/build-with-claude/batch-processing" target="_blank" rel="noopener">batch processing</a>、<a href="https://platform.claude.com/docs/en/build-with-claude/fast-mode" target="_blank" rel="noopener">fast mode</a>、<a href="https://code.claude.com/docs/en/prompt-caching.md" target="_blank" rel="noopener">Claude Code prompt caching</a>、<a href="https://code.claude.com/docs/en/costs" target="_blank" rel="noopener">costs</a>、<a href="https://code.claude.com/docs/en/monitoring-usage" target="_blank" rel="noopener">monitoring</a>、<a href="https://code.claude.com/docs/en/cli-reference" target="_blank" rel="noopener">CLI reference</a>、<a href="https://code.claude.com/docs/en/sub-agents" target="_blank" rel="noopener">subagents</a>；標明「假設」的數字是假設。來源：<a href="https://arxiv.org/abs/2606.30560" target="_blank" rel="noopener">TraceLab</a>、<a href="https://arxiv.org/abs/2601.06007" target="_blank" rel="noopener">Don't Break the Cache</a>、<a href="https://arize.com/blog/cost-per-successful-task-ai-model-benchmark.md" target="_blank" rel="noopener">Cost per Successful Task</a>、<a href="https://claude.com/blog/lessons-from-building-claude-code-prompt-caching-is-everything" target="_blank" rel="noopener">Prompt caching is everything</a>、<a href="https://claude.com/resources/articles/reducing-cost-and-improving-performance-with-claude-platform" target="_blank" rel="noopener">Reducing cost and improving performance with Claude Platform</a>、<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">Uber 的 Software Factory</a>、<a href="https://manus.im/en/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" target="_blank" rel="noopener">Manus</a>。</p>
     </div>
   </div>
 </main>
@@ -2043,7 +2043,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k9.2",
      "type": "misconception",
-     "t": "以為 cache write 都是新內容，其實 cache write 裝了兩種內容：真正的新內容，和過期之後重算的舊內容。",
+     "t": "以為 cache write 都是新內容，其實 cache write 裝了三種內容：真正的新內容、上一步的 output（到這一步才第一次送進去），和過期之後重算的舊內容。",
      "at": [
       "#i2 ¶12",
       "#i2 圖3 說明"
@@ -2060,7 +2060,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k9.4",
      "type": "limit",
-     "t": "帳單上只看得到 cache write 的總量，分不出裡面哪些是新內容、哪些是過期之後重算的舊內容；要像 TraceLab 那樣逐段比對內容之前有沒有送過才拆得開。",
+     "t": "帳單上只看得到 cache write 的總量，分不出裡面哪些是新內容；要像 TraceLab 那樣，看每一步的 context 長了多少，再扣掉上一步的 output，才算得出真正的新內容。",
      "at": [
       "#i2 ¶13"
      ]
@@ -2068,9 +2068,10 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k9.5",
      "type": "evidence",
-     "t": "華盛頓大學的 TraceLab（2026-06）分析自己實驗室的 coding agent session：cache write 的 81% 是過期之後重算的舊內容，真正的新內容不到兩成。換算成花費：cache read 58%，cache write 裡重算的舊內容 26%、新內容 6%，output 10%，cache read 和重算的舊內容合計 84%；花費是本文用上一張圖的單價換算的。",
+     "t": "華盛頓大學的 TraceLab（2026-06）分析自己實驗室的 coding agent session：cache write 裡真正的新內容不到兩成，其餘 81% 都是重算的舊內容，上一步的 output 也算在內；重算的舊內容裡，停頓造成的最多佔五成多，全部避開，總花費最多少 13%。換算成花費：cache read 58%，cache write 裡重算的舊內容 26%、新內容 6%，output 10%，cache read 和重算的舊內容合計 84%；花費是本文用上一張圖的單價換算的。",
      "at": [
       "#i2 ¶13",
+      "#i2 ¶14",
       "#i2 圖3 說明",
       "#i2 圖3 內容"
      ]
@@ -2078,7 +2079,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k9.6",
      "type": "claim",
-     "t": "Cache read 和過期後重算的舊內容，付的都是重讀同一批舊內容的錢，兩項合計約佔花費的八成；真正的新內容和 output 只是小部分。",
+     "t": "Cache read 和重算的舊內容，付的都是重讀同一批舊內容的錢，兩項合計約佔花費的八成；真正的新內容和 output 只是小部分。",
      "at": [
       "#i2 圖3 說明",
       "#i2 圖3 內容"
@@ -2262,7 +2263,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k11.8",
      "type": "limit",
-     "t": "Compaction 不可逆：摘要漏掉、丟掉的內容拿不回來。",
+     "t": "Compaction 之後，摘要漏掉的內容不在 context 裡了，要用得回頭查完整的對話紀錄（harness 有存的話）。",
      "at": [
       "#i2 ¶20"
      ]
@@ -2487,7 +2488,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k15.5",
      "type": "mechanism",
-     "t": "換了 model 會打斷 cache：中間結果是某一個 model 算出來的，別的 model 不能用，所以每個 model 各有一份 cache，換過去整段 context 要重算。",
+     "t": "換了 model 會打斷 cache：中間結果是某一個 model 算出來的，別的 model 不能用，所以每個 model 各有一份 cache，換過去整段 context 要重算；fast mode 雖是同一個 model，cache 卻另外存一份，開或關也等於換 model。",
      "at": [
       "#i3 ¶9",
       "#i3 註 n-breakers 表1 列4 ‹為什麼斷›"
@@ -2557,7 +2558,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k16.3",
      "type": "mechanism",
-     "t": "一段時間的 cache 花費可以算：5 分鐘 TTL = 1.25 × G + k × 1.25 × C，1 小時 TTL = 2 × G + k × r × C；C 是停頓時的 context，G 是這段時間新增的 token，k 是超過 5 分鐘、少於 1 小時的停頓次數，r 是 cache read 相對於 base input 的倍率；平常每一步 cache read 的錢兩邊相同，略去不比。",
+     "t": "整個 session 的 cache 花費可以算：5 分鐘 TTL = 1.25 × G + k × 1.25 × C，1 小時 TTL = 2 × G + k × r × C；C 是停頓時的 context，G 是整個 session 寫進 cache 的 token（過期後重寫的不算），k 是超過 5 分鐘、少於 1 小時的停頓次數，r 是 cache read 相對於 base input 的倍率；平常每一步 cache read 的錢兩邊相同，略去不比。",
      "at": [
       "#i3 ¶12",
       "#i3 code1 內容"
@@ -2566,7 +2567,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k16.4",
      "type": "condition",
-     "t": "5 分鐘 TTL 只有在這段時間完全沒停頓超過 5 分鐘（k = 0）時才比較划算。",
+     "t": "整個 session 都沒停頓超過 5 分鐘（k = 0）時，5 分鐘 TTL 划算；停過也不一定要換成 1 小時。",
      "at": [
       "#i3 ¶14",
       "#i3 ¶13"
@@ -2575,7 +2576,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k16.5",
      "type": "claim",
-     "t": "只要停過一次，1 小時 TTL 就比 5 分鐘 TTL 便宜三倍以上，停越多次差越多。",
+     "t": "停過之後要不要換，看每次停頓時的 context 加起來（k × C）有沒有超過整個 session 寫進 cache 的量（G）的三分之二左右：只在開頭停一次還不到，一路上常停的互動 session 通常會超過，1 小時 TTL 才划算。",
      "at": [
       "#i3 ¶14",
       "#i3 code1 內容"
@@ -2584,7 +2585,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k16.6",
      "type": "evidence",
-     "t": "圖的例子（context 200K、五個 request 共新增 30K、r = 0.1，單位 base input token）停頓一次：5 分鐘 TTL 花 287.5K，1 小時 TTL 花 80K，便宜約 3.6 倍。",
+     "t": "圖的例子（一開始的 200K 加後來的 30K 寫進 cache，停頓時的 context 約 200K，r = 0.1，單位 base input token）停頓一次：5 分鐘 TTL 花 537.5K，1 小時 TTL 花 480K，1 小時便宜約 11%。",
      "at": [
       "#i3 圖3 內容",
       "#i3 圖3 說明",
@@ -2677,7 +2678,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k18.2",
      "type": "limit",
-     "t": "Batch 的代價是要等：多數在 1 小時內跑完，最長要等 24 小時。",
+     "t": "Batch 的代價是要等：多數在 1 小時內跑完，24 小時還沒跑到的會過期，不收費，要自己重送。",
      "at": [
       "#i3 ¶19"
      ]
@@ -2744,7 +2745,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k18.10",
      "type": "limit",
-     "t": "其他 provider 的 cache 規則和 Claude 不同：例如 Gemini 4 Argon 的 prefix cache 不必設定，遇到共同的開頭自動打折，官方只列 cache read 的價格、沒有 cache write 的價格。",
+     "t": "其他 provider 的 cache 規則和 Claude 不同：例如 Gemini Carbon 的 prefix cache 不必設定，遇到共同的開頭自動打折；cache write 目前不另外收錢，2027-01-12 起收 input 的 1.25×。",
      "at": [
       "#i3 註 t2 ¶5"
      ]
@@ -2809,7 +2810,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k19.6",
      "type": "evidence",
-     "t": "本文用 Inference Basics 的設定（Llama 3 70B、2 張 H200）推算：權重 705 億個參數 × 2 byte = 141 GB；GPU 合計每秒 1,978 TFLOP 運算、每秒從記憶體讀 9.6 TB、記憶體 282 GB；prefill 每個 token 141 GFLOP，每秒 ≤ 約 14,000 個 token；decode batch 1 每秒約 68 個 token；KV cache 每個 token 約 320 KB，扣掉權重剩 141 GB，放得下約 43 萬個 token；放滿時一輪約 29 毫秒。Provider 不公開自己的成本，這些數字是本文的推算，是理論上限，只看量級。",
+     "t": "本文用 Inference Basics 的設定（Llama 3.1 70B、2 張 H200）推算：權重 705 億個參數 × 2 byte = 141 GB；GPU 合計每秒 1,978 TFLOP 運算、每秒從記憶體讀 9.6 TB、記憶體 282 GB；prefill 每個 token 141 GFLOP，每秒 ≤ 約 14,000 個 token；decode batch 1 每秒約 68 個 token；KV cache 每個 token 約 320 KB，扣掉權重剩 141 GB，放得下約 43 萬個 token；放滿時一輪約 29 毫秒。Provider 不公開自己的成本，這些數字是本文的推算，是理論上限，只看量級。",
      "at": [
       "#i3 ¶20",
       "#i3 code3 內容"
@@ -2891,7 +2892,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k19.15",
      "type": "claim",
-     "t": "API 的單價不隨 context 長度變，本文的解讀是：output 約 5 倍是平均後的定價，不是每一種長度的成本；它和短 context 的差距同一量級，長 context 的 decode 實際上更貴，provider 用平均價把它攤掉。",
+     "t": "多數 Claude model 的單價不隨 context 長度變，本文的解讀是：output 約 5 倍是平均後的定價，不是每一種長度的成本；它和短 context 的差距同一量級，長 context 的 decode 實際上更貴，provider 用平均價把它攤掉，也有的直接對長 prompt 加價。",
      "at": [
       "#i3 ¶26"
      ]
@@ -3092,7 +3093,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k22.7",
      "type": "mechanism",
-     "t": "Cache 已經過期時，比較的對象要換：就算不壓，下一步也要把整段 context 重新寫進 cache，所以壓和不壓先付的差不多（摘要夠好時，算例是 265K 對 250K）；壓了之後每一步省 16K，再走一步就追平，任務還要繼續就該壓。",
+     "t": "Cache 已經過期時，比較的對象要換：就算不壓，下一步也要把整段 context 重新寫進 cache，所以壓和不壓先付的差不多（摘要夠好時，算例是 265K 對 250K）；壓了之後每一步省 16K，再走一步就追平，任務還要繼續就該壓。只剩一兩步時，清掉用不到的舊 tool 結果就好，不必請 model 寫摘要。",
      "at": [
       "#i4 ¶15",
       "#i4 表1 列5 ‹怎麼做›",
@@ -3122,7 +3123,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k22.10",
      "type": "limit",
-     "t": "/clear 的代價是之前的內容全部不見。",
+     "t": "/clear 的代價是新對話看不到之前的內容（舊的還在，用 /resume 可以回去）。",
      "at": [
       "#i4 表1 列2 ‹為什麼›"
      ]
@@ -3157,7 +3158,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k22.14",
      "type": "evidence",
-     "t": "壓的時機可以照 context 有多滿來定：Hermes Agent 在 context window 用掉一半時就壓。門檻設得越低，每一步讀得越少，但壓的次數越多，每次都要再付一次 added cost。",
+     "t": "壓的時機可以照 context 有多滿來定：Hermes Agent 預設在 context window 用掉一半時就壓，window 不到 512K 的 model 則等到 75%。門檻設得越低，每一步讀得越少，但壓的次數越多，每次都要再付一次 added cost。",
      "at": [
       "#i4 ¶18"
      ]
@@ -3189,7 +3190,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     {
      "id": "k23.3",
      "type": "mechanism",
-     "t": "同一個任務也有隨機性，跑兩次 step 數可能差一倍，所以每題要跑多次、看這幾次花費的分布，不能只跑一次。",
+     "t": "同一個任務也有隨機性，跑兩次花費可能差一倍，所以每題要跑多次、看這幾次花費的分布，不能只跑一次。",
      "at": [
       "#i4 ¶20"
      ]
@@ -4205,19 +4206,19 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "夠：cache read 那一筆就是全部的重讀，另外兩筆都是新產生的內容",
-     "why": "Cache write 不全是新內容：裡面也有 cache 過期之後重算的舊內容。帳單只列 cache write 的總量，分不出新舊。"
+     "why": "Cache write 不全是新內容：裡面也有上一步的 output，和 cache 過期之後重算的舊內容。帳單只列 cache write 的總量，分不出新舊。"
     },
     {
-     "t": "不夠：有一筆的總量裡新舊混在一起，要逐段比對內容有沒有送過",
+     "t": "不夠：有一筆的總量裡新舊混在一起，要看每一步 context 長多少才拆得開",
      "ok": true
     },
     {
      "t": "夠：cache read 加 cache write 就是重讀，只有 output 是新產生的內容",
-     "why": "Cache write 裡有真正的新內容，也有過期之後重算的舊內容，不能整筆算成重讀。帳單分不出這兩種，要逐段比對內容之前有沒有送過。"
+     "why": "Cache write 裡有真正的新內容，也有過期之後重算的舊內容，不能整筆算成重讀。帳單分不出來，要看每一步的 context 長了多少，再扣掉上一步的 output。"
     }
    ],
    "key": [
-    "Cache write 裝了兩種內容：真正的新內容，和過期之後重算的舊內容。帳單上只看得到總量，要像 TraceLab 那樣逐段比對內容之前有沒有送過才拆得開。"
+    "Cache write 裝了三種內容：真正的新內容、上一步的 output，和過期之後重算的舊內容。帳單上只看得到總量，要像 TraceLab 那樣，看每一步的 context 長了多少，再扣掉上一步的 output，才算得出真正的新內容。"
    ],
    "covers": [
     "k9.2",
@@ -4232,7 +4233,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "約六成付在重讀，三成多付在新內容：新內容比想像中貴",
-     "why": "把 cache write 整筆當成新內容才會得到這個結果。Cache write 大多是過期之後重算的舊內容（佔花費 26%），加上 cache read 的 58%，重讀合計約八成。"
+     "why": "把 cache write 整筆當成新內容才會得到這個結果。Cache write 大多是重算的舊內容（佔花費 26%），加上 cache read 的 58%，重讀合計約八成。"
     },
     {
      "t": "約八成付在重讀同一批舊內容，新內容和 output 只是小部分",
@@ -4240,11 +4241,11 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     },
     {
      "t": "重讀和新產生的各佔一半左右：長 session 的新內容累積很快",
-     "why": "TraceLab 的 session 裡，cache read 佔 58%、過期後重算的舊內容佔 26%，合計約 84%；真正的新內容約 6%、output 約 10%。"
+     "why": "TraceLab 的 session 裡，cache read 佔 58%、重算的舊內容佔 26%，合計約 84%；真正的新內容約 6%、output 約 10%。"
     }
    ],
    "key": [
-    "Cache read 和過期後重算的舊內容，付的都是重讀同一批舊內容的錢，兩項合計約佔花費的八成；真正的新內容和 output 只是小部分（TraceLab，華盛頓大學，2026-06）。"
+    "Cache read 和重算的舊內容，付的都是重讀同一批舊內容的錢，兩項合計約佔花費的八成；真正的新內容和 output 只是小部分（TraceLab，華盛頓大學，2026-06）。"
    ],
    "covers": [
     "k9.6"
@@ -4316,7 +4317,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "API 對長 context 的單價比較高；開了 cache 就回到和 turn 數成正比",
-     "why": "API 依 token 數線性收費，沒有對長 context 加價。是每個 turn 都重送一次歷史，加總之後才比 turn 數長得快；cache 只讓重送的每個 token 變便宜，形狀不變。"
+     "why": "有的 model 會對很長的 prompt 加價，但那是單價，不是 token 總量。是每個 turn 都重送一次歷史，加總之後才比 turn 數長得快；cache 只讓重送的每個 token 變便宜，形狀不變。"
     },
     {
      "t": "每個 turn 都重送一次歷史；cache 只讓每個 token 變便宜，形狀不變",
@@ -4455,10 +4456,10 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "它是唯一真的讓 context 變小的，另外三種只是擋住新內容",
-     "why": "Transformation（截短、遮掉）也會改寫已經在 context 裡的內容。差別在：前三種照固定的規則做，不呼叫 model；compaction 要多一次 model call，而且不可逆。"
+     "why": "Transformation（截短、遮掉）也會改寫已經在 context 裡的內容。差別在：前三種照固定的規則做，不呼叫 model；compaction 要多一次 model call，而且摘要會漏細節。"
     },
     {
-     "t": "它要多一次 model call，而且摘要漏掉的內容拿不回來",
+     "t": "它要多一次 model call，而且摘要難免漏掉一些細節",
      "ok": true
     },
     {
@@ -4467,7 +4468,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     }
    ],
    "key": [
-    "前三種照固定的規則做，不呼叫 model。Compaction 要多一次 model call，而且不可逆：摘要漏掉的內容拿不回來。"
+    "前三種照固定的規則做，不呼叫 model。Compaction 要多一次 model call，而且摘要漏掉的內容不在 context 裡了，要用得回頭查完整的對話紀錄（harness 有存的話）。"
    ],
    "covers": [
     "k11.6",
@@ -4924,36 +4925,35 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "id": "k16b",
    "ks": "k16",
    "kind": "choice",
-   "q": "一個互動 session 的 context 很大，一小時內新增的內容只是它的一小部分。這一小時裡，使用者只有一次停頓超過 5 分鐘。哪一種 TTL 的 cache 花費低？",
+   "q": "一個互動 session 剛開始，context 只有 20K 時，使用者離開了 20 分鐘；之後一路做到 200K，再也沒有停超過 5 分鐘。哪一種 TTL 的 cache 花費低？",
    "choices": [
     {
-     "t": "5 分鐘：1 小時 TTL 要把整個 context 都用 2× 寫一次，停一次補不回來",
-     "why": "2× 只收在這一小時新增的內容上（算式裡的 2 × G），不是整個 context。每停一次，5 分鐘 TTL 要付 1.25 × C 重寫整個 context，1 小時 TTL 只付 r × C 讀一次。"
+     "t": "1 小時：停一次就會過期，重寫整個 context 比多付的 write 貴",
+     "why": "停在 session 後段、context 已經很大時，它是對的。這裡停的時候只有 20K，重寫一次是 25K；200K 全部改用 2× 寫，卻要多付 150K。"
     },
     {
-     "t": "1 小時：多付的只是新內容的 write，停一次就省下整個 context 的重寫",
+     "t": "5 分鐘：停的時候 context 還小，重寫它比全部改收 2× 便宜",
      "ok": true
     },
     {
-     "t": "5 分鐘：1 小時 TTL 多付的 write 要停三、四次才賺得回來，一次不夠",
-     "why": "停一次就夠。本文的例子（C = 200K、G = 30K、r = 0.1）停一次時，5 分鐘 TTL 是 287.5K，1 小時 TTL 是 80K，便宜三倍以上。5 分鐘只有完全沒停過時才划算。"
+     "t": "差不多：一邊多付一次重寫，另一邊每一筆 write 都多付一點",
+     "why": "兩邊各多付什麼說對了。要停頓時的 context 加起來到全部寫入量的三分之二左右，兩筆才會差不多；這裡停的那次只有 20K，是 200K 的一成。"
     }
    ],
    "key": [
-    "5 分鐘 TTL = 1.25 × G + k × 1.25 × C；1 小時 TTL = 2 × G + k × r × C（C 是停頓時的 context，G 是這一小時新增的 token，k 是停頓次數）。完全沒停過才是 5 分鐘划算；只要停過一次，1 小時 TTL 就便宜三倍以上（本文的例子 287.5K 對 80K），停越多次差越多。"
+    "5 分鐘 TTL = 1.25 × G + k × 1.25 × C；1 小時 TTL = 2 × G + k × r × C（C 是停頓時的 context，G 是整個 session 寫進 cache 的 token，k 是停頓次數）。看 k × C 有沒有超過 G 的三分之二左右：這裡是 20K 對 200K，差得遠，5 分鐘 TTL 花 275K，1 小時 TTL 花 402K。一路上常停時，每次停頓的 context 加起來會超過，才換成 1 小時。"
    ],
    "covers": [
     "k16.3",
     "k16.4",
     "k16.5"
-   ],
-   "closed_ok": "推理：題幹說 context 很大、新增只是一小部分、停一次超過 5 分鐘，多付的小額 write 對上一次整段重寫，大小一比就知道"
+   ]
   },
   {
    "id": "k16c",
    "ks": "k16",
    "kind": "choice",
-   "q": "一個產品有兩種 session。甲：使用者邊想邊問的互動 session。乙：主 agent 派出去的 subagent，連續跑兩分鐘就結束，中間不等人。TTL 該怎麼配？",
+   "q": "一個產品有兩種 session。甲：使用者邊想邊問的互動 session，從頭到尾常常一停就超過 5 分鐘。乙：主 agent 派出去的 subagent，連續跑兩分鐘就結束，中間不等人。TTL 該怎麼配？",
    "choices": [
     {
      "t": "甲和乙都用 1 小時",
@@ -4965,7 +4965,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     },
     {
      "t": "甲用 5 分鐘，乙用 1 小時",
-     "why": "反了。甲有人會停下來想，停一次超過 5 分鐘就要重寫整個 context，所以用 1 小時。乙不等人、很快結束，沒有停頓，用 5 分鐘。"
+     "why": "反了。甲一路上常停，每停一次就要重寫當時的整個 context，加起來比 write 改收 2× 多付的錢還多，所以用 1 小時。乙不等人、很快結束，沒有停頓，用 5 分鐘。"
     }
    ],
    "key": [
@@ -5068,7 +5068,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "使用者正在等回覆的客服 agent，想把每一步的單價減半",
-     "why": "Batch 把 request 排隊處理，多數在 1 小時內跑完，最長要等 24 小時。正在和使用者互動的 agent 等不了，用不上。"
+     "why": "Batch 把 request 排隊處理，多數在 1 小時內跑完，也可能等到 24 小時。正在和使用者互動的 agent 等不了，用不上。"
     },
     {
      "t": "每天晚上重跑一次的五千題 eval，結果隔天早上才看",
@@ -5080,7 +5080,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     }
    ],
    "key": [
-    "Batch 把 request 排隊處理，input 和 output 都打 5 折；代價是要等，多數在 1 小時內跑完，最長 24 小時。它適合批次跑 eval、回頭補算舊資料這類離線工作，正在和使用者互動的 agent 用不上。"
+    "Batch 把 request 排隊處理，input 和 output 都打 5 折；代價是要等，多數在 1 小時內跑完，24 小時還沒跑到的會過期，要自己重送。它適合批次跑 eval、回頭補算舊資料這類離線工作，正在和使用者互動的 agent 用不上。"
    ],
    "covers": [
     "k18.1",
@@ -5156,7 +5156,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "各家的 cache 規則和倍率都相同；查到任何一家的倍率，就能直接套到自己的帳上",
-     "why": "規則各家不同。例如 Gemini 4 Argon 的 prefix cache 不必設定，遇到共同的開頭自動打折，官方只列 cache read 的價格、沒有 cache write 的價格；表上的 cache read 也從 0.025× 到 0.1× 都有。"
+     "why": "規則各家不同。例如 Gemini Carbon 的 prefix cache 不必設定，遇到共同的開頭自動打折，cache write 目前不另外收錢；表上的 cache read 也從 0.025× 到 0.1× 都有。"
     },
     {
      "t": "單價表會過時，各家的 cache 規則也不同；要算自己的帳時，回那一家的官方頁面查",
@@ -5164,11 +5164,11 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     },
     {
      "t": "倍率只是為了好記才用的；要算自己的帳時，直接拿表上那一家的美元價格來算就好",
-     "why": "正文只用倍率，是因為這張表會過時（表上就有促銷價到期、之後全部加倍的例子）。要算自己的帳時回官方定價頁面查。"
+     "why": "正文只用倍率，是因為這張表會過時（例如 Gemini Carbon 的 cache write，2027-01-12 起就要另外收錢）。要算自己的帳時回官方定價頁面查。"
     }
    ],
    "key": [
-    "單價表會過時，所以正文只用倍率；要算自己的帳時回官方定價頁面查。其他 provider 的 cache 規則也和 Claude 不同：例如 Gemini 4 Argon 的 prefix cache 不必設定，遇到共同的開頭自動打折，官方只列 cache read 的價格。"
+    "單價表會過時，所以正文只用倍率；要算自己的帳時回官方定價頁面查。其他 provider 的 cache 規則也和 Claude 不同：例如 Gemini Carbon 的 prefix cache 不必設定，遇到共同的開頭自動打折，cache write 目前不另外收錢。"
    ],
    "covers": [
     "k18.9",
@@ -5206,7 +5206,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "id": "k19a",
    "ks": "k19",
    "kind": "choice",
-   "q": "API 的 output 單價約是 input 的 5 倍，而且不分 context 長短都是這個價。這個 5 倍反映的是什麼？",
+   "q": "很多 model 的 output 單價約是 input 的 5 倍，而且不分 context 長短都是這個價。這個 5 倍反映的是什麼？",
    "choices": [
     {
      "t": "同一組 GPU 每秒 decode 的 token 比 prefill 少；剛好少 5 倍，各種長度都一樣",
@@ -5601,25 +5601,25 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "choices": [
     {
      "t": "/clear：harness 會自動留一份摘要，不經過 model，所以不花錢也不丟內容",
-     "why": "/clear 不留摘要：它清掉整段對話，下一則訊息從空的 context 開始。不花錢是因為不需要 model 寫摘要，代價是之前的內容全部不見。"
+     "why": "/clear 不留摘要：它清掉整段對話，下一則訊息從空的 context 開始。不花錢是因為不需要 model 寫摘要，代價是新對話看不到之前的內容。"
     },
     {
      "t": "Compaction：留一段摘要比較保險，cache 還沒過期時壓，幾步之內就會回本",
      "why": "文章說換任務時用 /clear。Compaction 一次要付三筆（算例 60K），是要繼續的長任務才回本的投資；/clear 不需要 model 寫摘要，不花錢。"
     },
     {
-     "t": "/clear：不必讓 model 寫摘要，所以不花錢；代價是之前的內容全部不見",
+     "t": "/clear：不必讓 model 寫摘要，所以不花錢；代價是新對話看不到之前的內容",
      "ok": true
     }
    ],
    "key": [
-    "換任務時用 /clear：它清掉整段對話，下一則訊息從空的 context 開始，不需要 model 寫摘要，所以不花錢；代價是之前的內容全部不見。"
+    "換任務時用 /clear：它清掉整段對話，下一則訊息從空的 context 開始，不需要 model 寫摘要，所以不花錢；代價是新對話看不到之前的內容（舊的還在，用 /resume 可以回去）。"
    ],
    "covers": [
     "k22.9",
     "k22.10"
    ],
-   "closed_ok": "常識：/clear 不呼叫 model、歷史全部不見，是用過 Claude Code 的人知道的事"
+   "closed_ok": "常識：/clear 不呼叫 model、新對話看不到歷史，是用過 Claude Code 的人知道的事"
   },
   {
    "id": "k22f",
@@ -5637,7 +5637,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
     },
     {
      "t": "把壓的門檻往後延，等 context 再大一些才壓，壓的次數少，漏掉的也就少",
-     "why": "壓的門檻可以調（Hermes Agent 在 context window 用掉一半時就壓），但晚壓不會讓摘要少漏細節。文章介紹的是 OpenClaw：壓之前先把重要的事寫進 context 外面的筆記檔。"
+     "why": "壓的門檻可以調（Hermes Agent 預設在 context window 用掉一半或 75% 時壓），但晚壓不會讓摘要少漏細節。文章介紹的是 OpenClaw：壓之前先把重要的事寫進 context 外面的筆記檔。"
     }
    ],
    "key": [
@@ -5663,7 +5663,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
      "why": "Cache 還在，寫摘要時讀整段只收一成，這是做 compaction 最便宜的時候；後面還有十步、二十步時，它最省。這裡要先付讀整段、寫摘要、寫進 cache 三筆，約 60K，之後每步只省 16K，兩步攤不回來。"
     },
     {
-     "t": "先用程式清掉舊的 tool 結果，再走兩步",
+     "t": "先用 API 清掉舊的 tool 結果，再走兩步",
      "why": "不必呼叫 model，之後每一步都少送一半。後面的內容本來就要重寫時，它最省。這裡 cache 還在，前面一改，後面沒動到的內容也讀不到 cache，光重寫就要約 100K，兩步攤不回來。"
     }
    ],
@@ -5691,7 +5691,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
      "why": "摘要之後 context 最短，後面還有三十步以上時，它最省。這裡寫摘要要先把 200K 讀一遍，cache 過期了，這一遍照原價付，還要加上摘要的 output；只剩兩步，省不回來。"
     },
     {
-     "t": "先用程式清掉舊的 tool 結果，再走兩步",
+     "t": "先用 API 清掉舊的 tool 結果，再走兩步",
      "ok": true
     }
    ],
@@ -5734,23 +5734,23 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "id": "k23b",
    "ks": "k23",
    "kind": "choice",
-   "q": "同一組任務，新舊設定各跑一遍，新設定的總步數少了四成。可以下結論了嗎？",
+   "q": "同一組任務，新舊設定各跑一遍，新設定的總花費少了四成。可以下結論了嗎？",
    "choices": [
     {
      "t": "可以：任務相同就排除了題目的差別，剩下的差只可能來自設定本身",
-     "why": "任務相同只排除了題目的差別。同一個任務也有隨機性，跑兩次 step 數可能差一倍；各跑一遍看到的差，可能只是運氣。要每題跑多次、看分布。"
+     "why": "任務相同只排除了題目的差別。同一個任務也有隨機性，跑兩次花費可能差一倍；各跑一遍看到的差，可能只是運氣。要每題跑多次、看分布。"
     },
     {
-     "t": "還不行：同一個任務跑兩次，步數就可能差一倍，要每題跑多次、看分布",
+     "t": "還不行：同一個任務跑兩次，花費就可能差一倍，要每題跑多次、看分布",
      "ok": true
     },
     {
      "t": "還不行：要再換另一組任務各跑一遍，兩組任務都少四成才能下結論",
-     "why": "換一組任務各跑一遍，每題還是只跑了一次。問題在同一個任務自己的隨機性：跑兩次 step 數可能差一倍，所以要每題跑多次、看分布。"
+     "why": "換一組任務各跑一遍，每題還是只跑了一次。問題在同一個任務自己的隨機性：跑兩次花費可能差一倍，所以要每題跑多次、看分布。"
     }
    ],
    "key": [
-    "同一個任務也有隨機性，跑兩次 step 數可能差一倍。比較兩個設定要用同一組任務、每題跑多次、看分布。"
+    "同一個任務也有隨機性，跑兩次花費可能差一倍。比較兩個設定要用同一組任務、每題跑多次、看分布。"
    ],
    "covers": [
     "k23.3"
@@ -6040,9 +6040,9 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
    "after": "i4",
    "q": "團隊的互動式 coding agent 帳單偏高。Dashboard 顯示 hit rate 93%，cache write 的 token 量很大；使用者常常停下來 10 到 20 分鐘看 diff 再回來。有人提議 context 到 100K 就 compaction。你會先查什麼、先動哪一項？為什麼不是先壓 context？",
    "key": [
-    "Cache write 裝了兩種內容：真正的新內容，和 cache 過期之後重算的舊內容；帳單上分不出來，要先懷疑大宗是停頓造成的重算",
+    "Cache write 裝的不只是新內容，還有上一步的 output 和 cache 過期之後重算的舊內容；帳單上分不出來，使用者常停，要先懷疑大宗是停頓造成的重算",
     "Hit rate 93% 不算安全：cache miss 的單價是 cache hit 的 12.5 倍，幾個百分點的 cache miss 就佔掉一大塊錢",
-    "先把 TTL 從 5 分鐘改成 1 小時：這一小時內只要停過一次，1 小時 TTL 就便宜三倍以上，互動 session 該用它",
+    "先把 TTL 從 5 分鐘改成 1 小時：使用者一路上常停，每次停頓時的 context 加起來，很快就超過整個 session 寫進 cache 的量的三分之二左右，過了這條線就是 1 小時比較便宜",
     "這一招不丟任何內容；compaction 要決定丟什麼、丟錯要重做，所以順序是先保住 cache hit，再縮小 context"
    ]
   },

@@ -186,8 +186,8 @@
 
   /* L8 3.4：同一段對話在 5 分鐘與 1 小時 TTL 底下。
      t = 現在第幾分鐘 (0–40)，d = 使用者離開幾分鐘 (1–34)。
-     對話進行到一半：context C 已經在 cache 裡，五個 request 各新增 G / 5。
-     單位是 K base input token，和正文的算式同一組數字 (C 200、G 30、r 0.1)。 */
+     對話進行到一半：context C 已經寫進 cache（這一筆寫入也算錢），五個 request 各新增 G / 5。
+     單位是 K base input token，和正文的算式同一組數字：正文的 G 是這裡的 C + G (200 + 30)，C 200，r 0.1。 */
   var TTL = { END: 40, X0: 120, PX: 14.4, Y5: 30, Y1: 120, H: 26, AX: 164, C: 200, G: 30, R: 0.1 };
   function ttlModel(d) {
     var back = 4 + d, expired = d >= 5, last = Math.min(TTL.END, back + 7);
@@ -202,19 +202,20 @@
       alive: expired ? [[0, 9], [back, last]] : [[0, last]], ev: ev
     };
   }
-  /* only what differs between the two TTLs, plus the one read or rewrite of C on return */
+  /* only what differs between the two TTLs: the first write of C, the new content, and the one read or rewrite of C on return */
   function ttlCost(m, t) {
     var g = TTL.G / 5, n = 0;
     m.reqs.forEach(function (r) { if (r <= t) n++; });
     var came = t >= m.back;
     var c = {
+      base5: 1.25 * TTL.C, base1: 2 * TTL.C,
       new5: 1.25 * g * n, new1: 2 * g * n,
       miss5: came && m.expired ? 1.25 * TTL.C : 0,
       read5: came && !m.expired ? TTL.R * TTL.C : 0,
       read1: came ? TTL.R * TTL.C : 0
     };
-    c.sum5 = c.new5 + c.miss5 + c.read5;
-    c.sum1 = c.new1 + c.read1;
+    c.sum5 = c.base5 + c.new5 + c.miss5 + c.read5;
+    c.sum1 = c.base1 + c.new1 + c.read1;
     return c;
   }
   function ttlEvent(m, t) {
@@ -226,7 +227,7 @@
     var e = ttlEvent(m, t), at = '第 ' + e.t + ' 分鐘：';
     var g = fmtK(TTL.G / 5), rewrite = fmtK(1.25 * TTL.C), read = fmtK(TTL.R * TTL.C);
     switch (e.k) {
-      case 'first': return at + '對話進行到一半，' + fmtK(TTL.C) + ' 的 context 已經在 cache 裡。這個 request 新增 ' + g + '，要寫進 cache：5 分鐘 TTL 收 1.25×，1 小時 TTL 收 2×。';
+      case 'first': return at + '對話進行到一半，' + fmtK(TTL.C) + ' 的 context 已經寫進 cache：5 分鐘 TTL 收 1.25×，付了 ' + fmtK(1.25 * TTL.C) + '；1 小時 TTL 收 2×，付了 ' + fmtK(2 * TTL.C) + '。這個 request 又新增 ' + g + '，照同樣的倍率收。';
       case 'hit1': return at + 'cache hit。5 分鐘的 cache 重新計時，過期的時間從第 5 分鐘延到第 7 分鐘。';
       case 'hit2': return at + '又一次 cache hit，延到第 9 分鐘。接著使用者離開 ' + m.d + ' 分鐘。';
       case 'expire': return at + '5 分鐘的 cache 過期，留下的結果丟掉了。1 小時的 cache 還在。';
@@ -238,13 +239,14 @@
     var c = ttlCost(m, TTL.END);
     var sums = '結算：5 分鐘 TTL 花 ' + fmtK(c.sum5) + '，1 小時 TTL 花 ' + fmtK(c.sum1);
     return m.expired
-      ? sums + '，1 小時 TTL 便宜約 ' + (c.sum5 / c.sum1).toFixed(1) + ' 倍。'
+      ? sums + '，1 小時 TTL 便宜約 ' + Math.round((1 - c.sum1 / c.sum5) * 100) + '%。'
       : sums + '。Cache 沒有過期，5 分鐘 TTL 比較便宜。';
   }
   function ttlAria(m, t) {
     var c = ttlCost(m, t);
     return '兩條時間軸，橫軸 0 到 40 分鐘，現在是第 ' + Math.floor(t) + ' 分鐘。使用者在第 0、2、4 分鐘送 request，離開 ' + m.d +
-      ' 分鐘，第 ' + m.back + '、' + (m.back + 2) + ' 分鐘回來。到這時候，5 分鐘 TTL 花了 ' + fmtK(c.sum5) + '，1 小時 TTL 花了 ' + fmtK(c.sum1) + '。';
+      ' 分鐘，第 ' + m.back + '、' + (m.back + 2) + ' 分鐘回來。到這時候，5 分鐘 TTL 花了 ' + fmtK(c.sum5) + '，1 小時 TTL 花了 ' + fmtK(c.sum1) +
+      '，其中一開始那 ' + fmtK(TTL.C) + ' 的寫入各是 ' + fmtK(c.base5) + ' 和 ' + fmtK(c.base1) + '。';
   }
   FRAMES.ttl = function (t, d) {
     var m = ttlModel(d), o = [], END = TTL.END, Y5 = TTL.Y5, Y1 = TTL.Y1, AX = TTL.AX;
@@ -617,7 +619,7 @@
   }
 
   CALCS.ttl = function (fig, box) {
-    var FULL = 1.25 * (TTL.C + TTL.G);       /* the longest bar: one rewrite of C plus the new content */
+    var FULL = 1.25 * (2 * TTL.C + TTL.G);   /* the longest bar: the first write of C, the new content, one rewrite of C */
     return makePlayer(fig, box, {
       frame: function (t, s) { return FRAMES.ttl(t, s.d); },
       events: function (s) { return ttlModel(s.d).ev.map(function (e) { return e.t; }); },
@@ -628,8 +630,8 @@
         var m = ttlModel(s.d), c = ttlCost(m, t);
         api.set('t', '第 ' + Math.floor(t) + ' 分鐘');
         api.set('d', s.d + ' 分鐘（5 分鐘的 cache ' + (m.expired ? '會過期' : '還在') + '）');
-        api.bar('c5', [c.new5, c.miss5, c.read5], FULL);
-        api.bar('c1', [c.new1, 0, c.read1], FULL);
+        api.bar('c5', [c.base5, c.new5, c.miss5, c.read5], FULL);
+        api.bar('c1', [c.base1, c.new1, 0, c.read1], FULL);
         api.set('c5', fmtK(c.sum5), c.sum5 < c.sum1 ? 'calc-win' : '');
         api.set('c1', fmtK(c.sum1), c.sum1 < c.sum5 ? 'calc-win' : '');
       }
