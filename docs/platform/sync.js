@@ -1,0 +1,72 @@
+// 同步：把 localStorage 和雲端對齊。網路斷了就留在瀏覽器，下次開任何一頁再補送。
+import { PREFIX, scan, write, merge, same, dirtyIds, pageOf } from './merge.js';
+
+const BASE = 'cs2680.sync.base';
+const OWNER = 'cs2680.sync.owner';
+
+// currentPage 是目前這一堂；'*' 是進度頁，要全部的紀錄。
+export function createSync(storage, store, currentPage) {
+  const all = currentPage === '*';
+  const readBase = () => { try { return JSON.parse(storage.getItem(BASE)) || {}; } catch { return {}; } };
+  const saveBase = (b) => storage.setItem(BASE, JSON.stringify(b));
+
+  function clear() {
+    const keys = [];
+    for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
+    keys.filter((k) => k && (k.startsWith(PREFIX) || k === BASE || k === OWNER)).forEach((k) => storage.removeItem(k));
+  }
+
+  // 同一個瀏覽器換了人：前一個人的紀錄不能併進這個人的帳號。
+  function claim(userId) {
+    const owner = storage.getItem(OWNER);
+    if (owner && owner !== userId) clear();
+    storage.setItem(OWNER, userId);
+  }
+
+  const pending = () => dirtyIds(readBase(), scan(storage)).length;
+
+  // 回傳這一頁的紀錄有沒有被雲端改到（有的話畫面要重新整理）。
+  async function run() {
+    const base = readBase(), local = scan(storage);
+    const pages = new Set(dirtyIds(base, local).map(pageOf));
+    if (currentPage && !all) pages.add(currentPage);
+    if (!pages.size && !all) return false;
+    const only = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => all || pages.has(pageOf(id))));
+    const server = await store.pull(all ? null : [...pages]);
+    const next = merge(only(base), only(local), server);
+
+    const push = Object.keys(next).filter((id) => !same(next[id], server[id]));
+    if (push.length) await store.push(push.map((id) => ({ id, ...next[id] })));
+
+    // 等網路的時候讀者可能又答了題：只蓋掉這段時間沒動過的，動過的留到下一輪。
+    const now = scan(storage), newBase = readBase();
+    let changed = false;
+    for (const [id, rec] of Object.entries(next)) {
+      const untouched = same(now[id], local[id]);
+      // 讀者剛改過、又還沒看到雲端的版本：base 不動，下一輪才看得出兩邊都改過。
+      if (!untouched && !same(rec, local[id])) continue;
+      if (same(rec, { result: null, draft: null })) delete newBase[id];
+      else newBase[id] = rec;
+      if (untouched && !same(now[id], rec)) {
+        write(storage, id, rec);
+        if (all || pageOf(id) === currentPage) changed = true;
+      }
+    }
+    saveBase(newBase);
+    return changed;
+  }
+
+  let running = null, again = false;
+  function sync() {
+    if (running) { again = true; return running; }
+    running = (async () => {
+      let changed = false;
+      try {
+        do { again = false; changed = (await run()) || changed; } while (again);
+      } finally { running = null; }
+      return changed;
+    })();
+    return running;
+  }
+  return { sync, claim, clear, pending };
+}
