@@ -270,6 +270,47 @@ def check(path):
                 legacy.append(x["id"])
             else:
                 errs.append(msg)
+    # 章考試（chapter_exam，2026-12-26；QUIZ.md〈章考試〉）：一章一份，在獨立的頁面考，全部是選擇題。
+    # 過了技能樹直接亮，所以要機器判得出對錯；題幹和小測一樣不指文章。
+    exam_ch = {}
+    for e in q.get("chapter_exam", []):
+        qids.append(e.get("id", "?"))
+        eid, ch = e.get("id", "?"), e.get("ch")
+        exam_ch.setdefault(ch, []).append(e)
+        if ch not in scope:
+            errs.append(f"{eid}：章考試的 ch（{ch}）不在 scope")
+        ks = e.get("ks") or []
+        if not ks:
+            errs.append(f"{eid}：章考試的題要寫用到哪幾節（ks）")
+        for k in ks:
+            if k not in order:
+                errs.append(f"{eid}：節 {k} 不存在")
+            elif order[k]["from"].split("-")[0] != ch:
+                errs.append(f"{eid}：節 {k} 不在 #{ch} 這一章，章考試只用這一章的節")
+        cs = e.get("choices") or []
+        if not 3 <= len(cs) <= 4 or sum(1 for c in cs if c.get("ok")) != 1:
+            errs.append(f"{eid}：章考試是選擇題，3 或 4 個選項、剛好一個 ok")
+        if any(not c.get("ok") and not c.get("why") for c in cs):
+            errs.append(f"{eid}：錯的選項都要寫 why")
+        if not e.get("q") or not e.get("key"):
+            errs.append(f"{eid}：缺題目或解說（key）")
+        mcite = UNIT_CITE.search(e.get("q", "")) or re.search(r"第\s*\d+\s*章", e.get("q", ""))
+        if mcite:
+            errs.append(f"{eid}：章考試的題幹指了文章（「{mcite.group(0)}」），沒讀的人也要看得懂題目")
+        sk = {num_skeleton(c.get("t", "")) for c in cs}
+        if cs and not e.get("num_choices_ok") and (all(NUM_ONLY.match(c.get("t", "")) for c in cs) or (len(sk) == 1 and "#" in next(iter(sk)))):
+            errs.append(f"{eid}：選項只有數字或只差數字")
+    for ch, es in exam_ch.items():
+        if ch not in scope:
+            continue
+        if len(es) < 5:
+            errs.append(f"#{ch} 的章考試只有 {len(es)} 題：至少 5 題（八成的門檻，題太少等於要全對）")
+        mine = [s_["id"] for s_ in q["sections"] if s_["from"].split("-")[0] == ch]
+        miss_ks = [k for k in mine if not any(k in (e.get("ks") or []) for e in es)]
+        if miss_ks:
+            errs.append(f"#{ch} 的章考試沒用到這幾節：{' '.join(miss_ks)}")
+        if sum(1 for e in es if len(e.get("ks") or []) > 1) < 2 and len(mine) > 1:
+            print(f"warn #{ch} 的章考試混合題（用到兩節以上）不到 2 題")
     if len(set(qids)) != len(qids):
         errs.append("題目 id 重複")
     for s in q["sections"]:

@@ -109,6 +109,7 @@ function start() {
   const inQuiz = (e) => e.target.closest?.('.ks-quiz');
   document.addEventListener('click', (e) => { if (inQuiz(e)) later(); });
   document.addEventListener('input', (e) => { if (inQuiz(e)) later(); });
+  window.addEventListener('answers:changed', later);   // 章考試交卷：一次寫很多題，不在 .ks-quiz 裡
   document.addEventListener('visibilitychange', () => { if (document.hidden && user && sync.pending()) save(); });
   window.addEventListener('online', () => { if (user && sync.pending()) save(); });
 

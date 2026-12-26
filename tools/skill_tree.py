@@ -68,9 +68,15 @@ def expected():
                 if not src:
                     continue
                 page, anchor = src.split("#")
+                secs = sections(page, anchor)
+                # 章考試：這個觀念用到的每一章都有考試，才記 exams（和 build-index.js 同一套）
+                chs = list(dict.fromkeys(x["from"].split("-")[0] for x in secs))
+                exams = [{"ch": ch, "questions": [e["id"] for e in (quiz(page) or {}).get("chapter_exam", []) if e["ch"] == ch]}
+                         for ch in chs]
                 nodes[i] = {"course": c["id"], "band": 2 if kind == "beyond" else 0 if n["tier"] == "Basic" else 1,
                             "theme": n["theme"], "name": n["short"], "claim": n["name"], "deps": n["deps"],
-                            "page": page, "anchor": anchor, "sections": sections(page, anchor)}
+                            "page": page, "anchor": anchor, "sections": secs,
+                            "exams": exams if exams and all(e["questions"] for e in exams) else None}
     out = [{**{k: c[k] for k in ("id", "title", "status", "audience", "desc")},
             "lessons": [{"key": l["key"], "title": l["title"], "quiz": bool(quiz(l["key"]))}
                         for l in c["lessons"]["main"]]} for c in courses]
@@ -93,6 +99,8 @@ def diff_node(i, want, have):
         out.append(f"題庫有 {'、'.join(new)}，技能樹沒有")
     if not gone and not new and want["sections"] != have["sections"]:
         out.append("小測的節名、分節或題目順序不一樣")
+    if want["exams"] != have.get("exams"):
+        out.append("章考試的題和題庫的 chapter_exam 不一樣")
     out += [f"{LABEL[k]}不一樣" for k in LABEL if want[k] != have.get(k)]
     return [f"{want['page']} {i}（{want['name']}）：{'；'.join(out)}"] if out else []
 

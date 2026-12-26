@@ -501,6 +501,44 @@
       }
     }
 
+    /* 章考試 (2026-12-26, guide/QUIZ.md〈章考試〉): 題庫有 chapter_exam 的章，章名下面放一行
+       「先考這一章」，章的最後放入口。考試在獨立的頁面 platform/exam.html，這裡只連過去、
+       顯示最近一次交卷的結果；八成的門檻和 platform/progress.js 的 GOAL 是同一個數字。 */
+    var examBy = {};
+    (q.chapter_exam || []).forEach(function (e) { (examBy[e.ch] = examBy[e.ch] || []).push(e.id); });
+    Object.keys(examBy).forEach(function (cid) {
+      var ch = document.getElementById(cid);
+      var prose = ch && ch.querySelector('.prose');
+      if (!prose) return;
+      var ids = examBy[cid], need = Math.ceil(ids.length * 0.8 - 1e-9), done = 0, good = 0;
+      ids.forEach(function (x) {
+        var v = get(k(x, 'v'));
+        if (v) done++;
+        if (v === 'ok') good++;
+      });
+      var taken = done === ids.length, pass = taken && good >= need;
+      var href = 'platform/exam.html?p=' + page + '&c=' + cid;
+      if (!pass) {
+        var pre = mk('p', 'ch-exam');
+        var a1 = mk('a', null, '已經會了？先考這一章');
+        a1.href = href;
+        pre.appendChild(a1);
+        tx(pre, '　過了，技能樹直接亮，這一章可以不讀。');
+        ch.insertBefore(pre, prose);
+      }
+      var box = mk('div', 'ks-quiz ksq-exam');
+      var line = mk('p', 'ksq-exam-t');
+      line.appendChild(mk('span', 'ksq-k', '章考試'));
+      line.appendChild(mk('span', 'ksq-t', pass ? '過了：' + ids.length + ' 題對 ' + good + ' 題'
+        : taken ? '上次 ' + ids.length + ' 題對 ' + good + ' 題，要對 ' + need + ' 題' : ids.length + ' 題選擇題，對 ' + need + ' 題算過'));
+      box.appendChild(line);
+      box.appendChild(mk('p', 'ksq-note', pass ? '技能樹上這一章的觀念已經亮了。' : '在另一頁考，全部答完才交卷。過了，技能樹上這一章的觀念直接亮。'));
+      var go = mk('a', 'ksq-exam-go', pass ? '看解說' : taken ? '再考一次' : '開始考試');
+      go.href = href;
+      box.appendChild(go);
+      prose.appendChild(box);
+    });
+
     /* 目錄打勾 (2026-11-10): in the left contents, a sub-section whose quiz is all
        answered gets ✓, a started one shows answered／total; a chapter row sums its
        sections. "Answered" means a first pick or a self-check is stored, right or

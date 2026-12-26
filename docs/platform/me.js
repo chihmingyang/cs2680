@@ -48,7 +48,7 @@ function conceptList(list) {
     return el('li', {}, mark(s),
       el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }),
       el('span', { className: 'me-s', data: { s: l },
-        textContent: l === 'none' ? '' : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
+        textContent: l === 'none' ? '' : s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
   }));
 }
 function lessonRow(c, lesson, openKey) {

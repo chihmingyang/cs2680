@@ -19,10 +19,25 @@ export function link(data) {
   return { ...data, courses, byId };
 }
 
+// 幾題裡要對幾題。小測和章考試用同一個門檻。
+export const needOf = (total) => Math.ceil(total * GOAL - 1e-9);
+// 一章的考試：exam 是 { ch, questions }，紀錄是最近一次交卷的結果。
+export function examState(page, exam, answers) {
+  const total = exam.questions.length, need = needOf(total);
+  let ok = 0, done = 0;
+  for (const q of exam.questions) {
+    const r = answers[`${page}.${q}`]?.result;
+    if (r) done++;
+    if (r === 'ok') ok++;
+  }
+  return { ok, done, total, need, taken: done === total, pass: total > 0 && done === total && ok >= need };
+}
+
 // 只看這個觀念自己的題。選錯的題還在容許範圍內就不說「要補」。
+// 另一條路：它所在的章，考試都過了，就直接亮（還沒讀就先考的人不必再做小測）。
 export function conceptState(concept, answers) {
   const qs = concept.sections.flatMap((s) => s.questions);
-  const total = qs.length, need = Math.ceil(total * GOAL - 1e-9);
+  const total = qs.length, need = needOf(total);
   let ok = 0, miss = 0;
   for (const q of qs) {
     const r = answers[`${concept.page}.${q}`]?.result;
@@ -31,8 +46,9 @@ export function conceptState(concept, answers) {
   }
   // 全對幾節：技能樹右下角的數字，每一節都全對是滿級
   const full = concept.sections.filter((s) => s.questions.every((q) => answers[`${concept.page}.${q}`]?.result === 'ok')).length;
-  const state = !total ? 'bare' : ok >= need ? 'ok' : miss > total - need ? 'miss' : ok + miss ? 'part' : 'none';
-  return { state, ok, miss, done: ok + miss, total, need, full, of: concept.sections.length };
+  const exam = !!concept.exams?.length && concept.exams.every((e) => examState(concept.page, e, answers).pass);
+  const state = exam || (total && ok >= need) ? 'ok' : !total ? 'bare' : miss > total - need ? 'miss' : ok + miss ? 'part' : 'none';
+  return { state, ok, miss, done: ok + miss, total, need, full, of: concept.sections.length, exam };
 }
 export const look = (s) => (s.state === 'ok' && s.full === s.of ? 'max' : s.state);
 

@@ -25,7 +25,7 @@ function svg(tag, attrs = {}, ...kids) {
   return n;
 }
 const icon = (name) => el('img', { className: 'ti', src: `${ICONS}${name}.webp`, alt: '', width: 128, height: 128, draggable: false });
-const share = (s) => `${Math.round(Math.min(1, s.ok / (s.need || 1)) * 100)}%`;
+const share = (s) => (s.exam ? '100%' : `${Math.round(Math.min(1, s.ok / (s.need || 1)) * 100)}%`);
 // 清單和圖例用的小方塊，和樹上的格子同一套樣子。
 export const mark = (s) => el('span', { className: 'sq', data: { s: look(s) }, style: { '--p': share(s) }, aria: { hidden: 'true' } });
 
@@ -173,7 +173,7 @@ export function makeTree(root, { nodes, themes, tabs, pages, byId }) {
     open = null;
   }
   function status(s) {
-    return { max: '滿級，每一節都全對', ok: `亮了，${s.of} 節裡有 ${s.full} 節全對`, part: `答對 ${s.ok} 題，到 ${s.need} 題就亮`,
+    return { max: '滿級，每一節都全對', ok: s.exam ? `亮了，這一章的考試過了${s.full ? `；小測 ${s.of} 節裡有 ${s.full} 節全對` : ''}` : `亮了，${s.of} 節裡有 ${s.full} 節全對`, part: `答對 ${s.ok} 題，到 ${s.need} 題就亮`,
       miss: `選錯 ${s.miss} 題，再答對 ${s.need - s.ok} 題就亮`, ready: '前置都亮了，可以學了', none: '前置還沒全亮，想先讀也可以', bare: '還沒有小測，暫時亮不了' }[look(s)];
   }
   function show(id, scroll = true) {
@@ -193,7 +193,9 @@ export function makeTree(root, { nodes, themes, tabs, pages, byId }) {
         k.addEventListener('click', () => { show(d); at(d).focus({ preventScroll: true }); });
         return el('li', {}, k);
       })) : null,
-      el('a', { href: `../${n.page}.html#${n.anchor}`, textContent: `到〈${pages[n.page]}〉讀這一節` }));
+      el('a', { href: `../${n.page}.html#${n.anchor}`, textContent: `到〈${pages[n.page]}〉讀這一節` }),
+      // 有章考試、還沒亮：已經會的人可以先考，過了就亮
+      n.exams?.length && s.state !== 'ok' ? el('a', { href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null);
     b.after(card);          // 接在格子後面，Tab 鍵下一步就進得去
     big.turn();
     if (getComputedStyle(card).position === 'absolute') {
