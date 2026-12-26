@@ -29,13 +29,22 @@ James：「針對現在課程所有內容章節 審核重要性 告訴我有沒�
 留著沒做、等 James 決定的：
 
 - Agent Pitfalls 顯示的章號比 id 少一（原第 1 章併進導讀，沒有重編 id）。
-- Building Evals〈分數跳升時的檢查順序〉那張圖有一處 BLOCK 沒修：改圖會連動題庫 k52 與 x7，是內容決定。
-- Harness Architecture 圖 1、圖 3 的名字和正文沒接上，要重畫。
-- 要查外部來源才補得上的句子：Agent Safety 圖 2 的 44% 缺對照值；Plugin Case Studies「MCP 換 harness 要不要重接」；Serving Systems for Agents 5.2「超過容量到兩倍之前還有餘地」只有量測沒有機制；Extending Claude Code 的 plugin `settings.json` 的 agent key。
 - Agent Safety 的 `triage.sh` 只實際跑了讀 issue 與 model 判 label 兩步；`--bare` 加 API key 與會改到 issue 的那一步沒跑，圖說照實寫了。
 - Multi-GPU Parallelism 還沒有題庫；從 Kernel Optimization 跟著內容搬過去的 4 節 6 題加一題整合題先存在 `guide/quiz_parked/l12b-from-l10b.json`，`datacenter` 這個觀念暫時沒有題。
 - 搬到 Extending Claude Code 的六題換了題號（`l02b` 的 `moved_from` 已經指到 `l02`，沿用舊題號會相撞），在 Plugin Case Studies 答過的紀錄不會帶過去。
-- 這一輪新寫的查閱註沒有紅字，Agent Benchmarks 4.4 的紅字跟著範本搬走了；標紅是另一步。
+- Agent Benchmarks 4.5〈報分數要附〉沒有紅字：範本搬到 Building Evals 之後，這一節只剩兩個問句和一張清單表，沒有一句是結論。
+
+**收尾（2026-12-26，James：「全部收尾　重畫三張圖、補查四句外部來源、替新收合註標紅字。」）**
+
+- **Building Evals〈分數跳升時的檢查順序〉**：原圖的問題是四步不互斥（修過的 grader 同時落在第 1 步和第 3 步），held-out 那一行和上面講的 overfitting 沒接上。重畫後第 1 步的清單加 grader，並寫明「grader 修過，舊版要用新的 grader 重判」；第 3 步只查太鬆；第 4 步寫出 held-out 沒跟著升多半是 overfitting。這一段的主張也跟著改：原句「不一定是 agent 變強」和例子對不上（CORE-Bench 換的是 harness，而 harness 是 agent 的一部分），改成「不一定是你改的那一樣讓 agent 變強」，CORE-Bench 只當「別的東西能讓分數動多少」的例子。題庫 k52.2、k52a、k52d、x7 的文字同步。
+- **Harness Architecture 圖 1、圖 3**：三欄改用同一組列（agent loop、memory、tool、context 管理、執行程式碼），每一欄第一格先寫那個架構的叫法、第二行都是 agent loop，所以正文不必再列 planner、executor、controller。Slides 的 microkernel 沒有畫 context；圖把它放在 runtime 裡，正文標明是本文的畫法，理由是組出每次送給 model 的內容本來就是 agent loop 的工作。State、scheduling、security 三個詞 slides 只列名字，正文各補的一句白話是本文的讀法。
+- **四句的來源**（引文與網址在 `guide/sources/l08c.md`、`l15.md`、`l03.md` 的〈2026-12-26 收尾〉）：
+  - Agent Safety 圖 2：usefulness 的尺度是全用 U 100%、全用 T 0%（論文 §2.2）；和 safety 長條同一列的表值是 44% 對 59%。論文摘要、正文、兩張表各有一組 usefulness，三組對不起來但方向一致，圖只用表值、不寫差幾分。
+  - Plugin Case Studies：換 harness 要做的事分三級。Skill 搬過去就能用（Agent Skills 是開放標準；Claude Code 另加的欄位別家不一定認），MCP 要再登記一次，hook 與 proxy 要重接。
+  - Sandboxing & Scheduling 5.2：BASIN 只解釋了掉下去那一段（LRU 在 session 回來之前就把它丟掉，miss 又讓 session 在場更久）。0.95 到 0.80 為什麼掉得慢，論文沒寫，正文由 LRU 推（先丟的是閒置最久的），並標明是本文的推論。
+  - Extending Claude Code：plugin 的 `agent` 設定在 changelog 標成 deprecated、仍然有效；現行官方文件已經找不到「plugin 根目錄的 settings.json 只認 agent」那一段，正文不再這樣寫，改成只講查得到的部分，並寫明文件沒說它放在哪個檔。
+- **紅字**：十個新查閱註裡七個標了（`l03` 兩個、`l06`、`l11`、`l14`、`l15` 兩個），三個整塊是對照表、沒有句子可標（`l12#n-kvmove-calc`、`l13#n-lossy`、`l15#n-layers`），加 `data-no-red`。
+- 這一批的審查：六頁改過的單位各開全新的審查者冷讀，判讀在 `guide/review_reports/audit-20261226/<堂>/TRIAGE.md`〈收尾〉。
 
 | 堂 | 不展開時看得到的字 | 變化 | 主要動作 |
 |---|---|---|---|

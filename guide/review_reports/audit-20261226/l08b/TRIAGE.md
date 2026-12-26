@@ -38,3 +38,35 @@ NIT：`#i1 圖3 說明` R8（「獨立的服務」和圖上的「execution 服�
 3. `#i1 圖3 內容`：¶3 把三個叫法配好架構，圖上卻是 agent、agent、runtime。同上。
 
 第二輪可以刪的句子：`#i4 ¶1`「同一個問題，各家 harness 的答案不同…」刪了（併進例子那一句）。`#i4 註 n-harness ¶1`「有風險的動作就要有別的東西先看過」刪了。`#i4 註 n-harness ¶2` 第一句的前半沒動。
+
+## 收尾（2026-12-26）：圖 1、圖 3 重畫
+
+改的是 `#i1` 的 `¶1`、`¶3`、圖 1、圖 3、code 的標題。第一輪（`wrapup-r1.md`）：BLOCK 4、NIT 2。
+
+| 定位 | 判 | 處理 |
+|---|---|---|
+| `#i1 ¶1` R3（memory、context 管理、tool 沒解釋；session 落在哪） | fix | 三樣各補一句；「導讀的 session 是對話的紀錄，也算在 memory」 |
+| `#i1 ¶1` R18（新名詞太多） | strict | 廣義／狹義的 harness 是題庫 k1 考的觀念，留著；其餘是這一章要用的五個元件 |
+| `#i1 ¶2` R2（「同一份」後面沒有名詞） | fix | 「同一份正在跑的 tool 或 sandbox」，題庫兩處同步 |
+| `#i1 ¶3` R18、R3（一句七個新名字；state、scheduling、security 沒說各管什麼） | fix | 叫法留在圖裡，正文只講 runtime；三個詞各補一句白話（本文的讀法，見 `guide/sources/l08.md`） |
+| `#i1 圖1` R16（microkernel 欄對不到 context） | fix | runtime 那一格補「context 管理」，正文標明是本文的畫法 |
+| `#i1 圖1` R3（failure domain、獨立擴展沒解釋） | fix | 改成「一個掛了全部一起掛」「可以各自加機器」 |
+| `#i1 圖1 說明` NIT | fix | 圖說改用圖裡的說法 |
+| `#i1 code1 說明` NIT | fix | 標題寫明 CodingAgent 是 controller；註解與題庫的「agent 的程式碼不動」改成 controller |
+| 可以刪兩句 | fix | 都刪了 |
+
+第二輪（`wrapup-r2.md`，全新的審查者）：BLOCK 3、NIT 1。
+
+| 定位 | 判 | 處理 |
+|---|---|---|
+| `#i1 ¶1` R18（當場定義的新名詞超過四個） | strict | 每個詞都有定義、審查者重述得出來；五個元件是這一章的對象，廣義／狹義的 harness 是題庫 k1 考的觀念 |
+| `#i1 ¶2` R15（「不可信的程式碼」是新名字）、R13（「正在跑的」要靠後文） | fix | 改成導讀的「model 寫的程式碼」；「同一個 tool 或 sandbox」。題庫各兩處同步 |
+| `#i1 ¶3` R2、R6（「放在這裡是本文的畫法」指不出來） | fix | 改成一句完整的話：「圖裡把 context 管理留在 runtime、沒有畫成獨立的服務，這一點是本文的畫法」 |
+| `#i1 ¶3` R1（runtime 是 agent loop 的叫法，又「留著 agent loop」） | fix | 改成「那一格叫 runtime，裡面除了 agent loop，還有…」 |
+| `#i1 ¶3` R15（state 和 session 是不是同一個東西） | strict | 出處只列 state 這個詞；本文只給一句白話，不把它對到 Managed Agents 的 session |
+| `#i1 ¶3` R18（七個新名詞） | strict | 其中三個是小標的三種架構；runtime 與三件管理工作是這一段要交代的 |
+| `#i1 圖1` NIT R8（microkernel 欄沒有 context 那一列） | fix | 替代文字改成「前兩欄是同樣的五列；microkernel 那一欄的 context 管理收在 runtime 裡」 |
+| 可以刪：圖說「邊界在哪裡？函式呼叫、介面、協定。」 | fix | 刪了，圖說剩一行 |
+| 沒標的三個詞（code 註解的 MCP、`¶4` 的小核心、圖 3 的跳數） | 留 | MCP 在導讀列為假設讀過；另外兩個審查者讀得出來，是原文 |
+
+這些修改之後沒有再審（照規則最多兩輪）。

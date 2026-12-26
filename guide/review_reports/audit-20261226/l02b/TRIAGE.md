@@ -108,3 +108,26 @@
 | NIT 三條（Rule 的出處寫〈Compaction〉、`n-tree` 標題的「這些檔案」、表列 6 的但書） | 留 | Rule 在 How Claude Code Works 現在確實只在〈Compaction〉那一節定義；另外兩條是原文 |
 
 這兩處修改之後沒有再審。
+
+## 收尾（2026-12-26）：plugin 的 agent 設定、claude.ai 的 connector、信任邊界圖沒畫的三樣
+
+改的是 `#n-plugin ¶8`、`#n-mcp-detail ¶10`、第 5 章圖 2 的圖說。第一輪（`wrapup-r1.md`）：BLOCK 1、NIT 3。
+
+| 定位 | 判 | 處理 |
+|---|---|---|
+| `#n-plugin ¶8` R3（system prompt 沒解釋）、R15（主對話）、R2（哪個檔的 key）、R7（例外用並列的口氣接） | fix | 改成「例外是…」；用〈前情〉的「主 agent」；「照它的 Markdown 檔寫的指示、tool 限制和 model 跑」；不寫是哪個檔，括號註明現行文件沒有寫 |
+| 可以刪：「安裝不會替你改別的設定。」 | fix | 小標改成「安裝只寫兩樣進你的設定，例外是 plugin 的 agent 設定」 |
+| `#n-mcp-detail code2 說明` NIT（「兩種」換了一條軸） | fix | 標題改成「登記 MCP server，本機與遠端各一例」 |
+| `#n-plugin ¶9` NIT（管到哪裡） | fix | 改成「這個查閱的其餘內容，依…」 |
+| 最難讀：「subagent 和 skill 一樣是進 context 的文字」 | fix | 改成「subagent 的定義檔…；subagent 發的 tool call…」 |
+| `#i5 圖2` NIT（圖上沒有哪一塊標成信任邊界） | 留 | 原圖，這一輪沒動；小標與上一段已經定義信任邊界是「過和不過之間的分界」 |
+| 可以刪：`¶10` 的三個 scope 列舉 | 留 | code 的註解不算正文；查閱註先用一句話講三個 scope，再給指令 |
+
+第二輪（`wrapup-r2.md`，全新的審查者）：BLOCK 0、NIT 1。
+
+| 定位 | 判 | 處理 |
+|---|---|---|
+| `#i5 圖2 說明` NIT R8（LSP server、mod 只寫在 sandbox 外面跑，過不過權限規則沒說） | fix | 改成「和 hook 一樣，權限規則和 sandbox 都不經過」 |
+| 最難讀：`#n-plugin ¶8` 的「例外」會先讀成「多寫第三樣進 settings.json」 | fix | 小標改成「安裝只寫兩樣；plugin 自己還能帶一項 agent 設定」，正文寫明那一項放在 plugin 裡、不寫進你的 settings.json |
+
+這兩處修改之後沒有再審。

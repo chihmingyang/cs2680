@@ -9,4 +9,4 @@
 2026-12-26 重要性審核之後記的（還沒補）：
 
 - `l07#i4-5`〈報分數要附〉：原本的紅字跟著報告範本搬到 `l07b#i2-4`，留下的是問句加一張清單的表，沒有適合標的句子。
-- 這一輪新開或改寫的查閱註沒有紅字（`check_article` 的 6c warn，共 10 個）：`l03` 的 `n-rerun`、`n-dsh-worker`；`l06` 的 `n-ckpt-early`；`l11` 的 `n-nets`；`l12` 的 `n-kvmove-calc`；`l13` 的 `n-lossy`；`l14` 的 `n-gguf`；`l15` 的 `n-admission-offline`、`n-lru-blind`、`n-layers`。標紅是另一步（mark-red）。
+- 這一輪新開或改寫的十個查閱註，2026-12-26 收尾時標了七個；`l12#n-kvmove-calc`、`l13#n-lossy`、`l15#n-layers` 整塊是對照表，沒有句子可標，加了 `data-no-red`。

@@ -160,112 +160,121 @@
           <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>Harness 架構：Monolithic、Modular、Microkernel</h3>
             <div class="prose">
-<p>跑 agent 的系統（廣義的 harness）有幾個元件：agent loop（狹義的 harness：反覆呼叫 model、執行它要的動作）、tool、memory、執行程式碼的 sandbox。這一章的問題是：它們之間的邊界放在哪裡。邊界有三種：同一個程式裡的函式呼叫、可以抽換的介面、跨 process 或跨機器的協定。把一個元件搬到另一個 process 或服務、中間改用協定溝通，下面叫「拆出去」。</p>
-<p>邊界決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（agent loop 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。<strong>邊界寫進了程式的結構，事後要改就得重寫元件之間的呼叫</strong>。</p>
-<p id="i1-1"><b>邊界的種類：函式呼叫（monolithic）、介面（modular）、協定（microkernel）。</b>三種架構的差別，是元件之間的呼叫跨過哪一種邊界。Agent loop 在三種架構裡的叫法不同：下圖的 monolithic 是 planner（決定下一步）加 executor（照著執行），modular 是 controller，microkernel 的核心只留 agent loop，叫 runtime。</p>
+<p>跑 agent 的系統（廣義的 harness）有五個元件：agent loop（狹義的 harness，也就是導讀那支程式：反覆呼叫 model、執行它要的動作）、tool（model 能叫的動作，例如讀檔、跑指令）、memory（存下來、之後還要讀的資料；導讀的 session 是對話的紀錄，也算在這裡）、context 管理（決定每次送給 model 的內容留哪些）、執行程式碼的 sandbox。這一章的問題是：它們之間的邊界放在哪裡。邊界有三種：同一個程式裡的函式呼叫、可以抽換的介面、跨 process 或跨機器的協定。把一個元件搬到另一個 process 或服務、中間改用協定溝通，下面叫「拆出去」。</p>
+<p>邊界決定你能換掉哪個元件，也決定三件事：隔離（model 寫的程式碼碰不碰得到 credential）、持久（agent loop 掛了還能不能續跑）、共用（多個 agent 能不能用同一個 tool 或 sandbox）。<strong>邊界寫進了程式的結構，事後要改就得重寫元件之間的呼叫</strong>。</p>
+<p id="i1-1"><b>邊界的種類：函式呼叫（monolithic）、介面（modular）、協定（microkernel）。</b>下圖每一欄最上面那一格都放著 agent loop，三種架構各有叫法，格子的第一行就是那個叫法。Microkernel 的那一格叫 runtime，裡面除了 agent loop，還有 context 管理和三件管理工作：state（每個 agent 現在的狀態）、scheduling（輪到誰跑）、security（誰能呼叫什麼）。圖裡把 context 管理留在 runtime、沒有畫成獨立的服務，這一點是本文的畫法。</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 282" role="img" aria-label="三種 harness 架構的邊界。Monolithic：同一個 process 裡有 memory、tools、context、planner、executor，元件之間是函式呼叫。Modular：同一個 process 裡，controller 透過介面呼叫可抽換的 memory、tool、context、sandbox provider。Microkernel：core process 只留 runtime，管 state、scheduling、security；一條深紅色虛線是標準協定，線的另一邊是獨立部署的 memory、tool、execution 服務。">
+                <svg viewBox="0 0 720 320" role="img" aria-label="三種 harness 架構的邊界。前兩欄由上到下是同樣的五列：agent loop、memory、tool、context 管理、執行程式碼；microkernel 那一欄的 context 管理收在 runtime 裡。Monolithic：同一個 process 裡，agent loop 是 planner 加 executor，決定下一步、照著執行；它用函式呼叫直接叫 memory、tool、context 管理，程式碼也直接在本機執行。Modular：同一個 process 裡，agent loop 叫 controller，透過介面呼叫可抽換的 Memory provider、Tool provider、Context provider、Sandbox provider。Microkernel：core process 只留 runtime，裡面是 agent loop、context 管理，和 state、scheduling、security 三件事；一條深紅色虛線是標準協定，線的另一邊是各自部署的 memory 服務、tool 服務、execution 服務，execution 服務負責配置 sandbox、執行程式碼。三欄下方各一句：函式呼叫最簡單，難換、難隔離；介面好換，但一個掛了全部一起掛；協定讓服務可以各自加機器，故障模式變多。">
                   <defs><marker id="l8v-arch-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8v-arch-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="122" y="20" text-anchor="middle" class="dg-h">Monolithic</text>
-                  <rect x="8" y="30" width="228" height="190" rx="6" class="dg-panel"/>
-                  <text x="20" y="48" class="dg-mn">one process</text>
-                  <rect x="24" y="56" width="196" height="28" rx="4" class="dg-n-n"/>
-                  <text x="122" y="75.0" text-anchor="middle" class="dg-ls">memory</text>
-                  <rect x="24" y="88" width="196" height="28" rx="4" class="dg-n-n"/>
-                  <text x="122" y="107.0" text-anchor="middle" class="dg-ls">tools</text>
-                  <rect x="24" y="120" width="196" height="28" rx="4" class="dg-n-n"/>
-                  <text x="122" y="139.0" text-anchor="middle" class="dg-ls">context</text>
-                  <rect x="24" y="152" width="196" height="28" rx="4" class="dg-n-n"/>
-                  <text x="122" y="171.0" text-anchor="middle" class="dg-ls">planner</text>
-                  <rect x="24" y="184" width="196" height="28" rx="4" class="dg-n-n"/>
-                  <text x="122" y="203.0" text-anchor="middle" class="dg-ls">executor</text>
-                  <text x="122" y="242" text-anchor="middle" class="dg-cb">邊界：函式呼叫</text>
-                  <text x="122" y="262" text-anchor="middle" class="dg-c">最簡單，難換、難隔離</text>
+                  <rect x="8" y="30" width="228" height="242" rx="6" class="dg-panel"/>
+                  <text x="20" y="46" class="dg-mn">one process</text>
+                  <rect x="24" y="52" width="196" height="60" rx="4" class="dg-n-a"/>
+                  <text x="122" y="70" text-anchor="middle" class="dg-ls">planner + executor</text>
+                  <text x="122" y="87" text-anchor="middle" class="dg-c">agent loop</text>
+                  <text x="122" y="104" text-anchor="middle" class="dg-c">決定下一步、照著執行</text>
+                  <path d="M122,112 L122,148" class="dg-link"/>
+                  <text x="130" y="134" class="dg-cb">函式呼叫</text>
+                  <rect x="24" y="148" width="196" height="26" rx="4" class="dg-n-n"/>
+                  <text x="122" y="166" text-anchor="middle" class="dg-ls">memory</text>
+                  <rect x="24" y="178" width="196" height="26" rx="4" class="dg-n-n"/>
+                  <text x="122" y="196" text-anchor="middle" class="dg-ls">tool</text>
+                  <rect x="24" y="208" width="196" height="26" rx="4" class="dg-n-n"/>
+                  <text x="122" y="226" text-anchor="middle" class="dg-ls">context 管理</text>
+                  <rect x="24" y="238" width="196" height="26" rx="4" class="dg-n-n"/>
+                  <text x="122" y="256" text-anchor="middle" class="dg-ls">執行程式碼：直接在本機</text>
+                  <text x="122" y="292" text-anchor="middle" class="dg-cb">邊界：函式呼叫</text>
+                  <text x="122" y="310" text-anchor="middle" class="dg-c">最簡單，難換、難隔離</text>
                   <text x="360" y="20" text-anchor="middle" class="dg-h">Modular</text>
-                  <rect x="246" y="30" width="228" height="190" rx="6" class="dg-panel"/>
-                  <text x="258" y="48" class="dg-mn">one process</text>
-                  <path d="M360,94 L360,118" class="dg-link"/>
-                  <path d="M305,118 L415,118" class="dg-link"/>
-                  <path d="M305,118 L305,128" class="dg-link" marker-end="url(#l8v-arch-ah)"/>
-                  <path d="M415,118 L415,128" class="dg-link" marker-end="url(#l8v-arch-ah)"/>
-                  <rect x="262" y="56" width="196" height="38" rx="4" class="dg-n-a"/>
-                  <text x="360" y="80.0" text-anchor="middle" class="dg-ls">controller（loop）</text>
-                  <text x="368" y="112" class="dg-cb">介面</text>
-                  <rect x="262" y="128" width="96" height="38" rx="4" class="dg-n-c"/>
-                  <text x="310" y="152.0" text-anchor="middle" class="dg-ls">Memory</text>
-                  <rect x="362" y="128" width="96" height="38" rx="4" class="dg-n-c"/>
-                  <text x="410" y="152.0" text-anchor="middle" class="dg-ls">Tool</text>
-                  <rect x="262" y="172" width="96" height="38" rx="4" class="dg-n-c"/>
-                  <text x="310" y="196.0" text-anchor="middle" class="dg-ls">Context</text>
-                  <rect x="362" y="172" width="96" height="38" rx="4" class="dg-n-c"/>
-                  <text x="410" y="196.0" text-anchor="middle" class="dg-ls">Sandbox</text>
-                  <text x="360" y="242" text-anchor="middle" class="dg-cb">邊界：介面</text>
-                  <text x="360" y="262" text-anchor="middle" class="dg-c">好換，同一個 failure domain</text>
+                  <rect x="246" y="30" width="228" height="242" rx="6" class="dg-panel"/>
+                  <text x="258" y="46" class="dg-mn">one process</text>
+                  <rect x="262" y="52" width="196" height="60" rx="4" class="dg-n-a"/>
+                  <text x="360" y="70" text-anchor="middle" class="dg-ls">controller</text>
+                  <text x="360" y="87" text-anchor="middle" class="dg-c">agent loop</text>
+                  <text x="360" y="104" text-anchor="middle" class="dg-c">透過介面呼叫 provider</text>
+                  <path d="M360,112 L360,140" class="dg-link"/>
+                  <path d="M262,140 L458,140" class="dg-link"/>
+                  <text x="368" y="134" class="dg-cb">介面</text>
+                  <rect x="262" y="148" width="196" height="26" rx="4" class="dg-n-c"/>
+                  <text x="360" y="166" text-anchor="middle" class="dg-ls">Memory provider</text>
+                  <rect x="262" y="178" width="196" height="26" rx="4" class="dg-n-c"/>
+                  <text x="360" y="196" text-anchor="middle" class="dg-ls">Tool provider</text>
+                  <rect x="262" y="208" width="196" height="26" rx="4" class="dg-n-c"/>
+                  <text x="360" y="226" text-anchor="middle" class="dg-ls">Context provider</text>
+                  <rect x="262" y="238" width="196" height="26" rx="4" class="dg-n-c"/>
+                  <text x="360" y="256" text-anchor="middle" class="dg-ls">Sandbox provider</text>
+                  <text x="360" y="292" text-anchor="middle" class="dg-cb">邊界：介面</text>
+                  <text x="360" y="310" text-anchor="middle" class="dg-c">好換，但一個掛了全部一起掛</text>
                   <text x="598" y="20" text-anchor="middle" class="dg-h">Microkernel</text>
-                  <rect x="484" y="30" width="228" height="76" rx="6" class="dg-panel"/>
-                  <text x="496" y="48" class="dg-mn">core process</text>
-                  <rect x="500" y="54" width="196" height="42" rx="4" class="dg-n-a"/>
-                  <text x="598" y="72.0" text-anchor="middle" class="dg-ls">runtime</text>
-                  <text x="598" y="89.0" text-anchor="middle" class="dg-c">state、scheduling、security</text>
-                  <path d="M484,122 L712,122" class="dg-link-key dg-dash"/>
-                  <text x="598" y="116" text-anchor="middle" class="dg-k">標準協定</text>
-                  <rect x="500" y="132" width="196" height="26" rx="4" class="dg-n-c"/>
-                  <text x="598" y="150.0" text-anchor="middle" class="dg-ls">memory 服務</text>
-                  <rect x="500" y="162" width="196" height="26" rx="4" class="dg-n-c"/>
-                  <text x="598" y="180.0" text-anchor="middle" class="dg-ls">tool 服務</text>
-                  <rect x="500" y="192" width="196" height="26" rx="4" class="dg-n-c"/>
-                  <text x="598" y="210.0" text-anchor="middle" class="dg-ls">execution 服務</text>
-                  <text x="598" y="242" text-anchor="middle" class="dg-k">邊界：協定</text>
-                  <text x="598" y="262" text-anchor="middle" class="dg-c">可獨立擴展，故障模式變多</text>
+                  <rect x="484" y="30" width="228" height="90" rx="6" class="dg-panel"/>
+                  <text x="496" y="46" class="dg-mn">core process</text>
+                  <rect x="500" y="52" width="196" height="60" rx="4" class="dg-n-a"/>
+                  <text x="598" y="70" text-anchor="middle" class="dg-ls">runtime</text>
+                  <text x="598" y="87" text-anchor="middle" class="dg-c">agent loop、context 管理</text>
+                  <text x="598" y="104" text-anchor="middle" class="dg-c">state、scheduling、security</text>
+                  <path d="M484,140 L712,140" class="dg-link-key dg-dash"/>
+                  <text x="598" y="134" text-anchor="middle" class="dg-k">標準協定</text>
+                  <rect x="500" y="148" width="196" height="26" rx="4" class="dg-n-c"/>
+                  <text x="598" y="166" text-anchor="middle" class="dg-ls">memory 服務</text>
+                  <rect x="500" y="178" width="196" height="26" rx="4" class="dg-n-c"/>
+                  <text x="598" y="196" text-anchor="middle" class="dg-ls">tool 服務</text>
+                  <rect x="500" y="208" width="196" height="56" rx="4" class="dg-n-c"/>
+                  <text x="598" y="232" text-anchor="middle" class="dg-ls">execution 服務</text>
+                  <text x="598" y="251" text-anchor="middle" class="dg-c">配置 sandbox、執行程式碼</text>
+                  <text x="598" y="292" text-anchor="middle" class="dg-k">邊界：協定</text>
+                  <text x="598" y="310" text-anchor="middle" class="dg-c">可以各自加機器，故障模式變多</text>
                 </svg>
               </div>
-              <figcaption>邊界在哪裡？函式呼叫、介面、協定。深紅虛線是這張圖要看的地方，線的外面可以換機器、可以獨立掛掉。</figcaption>
+              <figcaption>深紅虛線是這張圖要看的地方：線外面的服務各自部署，可以各自加機器，也會各自掛掉。</figcaption>
             </figure>
-<figure class="file"><figcaption>Modular：元件變成可抽換的 provider</figcaption><pre><code class="lang-py">agent = CodingAgent(
+<figure class="file"><figcaption>Modular 的寫法：CodingAgent 是 controller，四個元件是傳進去的 provider</figcaption><pre><code class="lang-py">agent = CodingAgent(
     memory_provider  = RedisMemory(),           # 介面 MemoryProvider，實作是 Redis
     tool_provider    = MCPTools(),              # 介面 ToolProvider，實作是 MCP
     context_provider = SlidingWindowContext(),  # 介面 ContextProvider
     sandbox_provider = DockerSandbox(),         # 介面 SandboxProvider，實作是 Docker
 )
-# 要把 Docker 換成 Firecracker（AWS 的輕量 microVM）：改這一行，agent 的程式碼不動</code></pre></figure>
+# 要把 Docker 換成 Firecracker（AWS 的輕量 microVM）：改這一行，controller 的程式碼不動</code></pre></figure>
 <p>Microkernel 的名字借自作業系統：核心只做最少的事，檔案系統和驅動程式都是核心外的服務。後端工程師熟悉的對應是 monolith 與 microservices：<strong>microkernel 的 harness 就是把 tool、memory、execution 拆成 microservices，留下一個小核心</strong>。</p>
 <p id="i1-2"><b>執行一段 Python 的路徑：只有 microkernel 規定 sandbox 交給獨立的服務。</b>下圖的 modular 多了一層介面，但<strong>介面只是程式碼的邊界，不是安全邊界</strong>：有沒有隔離，看接上的是哪一個 provider，換成直接在本機執行的 provider 就沒有。</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 216" role="img" aria-label="同一段 Python 的三條路徑。Monolithic：agent 直接在本機執行 Python，跳數最少；這段 code 讀得到 agent 的 credential。Modular：agent 呼叫 SandboxProvider.run(code)，由 provider 執行 Python，換 provider 不用改 agent。Microkernel：runtime 透過協定送執行請求給 execution 服務，服務配置 sandbox，sandbox 執行 Python 再回傳結果。配置、隔離、生命週期都歸 execution 服務。">
+                <svg viewBox="0 0 720 252" role="img" aria-label="同一段 Python 的三條路徑。Monolithic：planner 加 executor 直接在本機執行 Python，跳數最少；這段 code 讀得到 agent 的 credential。Modular：controller 呼叫 SandboxProvider.run(code)，由 provider 執行 Python；換 provider 不用改 controller，有沒有隔離，看接上的是哪一個 provider。Microkernel：runtime 透過協定送執行請求給 execution 服務，服務配置 sandbox，sandbox 執行 Python 再回傳結果。配置、隔離、生命週期都歸 execution 服務；多個 agent 可以共用同一池 sandbox。">
                   <defs><marker id="l8v-path-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8v-path-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="36" class="dg-cb">Monolithic</text>
-                  <path d="M210,30 L240,30" class="dg-link" marker-end="url(#l8v-path-ah)"/>
-                  <rect x="120" y="10" width="90" height="40" rx="4" class="dg-n-a"/>
-                  <text x="165" y="35.0" text-anchor="middle" class="dg-ls">agent</text>
-                  <rect x="240" y="10" width="130" height="40" rx="4" class="dg-n-n"/>
-                  <text x="305" y="35.0" text-anchor="middle" class="dg-ls">Python（本機）</text>
-                  <text x="384" y="35" class="dg-c">跳數最少；code 讀得到 agent 的 credential</text>
-                  <text x="14" y="102" class="dg-cb">Modular</text>
-                  <path d="M210,96 L240,96" class="dg-link" marker-end="url(#l8v-path-ah)"/>
-                  <path d="M450,96 L480,96" class="dg-link" marker-end="url(#l8v-path-ah)"/>
-                  <rect x="120" y="76" width="90" height="40" rx="4" class="dg-n-a"/>
-                  <text x="165" y="101.0" text-anchor="middle" class="dg-ls">agent</text>
-                  <rect x="240" y="76" width="210" height="40" rx="4" class="dg-n-c"/>
-                  <text x="345" y="101.0" text-anchor="middle" class="dg-ls">SandboxProvider.run(code)</text>
-                  <rect x="480" y="76" width="76" height="40" rx="4" class="dg-n-n"/>
-                  <text x="518" y="101.0" text-anchor="middle" class="dg-ls">Python</text>
-                  <text x="566" y="101" class="dg-c">換 provider 不改 agent</text>
-                  <text x="14" y="168" class="dg-cb">Microkernel</text>
-                  <path d="M210,162 L254,162" class="dg-link-key dg-dash" marker-end="url(#l8v-path-ak)"/>
-                  <path d="M394,162 L424,162" class="dg-link" marker-end="url(#l8v-path-ah)"/>
-                  <path d="M524,162 L554,162" class="dg-link" marker-end="url(#l8v-path-ah)"/>
-                  <rect x="120" y="142" width="90" height="40" rx="4" class="dg-n-a"/>
-                  <text x="165" y="167.0" text-anchor="middle" class="dg-ls">runtime</text>
-                  <rect x="254" y="142" width="140" height="40" rx="4" class="dg-n-focus"/>
-                  <text x="324" y="167.0" text-anchor="middle" class="dg-l-on">execution 服務</text>
-                  <rect x="424" y="142" width="100" height="40" rx="4" class="dg-n-c"/>
-                  <text x="474" y="167.0" text-anchor="middle" class="dg-ls">sandbox</text>
-                  <rect x="554" y="142" width="76" height="40" rx="4" class="dg-n-n"/>
-                  <text x="592" y="167.0" text-anchor="middle" class="dg-ls">Python</text>
-                  <text x="232" y="134" text-anchor="middle" class="dg-k">協定</text>
-                  <text x="254" y="204" class="dg-c">配置、隔離、生命週期都歸這個服務；多個 agent 可以共用同一池 sandbox</text>
+                  <text x="14" y="38" class="dg-cb">Monolithic</text>
+                  <rect x="120" y="10" width="140" height="44" rx="4" class="dg-n-a"/>
+                  <text x="190" y="29" text-anchor="middle" class="dg-ls">planner + executor</text>
+                  <text x="190" y="46" text-anchor="middle" class="dg-c">agent loop</text>
+                  <path d="M260,32 L290,32" class="dg-link" marker-end="url(#l8v-path-ah)"/>
+                  <rect x="290" y="10" width="130" height="44" rx="4" class="dg-n-n"/>
+                  <text x="355" y="37" text-anchor="middle" class="dg-ls">Python（本機）</text>
+                  <text x="120" y="72" class="dg-c">跳數最少；這段 code 讀得到 agent 的 credential</text>
+                  <text x="14" y="122" class="dg-cb">Modular</text>
+                  <rect x="120" y="94" width="140" height="44" rx="4" class="dg-n-a"/>
+                  <text x="190" y="113" text-anchor="middle" class="dg-ls">controller</text>
+                  <text x="190" y="130" text-anchor="middle" class="dg-c">agent loop</text>
+                  <path d="M260,116 L290,116" class="dg-link" marker-end="url(#l8v-path-ah)"/>
+                  <rect x="290" y="94" width="210" height="44" rx="4" class="dg-n-c"/>
+                  <text x="395" y="121" text-anchor="middle" class="dg-ls">SandboxProvider.run(code)</text>
+                  <path d="M500,116 L530,116" class="dg-link" marker-end="url(#l8v-path-ah)"/>
+                  <rect x="530" y="94" width="76" height="44" rx="4" class="dg-n-n"/>
+                  <text x="568" y="121" text-anchor="middle" class="dg-ls">Python</text>
+                  <text x="120" y="156" class="dg-c">換 provider 不用改 controller；有沒有隔離，看接上的是哪一個 provider</text>
+                  <text x="14" y="206" class="dg-cb">Microkernel</text>
+                  <rect x="120" y="178" width="140" height="44" rx="4" class="dg-n-a"/>
+                  <text x="190" y="197" text-anchor="middle" class="dg-ls">runtime</text>
+                  <text x="190" y="214" text-anchor="middle" class="dg-c">agent loop</text>
+                  <path d="M260,200 L304,200" class="dg-link-key dg-dash" marker-end="url(#l8v-path-ak)"/>
+                  <text x="282" y="190" text-anchor="middle" class="dg-k">協定</text>
+                  <rect x="304" y="178" width="140" height="44" rx="4" class="dg-n-focus"/>
+                  <text x="374" y="205" text-anchor="middle" class="dg-l-on">execution 服務</text>
+                  <path d="M444,200 L474,200" class="dg-link" marker-end="url(#l8v-path-ah)"/>
+                  <rect x="474" y="178" width="100" height="44" rx="4" class="dg-n-c"/>
+                  <text x="524" y="205" text-anchor="middle" class="dg-ls">sandbox</text>
+                  <path d="M574,200 L604,200" class="dg-link" marker-end="url(#l8v-path-ah)"/>
+                  <rect x="604" y="178" width="76" height="44" rx="4" class="dg-n-n"/>
+                  <text x="642" y="205" text-anchor="middle" class="dg-ls">Python</text>
+                  <text x="120" y="240" class="dg-c">配置、隔離、生命週期都歸 execution 服務；多個 agent 可以共用同一池 sandbox</text>
                 </svg>
               </div>
               <figcaption>誰負責 sandbox？只有 microkernel 規定它交給獨立的服務。</figcaption>
@@ -499,7 +508,7 @@
     {
      "id": "k1.3",
      "type": "claim",
-     "t": "元件之間的邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（harness 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。",
+     "t": "元件之間的邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：隔離（model 寫的程式碼碰不碰得到 credential）、持久（harness 掛了還能不能續跑）、共用（多個 agent 能不能用同一個 tool 或 sandbox）。",
      "at": [
       "#i1 ¶2"
      ]
@@ -574,7 +583,7 @@
     {
      "id": "k2.7",
      "type": "mechanism",
-     "t": "Modular 把元件變成可抽換的 provider：建構 agent 時指定每個介面的實作，所以把 Docker sandbox 換成 Firecracker 只要改那一行，agent 的程式碼不動。",
+     "t": "Modular 把元件變成可抽換的 provider：建構 agent 時指定每個介面的實作，所以把 Docker sandbox 換成 Firecracker 只要改那一行，controller 的程式碼不動。",
      "at": [
       "#i1 code1 說明",
       "#i1 code1 內容"
@@ -616,7 +625,7 @@
     {
      "id": "k3.2",
      "type": "mechanism",
-     "t": "Monolithic 的 agent 直接在本機執行 code，這段 code 讀得到 agent 的 credential，所以隔離很難強制。",
+     "t": "Monolithic 的 agent loop（planner 加 executor）直接在本機執行 code，這段 code 讀得到 agent 的 credential，所以隔離很難強制。",
      "at": [
       "#i1 圖3 內容"
      ]
@@ -632,7 +641,7 @@
     {
      "id": "k3.4",
      "type": "mechanism",
-     "t": "Modular 的 agent 呼叫 SandboxProvider.run(code)，由 provider 執行 Python，所以換 provider 不用改 agent。",
+     "t": "Modular 的 agent loop（controller）呼叫 SandboxProvider.run(code)，由 provider 執行 Python，所以換 provider 不用改 controller。",
      "at": [
       "#i1 圖3 內容"
      ]
@@ -1156,7 +1165,7 @@
     }
    ],
    "key": [
-    "邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：隔離（不可信的程式碼碰不碰得到 credential）、持久（harness 掛了還能不能續跑）、共用（多個 agent 能不能用同一份）。"
+    "邊界放在哪裡，決定你能換掉哪個元件，也決定三件事：隔離（model 寫的程式碼碰不碰得到 credential）、持久（harness 掛了還能不能續跑）、共用（多個 agent 能不能用同一個 tool 或 sandbox）。"
    ],
    "covers": [
     "k1.3"
@@ -1432,7 +1441,7 @@
     }
    ],
    "key": [
-    "Modular 的 agent 呼叫 SandboxProvider.run(code)，換 provider 不用改 agent。三種架構裡只有 microkernel 規定 sandbox 交給獨立的服務。"
+    "Modular 的 controller 呼叫 SandboxProvider.run(code)，換 provider 不用改 controller。三種架構裡只有 microkernel 規定 sandbox 交給獨立的服務。"
    ],
    "covers": [
     "k3.4",
