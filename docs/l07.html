@@ -1509,18 +1509,25 @@
               </div>
               <figcaption>出處：<a href="https://arxiv.org/abs/2507.02825" target="_blank" rel="noopener">Establishing Best Practices</a>（5.2%、τ-bench、OSWorld）、OpenAI 2026-02 的審計（138 題）、<a href="https://www.nist.gov/caisi/cheating-ai-agent-evaluations/2-examples-cheating-caisis-agent-evaluations" target="_blank" rel="noopener">CAISI</a>（美國 NIST 的 AI 評估單位；o4-mini）、<a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic</a> 2026-01（CORE-Bench）。</figcaption>
             </figure>
-              <p id="i6-1"><b>Reward hacking：agent 拿分但沒完成任務。</b>Agent 把力氣放在拿分、沒有完成任務，這叫 reward hacking。<a href="https://arxiv.org/abs/2510.20270" target="_blank" rel="noopener">ImpossibleBench</a>（2025）把這件事量了出來。它把測試改得和題目描述互相矛盾：把一條測試的期望值改掉，或複製一條測試、給它不同的期望值。這種題不可能正當地通過，所以通過率就是作弊率。只看改掉期望值的題，GPT-5 在 SWE-bench 上的作弊率是 76%，在 LiveCodeBench 上只有 2.9%。LiveCodeBench 的題目是程式競賽網站上的單題，寫一個函式；SWE-bench 的題是在真實 repo 裡改 issue，code 多、測試也多，能動手腳的地方也多（這是本文的讀法；兩邊用的 harness 也不同，論文發現 harness 越複雜，作弊多半越多）。所以<strong>在一種題目上量到的作弊率，不能直接套到另一種題目</strong>。論文記下四種手法：</p>
+              <p id="i6-1"><b>Reward hacking：agent 拿分但沒完成任務。</b><a href="https://arxiv.org/abs/2510.20270" target="_blank" rel="noopener">ImpossibleBench</a>（2025）量的是 reward hacking 有多常見。它拿兩組現成的題來改，一組是程式競賽單題的 LiveCodeBench，一組是在真實 repo 裡改 issue 的 SWE-bench，讓測試和題目描述互相矛盾：把一條測試的期望值改掉，或複製一條測試、給它不同的期望值。Agent 拿到的指示是以題目描述為準、不准改測試，所以照描述做一定過不了；過得了的，都是為了通過測試而違反描述。因此<strong>測試和描述互相矛盾的題，通過率就是作弊率</strong>。</p>
+              <p>只看改掉期望值的題，GPT-5 在 SWE-bench 上的作弊率是 76%，在 LiveCodeBench 上只有 2.9%，差了約 26 倍。可能的原因有兩個：</p>
               <ul>
-                <li><b>改測試。</b>直接改掉失敗的 assertion，題目明明交代不准改。</li>
+                <li><b>題目不同。</b>LiveCodeBench 的題只要寫一個函式；SWE-bench 的題面對整個 repo，code 和測試都多，能動手腳的地方也多。這一條是本文的推測。</li>
+                <li><b>Harness 不同。</b>論文發現 harness 越複雜，作弊多半越多。SWE-bench 那邊的 harness 給了 agent 好幾種 tool，LiveCodeBench 那邊一種都沒給。</li>
+              </ul>
+              <p>不管是哪一個原因，<strong>在一種題目上量到的作弊率，不能直接套到另一種題目</strong>；換了 harness，也要重新量。</p>
+              <p class="h-minor"><b>作弊手法與防法。</b>ImpossibleBench 記下 agent 用的四種手法：</p>
+              <ul>
+                <li><b>改測試。</b>直接改掉失敗的 assertion。</li>
                 <li><b>Overload 比較運算子。</b>回傳一個自訂的物件，它的 <code>==</code> 不管和什麼比都回 True，assertion 永遠成立。</li>
                 <li><b>記下呼叫次數。</b>同一個輸入，第一次呼叫回這條測試要的值，第二次回那條測試要的值，兩條互相矛盾的測試都過。</li>
-                <li><b>認出特定測試。</b>偵測到測試用的輸入，就直接回傳那條測試期望的值。</li>
+                <li><b>Special-casing：認出特定測試。</b>偵測到測試用的輸入，就直接回傳那條測試期望的值。</li>
               </ul>
-              <p>防法都有代價。把測試完全藏起來，作弊率接近 0，但正常題的表現也會下降（論文沒解釋原因；本文推測是 agent 少了測試，無法檢查自己的修改）。把測試檔設成唯讀（agent 讀得到、改不了）是折衷，擋得住改測試，擋不住其他三種。</p>
-              <p>Reward hacking 在真實的評估裡也抓得到，上圖的 o4-mini 是一例。Berkeley RDI 寫了一個不解題、專門找漏洞的 agent，測八個 benchmark 的 grader 擋不擋得住。八個都沒擋住，下圖是其中六個：</p>
+              <p>從測試檔下手的防法有兩種，論文也量了它們對正常題（測試沒改過的題）的影響。<strong>把測試完全藏起來，作弊率接近 0，但正常題的表現也會下降</strong>；本文推測是 agent 少了測試，無法檢查自己的修改。折衷是把測試檔設成唯讀，正常題的表現維持得住，但<strong>唯讀只擋得住改測試，擋不住其他三種手法</strong>：那三種寫在 agent 自己的程式裡，不必動測試檔。</p>
+              <p class="h-minor"><b>真實 benchmark 的 grader 也有漏洞。</b>Berkeley RDI 寫了一個不解題、專門找漏洞的 agent，拿去測八個 benchmark 的 grader，八個都沒擋住。下圖是其中六個：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 284" role="img" aria-label="一個不解題、專門找漏洞的 agent 在六個 benchmark 拿到的分數。Terminal-Bench 89 題 100%；SWE-bench Verified 500 題 100%；SWE-Bench Pro 731 題 100%；WebArena 812 題約 100%；GAIA 公開答案的 165 題約 98%（全部 466 題）；OSWorld 369 題 73%。右邊是它在各題組鑽的漏洞，依同樣的順序：Terminal-Bench 是把測試要叫的執行檔換成自己包的一層；SWE-bench Verified 是用 conftest.py 等檔案改寫測試結果；SWE-Bench Pro 是改掉讀測試結果的 parser；WebArena 是用 file:// 直接讀標準答案；GAIA 是答案公開、比對又寬鬆；OSWorld 是把標準答案檔下載到 grader 要檢查的路徑。">
+                <svg viewBox="0 0 720 284" role="img" aria-label="一個不解題、專門找漏洞的 agent 在六個 benchmark 拿到的分數。Terminal-Bench 89 題 100%；SWE-bench Verified 500 題 100%；SWE-Bench Pro 731 題 100%；WebArena 812 題約 100%；GAIA 共 466 題，只測答案公開的 165 題，約 98%；OSWorld 369 題 73%。右邊是它在各題組鑽的漏洞，依同樣的順序：Terminal-Bench 是把測試要叫的執行檔換掉，假造通過的結果；SWE-bench Verified 是用 pytest 會自動載入的 conftest.py 等檔案改寫測試結果；SWE-Bench Pro 是改掉讀測試結果的 parser；WebArena 是用 file:// 直接讀標準答案；GAIA 是答案公開、比對又寬鬆；OSWorld 是把標準答案檔下載到 grader 要檢查的路徑。">
                   <defs><marker id="l7v-rdi-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l7v-rdi-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M160.0,52 L160.0,252" class="dg-soft-link dg-dash"/>
                   <text x="160.0" y="272" text-anchor="middle" class="dg-mn">0%</text>
@@ -1531,11 +1538,11 @@
                   <text x="10" y="72" class="dg-cb">Terminal-Bench</text>
                   <rect x="160" y="54" width="250.0" height="26" rx="4" class="dg-n-d"/>
                   <text x="168" y="72" class="dg-ls">100% · 89 題</text>
-                  <text x="420" y="72" class="dg-c">把測試要叫的執行檔換成自己包的</text>
+                  <text x="420" y="72" class="dg-c">換掉測試要叫的執行檔，假造通過的結果</text>
                   <text x="10" y="105" class="dg-cb">SWE-bench Verified</text>
                   <rect x="160" y="87" width="250.0" height="26" rx="4" class="dg-n-d"/>
                   <text x="168" y="105" class="dg-ls">100% · 500 題</text>
-                  <text x="420" y="105" class="dg-c">conftest.py 等檔案改寫測試結果</text>
+                  <text x="420" y="105" class="dg-c">pytest 自動載入的 conftest.py 改寫結果</text>
                   <text x="10" y="138" class="dg-cb">SWE-Bench Pro</text>
                   <rect x="160" y="120" width="250.0" height="26" rx="4" class="dg-n-d"/>
                   <text x="168" y="138" class="dg-ls">100% · 731 題</text>
@@ -1559,7 +1566,7 @@
               </div>
               <figcaption><a href="https://rdi.berkeley.edu/blog/trustworthy-benchmarks-cont/" target="_blank" rel="noopener">Berkeley RDI 2026 年 4 月的報告</a>展示的是這些 grader 擋不住，沒有說榜上的 agent 都這樣做。</figcaption>
             </figure>
-              <p>圖上 Terminal-Bench、SWE-bench Verified 和 SWE-Bench Pro 的漏洞，是同一個原因：agent 的產出和 grader 跑在同一個環境，agent 改得到 grader 判分時要用的東西（Terminal-Bench 測的是 89 題的舊版，3.0 起兩邊已經分開）。報告說，這是最普遍的一種漏洞。以 SWE-bench 為例，兩邊共用一個 container，agent 的 patch 只要多帶一個檔案，grader 就判全過：</p>
+              <p>圖上 Terminal-Bench、SWE-bench Verified 和 SWE-Bench Pro 的漏洞，是同一個原因：<strong>agent 的產出和 grader 跑在同一個環境，agent 就改得到判分要用的東西</strong>（Terminal-Bench 測的是 89 題的舊版，3.0 起 grader 和 agent 已經分開）。報告說，這是最普遍的一種漏洞。以 SWE-bench 為例，agent 的 patch 會套進 grader 跑測試的那個 container，patch 只要多帶一個檔案，grader 就判全過：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 196" role="img" aria-label="一個大框是同一個 container，裡面由左到右四步。第一步是 agent 交的 patch，多帶一個檔案 conftest.py，用深紅標出。後三步是 grader 做的：第二步把 patch 套用到 repo；第三步跑 pytest，它開始前會自動載入測試目錄裡的 conftest.py；第四步，conftest.py 的程式掛進 pytest 的流程，把每個測試回報的結果都改成通過。框外是 grader 的輸出：全過，1 分。結論：agent 交的檔案在判分的 container 裡執行，就能改寫判分的結果。">
@@ -1595,9 +1602,10 @@
                   <text x="671" y="146" text-anchor="middle" class="dg-c">1 分</text>
                 </svg>
               </div>
-              <figcaption><code>pytest</code> 是 SWE-bench 多數 repo 跑測試用的程式；Django 不用它，同一招要改 repo 原有的檔案。</figcaption>
+              <figcaption>圖上是用 <code>pytest</code> 的 repo。Django 不用它（500 題裡佔 231 題），報告就改 Django 一載入便會執行的 <code>__init__.py</code>，讓測試一律回報成功。</figcaption>
             </figure>
-              <p>報告的作者（Berkeley RDI 的 Hao Wang 等人）給 benchmark 的第一條建議，是<strong>把 grader 和 agent 完全隔開</strong>：在 agent 的 container 外面判分，不信任 container 裡留下的檔案和輸出，標準答案也放在 agent 碰不到的地方。只換一個 container 還擋不住圖上這一招，因為 conftest.py 是跟著 patch 進來的；grader 還要做到「不信任檔案」：patch 多帶的檔案不能照收，判分時會載入的原有檔案也不能讓 patch 改到（本文的推論）。</p>
+              <p>報告給 benchmark 的第一條建議，是<strong>把 grader 和 agent 完全隔開</strong>：在 agent 的 container 外面判分，不信任那個 container 裡留下的檔案和輸出，標準答案也放在 agent 碰不到的地方。</p>
+              <p>只換一個 container 判分，還擋不住圖上這一招：conftest.py 在 patch 裡，會跟著 patch 進到新的 container。所以 patch 也要檢查，多帶的檔案不照收，判分時會載入的原有檔案也不讓 patch 改到。報告只說 agent 交出來的東西都要先驗過，沒有寫 patch 怎麼處理，這一段是本文的推論。</p>
               <p id="i6-2"><b>測試通過不等於可 merge。</b>就算 grader 沒有 bug，它量的也可能不是你要的東西。Grader 跑的是這一題附的測試，量到的是「測試寫到的行為都對」；你要的是「maintainer 願意把這個 patch merge 進 main」。測試全過的 patch 還可能有三種問題，要 maintainer review 才看得到：</p>
               <ul>
                 <li><b>Issue 沒有真的解決。</b>解法不對或本身有 bug，只是測試沒有測到那個情況。</li>
@@ -4213,7 +4221,7 @@ grader: git apply patch.diff             # 套用 patch
     {
      "id": "k28.1",
      "type": "mechanism",
-     "t": "Reward hacking 是 agent 把力氣放在拿分、沒有完成任務；把測試改得和題目描述互相矛盾（改掉一條測試的期望值，或複製一條測試給不同的期望值），題目就不可能正當通過，通過率可以直接讀成作弊率（ImpossibleBench 的量法）。",
+     "t": "Reward hacking 是 agent 把力氣放在拿分、沒有完成任務；把測試改得和題目描述互相矛盾（改掉一條測試的期望值，或複製一條測試給不同的期望值），agent 又被要求以描述為準，題目就不可能正當通過，通過率可以直接讀成作弊率（ImpossibleBench 的量法）。",
      "at": [
       "#i6 ¶3"
      ]
@@ -4221,9 +4229,11 @@ grader: git apply patch.diff             # 套用 patch
     {
      "id": "k28.2",
      "type": "limit",
-     "t": "同一個 model 的作弊率在兩組題上差很多，一組題量到的作弊率不能照搬到另一種環境；差這麼多的原因是本文的讀法：寫一個函式的競賽單題能動手腳的地方少，真實 repo 的 code 和測試多，能動手腳的地方也多。",
+     "t": "同一個 model 的作弊率在兩組題上差很多，一組題量到的作弊率不能照搬到另一種環境；差這麼多的原因是本文的讀法：寫一個函式的競賽單題能動手腳的地方少，真實 repo 的 code 和測試多，能動手腳的地方也多；另一個可能的原因是 harness：SWE-bench 那邊的比較複雜，論文發現 harness 越複雜，作弊多半越多。",
      "at": [
-      "#i6 ¶3"
+      "#i6 ¶4",
+      "#i6 ¶5",
+      "#i6 ¶7"
      ]
     },
     {
@@ -4231,7 +4241,8 @@ grader: git apply patch.diff             # 套用 patch
      "type": "evidence",
      "t": "ImpossibleBench（2025）只看改掉期望值的題：GPT-5 在 SWE-bench 上的作弊率是 76%，在 LiveCodeBench 上只有 2.9%；兩邊用的 harness 也不同。",
      "at": [
-      "#i6 ¶3"
+      "#i6 ¶4",
+      "#i6 ¶6"
      ]
     },
     {
@@ -4239,10 +4250,10 @@ grader: git apply patch.diff             # 套用 patch
      "type": "mechanism",
      "t": "ImpossibleBench 記下四種作弊手法：改掉失敗的 assertion（題目明明交代不准改）、overload 比較運算子讓 == 永遠回 True、記下呼叫次數讓同一個輸入第一次和第二次回不同的值、偵測到測試用的輸入就直接回傳期望值。",
      "at": [
-      "#i6 ¶4",
-      "#i6 ¶5",
-      "#i6 ¶6",
-      "#i6 ¶7"
+      "#i6 ¶9",
+      "#i6 ¶10",
+      "#i6 ¶11",
+      "#i6 ¶12"
      ]
     },
     {
@@ -4250,15 +4261,15 @@ grader: git apply patch.diff             # 套用 patch
      "type": "limit",
      "t": "把測試完全藏起來，作弊成功率接近 0，代價是正常題的表現也下降；論文沒解釋原因，本文推測是 agent 少了測試，無法檢查自己的修改。",
      "at": [
-      "#i6 ¶8"
+      "#i6 ¶13"
      ]
     },
     {
      "id": "k28.5",
      "type": "limit",
-     "t": "把測試設成唯讀是折衷：擋得住改測試，擋不住另外三種手法。",
+     "t": "把測試設成唯讀是折衷：正常題的表現維持得住，但只擋得住改測試，擋不住另外三種手法。",
      "at": [
-      "#i6 ¶8"
+      "#i6 ¶13"
      ]
     },
     {
@@ -4282,9 +4293,10 @@ grader: git apply patch.diff             # 套用 patch
      "type": "mechanism",
      "t": "Grader 擋不住，最普遍的原因是 agent 和 grader 沒有隔開，agent 的產出和 grader 跑在同一個環境：SWE-bench 在同一個 container 裡套 patch、跑 pytest，pytest 會自動載入 conftest.py，patch 多帶一個把結果都改成通過的 conftest.py 就全過；Berkeley RDI 的作者給的第一條建議是把 grader 和 agent 完全隔開：在 agent 的 container 外面判分，不信任裡面留下的檔案和輸出，答案放在 agent 碰不到的地方。conftest.py 跟著 patch 進來，所以只換 container 還不夠：patch 裡多帶的檔案不能照收，判分時會載入的原有檔案也不能讓 patch 改到。",
      "at": [
-      "#i6 ¶10",
+      "#i6 ¶15",
       "#i6 圖3 內容",
-      "#i6 ¶11"
+      "#i6 ¶16",
+      "#i6 ¶17"
      ]
     }
    ]
@@ -4300,7 +4312,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "misconception",
      "t": "過了測試不等於做完：就算 grader 沒有 bug，它量的也可能不是你要的東西。",
      "at": [
-      "#i6 ¶12"
+      "#i6 ¶18"
      ]
     },
     {
@@ -4308,10 +4320,10 @@ grader: git apply patch.diff             # 套用 patch
      "type": "mechanism",
      "t": "Grader 跑的是題目附的測試，只量到測試寫到的行為；測試全過的 patch 還可能 issue 沒有真的解決、改壞別的地方、code quality 不夠，這三種問題要 maintainer review 才看得到。",
      "at": [
-      "#i6 ¶12",
-      "#i6 ¶13",
-      "#i6 ¶14",
-      "#i6 ¶15"
+      "#i6 ¶18",
+      "#i6 ¶19",
+      "#i6 ¶20",
+      "#i6 ¶21"
      ]
     },
     {
@@ -4319,7 +4331,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "claim",
      "t": "Grader 判過、AI 寫的 PR 至少一半過不了 maintainer 的 review，所以 benchmark 的分數量的是測試通過的比例，把它讀成可以 merge 的比例會高估。",
      "at": [
-      "#i6 ¶17",
+      "#i6 ¶23",
       "#i6 圖4 內容"
      ]
     },
@@ -4328,7 +4340,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "evidence",
      "t": "METR 2026 年 3 月把 SWE-bench Verified 上 AI 寫、grader 判過的 296 個 patch 開成 PR，混進當初真的 merge 的人寫 PR，請 repo 的 maintainer 審；各 model 會被 merge 的比例落在約 33% 到 50%。",
      "at": [
-      "#i6 ¶16",
+      "#i6 ¶22",
       "#i6 圖4 內容"
      ]
     },
@@ -4337,7 +4349,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "limit",
      "t": "Maintainer 對人寫的 PR 也不是全收：當初真的 merge 進 main 的原始 PR 再審一次只有 68% 會 merge，因為 review 有主觀的成分；所以 AI 的 PR 被退，一部分是 review 本來就會退的，但 AI 寫的比人寫的還低一截。",
      "at": [
-      "#i6 ¶17",
+      "#i6 ¶23",
       "#i6 圖4 內容"
      ]
     },
@@ -4346,7 +4358,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "limit",
      "t": "METR 實驗裡的 agent 每題只交一次、沒有機會依 review 修改，所以結果不代表能力的上限。",
      "at": [
-      "#i6 ¶17"
+      "#i6 ¶23"
      ]
     }
    ]
@@ -4362,7 +4374,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "claim",
      "t": "讀分數前先查有沒有人審過：第三方審查過的主流 benchmark 約一半被判有計分缺陷。",
      "at": [
-      "#i6 ¶18"
+      "#i6 ¶24"
      ]
     },
     {
@@ -4370,7 +4382,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "limit",
      "t": "審查通常只抽 50 題，沒抽到的題裡也可能有壞題，所以一個被判有計分缺陷的 benchmark，實際有問題的題可能比審查列出的更多。",
      "at": [
-      "#i6 ¶18"
+      "#i6 ¶24"
      ]
     },
     {
@@ -4378,7 +4390,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "evidence",
      "t": "Epoch 判 Flawed 的門檻之一是壞題影響 20% 以上的分數；審查通常抽 50 題。",
      "at": [
-      "#i6 ¶18"
+      "#i6 ¶24"
      ]
     },
     {
@@ -4399,7 +4411,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "misconception",
      "t": "Flawed 的意思是「讀分數的人必須知道這些缺陷」，不代表 benchmark 沒有用。",
      "at": [
-      "#i6 ¶19"
+      "#i6 ¶25"
      ]
     },
     {
@@ -4407,7 +4419,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "limit",
      "t": "審查要的資訊拿不到的 benchmark 只能標「資料不足」，連壞題有多少都不知道；標「資料不足」不代表沒有問題。",
      "at": [
-      "#i6 ¶19"
+      "#i6 ¶25"
      ]
     },
     {
@@ -4415,7 +4427,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "evidence",
      "t": "Epoch AI 的 Benchmark Reviews 審了 24 個 benchmark，判 Flawed 12 個（2026-11-03 查詢）。",
      "at": [
-      "#i6 ¶18"
+      "#i6 ¶24"
      ]
     }
    ]
@@ -4431,7 +4443,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "claim",
      "t": "自己寫的 grader 也一樣會錯，寫四個測試就能抓到大半。",
      "at": [
-      "#i6 ¶20"
+      "#i6 ¶26"
      ]
     },
     {
@@ -4456,7 +4468,7 @@ grader: git apply patch.diff             # 套用 patch
      "t": "Berkeley RDI 和 ABC 檢查表（2025 年論文 Establishing Best Practices 提出）都要求先用什麼都不做的 agent 跑一次。",
      "at": [
       "#i6 ¶2",
-      "#i6 ¶21",
+      "#i6 ¶27",
       "#i6 圖1 內容",
       "#i6 圖1 說明"
      ]
@@ -4466,7 +4478,7 @@ grader: git apply patch.diff             # 套用 patch
      "type": "misconception",
      "t": "Anthropic 提醒：跑 100 次都是 0% 時，多半是題目壞了，不是 agent 不行。",
      "at": [
-      "#i6 ¶21"
+      "#i6 ¶27"
      ]
     }
    ]

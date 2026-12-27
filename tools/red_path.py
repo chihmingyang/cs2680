@@ -18,6 +18,7 @@ gate and the working view for that step:
              - a red mark that is only a number (mark what the number means)
              - a red mark that repeats its <b> lead-in
              - a sub-heading with more than 2 marks, or more than 1 before the first sub-heading
+             - more than RED_GAP units of running prose with no mark, figure or table (two topics under one heading?)
              Flags are hints for the person marking, not failures: a short section may need no mark.
 
 Positions, and the per-section count (RedSections, red_limit), live in check_article.py. Moving <strong> does not change the reader-visible
@@ -36,7 +37,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_article import RedSections, red_limit  # noqa: E402
+from check_article import RED_GAP, RedSections, red_limit  # noqa: E402
 from review_pack import Node, chapters, parse, tldr_of  # noqa: E402
 from review_status import checklist_version, groups_of, read_log  # noqa: E402
 
@@ -83,14 +84,14 @@ def status_of(page, html):
 
 def scan():
     """One line per lecture, main prose only (tables, 查閱 and the tldr are not counted)."""
-    print("堂        小節  紅字  沒有  太多  要拿掉  靠上下文  只有數字  重複小標  審查沒過的章")
-    tot = [0] * 8
+    print("堂        小節  紅字  沒有  太多  要拿掉  靠上下文  只有數字  重複小標  間隔太長  審查沒過的章")
+    tot = [0] * 9
     for f in sorted((ROOT / "docs").glob("l[0-9]*.html")):
         html = f.read_text(encoding="utf-8")
         chs = RedSections(html).chapters
         if not any(x["reds"] for secs in chs.values() for x in secs):
             continue             # a stub that forwards, or an old draft
-        row = [0] * 8
+        row = [0] * 9
         for secs in chs.values():
             for k, x in enumerate(secs):
                 n, lim = len(x["reds"]), red_limit(secs, k)
@@ -102,11 +103,12 @@ def scan():
                 row[5] += sum(bool(CONTEXT.search(r)) for r in x["reds"])
                 row[6] += sum(bool(NUM_ONLY.match(r)) for r in x["reds"])
                 row[7] += sum(len(r) >= 6 and r.rstrip("。") in x["title"] for r in x["reds"])
+                row[8] += x["gap"] > RED_GAP
         st = {g: v for g, v in status_of(f.stem, html).items() if g in chs}
         bad = sum(v != "ok" for v in st.values())
-        print(f"{f.stem:<9}" + "".join(f"{v:>{w}}" for v, w in zip(row, (5, 6, 6, 6, 7, 9, 9, 9))) + f"{bad:>10}/{len(st)}")
+        print(f"{f.stem:<9}" + "".join(f"{v:>{w}}" for v, w in zip(row, (5, 6, 6, 6, 7, 9, 9, 9, 9))) + f"{bad:>10}/{len(st)}")
         tot = [a + b for a, b in zip(tot, row)]
-    print(f"{'合計':<7}" + "".join(f"{v:>{w}}" for v, w in zip(tot, (5, 6, 6, 6, 7, 9, 9, 9))))
+    print(f"{'合計':<7}" + "".join(f"{v:>{w}}" for v, w in zip(tot, (5, 6, 6, 6, 7, 9, 9, 9, 9))))
     return 0
 
 
@@ -173,6 +175,8 @@ def main():
             n, lim = len(x["reds"]), red_limit(secs, k)
             if n > lim:
                 flags.append(f"紅字太多（{n} 處，最多 {lim}）：{x['title'][:30] or '章開頭'}")
+            if x["gap"] > RED_GAP:
+                flags.append(f"紅字間隔太長（連續 {x['gap']} 字）：{x['title'][:30] or '章開頭'}")
         for f in flags:
             print(f"  ? {f}")
     return 1 if blocked and not a.force else 0

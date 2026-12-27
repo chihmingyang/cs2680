@@ -12,6 +12,7 @@ red key points (<strong>, STYLE_ARTICLE 6c): never inside b/a/code/pre/headings/
 figure/svg/th/nav/aside and no <b> inside them (problems); main prose outside <details> and tables: at most
 RED_MAX per sub-heading (p#iN-M or p.h-minor), at most 1 before the first sub-heading, a chapter without
 sub-headings round(units / 200) in 1..5, every chapter at least 1 (2026-12-25, before that by length);
+at most RED_GAP units of running prose without a mark, a figure, a table or a new sub-heading (2026-12-28);
 at most 1 inside 深入/本文延伸 blocks per chapter, tldr at least 3, #s-arch exactly 1, each mark <= 30 units (warnings);
 inline lists (STYLE_ARTICLE 4, v5.6): a <p> with 4+ items joined by ； warns (skips p.lede, 相關：, p[data-inline]).
 table cells (REVIEW_READABILITY R5/R6, 2026-11-06): a <td> whose text is a source (link, or 公司／年月) + ：
@@ -144,19 +145,26 @@ class P(HTMLParser):
 
 
 RED_MAX = 2                  # red marks under one sub-heading (STYLE_ARTICLE 6c, 2026-12-25 James)
+# 2026-12-28 (James：「這段紅字太少 不好閱讀 你已經 review 過幾次還是發生」): the cap is per sub-heading, so a long
+# section keeps 2 marks however long it is. L7 6.1 had 738 units, 2 marks, and passed every check. The fix for a
+# long gap is a new p.h-minor (two topics under one heading), not a third mark.
+RED_GAP = 250
 SUBHEAD = re.compile(r"^i\d+-\d+$")
 
 
 class RedSections(HTMLParser):
     """Red marks in the main prose, per sub-heading. self.chapters = {chapter id: [section, ...]}; the first
     section of a chapter is what comes before its first sub-heading (id ""); self.names = its h3. A section is
-    {"id", "title", "units", "reds"}. Nothing inside <details>, code, figures, tables or headings counts.
+    {"id", "title", "units", "reds", "gap"}; gap = the longest run of prose units with no mark, broken by a figure,
+    table, code block or <details>. James's own var(--key) spans end a run too. Nothing inside <details>, code, figures, tables or headings counts.
     A sub-heading is a <p id="iN-M"> or a <p class="h-minor"> (its title is the <b> it opens with)."""
     SKIP_IN = {"details", "pre", "figure", "table", "svg", "summary", "h2", "h3", "nav", "script", "style"}
+    BREAKS = {"details", "pre", "figure", "table"}
 
     def __init__(self, html=""):
         super().__init__(convert_charrefs=True)
         self.stack, self.cur, self.chapters, self.names, self.h3 = [], None, {}, {}, None
+        self.run = 0
         self.red = self.title = False
         self.feed(html)
         self.close()
@@ -169,13 +177,19 @@ class RedSections(HTMLParser):
         self.stack.append((tag, cls))
         if tag == "div" and "idea" in cls:
             self.cur = self.chapters.setdefault(a.get("id"), [])
-            self.cur.append({"id": "", "title": "", "units": 0, "reds": []})
+            self.cur.append({"id": "", "title": "", "units": 0, "reds": [], "gap": 0})
+            self.run = 0
             self.names[a.get("id")] = ""
         self.h3 = next(reversed(self.names)) if tag == "h3" and self.cur is not None else self.h3
+        if self.cur is not None and tag in self.BREAKS:
+            self.run = 0
         if self.cur is None or self.skipped():
             return
+        if tag == "strong" or "var(--key)" in (a.get("style") or ""):
+            self.run = 0
         if tag == "p" and (SUBHEAD.match(a.get("id") or "") or "h-minor" in cls):
-            self.cur.append({"id": a.get("id") or "h-minor", "title": "", "units": 0, "reds": []})
+            self.cur.append({"id": a.get("id") or "h-minor", "title": "", "units": 0, "reds": [], "gap": 0})
+            self.run = 0
         elif tag == "b" and self.cur[-1]["id"] and not self.cur[-1]["title"]:
             self.title = True
         elif tag == "strong":
@@ -209,6 +223,9 @@ class RedSections(HTMLParser):
         self.cur[-1]["units"] += units(data)
         if self.red:
             self.cur[-1]["reds"][-1] += data
+        else:
+            self.run += units(data)
+            self.cur[-1]["gap"] = max(self.cur[-1]["gap"], self.run)
         if self.title:
             self.cur[-1]["title"] += data
 
@@ -423,17 +440,22 @@ def main():
         deep[m["where"]] = deep.get(m["where"], 0) + (m["deep"] and not m["side"])
     print(f"  red marks: {len(p.strongs)} (" + ", ".join(f"{k or '?'} {v}" for k, v in per.items()) + ")")
     # 2026-12-25 (James：紅字是幫讀者快速抓到學習重點): counted per sub-heading, not per length
-    over = []
+    over, sparse = [], []
     rs = RedSections(html)
     for i, secs in rs.chapters.items():
         if not any(x["reds"] for x in secs) and "查閱" not in rs.names[i]:   # a look-up chapter may have none
             print(f"  warn: chapter {i} has no red mark in its main prose")
         over += [f"{x['id'] if k and x['id'] != 'h-minor' else i + (' 開頭' if not k else '〈' + x['title'][:12] + '〉')} "
                  f"{len(x['reds'])}/{red_limit(secs, k)}" for k, x in enumerate(secs) if len(x["reds"]) > red_limit(secs, k)]
+        sparse += [f"{x['id'] if k and x['id'] != 'h-minor' else i + (' 開頭' if not k else '〈' + x['title'][:12] + '〉')} "
+                   f"{x['gap']} 字" for k, x in enumerate(secs) if x["gap"] > RED_GAP and "查閱" not in rs.names[i]]
         if deep.get(i, 0) > 1:
             print(f"  warn: chapter {i} has {deep[i]} red marks inside 深入/本文延伸 (max 1)")
     if over:
         print(f"  warn: 紅字太多的小節 {len(over)} 個（6c：每個小標最多 {RED_MAX} 處）：" + "、".join(over))
+    if sparse:
+        print(f"  warn: 紅字間隔太長的小節 {len(sparse)} 個（6c：連續超過 {RED_GAP} 字沒有紅字或圖表，先看該不該切小標）："
+              + "、".join(sparse))
     # 2026-11-20 (James：導讀不限三處): tldr wants at least 3
     if per.get("tldr", 0) < 3:
         print(f"  warn: tldr has {per.get('tldr', 0)} red marks (want at least 3)")

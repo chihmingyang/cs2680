@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-28（**L7 6.1〈Reward hacking〉切成三段、紅字從 2 處變 6 處**，James：「這段紅字太少 不好閱讀 你已經 review 過幾次還是發生 為什麼？」）：這一節裝了三件事、738 字，紅字上限卻是每個小標 2 處，12-25 重標時還從 4 處減到 2 處。現在用 `p.h-minor` 切成「怎麼量」「作弊手法與防法」「真實 benchmark 的 grader 也有漏洞」，作弊率差很多的兩個可能原因改成清單，連續沒有紅字的正文最長從 402 字降到 176 字。內容更正一處：「防法都有代價」不成立，論文說測試檔設唯讀時正常題的表現維持得住，它的限制是只擋得住改測試。另補上 agent 被要求以題目描述為準、兩邊 harness 差在有沒有 tool、Django 為什麼要改原有的檔案。題庫的 `at` 與三條觀念跟著改，題目不動。審查與判讀在 `review_reports/l07-20261228/`。
 - 2026-12-26（**重要性審核的收尾**，James：「全部收尾　重畫三張圖、補查四句外部來源、替新收合註標紅字。」）：Building Evals〈分數跳升時的檢查順序〉與 Harness Architecture 圖 1、圖 3 重畫；四句補上出處並改寫（Agent Safety 圖 2 的 usefulness、Plugin Case Studies 換 harness 的三級、Sandboxing & Scheduling cache cliff 之前的機制、Extending Claude Code 的 plugin `agent` 設定）；十個新查閱註標了七個，三個整塊是表的加 `data-no-red`。取捨在 `V7_DECISIONS.md`〈重要性審核〉的〈收尾〉，出處在 `sources/l08c.md`、`l15.md`、`l03.md`、`l08.md`。
 - 2026-12-26（**L7 圖 2 補上各組改了什麼、第 5 章的 scaffold 改成 harness**，James：「兩點都處理」）：接下一則。圖 2 三組的標籤直接寫改了什麼，圖後加四條（ARC-AGI-3、SWE-bench Verified、Terminal-Bench、CORE-Bench），內容取自 12-22 精簡前查證過的句子，沒有新來源；CORE-Bench 的「限制較少」原文沒寫放寬什麼，照實寫。token 第一次出現補一句；「比榜上前幾名 model 之間的差距還大」拿掉 model（對照列是 model 和 harness 一起換）。第 5 章 leakage 入口的圖、〈怎麼擋、怎麼查〉的表、題庫七處的 scaffold 改成 harness 或「專用規則」，全頁只剩兩處 scaffold（都在說它是 harness 的別名）；表裡開發那一列的查法補成「在看過的題和 held-out 題各重跑一次」。第 1 章因此比精簡後多四條。審了一輪（11 個 BLOCK，把握高的 4 個修了，把握低的 7 個修了 2 個），`review_log.tsv` 的 i1、i5 沒有標成審過。）
 - 2026-12-26（**L7 1.2〈Stack 的十項〉改成六項**，James：「harness 不就有包含 tools, retriever, memory, env 嗎」「照六項重排」）：原式照 slides 的 leakage 頁把 model、prompt、scaffold、tools、retriever、memory、environment 七樣並列，scaffold 翻成 harness 之後，和全站「model 外面那一層都叫 harness」的用法矛盾（L4〈Agent = Model × Harness〉、L7b「改 system prompt 就等於換了一部分 harness」）。先試過保留十項、補一句「式子裡的 harness 是窄義」，兩輪可讀性審查都過不了：一個詞兩個意思，下面那張圖的「換 harness」就分不出指哪一層。改成 分數 = f（model、harness、environment；題目、grader、資源與預算），harness 底下列 prompt、tools、memory、retriever、agent loop 五樣，scaffold 只當別名，environment 獨立一項。連動：小標與側欄、圖 1 青色方塊的字、圖 2 的「放寬 scaffold」改 harness、題庫 k3 的節名與 k3.1、k3k 和 CORE-Bench 那一題、L7b 的連結字、`docs/platform/course-data.json`。第 5 章的 scaffold 沒動。六項版本審了兩輪，審查者另外標的三處（圖 2 各組改了什麼、SWE-bench Verified 那一組的兩種 harness、token 沒解釋）是 12-22 精簡時砍的細節，沒有擴大範圍，`review_log.tsv` 的 i1 沒有標成審過。）
@@ -215,6 +216,7 @@
 
 ## WORKFLOW.md
 
+- 2026-12-28（I2 與 `mark-red`：加「紅字間隔太長」。名額用完、還有一大段沒有紅字時，停下來切小標，不放行；`red_path.py` 的提示與 `--scan` 多一欄，見下面 STYLE_ARTICLE）。
 - 2026-12-25（I：加〈砍過內容之後，只審接縫〉）：砍過之後壞的多半是留下來的那一句（指到不在了的東西、少了定義、少了條件），所以只印被砍處前後的單位來審，用 `tools/review_seams.py`；28 堂第一輪共 351 個 BLOCK，都在接縫上。
 - 2026-12-25（J：**`test_editor.py` 加進 CI**，James：「加進 CI」）：`verify.yml` 改成兩個平行的 job，編輯器壞了或測試過時，push 後兩分鐘內就看得到。只亮燈、不擋，和原本一樣。
 - 2026-12-25（G 網頁編輯器：**存檔不再弄丟側欄的〈回到開頭〉**）：導讀縮短那天，這個連結只加在 `assemble_v7.v7_secs`，`edit.js` 的 JS 版 `v7Secs` 沒跟著改，所以在網頁上編輯任何一堂並存檔，連結就會消失、`add_lecture --check` 亮紅燈。補上後 28 堂兩邊輸出一字不差；`edit.js?v=20261225a`、`app.js?v=20261225g`。`test_editor.py` 之後的失敗與逾時都是測試過時，編輯器沒壞：L3 改寫後 code 的標題在正文也出現、要點的段落落在收合區塊裡、捲動的起點比 5000 低，以及標題分兩層後，編輯模式和閱讀模式的元素數不同；改完整支跑得完。
@@ -259,6 +261,7 @@
 - 2026-10-21（討論改為每堂一串、只放基礎題）。
 
 ## STYLE_ARTICLE.md
+- 2026-12-28（6c〈數量〉加一條：連續超過 250 字沒有紅字、圖、表、code 或新的小標，就是間隔太長，修法是切小標，不是加第 3 處；`check_article.py` 印 warn。原因：每個小標最多 2 處的上限不看長度，檢查又只抓「太多」和「一處都沒有」，所以長的小節剛好 2 處就過；可讀性審查的包是純文字，看不到紅字。加的當天全站還有 34 個小節超過。）
 - 2026-12-25（第 3 節第 6 點〈回到開頭〉加第 5 條：樣式和導讀同一套，條列的粗體判斷不放大。）
 - 2026-12-25（第 0 節〈精簡〉加第 10–12 點）：論文的內容分三種（機制留、特定 model 的分數只留結論和範圍、名單進收合的查閱）；同一個題目只在主場講完整；先整段刪、再整段收，最後才動句子。
 - 2026-12-26（**Tensor Core 的積木、記憶體階層的時間軸**）：James 問當初列的 26 張為什麼只做七張、「離運算單元越遠越慢」那張為什麼沒做，看過理由後「兩張都做」。L10 4.3 換成立體圖 `mma`（一條 mma 填滿 16 × 16 × 8 的積木，一般的 warp 指令要 64 條）；4.4 換成平面的時間軸 `memtrip`（五層同時各讀一筆，數 HBM 一趟的時間裡別層來回幾趟）。原圖上的數字都留著。第 6 節〈立體圖〉加兩條：順序不是量，不做成立體；同一種積木用同一種擺法。
