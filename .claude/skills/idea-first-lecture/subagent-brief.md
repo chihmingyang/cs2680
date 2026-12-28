@@ -1,6 +1,6 @@
 # v7 改寫簡報：給負責一堂的 subagent
 
-James 要把 CS2680 讀書會站台（https://chihmingyang.github.io/modern-ai-systems/ ）的每一堂改成 v7「依想法的重要性重組」。L5 已經改好，是範本，不重做。你只負責一堂。其他堂有別的 subagent 同時在改，跨頁的整合、commit、push 由主線做。
+James 要把 Modern AI Systems 站台（https://chihmingyang.github.io/modern-ai-systems/ ）的每一堂改成 v7「依想法的重要性重組」。L5 已經改好，是範本，不重做。你只負責一堂。其他堂有別的 subagent 同時在改，跨頁的整合、commit、push 由主線做。
 
 讀完新版的人要能判斷、能設計，不是記住 slides 的分類。James 的原話：「以最適合的方式吸收投影片的內容，不需要在文章特別寫投影片第幾頁講了什麼」；「看投影片很舒爽，我的文章字太多、圖相對少，講架構的地方不畫圖很奇怪」。他會問「決策的邏輯」：為什麼這樣排、為什麼補、為什麼刪。
 

@@ -327,7 +327,7 @@ def r18_allow(page):
             return int(f[1])
     return 0
 # R19 (2026-11-16): course-internal data (the class's own logs and assignments) means nothing to readers
-# who never took CS2680. L11 was exempt until 2026-12-24, when its assignment statistics were removed.
+# who never took the course. L11 was exempt until 2026-12-24, when its assignment statistics were removed.
 COURSE_DATA = re.compile(r"全班|兩份作業|Assignment\s*\d|同學")
 
 

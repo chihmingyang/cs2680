@@ -1,4 +1,4 @@
-/* CS2680 觀念導讀 — small per-viewer conveniences.
+/* Modern AI Systems — small per-viewer conveniences.
    localStorage only remembers this viewer's choices; every access is wrapped
    so the page still works when storage is blocked. */
 (function () {

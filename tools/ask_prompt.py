@@ -32,7 +32,7 @@ def mode_of(body):
     return "edit" if m and m.group(1) == "edit" else "ask"
 
 
-COMMON = """你在回答 James 的問題。他是這個站台（CS2680 讀書會，這個 repo 的 docs/）唯一的維護者，邊讀邊在頁面上發問，用來改進站台。
+COMMON = """你在回答 James 的問題。他是這個站台（Modern AI Systems，這個 repo 的 docs/）唯一的維護者，邊讀邊在頁面上發問，用來改進站台。
 問題可能是內容看不懂，也可能是站台的功能、版面、閱讀體驗、工具或規範。
 這一串的內容在最下面。先讀 CLAUDE.md；問題有關哪一頁，就去讀 docs/ 裡那一頁對應的段落。
 

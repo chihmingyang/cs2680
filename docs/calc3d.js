@@ -1,4 +1,4 @@
-/* CS2680 觀念導讀 — 立體圖（STYLE_ARTICLE 6〈立體圖〉）。
+/* Modern AI Systems — 立體圖（STYLE_ARTICLE 6〈立體圖〉）。
    只有第三個維度本身就是內容的圖才放這裡：體積是運算量、切掉哪一邊、往哪個方向下刀、走進下一層。
    用正投影畫方塊，輸出 SVG 字串，沒有外部套件。頁面在 calc.js 前面載入這一支；calc.js 把共用的零件
    （Draw、makePlayer）交給 cs2680Solid，播放、下一步、還原和其他動畫圖同一套。
