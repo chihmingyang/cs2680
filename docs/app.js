@@ -82,6 +82,16 @@
       var html = b.innerHTML;
       if (splitHead(b, { stop: true })) headKept.push({ el: b, html: html });
     }
+    /* 章名也分兩層（2026-12-28，章的開場）。章號留在 h3 的第一個子元素：樣式與側欄都靠 h3 > .idea-no 認出一章 */
+    var hs = document.querySelectorAll('.ideas > .idea > h3');
+    for (var c = 0; c < hs.length; c++) {
+      var no = hs[c].querySelector(':scope > .idea-no');
+      if (!no) continue;
+      var was = hs[c].innerHTML;
+      hs[c].removeChild(no);
+      if (splitHead(hs[c])) headKept.push({ el: hs[c], html: was });
+      hs[c].insertBefore(no, hs[c].firstChild);
+    }
   }
   function resetBodyHeads() {
     for (var i = 0; i < headKept.length; i++) {
@@ -523,8 +533,8 @@
         var a1 = mk('a', null, '已經會了？先考這一章');
         a1.href = href;
         pre.appendChild(a1);
-        tx(pre, '　過了，技能樹直接亮，這一章可以不讀。');
-        ch.insertBefore(pre, prose);
+        pre.appendChild(mk('span', null, '過了，技能樹直接亮，這一章可以不讀。'));
+        ch.insertBefore(pre, ch.querySelector(':scope > h3').nextSibling);
       }
       var box = mk('div', 'ks-quiz ksq-exam');
       var line = mk('p', 'ksq-exam-t');
@@ -896,7 +906,8 @@
     }
     setTopbarH();
   }
-  /* 章首的「本章 N 節」（2026-12-18）: 從這一章的節標題產生，放在章的開場段落之後、第一節之前。
+  /* 章首的「本章 N 節」（2026-12-18）: 從這一章的節標題產生，放在章的開場裡、正文之前
+     （2026-12-28；之前夾在開場段落和第一節之間，常常隔了幾張圖才出現）。
      只有一節的章不放。HTML 不寫，所以改標題不必同步。 */
   (function () {
     var chs = document.querySelectorAll('.ideas > .idea');
@@ -930,7 +941,7 @@
         li.appendChild(a); ol.appendChild(li);
       }
       box.appendChild(ol);
-      prose.insertBefore(box, list[0].p);
+      chs[i].insertBefore(box, prose);
     }
   })();
   function readingLine() {
