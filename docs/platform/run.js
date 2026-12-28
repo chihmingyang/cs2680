@@ -151,10 +151,11 @@ async function detour(card) {
 function show(i, dir = 0, y = 0) {
   if (i === cards.length) cards.push(deal(i));
   view = i;
-  const card = cards[i];
+  const card = cards[i], enter = $('run-shell').dataset.face !== 'ask';
   $('run-card').replaceChildren(card.el);
   face('ask'); paintDots(); tell(card); paintBar();
   scrollTo({ top: y, behavior: 'instant' }); $('run-ask').focus({ preventScroll: true });
+  if (enter && !calm()) $('run-shell').animate([{ transform: 'translateY(40vh)', opacity: 0 }, { opacity: 1, offset: .4 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });   // 讀完課文，卡片從下面滑上來
   if (dir && !calm()) card.el.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .7, .2, 1)' });
 }
 function paintDots() {
