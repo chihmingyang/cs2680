@@ -1621,6 +1621,30 @@
    ]
   },
   {
+   "id": "k33",
+   "from": "i2-6",
+   "title": "Ridge 的趨勢：精度越低 ridge 越大，但 bytes 也變少",
+   "core": false,
+   "points": [
+    {
+     "id": "k33.1",
+     "type": "mechanism",
+     "t": "同一顆 GPU 的 Tensor Core 從 BF16 往下，精度每減半，peak 算力約加倍、頻寬不變，所以 ridge 加倍。",
+     "at": [
+      "#i2 ¶19"
+     ]
+    },
+    {
+     "id": "k33.2",
+     "type": "misconception",
+     "t": "Ridge 變大不等於 kernel 就變成 memory-bound：資料變小，kernel 要搬的 bytes 也變少，intensity 跟著變大。",
+     "at": [
+      "#i2 ¶19"
+     ]
+    }
+   ]
+  },
+  {
    "id": "k14",
    "from": "i3",
    "title": "Batch 1 的 decode：每個 weight 讀一次只用一次，intensity 約 1",
@@ -2967,6 +2991,34 @@
     "k12.8"
    ],
    "closed_ok": "常識：短前文的 KV cache 遠小於 weights，是 LLM 推論的常識。"
+  },
+  {
+   "id": "k33a",
+   "ks": "k33",
+   "kind": "choice",
+   "q": "一個矩陣乘法的 kernel 用 BF16 算，是 compute-bound，只比 ridge 高一點。現在輸入和輸出全部改成 FP8，在同一張 H200 的 Tensor Core 上跑。它相對於 ridge 的位置會怎樣？",
+   "choices": [
+    {
+     "t": "掉到 ridge 左邊：ridge 加倍，kernel 的 intensity 不變",
+     "why": "Ridge 確實加倍，但 intensity 是 FLOP 數除以搬的 bytes。每個數字只剩一半的 bytes，FLOP 數一樣，intensity 也加倍。搬的 bytes 沒有跟著減半時，才會追不上 ridge。"
+    },
+    {
+     "t": "大致不變：ridge 和 kernel 的 intensity 一起加倍",
+     "ok": true
+    },
+    {
+     "t": "離 ridge 更遠：intensity 加倍，ridge 留在原來的位置",
+     "why": "Intensity 加倍是對的，但 ridge 等於 peak 算力除以頻寬。Tensor Core 改算 FP8，peak 約加倍，頻寬不變，ridge 也加倍。Peak 不隨精度變的運算單元，才會是這個結果。"
+    }
+   ],
+   "key": [
+    "精度減半，peak 約加倍、頻寬不變，ridge 從 206 移到 412；同時每個數字的 bytes 減半，kernel 的 intensity 也加倍，所以還是 compute-bound。看到「低精度的 ridge 比較大」，要連 kernel 搬的 bytes 一起算，才知道它會不會卡在頻寬。"
+   ],
+   "covers": [
+    "k33.1",
+    "k33.2"
+   ],
+   "closed_ok": "推理：FLOP 數不變、bytes 減半，intensity 加倍；peak 加倍、頻寬不變，ridge 也加倍。要先懂 roofline。"
   },
   {
    "id": "k14a",

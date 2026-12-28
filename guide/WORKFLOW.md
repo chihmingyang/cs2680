@@ -40,6 +40,7 @@ python3 -m venv ~/.venvs/cs2680
 source ~/.venvs/cs2680/bin/activate
 pip install playwright==1.63.0 fonttools brotli   # Mac 內建的 Python 3.9 裝不到 1.63，改裝 1.60.0（2026-12-24 實測檢查都跑得過）
 playwright install chromium
+git config core.hooksPath tools/hooks             # commit、push 前的 hook（D），一個 clone 裝一次，所有 worktree 共用
 ```
 
 - 一定要用 venv：腳本都用 `python3 -I` 跑，讀不到 `pip install --user` 的套件。出現 `No module named playwright`，就是啟動 `claude` 前沒有 activate。
@@ -158,6 +159,8 @@ python3 -I tools/audit.py                          # 要印出 NO PROBLEMS
 python3 -I tools/add_lecture.py --check            # 要印出 nothing (in sync)
 ```
 
+題庫要等可讀性審查做完才建（`build-quiz`），所以新的一堂先上線時還沒有題目。在 `guide/quiz_waivers.tsv` 加一行 `l09　*　待出題　說明`（欄位用 tab 隔開），不然 push 會被 hook 擋；題庫建好後把那一行刪掉，沒刪也會被擋（2026-12-28）。
+
 ### B6. 發布
 
 見 D。
@@ -203,6 +206,10 @@ git push origin main
 ```
 
 - commit 訊息用中文，一行說改了什麼。
+- **兩個 hook 會自己跑**（`tools/hooks/`，2026-12-28 James：「學習地圖這種更新應該是要 hook 住，就是一定要程式確保有執行到」）：
+  - `pre-commit`：這次動到題庫、`dag.json` 或 `courses.json`，就重新產生學習地圖的資料 `docs/platform/course-data.json`，加進同一個 commit。只動這一個檔，不會把 learning-platform 做到一半的頁面程式帶上線。
+  - `pre-push`：push 到 `main` 前查要 push 的那個 commit（約 1 秒），少一樣就不讓 push：每一堂、每一章、每一個小節都有題目；每一題都對得到地圖上的觀念；地圖的資料是新的。訊息會寫是哪一節、怎麼修。故意不出題的登記在 `guide/quiz_waivers.tsv`。
+  - 不要用 `--no-verify` 跳過。網頁編輯和「問 Claude」不經過這台 Mac 的 git，hook 管不到，靠 push 後的 CI（J）亮紅燈。
 - **改了正文就先過 I 的可讀性審查**（2026-11-06 起）：BLOCK 清零才 push。
 - push 後 GitHub Pages 約 1–2 分鐘更新。用 WebFetch 打開 `https://chihmingyang.github.io/cs2680/l09.html` 抽查一次。
 - 直接 push 到 `main`，不開 PR（只有 James 一個維護者）。
@@ -370,7 +377,7 @@ James 問：每次改一章，能不能像 CI 的 regression test 一樣，確�
 
 | 層 | 對應 code CI | 檢查什麼 | 狀態 |
 |---|---|---|---|
-| 1 機械檢查 | build＋lint | `verify.sh all`：每一堂的 check_article、check_diagrams、check_numbers（引用來源的數字對照 `guide/sources/`，2026-11-11），全站的 audit、add_lecture --check、skill_tree --check（技能樹有沒有跟上題庫，2026-12-25） | 2026-11-07 上線：`.github/workflows/verify.yml` |
+| 1 機械檢查 | build＋lint | `verify.sh all`：每一堂的 check_article、check_diagrams、check_numbers（引用來源的數字對照 `guide/sources/`，2026-11-11），全站的 audit、add_lecture --check、skill_tree --check（每一節有題目、每一題在學習地圖上、地圖資料跟上題庫，2026-12-25、12-28；push 前的 hook 也跑這一項，見 D） | 2026-11-07 上線：`.github/workflows/verify.yml` |
 | 2 理解測試 | regression test suite | 題庫：一個沒看過寫作過程的 agent 只拿頁面作答，每個答案附定位，定位落在該節、引用的文字真的寫了答案才算過 | 2026-11-08：L6 整堂（第 1–4 章 pilot 時，刪掉 K4 的算式後考算式的題轉紅），手動跑（`guide/QUIZ.md`） |
 | 3 前後對照 | 和 baseline 比的 benchmark | 改過的章，舊版和新版並排重述，哪一版讀得懂 | 等第 2 層與雜訊數字 |
 

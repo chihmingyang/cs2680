@@ -110,6 +110,15 @@ function shut(back = false) {
   open = null; $('item').hidden = true; stars.hold(null);
   if (back) from?.focus({ preventScroll: true });
 }
+// 同一個觀念在別堂也有小測：列出來、記得答對幾題，但不影響這顆亮不亮
+function elsewhere(n) {
+  if (!n.more) return null;
+  const answers = scan(localStorage);
+  return el('p', { className: 'st-soft' }, '別堂也考它，不影響點亮：', ...n.more.flatMap((m, i) => {
+    const qs = m.sections.flatMap((s) => s.questions), ok = qs.filter((q) => answers[`${m.page}.${q}`]?.result === 'ok').length;
+    return [i ? '、' : '', el('a', { className: 'st-more', href: lessonUrl(m.page, m.sections[0].from), textContent: course.pages[m.page] }), ` 答對 ${ok}／${qs.length} 題`];
+  }));
+}
 function show(id, by = null) {
   const n = course.byId.get(id), s = states.get(id), box = $('item');
   shut();
@@ -122,7 +131,7 @@ function show(id, by = null) {
   const deps = n.deps.map((d) => { const b = el('button', { type: 'button' }, mark(states.get(d)), el('span', label(course.byId.get(d)))); b.addEventListener('click', () => (states.get(d).state === 'bare' ? location.assign(lessonUrl(course.byId.get(d).page, course.byId.get(d).anchor)) : show(d))); return el('li', {}, b); });
   box.setAttribute('aria-label', nameOf(n));
   box.replaceChildren(el('div', { className: 'st-in' }, big,
-    el('div', {}, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` }), el('p', { className: 'st-claim', textContent: n.claim, lang: 'en' }), n.above ? el('p', { className: 'st-soft', textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null),
+    el('div', {}, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` }), el('p', { className: 'st-claim', textContent: n.claim, lang: 'en' }), n.above ? el('p', { className: 'st-soft', textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null, elsewhere(n)),
     el('div', { className: 'st-do' }, el('a', { className: 'st-go', href: look(s) === 'max' ? lessonUrl(n.page, n.anchor) : runUrl(n), textContent: look(s) === 'max' ? '讀這一節' : s.state === 'ok' ? '做到滿級' : '從這顆開始' }),
       el('p', { className: 'st-soft' }, '在〈', el('a', { className: 'st-more', href: lessonUrl(n.page, n.anchor), textContent: course.pages[n.page] }), '〉'),
       n.exams?.length && s.state !== 'ok' ? el('a', { className: 'st-more', href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null,

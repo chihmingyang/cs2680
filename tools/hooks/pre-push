@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# push 到 main 前：每一節都有題目、每一題都在學習地圖上、地圖的資料是新的，少一樣就不讓 push（2026-12-28）。
+# 檢查的是要 push 的那個 commit，不是工作目錄：忘了 commit 的檔、別的 session 改到一半的檔都不算。
+# 只跑這一項（約 1 秒）。其他檢查照舊是 tools/verify.sh，push 之後 CI 再跑一次。
+cd "$(git rev-parse --show-toplevel)" || exit 1
+while read -r _ sha ref _; do
+  [ "$ref" = refs/heads/main ] || continue
+  [[ $sha =~ ^0+$ ]] && continue
+  tmp=$(mktemp -d) || exit 1
+  trap 'rm -rf "$tmp"' EXIT
+  git archive "$sha" tools guide/quiz_waivers.tsv 'docs/*.html' 'docs/*.json' | tar -x -C "$tmp" || exit 1
+  if ! out=$(python3 -I "$tmp/tools/skill_tree.py" --check 2>&1); then
+    printf '%s\n' "$out" "" "沒有 push：上面的問題要先修好、commit，再 push 一次。" >&2
+    exit 1
+  fi
+done
+exit 0

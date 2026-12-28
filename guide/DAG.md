@@ -92,12 +92,23 @@ pass 的定義（James：output 是有沒有 pass，不是分數；沒 pass 代�
 
 Foundations 在 2026-12-24 寫成獨立的一堂 `l00`：六個節點的 `src[0]` 改指 `l00#i1`–`#i6`，原本的 `src` 留在後面；根節點因此落在主線第 1 堂，〈2026-12-23〉記的「L1 總覽和根在 L9」那個循環少了一個原因。還沒定的：AI Safety 的範圍（`course.py` 裡的 `todo` 是提案：資料、核實、留給人確認的動作、揭露、不過度依賴）。
 
+## 每一題都在地圖上：`quiz_src`（2026-12-28）
+
+學習地圖上一顆星是一個節點。題目分兩種：
+
+- **點亮用的**：第一個教這個觀念的那一堂（pass 的節點用主線第一堂，其餘用 `src[0]`）。答對八成就亮。
+- **別堂也考它的**（`course-data.json` 的 `more`）：同一個觀念在別堂又講一次。列在那顆星的說明裡，記得答對幾題，不影響亮不亮。算進去的話，別堂補了題，亮著的星會熄掉；只讀 Foundations 的人也得去做 Inference 的題。
+
+一節小測屬於哪個節點，照這個順序找：`quiz_src` 寫的，再來是節點的 `src`；兩者都先對小節、再對整章。`quiz_src` 收 `src` 管不到的：查閱章（在 `excluded`，不是觀念，但有題目）和 L1 的補充頁 `l01-more`。都找不到就是錯誤，push 會被擋。
+
+起因：補完題庫那天，145 個觀念都有題目，但沒有反過來查。663 節裡有 110 節的題目，地圖上看不到。
+
 ## 怎麼改
 
 1. 改 `docs/dag.json`。講次的 key 可以帶一個字母（`l06b`，2026-11-10 一份 slides 拆成兩堂），`src`、`excluded`、`lectures` 都用它；頁面上顯示堂名，方塊裡是主線編號（選讀寫 opt），排序照 `tools/course.py` 的閱讀順序。新講次：每章一個節點（或拆、併），`src` 對到 `docs/lXX.html` 的章 id；目錄章加進 `excluded`。
 2. `python3 -I tools/dag.py --check`，看 ERROR 和 warn。
 3. `python3 -I tools/dag.py` 重寫 `docs/dag.html`，截圖看一次（圖、點一個節點、手機版）。
-4. 章 id 改了（`add_anchors.py` 重編）會被覆蓋檢查抓到：每一章都要被某個節點蓋到或在 `excluded`。
+4. 章 id 改了（`add_anchors.py` 重編）會被覆蓋檢查抓到：每一章都要被某個節點蓋到或在 `excluded`。加進 `excluded` 的章有題目，就要在 `quiz_src` 寫它屬於哪個節點。
 
 ## 2026-11-09 第二版的判斷（James 說 granularity 他交給我）
 

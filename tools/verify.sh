@@ -98,6 +98,10 @@ if [ "$L" = all ]; then
     out=${out%rc=*}
     [ -n "${out//[[:space:]]/}" ] && { echo "== $l"; printf '%s\n' "$out"; }
   done
+  # 不是講次、但有題庫的頁（l01-more）：上面的檔名規則跳過它，題庫照樣要查（2026-12-28）
+  for f in $(grep -l 'id="quiz"' docs/*.html | grep -Ev '/l[0-9]{2}[a-z]?\.html$'); do
+    run "quiz $(basename "$f" .html)" '^ok ' python3 -I tools/quiz.py check "$f"
+  done
 else
   page "$L"
 fi
@@ -105,8 +109,12 @@ run audit          '^NO PROBLEMS$'        python3 -I tools/audit.py
 run add_lecture    'nothing \(in sync\)'  python3 -I tools/add_lecture.py --check
 run dag            '^OK'                  python3 -I tools/dag.py --check
 run courses        '^OK'                  python3 -I tools/courses.py --check
-# 技能樹的資料是題庫的副本，改了題庫、dag.json 或 courses.json 要重新產生（2026-12-25）
+# 每一節都有題目、每一題都在學習地圖上、地圖的資料跟上題庫（2026-12-25，前兩項 2026-12-28）
 run skill_tree     '^OK'                  python3 -I tools/skill_tree.py --check
+# 上面這一項靠 hook 在 push 前強制跑；新的 clone 沒裝 hook 就等於沒有這道關（CI 上不 push，不用裝）
+if [ -z "${CI:-}" ] && [ "$(git config core.hooksPath)" != tools/hooks ]; then
+  fail=1; echo "FAIL hooks（push 前的檢查沒有裝，跑一次：git config core.hooksPath tools/hooks）"
+fi
 cl=$(python3 -I tools/caption_len.py docs/dag.html 2>&1); [ -n "$cl" ] && echo "note caption-len dag　$cl"
 
 [ $fail -eq 0 ] && echo "ALL OK" || exit 1

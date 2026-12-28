@@ -190,6 +190,7 @@ python3 -I tools/shot_article.py docs/lXX.html   # 看一章：每節後面有�
 
 - `guide/QUIZ.md`〈各堂題庫〉表加一列，`guide/README.md` 題庫那一列更新現有的講次。
 - `guide/CHANGELOG.md` 的 QUIZ.md 一節，最上面加一行。
+- `guide/quiz_waivers.tsv` 有這一堂的「待出題」就刪掉那一行；沒刪，push 會被擋（2026-12-28）。
 - 照 `WORKFLOW.md` D push。commit 訊息例：「L7 題庫：54 節、410 個觀念、296 題 unit、7 題整合；開卷全過、閉卷線索類改兩輪」。
 
 ## 7. 回報 James
