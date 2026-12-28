@@ -11,13 +11,13 @@
 檢查什麼：照 docs/courses.json、docs/dag.json 和各頁的題庫重算一次，和 course-data.json 逐項比：
   - 課程、堂、堂名與順序
   - 每個觀念：屬於哪門課、哪一層、哪個主題，名字、前置、出處
-  - 每個觀念的小測：哪幾節、節名、每一節有哪幾題（sections），別堂還有哪幾節也考它（more）
+  - 每個觀念的小測：哪幾節、節名、每一節有哪幾題（sections，算進點亮），別堂還有哪幾節也考它（more，只顯示）
 再查兩件和資料新舊無關的事：
   - 有沒有節沒出題：課程的每一堂、每一章、每一個小節（p#iN-M）都要有小測；故意沒有的登記在 guide/quiz_waivers.tsv
   - 有沒有題目不在地圖上：每一節小測都要找得到一個觀念。先看 dag.json 的 quiz_src，再看觀念的 src（先對小節、再對整章）
 圖示、分頁和觀念的排列順序不在這裡查：那些的來源在 learning-platform，不在這個 repo。
 
-為什麼 more 不算進「答對八成就亮」：觀念只算第一個教它的那一堂（guide/DAG.md〈課程〉）。別堂的題也算的話，亮著的星會因為別堂補了題而熄掉，
+為什麼 more 不算進「答對八成就亮」：觀念只算第一個教它的那一堂，那一堂裡不管哪一章都算（guide/DAG.md〈每一題都在地圖上〉）。別堂的題也算的話，亮著的星會因為別堂補了題而熄掉，
 只讀 Foundations 的人也要去做 Inference 的題。所以 more 只顯示在那顆星的說明裡。
 
 資料舊了怎麼修：跑 --sync（產生資料的程式在另一個專案 learning-platform，要在 James 的 Mac 上跑）。頁面程式也要更新才用 npm run site。
@@ -83,15 +83,11 @@ def expected():
                     continue
                 page, anchor = src.split("#")
                 secs = sections(page, anchor)
-                # 章考試：這個觀念用到的每一章都有考試，才記 exams（和 build-index.js 同一套）
-                chs = list(dict.fromkeys(x["from"].split("-")[0] for x in secs))
-                exams = [{"ch": ch, "questions": [e["id"] for e in (quiz(page) or {}).get("chapter_exam", []) if e["ch"] == ch]}
-                         for ch in chs]
                 nodes[i] = {"course": c["id"], "band": 2 if kind == "beyond" else 0 if n["tier"] == "Basic" else 1,
                             "theme": n["theme"], "name": n["short"], "claim": n["name"], "deps": n["deps"],
-                            "page": page, "anchor": anchor, "sections": secs,
-                            "exams": exams if exams and all(e["questions"] for e in exams) else None}
-    # 其餘的節：同一個觀念在別堂又講一次。找它的主人：明寫的 quiz_src 先，再看觀念的 src；先對小節，再對整章
+                            "page": page, "anchor": anchor, "sections": secs}
+    # 其餘的節：同一個觀念又講一次。在同一堂的別章算進點亮（sections），在別堂只顯示（more）。
+    # 找它的主人：明寫的 quiz_src 先，再看觀念的 src；先對小節，再對整章
     home = {}
     for src, i in [(x["src"], x["node"]) for x in raw.get("quiz_src", [])] + [(s, i) for i in dag for s in dag[i]["src"]]:
         home.setdefault(src, i)
@@ -103,12 +99,23 @@ def expected():
             if not ids or (page, s["id"]) in mine:
                 continue
             i = home.get(f'{page}#{s["from"]}') or home.get(f'{page}#{s["from"].split("-")[0]}')
-            if i in nodes:
-                more.setdefault(i, {}).setdefault(page, []).append({"id": s["id"], "from": s["from"], "title": s["title"], "questions": ids})
-            else:
+            sec = {"id": s["id"], "from": s["from"], "title": s["title"], "questions": ids}
+            if i not in nodes:
                 orphans.append(f'{page} #{s["from"]}〈{s["title"]}〉的 {len(ids)} 題（{"、".join(ids)}）不在學習地圖上')
-    for i in nodes:
-        nodes[i]["more"] = [{"page": k, "sections": v} for k, v in more[i].items()] if i in more else None
+            elif nodes[i]["page"] == page:
+                nodes[i]["sections"].append(sec)
+            else:
+                more.setdefault(i, {}).setdefault(page, []).append(sec)
+    lookup = {e["src"] for e in raw.get("excluded", [])}
+    for i, n in nodes.items():
+        n["more"] = [{"page": k, "sections": v} for k, v in more[i].items()] if i in more else None
+        q = quiz(n["page"]) or {"sections": []}
+        order = [s["id"] for s in q["sections"]]
+        n["sections"].sort(key=lambda s: order.index(s["id"]))
+        # 章考試：這個觀念用到的每一章都有考試，才記 exams；查閱章不考試，不算（和 build-index.js 同一套）
+        chs = [ch for ch in dict.fromkeys(x["from"].split("-")[0] for x in n["sections"]) if f'{n["page"]}#{ch}' not in lookup]
+        exams = [{"ch": ch, "questions": [e["id"] for e in q.get("chapter_exam", []) if e["ch"] == ch]} for ch in chs]
+        n["exams"] = exams if exams and all(e["questions"] for e in exams) else None
 
     out = [{**{k: c[k] for k in ("id", "title", "status", "audience", "desc")},
             "lessons": [{"key": l["key"], "title": l["title"], "quiz": bool(quiz(l["key"]))}
