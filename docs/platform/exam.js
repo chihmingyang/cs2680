@@ -5,6 +5,7 @@
 import { config } from './config.js';
 import { PREFIX, scan } from './merge.js';
 import { examState } from './progress.js';
+import { noteAt } from './where.js';
 
 document.querySelector('.ed-launch')?.remove();   // 不是課文，沒有可編輯的正文
 const $ = (id) => document.getElementById(id);
@@ -87,6 +88,7 @@ function take() {
     e.preventDefault();
     if (picks.size < questions.length) return;
     for (const q of questions) localStorage.setItem(key(q.id), picks.get(q.id).ok ? 'ok' : 'miss');
+    noteAt(localStorage, `${page}.${questions[0].id}`);      // 考完回到「我的學習」，下一步留在這一章附近
     window.dispatchEvent(new Event('answers:changed'));
     result(picks);
     toTop();

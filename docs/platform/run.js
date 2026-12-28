@@ -9,6 +9,7 @@ import { DEPTH, LEVELS, backTarget, byLevel, easiest, guessNext, nextUnit, queue
 import { carry, cut } from './section.js';
 import { put } from './qtext.js';
 import { feedback, letter, makeCard } from './run-card.js';
+import { hereOf, noteAt, readAt } from './where.js';
 
 const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=10';
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，沒有可編輯的正文
@@ -16,9 +17,11 @@ const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers
 const plain = (t) => t.split('：')[0], names = (list) => list.map(nameOf).join('、');
 const top0 = () => scrollTo({ top: 0, behavior: 'instant' });
 
-let course = null, live = [], states = new Map(), unit = null, book = null, queue = [], cards = [], view = 0, full = false, fresh = [], touched = false, sky = null;
+let course = null, live = [], states = new Map(), unit = null, book = null, queue = [], cards = [], view = 0, full = false, fresh = [], touched = false, sky = null, home = null;   // home：從提醒去補前置，補完要回到的那一顆
 const answersNow = () => scan(localStorage), isLit = (n) => states.get(n.id)?.state === 'ok', tabOf = (n) => course.tabs.findIndex((t) => t.themes.includes(n.theme));
-const plan = () => nextUnit(course.nodes, answersNow(), unit?.node.id ?? null, full);
+const hereAt = (node = unit?.node) => hereOf(course, node ? { n: node.id } : readAt(localStorage));   // 下一顆從這一顆附近找；剛打開就從上次停的地方
+const plan = () => nextUnit(course.nodes, answersNow(), unit?.node.id ?? null, full, hereAt());
+const areaOf = (n) => course.tabs[tabOf(n)].name;
 
 /* ---- 每一堂的頁面：載一次，留著 ---- */
 const books = new Map();
@@ -77,7 +80,9 @@ function say(text, go = null) { face(null); $('run-say').textContent = text; bar
 async function start(u) {
   unit = u;
   if (!u) return finish();
-  history.replaceState(null, '', `?n=${encodeURIComponent(u.node.id)}`);
+  if (home === u.node) home = null;
+  history.replaceState(null, '', `?n=${encodeURIComponent(u.node.id)}${home ? `&back=${encodeURIComponent(home.id)}` : ''}`);
+  noteAt(localStorage, `${u.node.page}.${u.section.questions[0]}`, { n: u.node.id });
   paintTop();
   const slow = setTimeout(() => say('載入這一節…'), 250);
   try { book = await lesson(u.node.page); } catch (e) {
@@ -95,7 +100,7 @@ async function start(u) {
   if (!queue.length) return say('這一節的題目剛更新。重新整理就能繼續。', { text: '重新整理', run: () => location.reload() });
   paintRead(answers);
   if (readFirst(u, answers)) showRead(); else show(0);
-  const after = guessNext(course.nodes, answers, u, full);
+  const after = guessNext(course.nodes, answers, u, full, hereAt(home ?? u.node));
   if (after) (window.requestIdleCallback ?? setTimeout)(() => lesson(after.node.page).catch(() => {}));
 }
 function paintRead(answers) {
@@ -103,10 +108,13 @@ function paintRead(answers) {
   const missed = section.questions.filter((q) => answers[`${node.page}.${q}`]?.result === 'miss').length;
   const no = part?.h3?.querySelector('.idea-no')?.textContent, chapter = part?.h3 ? part.h3.textContent.replace(no ?? '', '').trim() : '';
   const where = el('p', { className: 'run-k' }, el('a', { href: `../${node.page}.html#${section.from}`, target: '_blank', rel: 'noopener', textContent: course.pages[node.page] }), no && !part.head ? `　第 ${no} 章　${plain(chapter)}` : '');   // 一章的第一節，章名就在下面
+  // 前置還沒亮：只提醒，不把人帶走
+  const before = states.get(node.id)?.state === 'none' ? node.deps.map((d) => course.byId.get(d)).filter((d) => d.sections.length && !isLit(d)) : [];
+  const need = before.length ? el('p', { className: 'run-k' }, '要先懂的還沒亮：', ...before.flatMap((d, i) => [i ? '、' : '', el('a', { href: `run.html?n=${encodeURIComponent(d.id)}&back=${encodeURIComponent(node.id)}`, style: { 'text-decoration': 'underline', 'text-underline-offset': '.2em' }, textContent: nameOf(d) })]), '。讀不懂再去補，補完會回到這一顆。') : null;
   const note = kind === 'miss' && missed ? el('p', { className: 'run-note', textContent: `上次這一節有 ${missed} 題沒對，再讀一次，只做那 ${queue.length} 題。` }) : null;
   if (!part) return box.replaceChildren(where, el('h2', { textContent: section.title }), el('p', { textContent: '這一節的課文要到原本的頁面讀，點上面的堂名。' }));
   const idea = el('div', { className: `idea${part.head ? '' : ' is-mid'}` }, part.h3 ? document.importNode(part.h3, true) : null, part.head && part.art ? document.importNode(part.art, true) : null, el('div', { className: 'prose' }, ...carry(book.doc, node.page, part)));
-  box.replaceChildren(...[where, note, el('div', { className: 'ideas' }, idea)].filter(Boolean));
+  box.replaceChildren(...[where, need, note, el('div', { className: 'ideas' }, idea)].filter(Boolean));
   dress(box);
 }
 function showRead(back = null) {
@@ -239,6 +247,7 @@ function record(card) {
   try {
     if (bookOf(item).quiz.adaptive && localStorage.getItem(`${key}.v`) === null && localStorage.getItem(`${key}.p`) === null) localStorage.setItem(`${key}.p`, String(u.choices.indexOf(card.opts[card.seen])));
     localStorage.setItem(`${key}.v`, ok ? 'ok' : 'miss');
+    noteAt(localStorage, `${unit.node.page}.${item.back ? unit.section.questions[0] : u.id}`, { n: unit.node.id });   // 追問會問到別的觀念，讀者還是在這一顆
   } catch { /* 存不了就只留在這一次 */ }
   if (!ok && !item.again && !item.back) queue.push({ id: item.id, again: true });
   if (!ok) card.hold = holdFor(card);
@@ -270,14 +279,14 @@ function remember(list) {   // 這裡慶祝過了，回到「我的學習」不�
 }
 async function shine() {
   // 追問時亮的可能是前置那一顆：這一顆還沒亮，就留在這一顆
-  const list = fresh, me = unit.node, s = states.get(me.id), max = look(s) === 'max', up = nextUnit(course.nodes, answersNow(), isLit(me) ? null : me.id), ids = new Set(list.map((n) => n.id));
+  const list = fresh, me = unit.node, s = states.get(me.id), max = look(s) === 'max', up = nextUnit(course.nodes, answersNow(), isLit(me) ? null : me.id, false, hereAt(isLit(me) && home ? home : me)), ids = new Set(list.map((n) => n.id));
   const rest = s.total - s.ok, unread = me.sections.filter((x) => !x.questions.some((q) => localStorage.getItem(`${PREFIX}${me.page}.${q}.v`))).length, lit = live.filter(isLit).length;
   fresh = [];
   remember(list);
   $('run-sky-h').textContent = max && list.length === 1 ? '滿級' : list.length > 1 ? `點亮 ${list.length} 顆` : '點亮了';
   $('run-sky-n').textContent = names(list);
-  $('run-sky-p').textContent = `技能樹點亮 ${lit}／${live.length}`;
-  const go = el('button', { type: 'button', className: 'run-go is-gold' }, up ? '下一顆' : '完成', up ? el('span', { textContent: nameOf(up.node) }) : null);
+  $('run-sky-p').textContent = `技能樹點亮 ${lit}／${live.length}${up && !home && me.band < 2 && tabOf(up.node) !== tabOf(me) ? `。「${areaOf(me)}」的基礎和進階都亮了，下一顆換到「${areaOf(up.node)}」` : ''}`;
+  const go = el('button', { type: 'button', className: 'run-go is-gold' }, up ? (up.node === home ? '回到剛才那一顆' : '下一顆') : '完成', up ? el('span', { textContent: nameOf(up.node) }) : null);
   go.addEventListener('click', () => { full = false; unit = null; closeSky(); start(up); });
   const more = !max && isLit(me) ? el('button', { type: 'button', className: 'run-more', textContent: unread ? `還有 ${unread} 節沒讀，讀完做到滿級` : `把剩下 ${rest} 題做完，做到滿級` }) : null;
   more?.addEventListener('click', () => { full = true; closeSky(); start(plan()); });
@@ -330,11 +339,12 @@ async function cloud() {
   if (!first) got.then(() => { if (!touched) begin(); });   // 網路慢：先從這個瀏覽器的紀錄開始，雲端的到了、讀者還沒動，就換過去
 }
 function begin() {
-  const want = new URLSearchParams(location.search).get('n'), node = course.byId.get(want), answers = answersNow();
+  const ask = new URLSearchParams(location.search), want = ask.get('n'), node = course.byId.get(want), answers = answersNow();
   states = allStates(course.nodes, answers);
   unit = null;
+  home = course.byId.get(ask.get('back')) ?? null;
   full = !!node && conceptState(node, answers).state === 'ok';   // 從星盤點了一顆已經亮的：把剩下的做完
-  start(nextUnit(course.nodes, answers, node ? want : null, full));
+  start(nextUnit(course.nodes, answers, node ? want : null, full, hereAt(node)));
 }
 try {
   course = link(await (await fetch(new URL('./course-data.json', import.meta.url))).json());

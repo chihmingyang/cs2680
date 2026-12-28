@@ -59,14 +59,14 @@ export function makeStore({ url, key }) {
       const c = await open(), out = {};
       for (let from = 0; ; from += PAGE_SIZE) {
         const ask = () => {
-          let q = c.from('answers').select(`page,question_id,result,draft${hasPick ? ',pick' : ''}`);
+          let q = c.from('answers').select(`page,question_id,result,draft,updated_at${hasPick ? ',pick' : ''}`);
           if (pages) q = q.in('page', pages);
           return q.order('page').order('question_id').range(from, from + PAGE_SIZE - 1);
         };
         let got = await ask();
         if (got.error && hasPick && noPick(got.error)) { hasPick = false; got = await ask(); }
         const rows = must(got);
-        rows.forEach((r) => { out[`${r.page}.${r.question_id}`] = { result: r.result, draft: r.draft, pick: r.pick ?? null }; });
+        rows.forEach((r) => { out[`${r.page}.${r.question_id}`] = { result: r.result, draft: r.draft, pick: r.pick ?? null, at: r.updated_at }; });
         if (rows.length < PAGE_SIZE) return out;
       }
     },

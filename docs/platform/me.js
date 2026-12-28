@@ -1,10 +1,11 @@
-// 「我的學習」：左邊下一步，右邊主圖（view.js 決定用哪一版：球是 stars3d.js，畫不出來就用平面的 stars.js），下面是選中那一區的格子和照堂看的清單。
+// 「我的學習」：左邊下一步，右邊主圖（view.js 決定用哪一版：球是 stars3d.js，畫不出來就用平面的 stars.js），下面是選中那一區的格子，和照課文順序排的清單。
 // 進度的規則全部在 progress.js。
 import { config } from './config.js';
 import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { arrange, el, label, mark, nameOf } from './tree.js';
+import { hereOf, readAt } from './where.js';
 import { makeStars } from './view.js?v=3';      // 讀者是球（stars3d.js）；管理者可以換成球之前的星盤
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
@@ -20,6 +21,7 @@ const broken = (n) => (n.zh ?? n.name).split('|').flatMap((t, i) => (i ? [el('wb
 
 let course = null, states = new Map(), stars = null, live = [], user = null, next = null, tab = 0, chosen = false, open = null, from = null, drawn = [];
 const opened = new Map();        // 重畫時保留讀者打開的那幾堂
+let listOpen = false;            // 「照課文的順序看」平常收著
 const lit = (n) => states.get(n.id).state === 'ok', tabOf = (n) => course.tabs.findIndex((t) => t.themes.includes(n.theme));
 const share = (s) => (s.exam ? 100 : s.total ? Math.min(100, s.ok / s.total * 100) : 0);
 
@@ -31,7 +33,8 @@ function status(n) {
 
 /* ---- 左邊：進度與下一步 ---- */
 function paintSide(answers) {
-  next = nextStep(course.nodes, answers);
+  const here = hereOf(course, readAt(localStorage));
+  next = nextStep(course.nodes, answers, here);
   $('sum').replaceChildren('技能樹點亮 ', el('b', { textContent: live.filter(lit).length }), `／${live.length}，滿級 `, el('b', { textContent: live.filter((n) => look(states.get(n.id)) === 'max').length }));
   const box = $('next');
   if (!next) {
@@ -40,14 +43,18 @@ function paintSide(answers) {
   }
   const { node, section, kind } = next, s = states.get(node.id), title = nameOf(node);
   const after = live.filter((n) => n.deps.includes(node.id) && !lit(n) && n.deps.every((d) => d === node.id || lit(course.byId.get(d)) || states.get(d).state === 'bare'));
+  // 換到別區了要說為什麼；前置還沒亮只提醒，補完會回到這一顆
+  const areaName = (n) => course.tabs[tabOf(n)].name, moved = here && here.node.band < 2 && lit(here.node) && tabOf(here.node) !== tabOf(node);
+  const before = s.state === 'none' ? node.deps.map((d) => course.byId.get(d)).filter((d) => d.sections.length && !lit(d)) : [];
   const act = el('p', { className: 'st-act' }, el('a', { className: 'st-go st-run', href: runUrl(node) }, kind === 'start' ? '開始' : '繼續', el('span', { textContent: title })),
     el('a', { className: 'st-more', href: lessonUrl(node.page, section.from), textContent: '在課文裡讀這一節' }));
   if (kind === 'miss' && TUTOR) act.append(el('a', { className: 'st-more', href: `${lessonUrl(node.page)}?tutor=${section.id}#quiz-${section.id}`, textContent: '和 tutor 談這一節' }));
   box.replaceChildren(...[
-    el('p', { className: 'st-k', textContent: `下一步・${BANDS[node.band]}` }),
+    el('p', { className: 'st-k', textContent: `下一步・${areaName(node)}・${BANDS[node.band]}` }),
     el('h2', { lang: label(node).lang, className: title.length > 11 ? 'is-long' : '' }, ...broken(node)),
     el('div', { className: 'st-bar', aria: { hidden: 'true' } }, el('i', { style: { width: `${share(s)}%` } }), el('b', { style: { left: `${s.need / s.total * 100}%` } })),
-    el('p', { textContent: `${status(node)}。` }),
+    before.length ? el('p', {}, '要先懂的還沒亮：', ...before.flatMap((d, i) => [i ? '、' : '', el('a', { className: 'st-more', href: `${runUrl(d)}&back=${encodeURIComponent(node.id)}`, textContent: nameOf(d) })]), '。想先讀這一顆也可以。') : el('p', { textContent: `${status(node)}。` }),
+    moved ? el('p', { className: 'st-soft', textContent: `「${areaName(here.node)}」的基礎和進階都亮了，換到「${areaName(node)}」。` }) : null,
     el('p', { className: 'st-soft', textContent: `${kind === 'miss' ? '先補' : '這次讀'}〈${course.pages[node.page]}〉的「${plain(section.title)}」。${after.length ? `亮了就能學：${names(after.slice(0, 2))}${after.length > 2 ? ` 等 ${after.length} 個` : ''}。` : ''}` }),
     act].filter(Boolean));
   if (ahead !== runUrl(node)) { ahead = runUrl(node); (window.requestIdleCallback ?? setTimeout)(() => warm(ahead, node.page)); }
@@ -183,30 +190,41 @@ function cheer() {
 $('lit').addEventListener('animationend', (e) => { if (e.target === $('lit')) $('lit').classList.remove('is-on'); });
 document.addEventListener('visibilitychange', cheer);
 
-/* ---- 照堂看 ---- */
+/* ---- 照課文的順序看：同一批觀念，換成一堂一堂排。平常收著 ---- */
+// 主線的堂，加上選讀的堂；專家那一層的觀念放在教它的那一堂，加起來和上面的星一樣多
+function lessonsOf(c) {
+  const mine = live.filter((n) => n.course === c.id), main = new Set(course.courses.flatMap((x) => x.lessons.map((l) => l.key)));
+  const more = Object.keys(course.pages).filter((p) => !main.has(p) && mine.some((n) => n.page === p));
+  return { mine, main: c.lessons.map((l) => ({ ...l, concepts: [...l.concepts, ...mine.filter((n) => n.page === l.key && !l.concepts.includes(n))] })),
+    more: more.map((key) => ({ key, title: course.pages[key], concepts: mine.filter((n) => n.page === key) })) };
+}
 function conceptList(list) {
   return el('ul', { className: 'me-con' }, ...list.map((n) => {
     const s = states.get(n.id), l = look(s);
     return el('li', {}, mark(s), el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }),
-      el('span', { className: 'me-s', data: { s: l }, textContent: l === 'none' ? '' : s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
+      el('span', { className: 'me-s', data: { s: l }, textContent: s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]} ${s.ok}／${s.total}` : STATE[l] }));
   }));
 }
 function lessonRow(c, lesson, openKey) {
-  const key = `${c.id}/${lesson.key}`;
-  if (!lesson.quiz) return el('li', { className: 'me-les is-bare' }, el('div', { className: 'me-row' }, el('a', { className: 'me-t', href: lessonUrl(lesson.key), textContent: lesson.title }), el('span', { className: 'me-n', textContent: '這一堂還沒有小測' })));
-  const count = (s) => lesson.concepts.filter((n) => states.get(n.id).state === s).length, d = el('details', { open: opened.get(key) ?? key === openKey });
+  const key = `${c.id}/${lesson.key}`, list = lesson.concepts.filter((n) => n.sections.length), miss = list.filter((n) => states.get(n.id).state === 'miss').length;
+  if (!list.length) return el('li', { className: 'me-les' }, el('div', { className: 'me-row' }, el('a', { className: 'me-t', href: lessonUrl(lesson.key), textContent: lesson.title }), el('span', { className: 'me-n', textContent: '還沒有小測' })));
+  const d = el('details', { open: opened.get(key) ?? key === openKey });
   d.addEventListener('toggle', () => opened.set(key, d.open));
-  d.append(el('summary', { className: 'me-row' }, el('span', { className: 'me-t', textContent: lesson.title }), el('span', { className: 'me-strip', aria: { hidden: 'true' } }, ...lesson.concepts.map((n) => mark(states.get(n.id)))),
-    el('span', { className: 'me-n', textContent: `亮了 ${count('ok')}／${lesson.concepts.length}${count('miss') ? `，${count('miss')} 個要補` : ''}` })), conceptList(lesson.concepts));
+  d.append(el('summary', { className: 'me-row' }, el('span', { className: 'me-t', textContent: lesson.title }),
+    el('span', { className: 'me-n' }, miss ? el('span', { className: 'me-s', data: { s: 'miss' }, textContent: `${miss} 個要補` }) : null, el('b', { textContent: `${list.filter(lit).length}／${list.length}` }))), conceptList(list));
   return el('li', { className: 'me-les' }, d);
 }
 function paintCourses() {
-  const openKey = next ? `${next.node.course}/${next.node.page}` : '';
-  $('courses').replaceChildren(el('h2', { className: 'me-h', textContent: '照堂看' }), ...course.courses.map((c) => el('section', { className: 'me-course', aria: { labelledby: `c-${c.id}` } },
-    el('div', { className: 'me-head' }, el('h3', { id: `c-${c.id}`, textContent: c.title }), el('span', { textContent: `給${c.audience}` })),
-    c.status === 'planned' ? el('p', { className: 'me-soon', textContent: `還沒寫。會講：${c.desc.split('：').slice(1).join('：') || c.desc}` })
-      : c.lessons.length === 1 ? conceptList(c.lessons[0].concepts)   // 只有一堂就不多包一層
-      : el('ol', { className: 'me-list' }, ...c.lessons.map((l) => lessonRow(c, l, openKey))))));
+  const openKey = next ? `${next.node.course}/${next.node.page}` : '', rows = (c, list) => el('ol', { className: 'me-list' }, ...list.map((l) => lessonRow(c, l, openKey)));
+  const box = el('details', { className: 'st-list', open: listOpen }, el('summary', {}, el('h2', { textContent: '照課文的順序看' }), el('span', { className: 'st-note', textContent: '和上面是同一批觀念、同一份進度，只是換成一堂一堂排。跟著課文讀的時候用這個找。' }), el('span', { className: 'st-fold', aria: { hidden: 'true' } })),
+    el('div', { className: 'st-trees' }, ...course.courses.map((c) => {
+      const { mine, main, more } = lessonsOf(c), head = el('header', {}, el('h3', { id: `c-${c.id}`, textContent: c.title, lang: 'en' }), mine.length ? el('span', { textContent: `${mine.filter(lit).length}／${mine.length}` }) : null);
+      return el('section', { className: 'st-tree', aria: { labelledby: `c-${c.id}` } }, head, el('p', { className: 'me-for', textContent: `給${c.audience}` }),
+        c.status === 'planned' ? el('p', { className: 'me-for', textContent: `還沒寫。會講：${c.desc.split('：').slice(1).join('：') || c.desc}` }) : main.length === 1 && !more.length ? conceptList(main[0].concepts) : rows(c, main),   // 只有一堂就不多包一層
+        more.length ? el('div', { className: 'st-tier' }, el('span', { textContent: '選讀的堂' })) : null, more.length ? rows(c, more) : null);
+    })));
+  box.addEventListener('toggle', () => { listOpen = box.open; });
+  $('courses').replaceChildren(box);
 }
 
 function paint({ synced = false } = {}) {
