@@ -251,7 +251,7 @@
               <figcaption>拆開之後長 prefill 不再卡住 decode，代價是 KV cache 要從 prefill pool 搬到 decode pool（深紅）；圖上的兩個 pool 在不同機器，走 RDMA。</figcaption>
             </figure>
               <p>拆開換到的是兩段不再互相拖慢，付的是每個請求多一趟搬 KV cache 的時間，所以<strong>要 prefill 真的重，拆開才划算</strong>。Prompt 短，或同時跑的請求少時，prefill 本來就卡不到別人，拆開省不到什麼，卻多搬一趟。線路也要夠快：跨機器傳 KV cache 要靠 RDMA，沒有的話會退回 TCP，搬的時間可能佔掉大半的 TTFT。Dynamo 的文件也說，這幾種情況下不拆比較簡單，也常常比較快（依 2026-12 的版本）。</p>
-              <p>Agent 要不要拆，本文的判斷是<strong>看 cache 命中後還剩多少要算，不是看 prompt 多長</strong>。以 Claude Code（Anthropic 的 coding agent）為例，第 1 章的使用紀錄 TraceLab 裡，一個請求的中位數，是 126K token 上一圈送過、857 token 新增，差約 150 倍。命中時，要 prefill 的只有這 857 token，等於 prompt 很短，不拆比較好；沒命中時，126K 也要重算，才是該拆的那種。</p>
+              <p><strong>Agent 要不要拆，本文的判斷是看 cache 命中後還剩多少要算，不是看 prompt 多長</strong>。以 Claude Code（Anthropic 的 coding agent）為例，第 1 章的使用紀錄 TraceLab 裡，一個請求的中位數，是 126K token 上一圈送過、857 token 新增，差約 150 倍。命中時，要 prefill 的只有這 857 token，等於 prompt 很短，不拆比較好；沒命中時，126K 也要重算，才是該拆的那種。</p>
             </div>
           </div>
 
@@ -329,7 +329,7 @@
               </div>
               <figcaption>13 GB 是 100K token 的 KV cache。頻寬照 H100 的規格，NVLink（GPU 之間的專用線路）與 PCIe 只算一個方向；重算的時間是本文的估算。</figcaption>
             </figure>
-              <p>GPU 放不下的 KV cache，要存到別處還是丟掉？門檻就在上圖：<strong>只要搬回來比重算快，存著就划算</strong>。圖上最慢的搬法，是走 100 Gbps 的網路從別台機器搬，也只要約 1 秒，比重算的 1.6 秒短。</p>
+              <p>GPU 放不下的 KV cache，要存到別處還是丟掉？門檻就在上圖：只要搬回來比重算快，存著就划算。圖上 <strong>100K token 的 KV cache，最慢的搬法是走 100 Gbps 的網路從別台機器搬，也只要約 1 秒，比重算的 1.6 秒短</strong>。</p>
               <details class="gloss" id="t5">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">多張 GPU 跑一個 model：五種平行化與通訊零件</span></summary>
                 <div class="gloss-body prose">
@@ -413,7 +413,7 @@
               </div>
               <figcaption>數字取自第 7 章的 TraceLab：作者從紀錄裡的閒置時間推算，不是實際開著 cache 量的。</figcaption>
             </figure>
-              <p>留多久沒有固定答案：<strong>多留的時間要多佔多少記憶體、少重算多少 prefill，要拿自己的 trace 算</strong>。</p>
+              <p><strong>留多久沒有固定答案：多留的時間要多佔多少記憶體、少重算多少 prefill，要拿自己的 trace 算</strong>。</p>
               <p id="i8-4"><b>KV cache 塞滿（thrashing）：命中率與速度一起掉，concurrency 的上限看 KV cache 容量。</b>同時跑的請求多到 GPU memory 放不下時，新請求的 KV cache 會一直擠掉還用得到的舊 KV cache，這叫 thrashing。Yuan 等在<a href="https://arxiv.org/abs/2605.26297" target="_blank" rel="noopener">自架 GPU 上的量測</a>（2026，兩張 H100）一點一點增加 concurrency，也就是同時跑幾個 agent、同時有幾個請求要服務：</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
@@ -522,8 +522,8 @@
             <h3><span class="idea-no">9</span>Nondeterminism 與故障：測試和長任務的寫法要換</h3>
             <div class="prose">
               <p>第 6 章的五個假設裡，還有兩個是「同樣的輸入給同樣的輸出」和「機器很少壞」。這兩條打破之後，直接改變團隊怎麼寫測試、怎麼設計長任務。</p>
-              <p id="i9-1"><b>Nondeterminism 的來源：浮點數的加總順序隨 batch size 改變，temperature 0 也不保證相同。</b>Model 每一步先替每個候選 token 算一個分數（logit），再挑一個。平常是照分數隨機挑；temperature 設成 0，就固定挑分數最高的，照理每次的輸出都一樣。實際上不一定，因為<strong>分數本身每次算出來，最後幾位可能不同</strong>。</p>
-              <p>差別出在加總的順序。一個 logit 是幾千個數字加起來的；浮點數每加一次就捨入一次，換個順序加，最後幾位就不同。順序由 kernel（GPU 上跑的小程式）決定：它把矩陣乘法裡的加總切成小塊平行算，怎麼切，看同一批有幾個請求（batch size）。而你的請求和幾個別人的請求同一批，要看伺服器當時忙不忙：</p>
+              <p id="i9-1"><b>Nondeterminism 的來源：浮點數的加總順序隨 batch size 改變，temperature 0 也不保證相同。</b>Model 每一步先替每個候選 token 算一個分數（logit），再挑一個。平常是照分數隨機挑；temperature 設成 0，就固定挑分數最高的，照理每次的輸出都一樣。實際上不一定，因為分數本身每次算出來，最後幾位可能不同。</p>
+              <p>差別出在加總的順序。一個 logit 是幾千個數字加起來的；<strong>浮點數每加一次就捨入一次，換個順序加，最後幾位就不同</strong>。順序由 kernel（GPU 上跑的小程式）決定：它把矩陣乘法裡的加總切成小塊平行算，怎麼切，看同一批有幾個請求（batch size）。而你的請求和幾個別人的請求同一批，要看伺服器當時忙不忙：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 220" role="img" aria-label="同一個 prompt、temperature 0，送到伺服器兩次。伺服器負載你控制不了，kernel 把矩陣乘法怎麼切，依 batch size 選，logit 是 model 給候選 token 的分數，選分數最高的。第一次伺服器閒，batch 1，kernel 用切法 1，候選 token A 的 logit 是 45.4947968，大於候選 token B 的 45.49479，選 A。第二次伺服器忙，batch 64，kernel 用切法 2，token A 的 logit 是 45.4947853，小於 token B，選 B。之後每一步的 context 都不同，整段文字分岔。">

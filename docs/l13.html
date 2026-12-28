@@ -328,7 +328,7 @@
             </figure>
               <p>每個位置的結果都帶一個前提：它前面的 draft 都是對的。圖上 target 在 <code>the</code> 後面選出 <code>mat</code>，是在「<code>on</code>、<code>the</code> 都對」的前提下算的；這個前提成立，所以 <code>mat</code> 就是 target 自己一步一步 decode 到這裡會選的 token。再往後的位置建立在 <code>sofa</code> 上，前提不成立，結果不能用。</p>
               <p><span class="anchor" id="i2-3"></span>機率最高的那個 token 叫 top-1，greedy 每一步選的就是它。所以輸出的每一個 token 都是 target 的 top-1，和不開 speculative decoding 時相同。<strong>Drafter 猜得好不好，只影響一輪收幾個，不影響收下的是什麼</strong>。</p>
-              <p id="i2-4"><b>一輪的產出：1 到 k + 1 個 token。</b>最差的情況是第一個 draft 就錯：這一輪只得到 target 在第一個位置選的那 1 個 token，進度和平常的一步一樣，多付的是 draft 的時間。最好的情況是 k 個全對：除了這 k 個，最後一個位置還多算出一個 token（叫 bonus token），共 k + 1 個。幾輪接起來，和不開時比：</p>
+              <p id="i2-4"><b>一輪的產出：1 到 k + 1 個 token。</b><strong>最差的情況是第一個 draft 就錯：這一輪只得到 target 在第一個位置選的那 1 個 token，進度和平常的一步一樣</strong>，多付的是 draft 的時間。最好的情況是 k 個全對：除了這 k 個，最後一個位置還多算出一個 token（叫 bonus token），共 k + 1 個。幾輪接起來，和不開時比：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 318" role="img" aria-label="上下兩條時間軸，長度相同，下面收到的 token 是上面的 2 倍。上面是不開的情況（plain decoding）：四個一樣寬的 target pass 排成一列，每個 pass 產出一個 token，共 4 個 token。下面是 speculative decoding，k 等於 3：分成三輪，每一輪先是三個很窄的方塊（drafter 各猜一個 token），再接一個 target pass，所以一輪比不開的一步長一點。第一輪 3 個 draft 全對，加上 bonus token，產出 4 個 token；第二輪第一個 draft 就錯，產出 1 個 token；第三輪收下 2 個 draft，加上 target 的 1 個，產出 3 個 token。同樣的時間共 8 個 token，不開是 4 個。">
@@ -378,7 +378,7 @@
               </div>
               <figcaption>每一輪收幾個 token 是示意；最少 1 個，最多 k + 1 個。</figcaption>
             </figure>
-              <p>收下的 token 留下它在 verify 時算好的 KV cache，下一輪直接接著用；丟掉的那幾個位置，KV cache 也跟著作廢。所以<strong>猜錯不必重跑 target</strong>，損失只有這一輪多算的那幾個位置。</p>
+              <p>收下的 token 留下它在 verify 時算好的 KV cache，下一輪直接接著用；丟掉的那幾個位置，KV cache 也跟著作廢。所以猜錯不必重跑 target，損失只有這一輪多算的那幾個位置。</p>
             </div>
           </div>
           <div class="idea" id="i3">
@@ -515,7 +515,7 @@
               <figcaption>α 固定 0.8：target 收下每個 draft token 的機率都是 0.8。</figcaption>
             </figure>
               <p>所以 <strong>draft 長度 k 不是越長越好：過了最高點，多收到的 token 抵不過多猜的時間</strong>，speedup 反而下降。Drafter 越貴，最高點來得越早。</p>
-              <p id="i4-4"><b>Drafter 的大小：c 漲得比 α 快，便宜的 drafter 贏。</b>α 和 c 綁在一起：drafter 越大越像 target，α 越高，猜一個 token 也越貴。哪一邊划算，較早的一篇論文（<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener">Leviathan 等，2022</a>）量過，用三個大小的 drafter 配同一個 target：</p>
+              <p id="i4-4"><b>Drafter 的大小：c 漲得比 α 快，便宜的 drafter 贏。</b>α 和 c 綁在一起：<strong>drafter 越大越像 target，α 越高，猜一個 token 也越貴</strong>。哪一邊划算，較早的一篇論文（<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener">Leviathan 等，2022</a>）量過，用三個大小的 drafter 配同一個 target：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 292" role="img" aria-label="橫條圖，三組，每組兩條，標題是 drafter 越大，α 只高一點，speedup 反而掉一半。Target 是 T5-XXL（11B），任務是英翻德。T5-small，77M 參數：greedy 時 acceptance rate 0.75，speedup 3.4 倍，深紅；temperature 1 時 0.62，2.6 倍。T5-base，250M：greedy 0.80，2.8 倍；temperature 1 時 0.68，2.4 倍。T5-large，800M：greedy 0.82，1.7 倍；temperature 1（照機率抽）時 0.71，1.4 倍；T5-large 猜 1 個 token 的時間約是 T5-small 的 5.5 倍。Drafter 越大，acceptance rate 只高一點，speedup 卻越低；temperature 1 的 α 和 speedup 都比 greedy 低。">
@@ -556,7 +556,7 @@
               </div>
               <figcaption>數字取自 Leviathan 等 2022 的表 2（猜 1 個 token 的時間取自表 4）：target 是 T5-XXL（11B），英翻德，batch 1。Greedy 的三條都是 k = 7；temperature 1 的三條，k 由上到下是 7、5、3。</figcaption>
             </figure>
-              <p>所以<strong>選 drafter 先看便宜，再看準</strong>。第 5 章的各種 drafter，多數是在想辦法同時拿到兩邊：成本像最小的 model，α 像大的。</p>
+              <p>所以選 drafter 先看便宜，再看準。第 5 章的各種 drafter，多數是在想辦法同時拿到兩邊：成本像最小的 model，α 像大的。</p>
               <p id="i4-5"><b>Temperature 對 α 的影響：越高，α 越低。</b>Temperature 把機率表壓尖或攤平：越高越平，排在後面的 token 分到的機率越多。Greedy 只要兩邊的 top-1 相同就收；表越平，drafter 連第二、第三名給多少機率都要像 target，才收得多。所以同一個 drafter，temperature 越高 α 越低。<strong>要求輸出多樣的 workload（開放式寫作），speculative decoding 的收益比 temperature 0 的 workload（抽取、分類）小</strong>。</p>
               <p id="i4-6"><b>三個槓桿：拉高 E、壓低 c × k、讓分母的 1 維持 1。</b>式子只有三個地方能動，後面的每個方法都在動其中一個：</p>
               <figure class="diagram">
@@ -979,7 +979,7 @@ vllm serve &lt;target-model&gt; \
               <figcaption>只算 target 的運算，不含 drafter 自己的。</figcaption>
             </figure>
               <p>GPU 是 memory-bound 時，算力本來就閒著，多做的運算不佔時間。GPU 是 compute-bound 時，一步的時間和運算量成正比：每個留下的 token 貴 (k + 1) ÷ E 倍，throughput（整台機器每秒產出的 token）就照 E ÷ (k + 1) 打折。只要 α 小於 1，這個比值就小於 1。所以 <strong>compute-bound 時最好的 k 是 0</strong>。這個比值裡沒有 c，draft 再便宜也一樣。</p>
-              <p id="i7-2"><b>Batch 與 k：batch × (k + 1) 超過 ridge point，speculation 開始搶 batch 的算力。</b>Batching 和 speculation（指開著 speculative decoding）花的是第 1 章那同一批免費位置。一步裡的 token 數是 batch × (k + 1)：batching 把位置分給更多 request，換整張 GPU 的 throughput；speculation 把位置分給同一個 request 的後面幾個 token，換每個 request 的速度。<strong>位置還有剩時兩個不衝突，用完之後是二選一</strong>。下圖用第 4 章那一組數字（α = 0.8、k = 4、c = 0.15），只換 batch：</p>
+              <p id="i7-2"><b>Batch 與 k：batch × (k + 1) 超過 ridge point，speculation 開始搶 batch 的算力。</b>Batching 和 speculation（指開著 speculative decoding）花的是第 1 章那同一批免費位置。一步裡的 token 數是 batch × (k + 1)：<strong>batching 把位置分給更多 request，換整張 GPU 的 throughput；speculation 把位置分給同一個 request 的後面幾個 token，換每個 request 的速度</strong>。位置還有剩時兩個不衝突，用完之後是二選一。下圖用第 4 章那一組數字（α = 0.8、k = 4、c = 0.15），只換 batch：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 402" role="img" aria-label="表格式的橫條圖，標題是同一個 k 等於 4，batch 16 是不開的 2.1 倍，batch 256 只剩 0.6 倍。六列：batch 16、64、256 各有不開與 k 等於 4 兩列。欄位是 verify 那個 pass 的 token 數、一輪的時間、每個 request 每秒的 token 數，橫條是整張 GPU 每秒的 token 數。Batch 16：不開是 16 個 token、3.3 毫秒、每個 request 300、總量 4.8K；k 等於 4 是 80 個 token、5.3 毫秒、630、10.1K，還在約 206 個免費位置裡，每個 request 和總量都是不開的 2.1 倍。Batch 64：不開是 64 個、3.3 毫秒、300、19.2K；k 等於 4 是 320 個、7.2 毫秒、468、30.0K，超過 206，一輪拉長，剩 1.6 倍。Batch 256：不開是 256 個，已經超過 206，4.1 毫秒、241、61.8K；k 等於 4 是 1,280 個、23.2 毫秒、145、37.1K，這一列用深紅標出：每個 request 和總量都只有不開的 0.6 倍。">
@@ -1288,7 +1288,7 @@ vllm serve &lt;target-model&gt; \
                   <tr><td>MoE model、同時的 request 少</td><td>先量再決定，依任務分開看</td><td>Verify 要多讀 expert；有的任務會變慢（第 7 章）</td></tr>
                 </tbody>
               </table></div>
-              <p>Speculative decoding 只加速 decode，不動 prefill，所以 <strong>TTFT（從送出 request 到第一個 token 的時間）不會改善</strong>；在意 TTFT 的要找別的辦法（<a href="l12.html">Batching &amp; Scheduling</a>）。Lossy 的選項要當成換 model 處理（第 3 章）。</p>
+              <p><strong>Speculative decoding 只加速 decode，不動 prefill，所以 TTFT（從送出 request 到第一個 token 的時間）不會改善</strong>；在意 TTFT 的要找別的辦法（<a href="l12.html">Batching &amp; Scheduling</a>）。Lossy 的選項要當成換 model 處理（第 3 章）。</p>
               <p id="i8-5"><b>上線前後要量的三個數字：每輪收下幾個、verify 的時間、尖峰的 throughput。</b>本文建議<strong>用自己的真實流量量，不用 benchmark 的 prompt</strong>：</p>
               <ul>
                 <li><b>每輪平均收下幾個 token。</b>對到 E。它遠低於 k，表示 drafter 和你的 workload 不合，或 temperature 太高；先換 drafter 或調低 k。</li>

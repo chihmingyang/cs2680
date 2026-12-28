@@ -228,7 +228,7 @@ $ python triage.py ci-logs/today/ &gt; report.txt
 # 只有規則分不出來的那幾筆才問 model
 $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)"</code></pre></figure>
 <p><strong>格式化、跑測試、擋危險指令寫成 hook</strong>，也就是你在設定檔裡登記的 shell 指令（Extending Claude Code〈<a href="l02b.html#i2">Hook</a>〉），就由 harness 在固定的時機（例如每次編輯檔案之後）直接跑，不必問 model。</p>
-<p id="i1-2"><b>讓使用者少追問：</b>使用者每回來追問一次，就多一個 turn，整段歷史又重送一次。Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉算過，重送的總量隨 turn 數的平方成長。使用者會回來追問，通常是下面三個原因。三個解法的目標是同一句話：<strong>agent 一次做完，不需要使用者中途介入</strong>。</p>
+<p id="i1-2"><b>讓使用者少追問：</b><strong>使用者每回來追問一次，就多一個 turn，整段歷史又重送一次</strong>。Cost &amp; Prefix Cache〈<a href="l08.html#i2-4">重送總量</a>〉算過，重送的總量隨 turn 數的平方成長。使用者會回來追問，通常是下面三個原因。三個解法的目標是同一句話：agent 一次做完，不需要使用者中途介入。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>為什麼回來</th><th>解法</th><th>對應的工具</th></tr></thead>
                 <tbody>
@@ -310,7 +310,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
           <div class="idea" id="i2">
             <h3><span class="idea-no">2</span>Model ：錯了也便宜的步驟才值得省</h3>
             <div class="prose">
-<p>第 1 章講少走幾步。剩下的每一步還可以問三件事：用多強的 model、想多久、寫多長。三個都能省錢，也都可能讓成功率掉下來，所以這一章的判準只有一條：<strong>錯了也便宜的步驟才值得省</strong>。</p>
+<p>第 1 章講少走幾步。<strong>剩下的每一步還可以問三件事：用多強的 model、想多久、寫多長。三個都能省錢，也都可能讓成功率掉下來</strong>，所以這一章的判準只有一條：錯了也便宜的步驟才值得省。</p>
 <p id="i2-1"><span class="anchor" id="t3"></span><b>Model Routing 三種方式：開始前選、失敗才升級、每一步重選。</b>大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一：找檔案、整理格式不需要最強的 model，規劃和除錯才需要。Routing 就是把不同難度的工作交給不同的 model，差別在什麼時候選。下圖的 router 是負責選 model 的程式，verifier 是檢查小 model 做出來的結果的程式：</p>
 <figure class="diagram">
               <div class="scroll">
@@ -397,7 +397,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <p id="i2-3"><b>Effort：thinking 也算 output，分數的最後幾個百分點最貴。</b>能推理的 model 回答前會先產生一段 thinking token，在裡面推理；<a class="tm" href="#n-effort">effort</a> 這個參數決定它花多少力氣（想多久、呼叫幾次 tool、回覆寫多長），從 low 到 max 分幾級。Thinking token 照 output 的價格計費，所以想得越多越貴。做法是<strong>依工作的性質調 effort：查找、整理格式用 low，規劃、除錯用 high</strong>。</p>
 <p>Anthropic 的<a href="https://claude.com/resources/articles/reducing-cost-and-improving-performance-with-claude-platform" target="_blank" rel="noopener">文章</a>給了兩個 benchmark 在 low 和 max 兩級的分數與花費：從 low 調到 max，分數多 8 到 19 個百分點（最多是 low 的 2.7 倍），每題花費卻是 low 的 3.6 到 7.4 倍。這些是廠商自己的數字，當方向看。</p>
 <p>本文用 Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉的算法算一次（本文把分數當成成功率來算，文章沒有說兩者相等）：花費漲得比分數快，所以平均到每個成功的任務，兩個 benchmark 都是 low 划算；max 多解的那些題，每多解一題要多花 $24 到 $70，都比 low 平均每個成功任務的花費高，值不值得看那一題值多少。實務上的折衷可以看 Uber：預設 effort 是 medium，理由是 thinking 算在最貴的 output 裡，而 medium 對一大類任務的成本和品質已經平衡。</p>
-<p class="h-minor"><b>中途換 effort：加在 messages 尾端，不改最上層的值。</b>Request 最上層的 effort 設定寫在 messages 前面，一改，cache 就斷（Cost &amp; Prefix Cache〈<a href="l08.html#n-breakers">七種會打斷 cache 的動作</a>〉）。<strong>Claude API 有兩種換法，都只在 messages 尾端加東西</strong>，寫法收在<a class="tm" href="#n-effort">查閱</a>。兩種換法都要跟著你的訊息送出，所以都以 turn 為單位（你送一則訊息，到 agent 回覆為止），<strong>同一個 turn 裡的 tool 步驟不能各用一種 effort</strong>。要讓某一類步驟固定用 low，就交給一個 subagent，它自己的 request 設 low。</p>
+<p class="h-minor"><b>中途換 effort：加在 messages 尾端，不改最上層的值。</b><strong>Request 最上層的 effort 設定寫在 messages 前面，一改，cache 就斷</strong>（Cost &amp; Prefix Cache〈<a href="l08.html#n-breakers">七種會打斷 cache 的動作</a>〉）。Claude API 有兩種換法，都只在 messages 尾端加東西，寫法收在<a class="tm" href="#n-effort">查閱</a>。兩種換法都要跟著你的訊息送出，所以都以 turn 為單位（你送一則訊息，到 agent 回覆為止），<strong>同一個 turn 裡的 tool 步驟不能各用一種 effort</strong>。要讓某一類步驟固定用 low，就交給一個 subagent，它自己的 request 設 low。</p>
 <details class="gloss" id="n-effort">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Effort 的設定：參數名稱，和中途換 effort 的兩種寫法（Claude API）</span></summary>
                 <div class="gloss-body prose">
@@ -481,7 +481,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
           <div class="idea" id="i3">
             <h3><span class="idea-no">3</span>上限：失控的任務要有人喊停</h3>
             <div class="prose">
-<p>每個成功任務的成本是每次花費除以成功率（Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉）。成功率這個分母還有另一面：失敗的 run 可能比成功的還貴，因為卡住的 run 不會自己停，要碰到花費或次數的上限才停。重送總量隨 step 數的平方成長，又讓這筆錢長得很快：同一個錯誤重試幾十步，每一步都重讀越來越大的 context。</p>
+<p>每個成功任務的成本是每次花費除以成功率（Cost &amp; Prefix Cache〈<a href="l08.html#i1-3">成功率</a>〉）。成功率這個分母還有另一面：<strong>失敗的 run 可能比成功的還貴，因為卡住的 run 不會自己停，要碰到花費或次數的上限才停</strong>。重送總量隨 step 數的平方成長，又讓這筆錢長得很快：同一個錯誤重試幾十步，每一步都重讀越來越大的 context。</p>
 <p id="i3-1"><b>task 失敗的錢比你想的多。</b>定義 c<sub>s</sub> 是成功 run 的平均花費，c<sub>f</sub> 是失敗 run 的平均花費，p 是成功率。每成功一次，平均伴隨 (1 − p) ÷ p 次失敗：</p>
 <figure class="file"><figcaption>每個成功任務的成本，拆成兩筆</figcaption><pre><code class="lang-text">每個成功任務的成本 = c_s + c_f × (1 − p) ÷ p</code></pre></figure>
 <figure class="diagram">
@@ -525,7 +525,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
               </div>
               <figcaption>花費和成功率都是假設的數字；括號裡是和現況比，長條照比例畫。</figcaption>
             </figure>
-<p>所以<strong>讓失敗的 run 早點停，省下的約是把成功的 run 再省 20% 的兩倍</strong>：圖上前者少 14%，後者只少 7%；提高成功率省得更多。這裡假設失敗的 run 都停在上限 $6.28（照下一段的規則和下一張圖的分布：平均 $1 時，中位數約 $0.6，p95 約 $3.1，兩倍就是它），而且上限只切掉本來就會失敗的 run；訂太低會切到會成功的任務，反而把成功率壓下去，所以數字要從 trace 訂。</p>
+<p>所以<strong>讓失敗的 run 早點停，比把成功的 run 再省 20% 更有用，省下的約是兩倍</strong>：圖上前者少 14%，後者只少 7%；提高成功率省得更多。這裡假設失敗的 run 都停在上限 $6.28（95% 的成功任務花不到 $3.14，上限訂它的 2 倍，規則在下一段），而且上限只切掉本來就會失敗的 run；訂太低會切到會成功的任務，反而把成功率壓下去，所以數字要從 trace 訂。</p>
 <p id="i3-2"><b>四個上限：price、model calls、time、retry。</b>每個任務設四個上限：花的錢（price）、呼叫 model 的次數（model calls）、tool 執行的總時間（time）、同一個 tool call 重試的次數（retry）。Time 只算 tool，因為 model 的時間已經由呼叫次數管住。Price 的上限從成功的任務訂：把它們依花費排序，<strong>取第 95 百分位的值（叫 p95，95% 的成功任務花得比它少），上限訂在 p95 的 2 倍</strong>，留一點餘裕給難一點的任務，再多就是失控。</p>
 <p data-num-own>2 倍是經驗值，目的是分開兩種 run。會成功的 run 很少花到 2 × p95，下圖的例子只有 1.0%；卡住的 run 會一直花到上限才停。所以超過 2 × p95 還在跑的 run，多半已經卡住了。自己做完、結果卻不對的 run，上限攔不到，要靠 verifier。</p>
 <figure class="diagram" data-calc="tail">
@@ -605,7 +605,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <tr><td>Retry</td><td>2 次</td><td>沒有現成的欄位，要從 trace 自己數：同一個 tool call 失敗之後又重跑幾次，第一次不算。上限 2 次，就是連第一次最多跑 3 次</td></tr>
                 </tbody>
               </table></div>
-<p id="i3-3"><b>到上限之前也要有進度檢查。</b>下圖的停止規則在每一步之後檢查有沒有進展，沒有就停下來交摘要：<strong>停下來交摘要的任務，比失控的任務便宜</strong>（可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉）。</p>
+<p id="i3-3"><b>到上限之前也要有進度檢查。</b>下圖的停止規則<strong>在每一步之後檢查有沒有進展，沒有就停下來交摘要：停下來交摘要的任務，比失控的任務便宜</strong>（可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉）。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="停止規則的流程。Model 跑完一步後依序問：verifier 通過嗎？是就完成。連續 N 步沒有新的測試通過嗎？同一個錯誤重複出現嗎？碰到任一上限嗎？這三個只要有一個是，就停下，交摘要：做了什麼、卡在哪裡、建議下一步。四個都否，就回去跑下一步。">

@@ -316,7 +316,7 @@
               </div>
               <figcaption>同樣六個 request：四個的 context 開頭是 prefix A，兩個是別的（other）。</figcaption>
             </figure>
-              <p>圖上的 prefix A 是好幾個 request 共同的 context 開頭。它可以是一個 session 自己累積的 context，也可以是很多 session 共用的那一段：同一個 agent 產品的 system prompt 與 tool 定義，每個 session 都一樣。後者的 request 特別多。只顧 affinity，這種熱門的開頭會把一台 replica 變成 hotspot，queue 越排越長。只顧 load，每一台都替同一個開頭重算一次 prefill，還各佔一份 KV cache，等於把最稀缺的 GPU 記憶體拿去存重複的東西。所以 <strong>router 要把兩件事放進同一個比較裡</strong>。</p>
+              <p>圖上的 prefix A 是好幾個 request 共同的 context 開頭。它可以是一個 session 自己累積的 context，也可以是很多 session 共用的那一段：同一個 agent 產品的 system prompt 與 tool 定義，每個 session 都一樣。後者的 request 特別多。<strong>只顧 affinity，熱門的開頭會把一台 replica 變成 hotspot，queue 越排越長</strong>。只顧 load，每一台都替同一個開頭重算一次 prefill，還各佔一份 KV cache，等於把最稀缺的 GPU 記憶體拿去存重複的東西。所以 <strong>router 要把兩件事放進同一個比較裡</strong>。</p>
               <p id="i2-3"><b>Cache 與 load 合成一個分數：加權相加要調 weight。</b>常見的做法是每一台 replica 各算幾個分數，有的看 cache、有的看 load（load 越低分數越高），各乘上 weight 再合起來，選總分最高的。</p>
               <p>Weight 是在訂一個換算率：cache 的分數差多少，抵得過 load 的分數差多少。這個比例該是多少，要回到上面 TTFT 那筆帳。多命中一段 context，省下的是那一段的 prefill 時間，它跟 model 多大、GPU 多快、context 多長有關；多排一個 request 要多等多久，又跟那些 request 各有多長有關。所以<strong>換 model、換 GPU、流量從聊天變成 agent，同一組 weight 就不再對，要重調</strong>。</p>
               <details class="gloss" id="n-router-yaml">
@@ -387,7 +387,7 @@ schedulingProfiles:
               </div>
               <figcaption>Router 以 session 為單位時，每個 request 走一次這個流程；帶了 ID 的第一個 turn 也算新的 session。數訊息時不算 system prompt（本文的理解）。</figcaption>
             </figure>
-              <p>本文的判斷是，服務 agent 的 router 至少要做到三件事：<strong>看得到 context 的開頭或 session，不能只看 load；黏住的那台 replica 太忙時有出口</strong>；每台的 prefix cache hit rate 和 queue 時間都要量。</p>
+              <p>本文的判斷是，服務 agent 的 router 至少要做到三件事。<strong>Router 不能只看 load，要看得到 context 的開頭或 session；上次那一台 replica 太忙時，要能搬到別台</strong>；每台的 prefix cache hit rate 和 queue 時間都要量。</p>
             </div>
           </div>
           <div class="idea" id="i3">
@@ -598,7 +598,7 @@ Content-Type: application/json
               </div>
               <figcaption>在 engine 看來，A 的上一個 request 已經結束，它不知道 A 幾秒後會回來。</figcaption>
             </figure>
-              <p>LRU 只看多久沒用，不看會不會回來，所以離開的聊天使用者和正在等 tool 的 agent，在它眼裡沒有差別。結果是大家都還在跑、記憶體又滿了的時候，<strong>LRU 常常先丟正在等 tool 的 session 的 KV cache</strong>，而那個 session 馬上就要用到它。</p>
+              <p><strong>LRU 只看多久沒用，不看會不會回來，所以離開的聊天使用者和正在等 tool 的 agent，在它眼裡沒有差別</strong>。結果是大家都還在跑、記憶體又滿了的時候，LRU 常常先丟正在等 tool 的 session 的 KV cache，而那個 session 馬上就要用到它。</p>
               <p id="i4-2"><b>Keep、swap、discard：佔著的記憶體，對上搬運或重算的時間。</b>等 tool 的這段時間，A 的 KV cache 有三種處理方式。Keep 是留在 GPU 上。Swap 是複製到同一台機器的 CPU 記憶體，回來前再複製回 GPU。Discard 是直接釋放，回來時重新 prefill。三種做法各牽涉一個量：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -688,7 +688,7 @@ Content-Type: application/json
             </figure>
               <p>Swap 要另外付 13.1 GB 的 CPU 記憶體，那裡也放不下時只能 discard。</p>
               <p><strong>Discard 不能當成預設</strong>。不替下一個 request 保留 KV cache 的 engine，tool 的結果回來時當成全新的 request、整份 context 重算，等於每次都 discard。</p>
-              <p id="i4-3"><b>Pause 長度的預測：用同一種 tool 過去的時間訂 TTL。</b>上面的規則是一條分界線：pause 短就 keep，長就 swap 或 discard。但 tool 開始跑的時候，還不知道它會跑多久。能用的線索是 tool 的種類：不同種 tool 的時間差很多（讀檔幾十毫秒，跑整套測試幾分鐘）。同一種 tool 的時間也不固定，偶爾會拖得特別久，所以不能拿平均時間當預估。做法是替這份 KV cache 訂一個 TTL（time to live，保留期限）：TTL 之內 keep；過了 TTL 還沒回來，改成 swap 或 discard。TTL 從這種 tool 過去每一次的時間裡挑：越長，tool 在期限內回來的機會越大，但這塊記憶體也佔得越久、別的 request 多排越久。過去多半要幾分鐘的 tool，一開始就 swap。<a href="https://arxiv.org/abs/2511.02230" target="_blank" rel="noopener">Continuum</a> 這個系統就這樣訂 TTL。</p>
+              <p id="i4-3"><b>Pause 長度的預測：用同一種 tool 過去的時間訂 TTL。</b>上面的規則是一條分界線：pause 短就 keep，長就 swap 或 discard。但 tool 開始跑的時候，還不知道它會跑多久。能用的線索是 tool 的種類：不同種 tool 的時間差很多（讀檔幾十毫秒，跑整套測試幾分鐘）。同一種 tool 的時間也不固定，偶爾會拖得特別久，所以不能拿平均時間當預估。<strong>做法是替這份 KV cache 訂一個 TTL（time to live，保留期限）：TTL 之內 keep；過了 TTL 還沒回來，改成 swap 或 discard</strong>。TTL 從這種 tool 過去每一次的時間裡挑：越長，tool 在期限內回來的機會越大，但這塊記憶體也佔得越久、別的 request 多排越久。過去多半要幾分鐘的 tool，一開始就 swap。<a href="https://arxiv.org/abs/2511.02230" target="_blank" rel="noopener">Continuum</a> 這個系統就這樣訂 TTL。</p>
               <p>本文的判斷是，自己架 engine 服務 agent 時，<strong>先確認 engine 分得出「等 tool 的 session」與「結束的 session」</strong>。分不出來，它就只能用 LRU 一視同仁。</p>
             </div>
           </div>

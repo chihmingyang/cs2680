@@ -573,7 +573,7 @@ histogram_quantile(0.99,
               </div>
               <figcaption>同樣六個 request、同樣四個位置，差別只在什麼時候可以換人。</figcaption>
             </figure>
-              <p id="i3-2"><b>Continuous batching：每一步重組 batch。</b>解法是<strong>把排程的單位從 request 換成一步</strong>。Engine 裡負責排程的部分叫 scheduler。它在每一步結束時重新決定下一步的 batch 裡有誰：產生了 stop token 的 request 離開，等待中的 request 補進來。它像每一站都開門的捷運，有人下車就有人上車。這個做法出自 <a href="https://www.usenix.org/conference/osdi22/presentation/yu" target="_blank" rel="noopener">Orca</a>（2022）這篇論文，現在的 engine 都這樣做，通常叫 continuous batching。每一步因此都是一個決定點，scheduler 才有機會在兩步之間插入新的 request（第 4 章）或暫停一個 request（第 5 章）。</p>
+              <p id="i3-2"><b>Continuous batching：每一步重組 batch。</b>解法是把排程的單位從 request 換成一步。Engine 裡負責排程的部分叫 scheduler。它在每一步結束時重新決定下一步的 batch 裡有誰：<strong>產生了 stop token 的 request 離開，等待中的 request 補進來</strong>。它像每一站都開門的捷運，有人下車就有人上車。這個做法出自 <a href="https://www.usenix.org/conference/osdi22/presentation/yu" target="_blank" rel="noopener">Orca</a>（2022）這篇論文，現在的 engine 都這樣做，通常叫 continuous batching。每一步因此都是一個決定點，scheduler 才有機會在兩步之間插入新的 request（第 4 章）或暫停一個 request（第 5 章）。</p>
               <p id="i3-4"><span class="anchor" id="i3-3"></span><b>Selective batching：linear layer 把 token 攤平一起算，attention 各算各的。</b>每一步重組之後，同一個 batch 裡會混著剛進來要 prefill 的 request，和已經在 decode 的 request。GPU 的矩陣運算要整齊的矩形，傳統的做法是 padding，把短的補到和最長的一樣長。假設 A 要 prefill 128 個 token，B 和 C 在 decode、各算 1 個：補齊之後共 384 格，真的要算的只有 130 格，其餘三分之二是白算。</p>
               <p>不用 padding 的辦法，來自 model 內部的運算分成兩類。Model 是幾十層疊起來的，每一層裡有 linear layer（把代表一個 token 的一串數字乘上一個固定的矩陣，矩陣就是 weights）和 attention（每個 token 要回頭參考自己這個 request 前面所有 token 的 KV cache）：</p>
               <figure class="diagram">
@@ -1168,7 +1168,7 @@ histogram_quantile(0.99,
               </div>
               <figcaption>示意圖，block 的數目是舉例。</figcaption>
             </figure>
-              <p>Recompute 做得到，靠的是第 1 章的推論：token 是 KV cache 的 checkpoint。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute。暫停的 request 回來時要重做一次 prefill，它的使用者會看到一次長的 stall（被收回的 block 裡，還沒換裝別的 token 的那幾塊，KV 還在、不用重算，見第 6 章）。偶爾發生沒有關係；<strong>常常發生，表示 engine 收的人超過記憶體放得下的量</strong>，所以要監看暫停的次數：vLLM 的指標是 <code>vllm:num_preemptions_total</code>，它常常增加，就把同時在跑的 request 上限 <code>--max-num-seqs</code> 調小（SGLang 的參數在〈查閱〉）。</p>
+              <p>Recompute 做得到，靠的是第 1 章的推論：token 是 KV cache 的 checkpoint。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute。暫停的 request 回來時要重做一次 prefill，它的使用者會看到一次長的 stall（被收回的 block 裡，還沒換裝別的 token 的那幾塊，KV 還在、不用重算，見第 6 章）。<strong>偶爾發生沒有關係；常常發生，表示 engine 收的人超過記憶體放得下的量，所以要監看暫停的次數</strong>：vLLM 的指標是 <code>vllm:num_preemptions_total</code>，它常常增加，就把同時在跑的 request 上限 <code>--max-num-seqs</code> 調小（SGLang 的參數在〈查閱〉）。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -1206,8 +1206,8 @@ histogram_quantile(0.99,
               <figcaption>Q 的方塊沒有照比例，實際只有 system prompt 的 5%。</figcaption>
             </figure>
               <p>開頭重複很常見：同一個應用的每個 request 都帶著同一段 system prompt，多輪對話和 agent 每個 request 都把前面的內容整段重送。</p>
-              <p><strong>Prefix cache 省的是 prefill 的運算和 TTFT</strong>，省不了一個 request 佔的記憶體和它 decode 的時間：一個 request 自己用到的 KV，不管是剛算的還是接來的，都要留在 GPU 上，decode 每一步也照樣要讀（Inference Basics〈<a href="l09.html#i4-4">Agent workload 的帳</a>〉）。整台 engine 的記憶體只在一種情況省得到：幾個 request 同時在跑、開頭相同，那一段只存一份（第 5 章的 block 共用）。</p>
-              <p><span class="anchor" id="i6-2"></span>能接上去用的條件叫 exact prefix match。Model 算一個 token 的 KV 時，會參考它前面的每一個 token，所以從第 1 個 token 到它為止，要一字不差。Git 的 commit 有同樣的性質：改了早期的一個 commit，後面每個 commit 的 hash 都跟著變。「導讀」的例子裡，文件放最前面、問題放後面，第二個問題才接得上第一次算好的 KV（Cost &amp; Prefix Cache〈<a href="l08.html#i3-1">比對規則</a>〉）。</p>
+              <p><strong>Prefix cache 省的是 prefill 的運算和 TTFT，省不了一個 request 佔的記憶體和它 decode 的時間</strong>：一個 request 自己用到的 KV，不管是剛算的還是接來的，都要留在 GPU 上，decode 每一步也照樣要讀（Inference Basics〈<a href="l09.html#i4-4">Agent workload 的帳</a>〉）。整台 engine 的記憶體只在一種情況省得到：幾個 request 同時在跑、開頭相同，那一段只存一份（第 5 章的 block 共用）。</p>
+              <p><span class="anchor" id="i6-2"></span>能接上去用的條件叫 exact prefix match。<strong>Model 算一個 token 的 KV 時，會參考它前面的每一個 token，所以從第 1 個 token 到它為止，要一字不差</strong>。Git 的 commit 有同樣的性質：改了早期的一個 commit，後面每個 commit 的 hash 都跟著變。「導讀」的例子裡，文件放最前面、問題放後面，第二個問題才接得上第一次算好的 KV（Cost &amp; Prefix Cache〈<a href="l08.html#i3-1">比對規則</a>〉）。</p>
               <p id="i6-5"><b>Block hash 與 radix tree 的差別：比對的粒度，差不到一個 block。</b>Engine 要很快回答「這段開頭算過沒有」。vLLM 替每個填滿的 block 算一個 hash，再用一張 hash table 記住哪個 hash 對到哪個 physical block；<a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">SGLang</a> 把每個 request 的 token 序列和它的 KV 存進一棵 radix tree（把共同開頭合併成同一條路徑的樹）。</p>
               <p>本文的判斷是：<strong>能重用多少 KV 主要由 prompt 怎麼排決定</strong>（上面的 exact prefix match）。Block hash 只比填滿的 block，radix tree 比對到 1 個 token，兩者差的那不到一個 block（最多幾十個 token）通常不是重點，不必為了它選 engine。</p>
               <details class="gloss" id="n-hash-radix">

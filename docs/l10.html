@@ -151,7 +151,7 @@
               <p><a href="l01.html">Systems Overview</a> 說過，LLM（導讀說的語言模型）的 decode（逐字輸出的那一段，一次產生一個 token，也就是文字切成的一小段）卡在記憶體頻寬（每秒能從記憶體搬多少資料），GPU 做運算的電路（下面叫運算單元）大多在等資料（Systems Overview〈<a href="l01-more.html#i7">Prefill 與 decode</a>〉）。這一堂解釋為什麼，以及怎麼量；怎麼改在〈<a href="l10b.html">Kernel Optimization</a>〉。這一章先看 GPU 為什麼做成上萬個簡單的 core。</p>
               <p id="i1-1"><b>Latency 與 throughput：CPU 為前者設計，GPU 為後者設計。</b>CPU 為 latency（一件工作從開始到結束要多久）設計，GPU 為整顆晶片的 throughput（單位時間做完多少件）設計（LLM Foundations〈<a href="l00.html#i5-1">Latency 與 throughput</a>〉）。</p>
               <p>下面比 CPU 和 GPU 會用到兩個詞。Core（核心）是執行指令的電路；thread 是一串依序執行的指令，帶著自己的 register（暫存器，core 裡最快、最小的儲存位置）。</p>
-              <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。GPU 反過來，把面積給了運算單元（做加減乘除的電路，圖上 CPU 那邊標 ALU）：</p>
+              <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。<strong>和 CPU 相反，GPU 把面積給了運算單元</strong>（做加減乘除的電路，圖上 CPU 那邊標 ALU）：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 370" role="img" aria-label="左右兩個面板，比一顆晶片的面積怎麼分。左邊是 CPU，面積給控制邏輯和 cache，讓一個 thread 跑最快：四個灰色的大方框各是一個 core，每個 core 大部分面積是黃色的控制邏輯（out-of-order、branch prediction），運算單元只有兩個青色的小 ALU（做加減乘除的電路），旁邊是藍色的 cache（第一、二層）；四個 core 共用第三層 cache，下面接灰色的主記憶體 DDR5，頻寬約 0.46 TB/s。這是一顆 64 核的 server CPU，圖上畫出其中 4 個 core；每個 core 有 2 個 thread 待命（register 留在晶片上、隨時能接著跑），共 128 個。右邊是 GPU，面積給上百個 SM，讓整顆晶片每秒做完最多的事：畫出 132 個 SM 裡的 32 個，每個是一個青色的小方塊，是一個以運算單元為主的小處理器；所有 SM 共用一層藍色的 cache（叫 L2），下面接灰色的主記憶體 HBM3e，頻寬 4.8 TB/s，約是 CPU 那邊的 10 倍。16,896 個 FP32 core（做 32 位元浮點運算的核心）、待命的 thread 有 270,336 個。">
@@ -249,7 +249,7 @@
               </div>
               <figcaption>同樣一顆晶片，CPU 大半是控制邏輯和 cache，GPU 大半是運算單元。</figcaption>
             </figure>
-              <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯，所以同樣大小的晶片放得下上萬個。<strong>拿來和 CPU 的 core 比的是 SM</strong>：一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
+              <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯，所以同樣大小的晶片放得下上萬個。拿來和 CPU 的 core 比的是 SM：<strong>一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器</strong>。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th></th><th>64 核 server CPU</th><th>NVIDIA H200 SXM</th></tr></thead>
                 <tbody>
@@ -337,7 +337,7 @@
             </figure>
               <p>切換不花時間，因為每個 warp 的 register 一直留在 SM 上，不必像 CPU 換 thread 時把狀態存回記憶體。代價是要有足夠多的 warp 可以換：工作太少時，所有 warp 都在等，運算單元就空轉。所以 <strong>GPU 要有幾十萬個 thread 的工作才填得滿</strong>。</p>
               <p>同一個 warp 的 32 個 thread 各用一個 FP32 core，共用同一條指令流：一條指令只讀進來一次，32 個 thread 一起執行，這叫 SIMT（single instruction, multiple threads）。程式怎麼照這個方式寫、同一個 warp 的 thread 走不同分支時要付什麼代價，在 Kernel Optimization〈<a href="l10b.html#i1-2">SIMT</a>〉。</p>
-              <p id="i1-5"><b>工作量太小：LLM 在 GPU 上最常撞到的限制。</b>LLM 適合 GPU，因為 model 處理的每個 token 都用同一組 weights（model 的參數，也就是訓練出來的那一大堆數字）做同樣的矩陣乘法，可以大量平行。但 decode 一次只產生一個 token，所以本文的判斷是：<strong>讀者最常撞到的是工作量太小、晶片大半閒著</strong>。工作量小在兩層。第一層是每個 byte 上的運算太少，和 thread 的數量無關：一次只服務一個請求時，讀進來的每個 weight 只做一次乘法和一次加法，而 HBM 每秒送得來的資料有上限，warp 再多，送來的資料也只夠運算單元忙一小段時間（下一章把它算成數字，叫 arithmetic intensity）。第二層才是缺 thread：GPU 沒有 CPU 的 out-of-order，要你自己給它夠多的 thread，約 27 萬個才填得滿 132 個 SM；同時服務的請求很少時，decode 裡回頭讀前文的那個 kernel（第 2 章的 decode attention），每個請求只切得出幾個 thread block（程式一次交給一個 SM 的一批 thread，Kernel Optimization〈<a href="l10b.html#i2-2">CUDA kernel</a>〉），總數遠少於 132 個 SM，多出來的 SM 沒有工作。怎麼把這類運算切得更細，在 Kernel Optimization〈<a href="l10b.html#i4-2">Split-KV</a>〉。</p>
+              <p id="i1-5"><b>工作量太小：LLM 在 GPU 上最常撞到的限制。</b>LLM 適合 GPU，因為 model 處理的每個 token 都用同一組 weights（model 的參數，也就是訓練出來的那一大堆數字）做同樣的矩陣乘法，可以大量平行。但 decode 一次只產生一個 token，所以本文的判斷是：讀者最常撞到的是工作量太小、晶片大半閒著。工作量小在兩層。第一層是每個 byte 上的運算太少，和 thread 的數量無關：<strong>一次只服務一個請求時，讀進來的每個 weight 只做一次乘法和一次加法</strong>，而 HBM 每秒送得來的資料有上限，warp 再多，送來的資料也只夠運算單元忙一小段時間（下一章把它算成數字，叫 arithmetic intensity）。第二層才是缺 thread：GPU 沒有 CPU 的 out-of-order，要你自己給它夠多的 thread，約 27 萬個才填得滿 132 個 SM；同時服務的請求很少時，decode 裡回頭讀前文的那個 kernel（第 2 章的 decode attention），每個請求只切得出幾個 thread block（程式一次交給一個 SM 的一批 thread，Kernel Optimization〈<a href="l10b.html#i2-2">CUDA kernel</a>〉），總數遠少於 132 個 SM，多出來的 SM 沒有工作。怎麼把這類運算切得更細，在 Kernel Optimization〈<a href="l10b.html#i4-2">Split-KV</a>〉。</p>
             </div>
           </div>
 
@@ -402,8 +402,8 @@
               <p>Decode 和 prefill 要的改法完全相反：<strong>prefill 要更快的算力或更少的 FLOP，decode 要更少的 bytes</strong>。</p>
               <p id="i2-4"><b>Arithmetic intensity 與 ridge point：判斷 memory-bound 還是 compute-bound。</b>比較公式的兩項誰大，移項之後是比兩個數字，一個屬於 kernel，一個屬於硬體：</p>
               <ul>
-                <li><b>Arithmetic intensity。</b>運算強度，等於 FLOPs ÷ 搬的 bytes：每從 HBM 搬 1 byte，做幾個 FLOP。它由 kernel 的寫法和輸入的大小（矩陣幾乘幾、batch 多大）決定。</li>
-                <li><b>Ridge point。</b>等於 peak 算力 ÷ 頻寬：每搬 1 byte 要配幾個 FLOP，運算單元才不會閒著。H200 是 989 ÷ 4.8 ≈ 206 FLOP/B。</li>
+                <li><b>Arithmetic intensity：每從 HBM 搬 1 byte，做幾個 FLOP。</b>中文叫運算強度，等於 FLOPs ÷ 搬的 bytes。它由 kernel 的寫法和輸入的大小（矩陣幾乘幾、batch 多大）決定。</li>
+                <li><b>Ridge point：每搬 1 byte 要配幾個 FLOP，運算單元才不會閒著。</b>等於 peak 算力 ÷ 頻寬，H200 是 989 ÷ 4.8 ≈ 206 FLOP/B。</li>
               </ul>
               <p><strong>Intensity 低於 ridge，kernel 受頻寬限制（memory-bound）</strong>，每秒做到的 FLOP 等於頻寬 × intensity；高於 ridge，受算力限制（compute-bound），每秒做到的 FLOP 等於 peak。把這條規則畫在 log-log 圖上，形狀像屋頂，所以叫 roofline（Williams、Waterman、Patterson，2009）：</p>
               <figure class="diagram">
@@ -491,7 +491,7 @@
               </table></div>
               <p>四列的差別在 reuse：<strong>GEMM 讀進來的每個數字會用上 N 次，GEMV 的每個 weight 只用 1 次</strong>。Decode attention 也一樣：每個請求的 KV cache 只有自己的那一個 query 會讀，而且只讀一次；GQA 讓一份 K、V 給 g 個 head 的 query 用，intensity 才變成 g 倍（Llama 3.1 70B 約 8）。</p>
               <p>但 batch 1、前文不長時，一步要讀的 bytes 幾乎全是 weights：Llama 3.1 8B 的 weights 是 16 GB，1K 個 token 的 KV cache 只有約 0.13 GB。乘 weights 的每一次運算都是一個 token 的向量乘一個 weights 矩陣，也就是 GEMV，所以產生一個 token 的這一整步，intensity 約 1，離 ridge 的 206 很遠。</p>
-              <p id="i2-6"><span class="anchor" id="n-ridge"></span><span class="anchor" id="n-gpugen"></span><b>Ridge 的趨勢：精度越低 ridge 越大，但 bytes 也變少。</b>精度指每個數字用幾個位元存，名字裡的數字就是位元數。同一顆 GPU 的 Tensor Core（專做矩陣乘法的電路，第 4 章），從 BF16 往下，精度每減半，peak 算力約加倍（Rubin 的 FP8 例外，加得更多），頻寬不變，ridge 就加倍。但 ridge 變大，不等於 kernel 就變成 memory-bound：資料變小，kernel 要搬的 bytes 也變少，intensity 跟著變大。</p>
+              <p id="i2-6"><span class="anchor" id="n-ridge"></span><span class="anchor" id="n-gpugen"></span><b>Ridge 的趨勢：精度越低 ridge 越大，但 bytes 也變少。</b>精度指每個數字用幾個位元存，名字裡的數字就是位元數。同一顆 GPU 的 Tensor Core（專做矩陣乘法的電路，第 4 章），從 BF16 往下，精度每減半，peak 算力約加倍（Rubin 的 FP8 例外，加得更多），頻寬不變，ridge 就加倍。但 <strong>ridge 變大，不等於 kernel 就變成 memory-bound：資料變小，kernel 要搬的 bytes 也變少，intensity 跟著變大</strong>。</p>
               <details class="gloss" id="n-fp8out">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">輸入改成 FP8、輸出還是 BF16：intensity 追不上 ridge，剛好在 ridge 右邊的 kernel 會變成 memory-bound</span></summary>
                 <div class="gloss-body prose">
@@ -943,7 +943,7 @@
               <figcaption>深紅那格最難找原因：兩個 counter 都低，多半是在等，但看不出在等什麼。</figcaption>
             </figure>
               <p>三個問題要照順序問。GPU 有一半時間在等 CPU 時，DRAM activity 和 Tensor activity 平均下來都會偏低。只有一半的 SM 有工作時，Tensor activity 也會偏低。這兩種情況都看不出瓶頸是哪一個。GPU 和 SM 都忙，才用這兩個數字判斷：<strong>DRAM activity 高，卡在頻寬；Tensor activity 高，卡在算力</strong>；兩個都低，SM 上的 warp 多半在等，例如等上一個運算的結果。也可能是在 FP32 core 上算，要另外看 DCGM 的 FP32 activity，上表沒有列。</p>
-              <p id="i5-6"><b>Profiler：Nsight Systems 看 timeline，Nsight Compute 看單一 kernel。</b>Counter 告訴你哪一類問題，兩個 profiler 告訴你在哪裡。Nsight Systems（指令叫 nsys）記錄整段執行，用來找 kernel 之間的空檔；Nsight Compute（指令叫 ncu）只分析單一 kernel。流程是：nsys 找出慢的區段，ncu 解釋其中一個 kernel，<strong>一次只改一件事，再量一次</strong>。</p>
+              <p id="i5-6"><b>Profiler：Nsight Systems 看 timeline，Nsight Compute 看單一 kernel。</b>Counter 告訴你哪一類問題，兩個 profiler 告訴你在哪裡。Nsight Systems（指令叫 nsys）記錄整段執行，用來找 kernel 之間的空檔；Nsight Compute（指令叫 ncu）只分析單一 kernel。流程是：<strong>nsys 找出慢的區段，ncu 解釋其中一個 kernel，一次只改一件事，再量一次</strong>。</p>
               <p>打開 profiler 之前，可以先做一個檢查，來自 Horace He：把 batch 加倍，看時間多多少。時間也接近加倍，表示時間花在隨 batch 變多的運算或搬資料上。只多 10% 左右，表示大部分的時間不隨 batch 變，原因有兩種。一種是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上。另一種是小 batch 的 decode：時間花在讀 weights，batch 加倍時要讀的 bytes 幾乎不變（第 3 章）。兩者要用 nsys 的 timeline 分開：</p>
               <figure class="diagram">
               <div class="scroll">

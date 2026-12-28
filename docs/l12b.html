@@ -229,14 +229,14 @@
               <figcaption>一張 GPU 為什麼不夠？70B 的 weights（藍）就佔滿一張 H200，沒有空間放 KV cache（深紅字）。平分到 4 張，每張只放 35 GB 的 weights，剩下的 106 GB（粉）都能放 KV cache。兩列照同一個比例畫。</figcaption>
             </figure>
               <p>Model 再大一點，例如 405B 的 weights 是 810 GB，光 weights 就要好幾張才放得下。</p>
-              <p id="i1-2"><b>一張 GPU 的 decode 速度上限：每個 token 至少 29 ms。</b>Decode 每產生一個 token，都要把全部的 weights 從 GPU 的記憶體（HBM）讀一遍，時間花在讀，不在運算：</p>
+              <p id="i1-2"><b>一張 GPU 的 decode 速度上限：每個 token 至少 29 ms。</b><strong>Decode 每產生一個 token，都要把全部的 weights 從 GPU 的記憶體（HBM）讀一遍，時間花在讀，不在運算</strong>：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3.1 70B、一張 H200</th></tr></thead>
                 <tbody>
                   <tr><td>Decode 每個 token 的時間下限</td><td class="eq">weights 的 bytes ÷ HBM 的頻寬</td><td class="eq">141 GB ÷ 4.8 TB/s ≈ 29 ms</td></tr>
                 </tbody>
               </table></div>
-              <p>29 ms 一個 token，等於<strong>一個 request 每秒最多約 34 個 token，算力再強也一樣</strong>（推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。多張 GPU 各讀一部分、同時讀，這個下限才有機會往下降；實際降多少，第 5 章會拿量測來看。不加 GPU 的做法，是讓 weights 讀一遍就產生好幾個 token，見 <a href="l13.html">Speculative Decoding</a>。</p>
+              <p>29 ms 一個 token，等於一個 request 每秒最多約 34 個 token，算力再強也一樣（推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。多張 GPU 各讀一部分、同時讀，這個下限才有機會往下降；實際降多少，第 5 章會拿量測來看。不加 GPU 的做法，是讓 weights 讀一遍就產生好幾個 token，見 <a href="l13.html">Speculative Decoding</a>。</p>
               <p id="i1-3"><b>Parallelism 的五種切法：切 request、矩陣、層、expert、token。</b>把工作分給多張 GPU 叫 parallelism。分法有五種，差別在切的是什麼。下圖把整份工作畫成一塊方塊，高是層，寬是每一層的矩陣，深是一批 request：</p>
               <figure class="diagram" data-calc="split5">
               <div class="scroll">
@@ -515,7 +515,7 @@
                   <tr><td>一步每張 GPU 送出</td><td class="eq">次數 × 每次送出的量</td><td class="eq"><strong>160 × 24,576 bytes ≈ 3.9 MB</strong></td></tr>
                 </tbody>
               </table></div>
-              <p>次數由層數決定：一步裡不管有幾個 token，都是 160 次。<strong>每次的量跟著這一步裡的 token 數走</strong>：batch 64 個 request 的 decode 是 64 倍，prefill 一段 32K token 的 prompt 是三萬多倍。這個量算多還是少，要對上線的頻寬，第 5 章會算。</p>
+              <p>次數由層數決定：一步裡不管有幾個 token，都是 160 次。<strong>每次的量跟著這一步裡的 token 數走：batch 64 個 request 的 decode 是 64 倍，prefill 一段 32K token 的 prompt 是三萬多倍</strong>。這個量算多還是少，要對上線的頻寬，第 5 章會算。</p>
             </div>
           </div>
           <div class="idea" id="i3">
@@ -664,8 +664,8 @@
               </div>
               <figcaption>Decode 一個 token 讀 weights 的時間，照比例；29 ms 是第 1 章算的下限；3 次傳輸的時間只標出來，沒有畫成長度。</figcaption>
             </figure>
-              <p>PP 換到的是容量（放得下更大的 model、更多的 KV cache），以及各 stage 同時算不同批時的 throughput。</p>
-              <p>TP 是並聯：每一層由 G 張同時算，每張只讀 1/G 的 weights，原理上每個 token 的時間能縮短，代價是層層通訊。<strong>PP 是串聯：通訊量只有 TP 的 1/240，但每個 token 的時間不變</strong>。哪一種切法該放在哪一條線上，第 5 章對上頻寬來算。</p>
+              <p><strong>PP 換到的是容量（放得下更大的 model、更多的 KV cache），以及各 stage 同時算不同批時的 throughput</strong>。</p>
+              <p>TP 是並聯：每一層由 G 張同時算，每張只讀 1/G 的 weights，原理上每個 token 的時間能縮短，代價是層層通訊。PP 是串聯：通訊量只有 TP 的 1/240，但每個 token 的時間不變。哪一種切法該放在哪一條線上，第 5 章對上頻寬來算。</p>
             </div>
           </div>
           <div class="idea" id="i4">
@@ -1267,7 +1267,7 @@
                   <tr><td>64 個 request</td><td>0.56 ms</td><td>5.0 ms</td><td>7.3 ms</td></tr>
                 </tbody>
               </table></div>
-              <p>只有 1 個 request 時，傳資料的時間走哪條線都可以忽略；64 個 request 走 InfiniBand，光傳資料就是讀 weights 的七成。</p>
+              <p><strong>只有 1 個 request 時，傳資料的時間走哪條線都可以忽略；64 個 request 走 InfiniBand，光傳資料就是讀 weights 的七成</strong>。</p>
               <p>Prefill 一步的 token 又多得多。Weights 讀一遍就替整段 prompt 的 token 算，所以 prefill 的時間主要花在運算，下圖拿傳輸和運算比：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1468,9 +1468,9 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
             <h3><span class="idea-no">7</span>硬體故障與電力：買硬體之前要算進去的兩個限制</h3>
             <div class="prose">
               <p>前六章算的都是一份 model 怎麼切。GPU 變多之後，還有兩件事要先算進去：故障率和機房的電。這些都不是寫程式能改的，所以要在買硬體、放工作之前就算進去。</p>
-              <p id="i7-1"><b>硬體故障：GPU 越多，中斷越頻繁。</b>Systems Overview〈<a href="l01-more.html#t4">GPU 故障率</a>〉用 MTBF（mean time between failures，平均多久壞一次）算過：N 張一起用，平均每 MTBF ÷ N 就壞一張。<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Llama 3 的論文</a>給了實測：最多 16K 張 H100 預訓練 405B 的 model，54 天裡有 419 次非預期的中斷，平均約 3.1 小時一次，約 78% 確認或疑似是硬體問題。</p>
+              <p id="i7-1"><b>硬體故障：GPU 越多，中斷越頻繁。</b>Systems Overview〈<a href="l01-more.html#t4">GPU 故障率</a>〉用 MTBF（mean time between failures，平均多久壞一次）算過：N 張一起用，平均每 MTBF ÷ N 就壞一張。<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">Llama 3 的論文</a>給了實測：<strong>最多 16K 張 H100 預訓練 405B 的 model，54 天裡有 419 次非預期的中斷，平均約 3.1 小時一次</strong>，約 78% 確認或疑似是硬體問題。</p>
               <p>訓練能接著做，靠的是 checkpoint（定期把訓練狀態存檔，壞了從最近的存檔重來）和自動重啟。<strong>對 serving 來說，同樣的頻率代表 request 要能在 GPU 壞掉時搬到別處</strong>。</p>
-              <p id="i7-2"><b>每櫃的電力與散熱：決定自建機房能裝哪一代 GPU。</b>GPU 越密，一櫃的功率越高。一般機房一櫃只供得起十幾 kW，裝 72 張 B200（H200 的下一代）的 NVL72 一櫃要 120 kW，約 8 倍，得改電力和改成液冷，這是以月或年計的工程。本文的判斷：自建機房的團隊，<strong>能裝哪一代 GPU，常常先由每櫃的電力和散熱決定</strong>，再由預算決定。</p>
+              <p id="i7-2"><b>每櫃的電力與散熱：決定自建機房能裝哪一代 GPU。</b>GPU 越密，一櫃的功率越高。<strong>一般機房一櫃只供得起十幾 kW，裝 72 張 B200（H200 的下一代）的 NVL72 一櫃要 120 kW，約 8 倍，得改電力和改成液冷</strong>，這是以月或年計的工程。本文的判斷：自建機房的團隊，能裝哪一代 GPU，常常先由每櫃的電力和散熱決定，再由預算決定。</p>
               <details class="gloss" id="n-limits">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Llama 3 那 419 次中斷的原因，和三種機櫃的功率</span></summary>
                 <div class="gloss-body prose">

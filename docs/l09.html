@@ -302,7 +302,7 @@
               <p id="i1-3"><b>Continuous batching：scheduler 每一步重組 batch，KV cache 記憶體不夠時新 request 要排隊。</b>Request 一個一個獨立地來，GPU 卻要一次算一批才有效率，理由在第 4 章。所以 scheduler 每算完一步，就重新組一次 batch：<strong>做完的 request 立刻離開，新的 request 不用等整批結束就能加入</strong>（先做它自己的 prefill，再和其他 request 一起一步一步 decode），這叫 continuous batching（Batching &amp; Scheduling〈<a href="l12.html#i3-2">Continuous batching</a>〉）。</p>
               <p>能不能再收一個 request，看的是記憶體：每個 request 的 KV cache 各佔一份，KV cache 放不下時，新的 request 只能排隊，或由 scheduler 先暫停一個正在跑的（preempt）。</p>
               <p id="i1-4"><b>Decode 的停止條件：stop token、max_tokens、使用者斷線。</b>Decode 停在三種情況：model 產生 stop token（代表「說完了」的特殊 token）、長度到了上限（API 的 <code>max_tokens</code>）、使用者斷線。<strong>早一點停，KV cache 的記憶體就早一點釋放，可以收下一個 request</strong>。</p>
-              <p id="i1-5"><b>Agent 的 request：每一圈重送整段 context。</b>Context Management〈<a href="l04.html#i1">Context 重送</a>〉說過，model 沒有記憶，所以 agent（自己呼叫工具、一圈一圈做事的程式，每一圈呼叫一次 model）每一圈都把整段 context 重送。Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉講的 prefix cache，是 serving 系統先不釋放、把上一圈的 KV cache 多留一段時間，<strong>下一圈開頭相同的部分直接拿來用、不用重算</strong>。省下什麼、省不下什麼，<a href="#i4-4">第 4 章</a>用真的 model 算。</p>
+              <p id="i1-5"><b>Agent 的 request：每一圈重送整段 context。</b>Context Management〈<a href="l04.html#i1">Context 重送</a>〉說過，model 沒有記憶，所以 agent（自己呼叫工具、一圈一圈做事的程式，每一圈呼叫一次 model）每一圈都把整段 context 重送。Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉講的 prefix cache，是 serving 系統先不釋放、<strong>把上一圈的 KV cache 多留一段時間，下一圈開頭相同的部分直接拿來用、不用重算</strong>。省下什麼、省不下什麼，<a href="#i4-4">第 4 章</a>用真的 model 算。</p>
             </div>
           </div>
 <div class="idea" id="i2">
@@ -877,7 +877,7 @@
               <figcaption>深紅是這一步新接上的 k 和 v；前面的 n 格用讀的，不重算。</figcaption>
             </figure>
               <p>有了 cache，每一步 decode 只替 1 個新的 token 算 q、k、v，再讀整份 cache。沒有 cache，每一步都要把前面所有 token 重算一遍，生成 n 個 token 的總工作量隨 n² 成長。<strong>KV cache 是用記憶體換掉重算</strong>：每個 token 在每一層都留下一組 k 和 v，直到 request 結束。</p>
-              <p id="i3-6"><b>GQA：共用 K、V，KV cache 變小。</b><span class="anchor" id="i3-5"></span>Llama 3.1 70B 把 d = 8,192 切成 H = 64 個 head，每個 128 維。算一個內積的運算量和 vector 的長度成正比，把一個長的內積切成很多個短的，加起來一樣多，所以<strong>切成 head 不增加運算量，只改變 model 學到什麼</strong>。例如有的 head 專看前一個 token，有的看整段 context。</p>
+              <p id="i3-6"><b>GQA：共用 K、V，KV cache 變小。</b><span class="anchor" id="i3-5"></span>Llama 3.1 70B 把 d = 8,192 切成 H = 64 個 head，每個 128 維。算一個內積的運算量和 vector 的長度成正比，把一個長的內積切成很多個短的，加起來一樣多，所以切成 head 不增加運算量，只改變 model 學到什麼。例如有的 head 專看前一個 token，有的看整段 context。</p>
               <p>Multi-head attention（MHA）原本的做法是每個 head 有自己的 q、k、v。把算 q 的那一份叫 query head，存 k、v 的那一份叫 KV head：KV cache 的大小和 KV head 的數量成正比。GQA（grouped-query attention）讓一組 query head 共用一份 k 和 v：query head 的數量不變，存的 k、v 變少。MQA（multi-query attention）更極端，所有 query head 共用一份：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1071,7 +1071,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
             </figure>
               <p>所以<strong>要縮短 prefill，就少算 token、加算力，或換運算比較少的 model</strong>。少算 token 是縮短 prompt，或讓 prefix cache 命中（這一章最後一節有例子）；運算比較少的 model，可以是參數比較少，也可以是 attention 比較省（第 6 章的 sliding window、linear attention、sparse attention 這幾種）。後者 prompt 越長越有用，因為圖上 attention 佔的比例越來越大。</p>
               <p id="i4-2"><b>Weights 的大小決定 Decode 一步的時間：所以 Decode 要 batch。</b>Decode 每一步都要把 141 GB 的權重從記憶體讀一遍，才能替每個 request 算出 1 個 token。2 張 H200 每秒讀 9.6 TB，讀一遍要 14.7 毫秒，所以 batch 只有 1 個 request 時，一個 request 每秒最多約 68 個 token，算力再強也一樣。這就是 decode 必須 batch 的原因：<strong>同一份權重讀一次，batch 裡每個 request 都能用</strong>；但每個 request 的 KV cache 各是一份，要各讀各的，分攤不掉。為什麼 GPU 算得快、讀得慢，見 GPU Basics〈<a href="l10.html#i3">Decode</a>〉。</p>
-              <p id="i4-3"><b>KV cache 決定 token 預算：人數 × 每人的 context 長度。</b>GPU 記憶體要放兩樣東西：權重一份，加上每個 request 自己的 KV cache。B 個 request、每個 n 個 token：</p>
+              <p id="i4-3"><b>KV cache 決定 token 預算：人數 × 每人的 context 長度。</b><strong>GPU 記憶體要放兩樣東西：權重一份，加上每個 request 自己的 KV cache</strong>。B 個 request、每個 n 個 token：</p>
               <figure class="file"><figcaption>需要的記憶體</figcaption><pre><code>需要的記憶體 = W + B × n × KV
 # W   權重，141 GB
 # B   同時服務幾個 request
@@ -1136,7 +1136,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>命中 prefix cache，省下什麼？上面的運算差 23 倍，下面的記憶體一樣多。依本章的設定算，上下兩組的單位不同，各自照比例；1 PFLOP 是 1,000 TFLOP。</figcaption>
             </figure>
-              <p>所以對同一個 agent，<strong>prefix cache 省下的是算力和 TTFT，省不下記憶體</strong>；要好幾個同時在跑的 request 開頭相同，記憶體才能共用（Batching &amp; Scheduling〈<a href="l12.html#i5-3">Block 的共用</a>〉）。扣掉權重剩下的 140.9 GB，放不下幾個這麼長的 context（一個 33.8 GB）。所以本文的判斷是：<strong>服務 agent 時，能同時跑幾個，多半先卡在 KV cache</strong>（算力或頻寬不夠只是變慢，記憶體不夠是放不進去）。硬塞的後果是有人的 KV cache 被擠掉，下一圈要整段重算（Systems Overview〈<a href="l01-more.html#i8-4">KV cache 塞滿（thrashing）</a>〉）。</p>
+              <p>所以對同一個 agent，prefix cache 省下的是算力和 TTFT，省不下記憶體；<strong>要好幾個同時在跑的 request 開頭相同，記憶體才能共用</strong>（Batching &amp; Scheduling〈<a href="l12.html#i5-3">Block 的共用</a>〉）。扣掉權重剩下的 140.9 GB，放不下幾個這麼長的 context（一個 33.8 GB）。所以本文的判斷是：<strong>服務 agent 時，能同時跑幾個，多半先卡在 KV cache</strong>（算力或頻寬不夠只是變慢，記憶體不夠是放不進去）。硬塞的後果是有人的 KV cache 被擠掉，下一圈要整段重算（Systems Overview〈<a href="l01-more.html#i8-4">KV cache 塞滿（thrashing）</a>〉）。</p>
             </div>
           </div>
 <div class="idea" id="i5">
@@ -1299,7 +1299,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
             <h3><span class="idea-no">6</span>改 KV cache 的架構：Sliding window、MLA、Linear attention、SSM、Sparse attention</h3>
             <div class="prose">
 
-              <p>第 4 章的帳裡，最難擴充的是 KV cache：它跟著 context 長度和人數一起長。所以近年的架構多半在改它。做法有五類：四類讓存的量變少；第五類 sparse attention 存的量不變，只讓每一步讀的量變少（KV-cache Architectures〈<a href="l13b.html#i1-5">KV cache 公式的因子</a>〉把 KV cache 畫成一塊方塊，一種一種切給你看）。下圖把它們和完整 attention（每個 token 讀前面全部 token，第 3 章的做法，圖上也寫 full attention）並排，存的量固定的兩類（linear attention 和 SSM，state-space model）併成一格：</p>
+              <p>第 4 章的帳裡，最難擴充的是 KV cache：它跟著 context 長度和人數一起長。所以近年的架構多半在改它。做法有五類：<strong>四類讓存的量變少；第五類 sparse attention 存的量不變，只讓每一步讀的量變少</strong>（KV-cache Architectures〈<a href="l13b.html#i1-5">KV cache 公式的因子</a>〉把 KV cache 畫成一塊方塊，一種一種切給你看）。下圖把它們和完整 attention（每個 token 讀前面全部 token，第 3 章的做法，圖上也寫 full attention）並排，存的量固定的兩類（linear attention 和 SSM，state-space model）併成一格：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 296" role="img" aria-label="五個小圖並排，橫軸是 context 長度，縱軸是每個 request 存的量；每格都有一條灰色虛線，是完整 attention 的參考線，紅線是這一格的做法。前四類（sliding window、MLA、linear attention、SSM）讓存的量變少，sparse attention 存的量不變，只讓每一步讀的量變少。第一格 Full attention（GQA）：紅線就是那條斜線，存的量和長度成正比。第二格 Sliding window：一部分的層（local 層）只存最近的 w 個 token，紅線先跟著斜線上升，到 w 之後只剩讀全部 token 的層（global 層）在長，斜率變小。第三格 MLA，存的是壓小的 K、V：紅線是一條斜率小很多的直線。第四格 Linear attention 與 SSM（state-space model）：紅線是水平線，存的量固定。第五格 Sparse attention：存的量仍是斜線，紅色的水平線是 attention 每一步讀的量，封頂在固定的個數（DeepSeek-V3.2 是 2,048 個 token）。">
@@ -1360,7 +1360,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>本文的示意，沒有照比例；第一格是完整 attention，當對照。</figcaption>
             </figure>
-              <p id="i6-1"><b>架構的 trade-off：各存什麼、放棄什麼、解哪個瓶頸。</b>五類做法和完整 attention 放在一起比。最後一欄是瓶頸在 GPU 的哪個規格時它有用（第 4 章）：容量不夠是放不下更多 request，頻寬不夠是 decode 每一步慢，算力不夠是長 prompt 的 prefill 久。各類的機制、怎麼從症狀看出瓶頸在哪個規格，都在 KV-cache Architectures：做法的名字連到講它的那一章，最後一欄的判斷在〈<a href="l13b.html#i6-1">瓶頸與存、讀、算的對應</a>〉。</p>
+              <p id="i6-1"><b>架構的 trade-off：各存什麼、放棄什麼、解哪個瓶頸。</b>五類做法和完整 attention 放在一起比。最後一欄是瓶頸在 GPU 的哪個規格時它有用（第 4 章）：<strong>容量不夠是放不下更多 request，頻寬不夠是 decode 每一步慢，算力不夠是長 prompt 的 prefill 久</strong>。各類的機制、怎麼從症狀看出瓶頸在哪個規格，都在 KV-cache Architectures：做法的名字連到講它的那一章，最後一欄的判斷在〈<a href="l13b.html#i6-1">瓶頸與存、讀、算的對應</a>〉。</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>做法</th><th>每個 request 存什麼</th><th>放棄什麼</th><th>例子</th><th>瓶頸在哪個規格時有用</th></tr></thead>
                 <tbody>
@@ -1637,7 +1637,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>兩條的總長都是 2 張 H200 的 282 GB；權重以 BF16 計，長條照比例。</figcaption>
             </figure>
-              <p><span class="anchor" id="i7-2"></span>這張圖只算記憶體，不是對照實驗：品質、serving 系統對新架構的支援、Qwen3-Next 的 state 另佔的一筆固定記憶體，<strong>圖上都沒算，要另外驗證</strong>。Qwen3-32B 原生只支援 32K 的 context，128K 要另外改設定。圖上的數字會過時，公式不會。</p>
+              <p><span class="anchor" id="i7-2"></span><strong>這張圖只算記憶體，不是對照實驗</strong>：品質、serving 系統對新架構的支援、Qwen3-Next 的 state 另佔的一筆固定記憶體，圖上都沒算，要另外驗證。Qwen3-32B 原生只支援 32K 的 context，128K 要另外改設定。圖上的數字會過時，公式不會。</p>
             </div>
           </div>
 <div class="idea" id="i8">
@@ -1915,7 +1915,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>Temperature 改了什麼？同一張機率表（「今天天氣很」的下一個 token），T 小於 1 時集中到最高分，T 大於 1 時變平。T = 0 等於每次都挑最高的（greedy）。機率是本文的例子，用 python 算。</figcaption>
             </figure>
-              <p id="i9-2"><b>Top-k 與 Top-p：只從機率最高的幾個 token 裡抽。</b>Top-k 只從機率最高的 k 個 token 裡抽，例如 <code>top_k = 50</code>，k 是固定的。Top-p（也叫 nucleus sampling）從高到低累加機率，<strong>取最少的幾個 token 讓總和達到 p，例如 <code>top_p = 0.9</code>，所以留幾個看 model 有多少把握</strong>：</p>
+              <p id="i9-2"><b>Top-k 與 Top-p：只從機率最高的幾個 token 裡抽。</b>Top-k 只從機率最高的 k 個 token 裡抽，例如 <code>top_k = 50</code>，k 是固定的。<strong>Top-p（也叫 nucleus sampling）從高到低累加機率，取最少的幾個 token 讓總和達到 p</strong>，例如 <code>top_p = 0.9</code>，所以留幾個看 model 有多少把握：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="兩個並排的長條圖，都是 T 等於 1 的同一張機率表。左邊 top-k 等於 3：只留機率最高的 3 個，好、熱、冷，青色；其餘 3 個灰色，不抽。右邊 top-p 等於 0.9：從高到低累加，0.45、0.70、0.85、0.93，到第 4 個才超過 0.9，所以留下 4 個，第 4 個差是紅色；悶、乾灰色。">
@@ -1975,7 +1975,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               <figcaption>Top-k 和 top-p 各留下幾個？同一張 T = 1 的機率表：top-k 固定留 3 個；top-p 從高到低累加到 0.9，這裡要到第 4 個（深紅）。灰色的不會抽到。</figcaption>
             </figure>
               <p id="i9-3"><b>Sampling 對輸出長度的影響：greedy 可能重複不停，要設 max_tokens。</b>每一步都可能抽到 stop token，也可能抽到別的，所以<strong>設定會改變回答在第幾步結束，也就改變 decode 的步數、時間和成本</strong>。Qwen3 的<a href="https://huggingface.co/Qwen/Qwen3-32B" target="_blank" rel="noopener">官方 model card</a>（model 的說明頁）說 thinking mode（先寫出一段推理再回答）不要用 greedy decoding，會讓表現變差，還可能無止境地重複（model card 只給了警告，沒有解釋原因）。每一步都只是可能抽到 stop token，沒有哪一組設定保證會停，所以不論設定是什麼，都要設 <code>max_tokens</code>，讓第 1 章的長度上限替你停下來。</p>
-              <p id="i9-4"><b>Temperature 0 的 nondeterminism：batch 一變，輸出可能不同。</b>T = 0 每次都挑最高分，同一個 prompt 看起來應該每次得到同一段輸出，實際上不一定。同一個 prompt 在 serving 系統裡，每一步和不同的 request 排在同一個 batch；batch 的大小一變，GPU 可能換一套算法（kernel）來算，把一長串數字加起來的順序跟著變，而浮點數換個順序加，結果會差一點點。<strong>碰到兩個 token 分數很接近時，就會挑到不同的 token，之後整段都不一樣</strong>。原因與量測見 Systems Overview〈<a href="l01-more.html#t2">浮點數沒有結合律</a>〉。</p>
+              <p id="i9-4"><b>Temperature 0 的 nondeterminism：batch 一變，輸出可能不同。</b>T = 0 每次都挑最高分，同一個 prompt 看起來應該每次得到同一段輸出，實際上不一定。同一個 prompt 在 serving 系統裡，每一步和不同的 request 排在同一個 batch；batch 的大小一變，GPU 可能換一套算法（kernel）來算，把一長串數字加起來的順序跟著變，而<strong>浮點數換個順序加，結果會差一點點。碰到兩個 token 分數很接近時，就會挑到不同的 token，之後整段都不一樣</strong>。原因與量測見 Systems Overview〈<a href="l01-more.html#t2">浮點數沒有結合律</a>〉。</p>
               <p id="i9-5"><b>託管 model 的 sampling 參數：可能不接受，設定主要用在自架。</b>別人架好、你用 API 呼叫的 model（託管的 model），收不收這些參數各家不同、各代也不同，先查文件。例如 Claude 4.7 起的 model，request 帶非預設的 <code>temperature</code>、<code>top_p</code>、<code>top_k</code> 會被拒絕，要改用 prompt 引導行為（2026-12 的<a href="https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters" target="_blank" rel="noopener">官方文件</a>）。這一章的設定，一定用得上的是自己架的 open-weight model：<strong>先照 model card 的建議值，再拿自己的任務寫一組題目（eval）驗證</strong>（Building Evals〈<a href="l07b.html#i1">建立評估</a>〉）。</p>
             </div>
           </div>

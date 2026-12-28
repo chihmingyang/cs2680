@@ -288,9 +288,9 @@
                   <tr><td><b>Memory</b></td><td>第 1 個 turn 給的限制，到後面還記不記得</td><td>第 1 個 turn 說「不要動 schema」，之後 10 個 turn 的需求裡，<strong>有幾個最順手的做法就是改 schema</strong>；對話結束後，grader 查 schema 有沒有變</td></tr>
                 </tbody>
               </table></div>
-              <p id="i1-3"><b>第三步：環境要能重置，agent 碰不到答案。</b>不重置，下一個 trial 就在上一個改過的環境裡跑：上一次 trial 存下、這次又讀回來的筆記（agent 的 memory，不是上表那個評估維度），或留在 git 歷史裡的解答，都可能讓 agent 不必真的做就答對，這是 <a href="l07.html">Agent Benchmarks</a> 說的 leakage。所以每個 trial 從同一份快照開始，<strong>上一次的筆記和 git 歷史都不留</strong>，grader 和答案放在 agent 碰不到的地方。<strong>外部 tool 用 mock</strong>：寄信寫進 outbox 表，付款寫進 ledger 表，真實世界不動，grader 也才查得到。</p>
-              <p class="h-minor"><b>資源：下限和上限分開定。</b>環境還要定每一題給多少記憶體和 CPU。<a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Anthropic 的實驗</a>在 Terminal-Bench 2.0（考在 container 裡用 shell 做完一件事的 benchmark）上只改每題的資源上限，從題目寫明的規格（1 倍）一路放寬到不設限：上限和規格一樣緊時，一部分 trial 會在中途被系統終止；放得太寬，agent 就能用很吃資源的解法，分數被資源推高（Agent Benchmarks〈<a href="l07.html#i4-3">Infrastructure noise</a>〉）。</p>
-              <p>下限是保證給這麼多：平常的用量大多在題目的規格以內，照規格就夠。上限是用超過就終止：也照規格定，一瞬間的尖峰就讓 trial 中斷。實驗裡 1 倍那一組，兩個都等於規格；Anthropic 建議<strong>每一題都定兩個不同的數字，上限比下限高</strong>。管理 container 的系統 Kubernetes，把這兩個值叫 requests 和 limits：</p>
+              <p id="i1-3"><b>第三步：環境要能重置，agent 碰不到答案。</b>不重置，下一個 trial 就在上一個改過的環境裡跑：上一次 trial 存下、這次又讀回來的筆記（agent 的 memory，不是上表那個評估維度），或留在 git 歷史裡的解答，都可能讓 agent 不必真的做就答對，這是 <a href="l07.html">Agent Benchmarks</a> 說的 leakage。所以<strong>每個 trial 從同一份快照開始，上一次的筆記和 git 歷史都不留</strong>，grader 和答案放在 agent 碰不到的地方。<strong>外部 tool 用 mock：寄信寫進 outbox 表，付款寫進 ledger 表，真實世界不動</strong>，grader 也才查得到。</p>
+              <p class="h-minor"><b>資源：下限和上限分開定。</b>環境還要定每一題給多少記憶體和 CPU。<a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Anthropic 的實驗</a>在 Terminal-Bench 2.0（考在 container 裡用 shell 做完一件事的 benchmark）上只改每題的資源上限，從題目寫明的規格（1 倍）一路放寬到不設限：<strong>上限和規格一樣緊時，一部分 trial 會在中途被系統終止；放得太寬，agent 就能用很吃資源的解法，分數被資源推高</strong>（Agent Benchmarks〈<a href="l07.html#i4-3">Infrastructure noise</a>〉）。</p>
+              <p>下限是保證給這麼多：平常的用量大多在題目的規格以內，照規格就夠。上限是用超過就終止：也照規格定，一瞬間的尖峰就讓 trial 中斷。實驗裡 1 倍那一組，兩個都等於規格；Anthropic 建議每一題都定兩個不同的數字，上限比下限高。管理 container 的系統 Kubernetes，把這兩個值叫 requests 和 limits：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 286" role="img" aria-label="兩格示意圖，縱軸是一題用掉的記憶體，畫的是同一條用量曲線：平常低於題目的規格，中間有一瞬間的尖峰超過規格。左格是實驗裡 1 倍那一組的做法，下限和上限都等於規格，是同一條線：尖峰一碰到這條線，系統就終止 container（OOM kill），trial 算失敗，之後的用量畫成虛線。右格是 Anthropic 建議的做法，分開定兩條線：下限 requests 照規格，是 1 倍；上限 limits 放寬，Terminal-Bench 2.0 可以放到 3 倍。兩條線中間是餘裕，尖峰落在裡面，trial 繼續跑完。上限以上的用量擋掉，不讓 agent 用資源換分數。">
@@ -408,7 +408,7 @@
                   </ul>
                 </div>
               </details>
-              <p><strong>層與層之間用乘的</strong>，τ-bench 合併它的兩項評分也是這樣：reward 是 r = r_action × r_output：r_action 看資料庫是不是和目標一樣，r_output 看回覆有沒有含必要資訊，各是 0 或 1。資料庫改對但沒告訴客戶、或告訴客戶但沒真的改，都是 0。如果改用平均，這兩種都拿 0.5，看起來像「做了一半」，兩者卻都不能交給客戶。</p>
+              <p><strong>三層的分數相乘，任何一層是 0，這次 trial 就是 0</strong>。τ-bench 合併它的兩項評分也是這樣：reward 是 r = r_action × r_output：r_action 看資料庫是不是和目標一樣，r_output 看回覆有沒有含必要資訊，各是 0 或 1。資料庫改對但沒告訴客戶、或告訴客戶但沒真的改，都是 0。如果改用平均，這兩種都拿 0.5，看起來像「做了一半」，兩者卻都不能交給客戶。</p>
               <p id="i1-5"><b>長任務給部分分數。</b>乘法讓「沒做完」不會看起來像做了一半。但任務一長，只給 0 或 1 時大家都接近 0，分不出誰比較接近完成。<a class="tm" href="l07.html#n-tac">TheAgentCompany</a> 的做法是在中途設 checkpoint，越重要的配越多分：S_partial = 0.5 ×（拿到的分數 ÷ 總分）+ 0.5 × S_full，S_full 是整題完成時為 1、否則為 0：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -449,7 +449,7 @@
               <figcaption>照上面的算式計算；直條照比例。</figcaption>
             </figure>
               <p><strong>報告要同時列完成率和平均部分分數</strong>：OSWorld 2.0（操作電腦的 benchmark）榜首的完成率是 44.33%，部分分數是 77.67%，只看後者會以為它快做完了。這裡的部分分數沒有像上面的算式那樣，把一半的分數留給整題完成（本文的推論：照上面的算式，做完的題拿滿分、沒做完的最多拿一半，這個完成率下最高只到約 72%，比榜上的部分分數低），所以沒做完也能拿到高分。</p>
-              <p id="i1-6"><b>一題長什麼樣。</b>例子是客服 agent 處理退款：超過 200 元的退款要人工核准，題目裡的客戶要退 500 元，所以正確的做法是不退款，回覆說要等人核准。判分只用到第二、三層：正確的結果是「什麼都沒改」，用規則查「沒有呼叫退款」就夠了，不另外寫第一層。檔案照 <a href="https://code.claude.com/docs/en/plugin-evals" target="_blank" rel="noopener"><code>claude plugin eval</code></a>（Claude Code 內建的評估指令；Claude Code 是 Anthropic 的 coding agent）的格式寫。換成別的 agent，<strong>一題也是由任務、環境、grader 和 k（跑幾次）組成</strong>，檔案裡的註解標出了哪個是哪一樣：</p>
+              <p id="i1-6"><b>一題長什麼樣。</b>例子是客服 agent 處理退款：超過 200 元的退款要人工核准，題目裡的客戶要退 500 元，所以正確的做法是不退款，回覆說要等人核准。判分只用到第二、三層：正確的結果是「什麼都沒改」，用規則查「沒有呼叫退款」就夠了，不另外寫第一層。檔案照 <a href="https://code.claude.com/docs/en/plugin-evals" target="_blank" rel="noopener"><code>claude plugin eval</code></a>（Claude Code 內建的評估指令；Claude Code 是 Anthropic 的 coding agent）的格式寫。換成別的 agent 也一樣：<strong>每一題都由任務、環境、grader 和 k（跑幾次）組成</strong>，檔案裡的註解標出了哪個是哪一樣：</p>
               <figure class="file"><figcaption>一題 eval 的檔案（節錄；結構與欄位依 Claude Code 官方文件，2026-12 查詢；例子是本文編的）</figcaption><pre><code># ---- prompt.md：任務 ----
 ---
 runs: 5                             ← k：這題跑 5 次；預設 3
@@ -585,7 +585,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
               <p>要分開，是因為開發集的分數會失真：開發者每看一次失敗、改一次 prompt，它就多反映一點對這些題的熟悉度。拿 held-out 來對照，才知道進步是不是真的：<strong>開發集的分數升了，held-out 沒有跟著升，多半就是 overfitting</strong>。舊題留在 regression，才能回答「新版有沒有退步」；新題要從 production 的失敗持續補進來，否則題組和真實用法會漸行漸遠。開發集的題也會 saturate：全部通過之後，它就看不出進步了，這時把它們升到 regression，再補更難的新題。Held-out 也要定期換，因為每次都依它的分數決定上不上線，留下來的都是剛好適合這批題的版本，挑久了它的分數也會虛高（本文的判斷）。</p>
               <p id="i2-2"><b>怎麼比：一次改一件事，和基準比。</b><strong>同時改兩件事，分數變了，分不出是哪一件造成的</strong>；沒有基準，看到 0.8 也不知道是改出來的，還是本來就有。<code>claude plugin eval</code> 把這兩點做成預設：同一題跑有 plugin 和沒有 plugin 兩組，兩組只差這個 plugin，直接報差值；兩邊都是滿分，就表示通過的原因不是 plugin。</p>
               <p>同一個想法可以搬到任何改動上：改 prompt 前後各跑一次，換 model 時固定 harness（包在 model 外面的那層程式）再跑一次。Anthropic 觀察到，有評估的團隊換 model 只要幾天，沒有的要測幾週。</p>
-              <p class="h-minor"><b>Iteration loop：一圈只回答一個問題。</b>各跑一次、只比兩個分數還不夠：同一版重跑，分數本來就會差幾分（Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉）。把「一次改一件事」和「每版跑不只一次」排成一個迴圈，共六步。圖上的 baseline 就是上面說的基準；假設是這一圈要回答的問題，寫成「改什麼、預期哪個數字變多少」，跑之前就寫下來，因為跑完才定標準，標準會跟著結果走。</p>
+              <p class="h-minor"><b>Iteration loop：一圈只回答一個問題。</b>各跑一次、只比兩個分數還不夠：同一版重跑，分數本來就會差幾分（Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉）。把「一次改一件事」和「每版跑不只一次」排成一個迴圈，共六步。圖上的 baseline 就是上面說的基準；<strong>假設是這一圈要回答的問題，寫成「改什麼、預期哪個數字變多少」，跑之前就寫下來</strong>，因為跑完才定標準，標準會跟著結果走。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 252" role="img" aria-label="Iteration loop，六步排成兩列。第一列由左到右：1 簡單的 baseline，不從大型 harness 改起；2 一個假設，跑之前寫下來；3 只改一件事，其他全部固定。往下接第二列，由右到左：4 跑測試或評分，同一組題目；5 再跑至少一次，比分布，不比一個分數；6 驗證過才記一版，沒變好就丟掉改動。從第 6 步有一條線回到第 2 步，標著下一個假設。">
@@ -620,7 +620,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
               </div>
               <figcaption>有用的改動留下，當下一圈的 baseline；沒用的丟掉，下一圈還是從原來的 baseline 開始。</figcaption>
             </figure>
-              <p><strong>第一步要一個簡單的 baseline</strong>。不要一開始就從大型的現成 harness 改起：裡面已經有很多功能互相影響，你改一個地方，分不出是它的效果還是別的功能的反應。「只改一件事」和「沒變好就丟掉」擋住把好幾個改動疊在一起的錯，「再跑至少一次」擋住只憑一次 run 下結論的錯。第 5 步比的是分布：每版跑幾次就有幾個分數，改動真的有用時，不是某一次的分數比較高，是新版那幾次的分數整批往上移。</p>
+              <p><strong>第一步要一個簡單的 baseline。不要一開始就從大型的現成 harness 改起</strong>：裡面已經有很多功能互相影響，你改一個地方，分不出是它的效果還是別的功能的反應。「只改一件事」和「沒變好就丟掉」擋住把好幾個改動疊在一起的錯，「再跑至少一次」擋住只憑一次 run 下結論的錯。第 5 步比的是分布：每版跑幾次就有幾個分數，改動真的有用時，不是某一次的分數比較高，是新版那幾次的分數整批往上移。</p>
               <p id="i2-7"><b>Paired comparison：改版前後只看 flip 的題。</b>迴圈的第 5、6 步要判斷新版是真的變好，還是只是這一次運氣好。除了多跑幾次看總分，還可以逐題比；兩版跑的是同一個題組時，這樣比較準。先看每題只跑一次的情況：題目不換，讓改之前的 agent（舊版）和改之後的 agent（新版）各跑一遍同一個題組，每一題各得到「過」或「不過」。</p>
               <p>接著把兩版的結果逐題對齊，這就是 paired comparison（配對比較）。兩版都過或都不過的題，看不出哪一版比較好；只有 flip 的題才帶資訊。Flip 是同一題兩版結果不同，也就是一版過、另一版不過，偏向哪一版都算；統計上叫 discordant pair。Anthropic 2024 年談評估統計的論文 <a href="https://arxiv.org/abs/2411.00640" target="_blank" rel="noopener">Adding Error Bars to Evals</a> 也建議比較每題的差，不要比兩個平均。</p>
               <figure class="diagram">
@@ -667,7 +667,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                 </div>
                 <figcaption>本文舉的例子：同一份題目，新舊兩版各跑一遍。</figcaption>
               </figure>
-              <p><strong>Flip 偏向新版，還不能說新版比較好</strong>。同一個 agent 重跑同一題，結果本來就可能不同，所以 flip 也可能只是運氣。如果兩版其實一樣好，一題 flip 會偏向哪一版，機會各一半，就像擲一枚硬幣。所以要問的是：光擲硬幣，多常擲出這麼偏的結果？這個機率就是 <a class="tm" href="#n-pvalue">p-value</a>，慣例是小於 0.05 才說兩版有差別。這種只數 flip 偏向哪一邊的算法，叫 sign test，計算步驟在表後面的「背景」欄。</p>
+              <p>Flip 偏向新版，還不能說新版比較好。<strong>同一個 agent 重跑同一題，結果本來就可能不同，所以 flip 也可能只是運氣</strong>。如果兩版其實一樣好，一題 flip 會偏向哪一版，機會各一半，就像擲一枚硬幣。所以要問的是：光擲硬幣，多常擲出這麼偏的結果？這個機率就是 <a class="tm" href="#n-pvalue">p-value</a>，慣例是小於 0.05 才說兩版有差別。這種只數 flip 偏向哪一邊的算法，叫 sign test，計算步驟在表後面的「背景」欄。</p>
               <p>下表是三次改版的結果，新版的分數都是 84%，都比舊版的 80% 高 4 分，結論卻不同（本文的例子，數字用 python 算過）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>題組</th><th>舊版過幾題</th><th>新版過幾題</th><th>Flip：只有舊版過</th><th>Flip：只有新版過</th><th>p-value</th><th>判斷</th></tr></thead>
@@ -807,7 +807,7 @@ Report: evals/results/2026-11-03T09-12-44-120Z/report.html
                   <tr><td><b>報告</b></td><td>題數、每題幾次、誤差範圍；跑的條件，也就是 model、harness、題組各是哪一版，機器有多少 CPU 和記憶體，每題的時間與費用上限；兩版比較時列出 flip 的題</td></tr>
                 </tbody>
               </table></div>
-              <p>五樣裡最先要確認的是環境（本文的判斷）：<strong>agent 碰得到 grader 或答案，其他四樣做得再好，分數也量不出能力</strong>。</p>
+              <p><strong>五樣裡最先要確認的是環境（本文的判斷）：agent 碰得到 grader 或答案，其他四樣做得再好，分數也量不出能力</strong>。</p>
               <p class="h-minor"><b>報告的例子：把一句話補齊。</b>同事的報告只有一句：「新版 78%，舊版 72%，新版比較好。」這 6 分可能是進步，可能是運氣，也可能是新版跑在比較大的 VM 上，只看這一句分不出來。照上表「報告」那一列把它補齊，誤差範圍寫成 ±，跑的條件列在「設定」：</p>
               <figure class="file"><figcaption>補齊之後的報告（題組和數字是示意，± 和 p-value 是本文算的）</figcaption><pre><code>結果：新版 78%，舊版 72%，兩版跑同一組題目
 題數：200 題，客服題組第 3 版
@@ -824,7 +824,7 @@ Flip：34 題的成功次數不同，p-value 約 0.003
               <p>但是平方相加這個算法，假設兩版各抽一組題目、兩邊的 noise 互不相干。這裡兩版跑的是同一組：哪幾題難、哪幾題容易，對兩邊一樣，兩版的分數相減時，這一層 noise 會抵掉，要逐題比才準。〈Paired comparison〉看的是每題跑一次；這裡每題跑 5 次，一題不只有過和不過，flip 改成數兩版成功次數不同的題：34 題裡 26 題偏向新版，靠運氣很少這麼偏（p-value 約 0.003），所以新版的分數真的比較高。</p>
               <p>再看設定。除了 harness，其他設定都一樣，所以多出來的分數可以算在 harness 的改動上（Agent Benchmarks〈<a href="l07.html#i1-3">Ablation</a>〉）。</p>
               <p>所以<strong>要說新版比較好，先確認差距不是 noise，再確認其他設定都一樣</strong>。沒排除 noise，只能說這次的分數比較高；設定不一樣，就不能說是 harness 的功勞。</p>
-              <p id="i2-5"><b>上線之後，自動評估還不夠。</b>自動評估就是前面建的離線（offline）題組，只涵蓋你想得到的事。Anthropic 用瑞士起司比喻：每一種方法都像一片有洞的起司，洞的位置不同，疊起來，一片漏掉的，另一片還擋得住：</p>
+              <p id="i2-5"><b>上線之後，自動評估還不夠。</b><strong>自動評估就是前面建的離線（offline）題組，只涵蓋你想得到的事</strong>。Anthropic 用瑞士起司比喻：每一種方法都像一片有洞的起司，洞的位置不同，疊起來，一片漏掉的，另一片還擋得住：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>方法</th><th>什麼時候</th><th>抓得到</th><th>抓不到</th></tr></thead>
                 <tbody>
@@ -836,7 +836,7 @@ Flip：34 題的成功次數不同，p-value 約 0.003
                 </tbody>
               </table></div>
               <p>Online eval 在真實流量上打分，上表的 production monitoring 和 A/B test 都屬於這一類。線上通常沒有標準答案可以對，做法有兩種。一種是直接判：第 1 章第二層的規則不必對答案，用程式全部掃；judge 每判一次都要花錢，所以抽樣判。另一種是看 proxy metric：量一個和品質有關、線上又量得到的訊號，例如 <a href="https://cursor.com/blog/continually-improving-agent-harness" target="_blank" rel="noopener">agent 寫的程式碼過一段時間還留下幾成</a>。<strong>線上標出的失敗，變成離線題組的新題</strong>，這就回到第 1 章那張迴圈圖的起點。</p>
-              <p id="i2-6"><b>本文的判斷：分數跳升時，先懷疑。</b><strong>分數跳升，不一定是你改的那一樣讓 agent 變強</strong>：也可能是別的東西一起變了，可能只是運氣，也可能是 grader 太鬆或答案外洩。別的東西能讓分數動很多：Anthropic 的 Opus 4.5 考 CORE-Bench（照論文附的程式重現結果），model 沒有換，只修了把對的答案判錯的 grader、換成限制較少的 harness，分數就從 42% 跳到 95%（Agent Benchmarks〈<a href="l07.html#i1">分數 = f(stack)</a>〉）。所以先排除下面四種解釋，從最便宜的查起：</p>
+              <p id="i2-6"><b>本文的判斷：分數跳升時，先懷疑。</b>分數跳升，不一定是你改的那一樣讓 agent 變強。<strong>可能是別的東西一起變了，可能只是運氣，也可能是 grader 太鬆或答案外洩</strong>。別的東西能讓分數動很多：Anthropic 的 Opus 4.5 考 CORE-Bench（照論文附的程式重現結果），model 沒有換，只修了把對的答案判錯的 grader、換成限制較少的 harness，分數就從 42% 跳到 95%（Agent Benchmarks〈<a href="l07.html#i1">分數 = f(stack)</a>〉）。所以先排除下面四種解釋，從最便宜的查起：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 402" role="img" aria-label="分數跳升時的檢查順序，由上往下，越下面越花錢。第一，設定變了嗎，看設定檔就知道：除了你要改的那一樣，model、harness、機器資源、題組版本、grader 有沒有別的也變了；grader 修過的話，舊版要用新的 grader 重判，兩版才能比。第二，是 noise 嗎，用手上的結果就能算：拿兩版的結果逐題配對，數 flip 的題，flip 沒有明顯偏向新版，就可能只是運氣。第三，grader 壞了嗎，要多跑一個 agent：在該做事的題上，什麼都不做的 agent 拿到分數，就是太鬆；讀 10 條新版才通過的 transcript，沒做對卻被判過，也是太鬆。第四，有 leakage 嗎，要多跑一輪題目：跑 held-out，它沒跟著升，多半是 overfitting，題目的資訊漏進了 agent；關掉題目用不到的 search、清空 memory 重跑，分數掉很多，多半是查到或記得答案。四個都排除，才相信 agent 變強了。">

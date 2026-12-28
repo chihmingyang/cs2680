@@ -61,7 +61,10 @@ def walk(n, out, in_li=False):
         if c.tag in ("h2", "h3"):
             out.append(("h3", c.text()))
         elif c.tag == "b":
-            if len(c.text()) >= 4:   # a lead-in that opens a paragraph is a section; one inside a list is a sub-item
+            t = c.text().strip()
+            # a lead-in that opens a paragraph is a section; one inside a list is a sub-item; a two-character
+            # item name such as 「終點。」 counts when it ends a phrase (2026-12-28: the lecture script lost them)
+            if len(t) >= 4 or (len(t) >= 2 and t[-1] in "。：？"):
                 up, sub = c.parent, False
                 while up is not None and up is not n:
                     sub = sub or up.tag == "li"

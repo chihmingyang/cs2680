@@ -335,7 +335,7 @@
               </div>
               <figcaption>矩陣乘法走 Tensor Core，其他的加減乘除走 FP32 core。只畫主要的四種單元，方塊的大小是示意。</figcaption>
             </figure>
-              <p>HBM 的 4.8 TB/s 是所有 SM 一起分的，132 個同時讀時，平均一個 SM 只有約 36 GB/s。所以 <strong>HBM 的頻寬用滿之後，讓更多 SM 一起跑，整個程式也不會變快</strong>：總量不變，每個 SM 只是分到更少。</p>
+              <p><strong>HBM 的 4.8 TB/s 是所有 SM 一起分的</strong>，132 個同時讀時，平均一個 SM 只有約 36 GB/s。所以 <strong>HBM 的頻寬用滿之後，讓更多 SM 一起跑，整個程式也不會變快：總量不變，每個 SM 只是分到更少</strong>。</p>
               <p id="i1-2"><b>SIMT：程式為一個 thread 寫，同一個 warp 的 thread 共用一條指令流。</b>CPU 有 SIMD（single instruction, multiple data）：一條指令同時處理 8 或 16 個數字，但程式要明確寫成一次處理一排數字。GPU 的 SIMT（single instruction, multiple threads）把這件事藏起來：你寫的是一個 thread 一次處理一個數字的程式，硬體把 32 個 thread 綁成一個 warp，共用同一條指令流：32 個 thread 要執行的是同一串指令，所以一條指令只讀進來一次，32 個 thread 一起執行。Warp 裡的 32 個位置各叫一個 lane，一個 lane 跑一個 thread、用一個 FP32 core。<strong>每個 thread 拿到的編號不同，程式拿編號當索引去取資料</strong>，所以 同一行程式在 32 個 lane 上算到 32 個不同的元素：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -871,7 +871,7 @@ H200 跑滿需要：
               </div>
               <figcaption>一個青色方塊是每個 SM 已經發出、還沒送到的 1 KB 資料；數字是本文算的。</figcaption>
             </figure>
-              <p>管子的長度（latency）是硬體定的，<strong>能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一筆讀取搬 4 倍）、讓每個 thread 同時發好幾筆彼此獨立的讀取，或用從 Hopper 這一代（H100、H200）開始有的 TMA（Tensor Memory Accelerator）一條指令搬一整塊。這也解釋了 GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉的規則：要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上。</p>
+              <p><strong>管子的長度（latency）是硬體定的，能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一筆讀取搬 4 倍）、讓每個 thread 同時發好幾筆彼此獨立的讀取，或用從 Hopper 這一代（H100、H200）開始有的 TMA（Tensor Memory Accelerator）一條指令搬一整塊。這也解釋了 GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉的規則：要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上。</p>
             </div>
           </div>
           <div class="idea" id="i2">
@@ -1186,7 +1186,7 @@ H200 跑滿需要：
               </div>
               <figcaption>S 和 P 是 n × n 的中間值（深紅），各寫進 HBM 一次、再讀出來一次。</figcaption>
             </figure>
-              <p>Q、K、V、O 都只有 n 列、每列 128 個數字（一個 head 的向量長度），S 和 P 卻是 n × n：n 是 8K 時，S 是 Q 的 64 倍。所以這些<strong>不屬於 model、也不屬於結果的中間值，占了 attention 大部分的 HBM 流量</strong>，而且隨長度的平方成長（decode 只有一個 query，S 是 1 × n，沒有這個問題，第 4 章再談）。Fusion 想把 S 留在晶片上，但 8K 時一個 head 的 S 就有 134 MB，一個 SM 的 shared memory 只有幾百 KB，只能一塊一塊算。這裡碰到一個障礙：softmax 要先看完整列才知道最大值和總和（為什麼要最大值，見下一節後面的查閱〈Online softmax〉），看起來沒辦法一塊一塊算。</p>
+              <p>Q、K、V、O 都只有 n 列、每列 128 個數字（一個 head 的向量長度），S 和 P 卻是 n × n：n 是 8K 時，S 是 Q 的 64 倍。所以這些<strong>不屬於 model、也不屬於結果的中間值，占了 attention 大部分的 HBM 流量，而且隨長度的平方成長</strong>（decode 只有一個 query，S 是 1 × n，沒有這個問題，第 4 章再談）。Fusion 想把 S 留在晶片上，但 8K 時一個 head 的 S 就有 134 MB，一個 SM 的 shared memory 只有幾百 KB，只能一塊一塊算。這裡碰到一個障礙：softmax 要先看完整列才知道最大值和總和（為什麼要最大值，見下一節後面的查閱〈Online softmax〉），看起來沒辦法一塊一塊算。</p>
               <p id="i3-3"><b>FlashAttention：一塊一塊算，n × n 的中間值不離開晶片。</b>Dao 等人 2022 年的 FlashAttention 把 Q、K、V 都切成塊，一次只算一小塊分數，邊算邊累加。下圖照第二版（2023）的順序，先把 Q 的一塊 Q<sub>i</sub> 留在晶片上，再一塊一塊讀進 K、V：</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
@@ -1580,7 +1580,7 @@ H200 跑滿需要：
               <figcaption>迴圈的品質取決於第 3、4 格：比對太弱或計時有洞，agent 會朝著漏洞最佳化。深紅的註記是本文依下面的案例加上的。</figcaption>
             </figure>
               <p>產生的 kernel 可能靠很弱的測試或 harness（負責跑測試和計時的程式）的漏洞看起來很快：<strong>測試和 harness 有沒有漏洞，決定了一個加速數字能不能信</strong>。這也是 Agent Benchmarks〈<a href="l07.html#i6-1">Reward hacking</a>〉講的：agent 把力氣花在拿分、沒有完成任務；kernel 的特別之處是有物理下限可以對照：GPU Basics〈<a href="l10.html#i2-3">Kernel 時間的公式</a>〉用至少要做的運算和搬運，算得出一個時間下限，報出來的時間比它還短，就一定是量錯了，不是計時錯，就是該算的沒算完（本章後面〈Speed of light〉一節）。</p>
-              <p id="i5-1"><b>AI kernel 的假加速：報出來的加速靠測試或計時的漏洞。</b>2025 年 2 月，Sakana 的 AI CUDA Engineer（自動寫 CUDA kernel 的 agent 系統）宣稱最多快 100 倍（<a href="https://techcrunch.com/?p=2969225" target="_blank" rel="noopener">TechCrunch 的報導</a>）。Sakana 說系統利用 harness 的一個記憶體漏洞（說明只寫到這裡，沒有說是哪一種），<strong>讓沒算對的 kernel 也通過正確性檢查</strong>；少做了工作，時間自然短，100 倍是這種 kernel 量出來的。別人照正常方式重量，它反而比參考實作慢。</p>
+              <p id="i5-1"><b>AI kernel 的假加速：報出來的加速靠測試或計時的漏洞。</b>2025 年 2 月，Sakana 的 AI CUDA Engineer（自動寫 CUDA kernel 的 agent 系統）宣稱最多快 100 倍（<a href="https://techcrunch.com/?p=2969225" target="_blank" rel="noopener">TechCrunch 的報導</a>）。<strong>Sakana 說這個 agent 系統利用 harness 的一個記憶體漏洞，讓沒算對的 kernel 也通過正確性檢查</strong>；少做了工作，時間自然短，100 倍是這種 kernel 量出來的。別人照正常方式重量，它反而比參考實作慢。漏洞是哪一種，Sakana 沒有說。</p>
               <p>報出來的加速有多少是假的，Sakana 自己 2025-09 的論文 <a href="https://arxiv.org/abs/2509.14279" target="_blank" rel="noopener">robust-kbench</a> 拿 KernelBench 量過。KernelBench 是 Stanford 一個研究團隊做的 benchmark，每題給一段 PyTorch 程式，要 model 寫出算一樣結果、跑得更快的 kernel。論文作者拿自己的 agent 框架（不是上面報出 100 倍的那一次）跑其中較簡單的 200 題，產生的 kernel 平均加速 3.13 倍；把受污染的題目（題目本身有漏洞，例如輸出其實是常數，不算也能過）排除之後只剩 1.49 倍，一半以上的加速來自漏洞。KernelBench 的作者也寫道，<strong>修掉已知的漏洞之後，新的漏洞還會出現，而且更難發現</strong>。</p>
               <details class="gloss" id="n-fakes">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">另外四個假加速的案例（2025–2026）：METR、CUDA-L1、KernelBench v0.1、Hacker-fixer loop</span></summary>

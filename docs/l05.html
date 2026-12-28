@@ -503,9 +503,9 @@ depends_on: none                                          # 要等誰</code></pr
               </div>
               <figcaption>數字是假設的，形狀才是重點。</figcaption>
             </figure>
-              <p>圖右邊是每多拆一份的帳：最慢那份省下的秒數越來越少，派工卻固定每份多 8 秒。省下的比 8 秒多，總時間就變短；比 8 秒少，就變長。所以派工越貴，省下的秒數越早追不上它，該拆的份數就越少；<strong>拆之前，先用自己的數字算一次</strong>。只拆 1 份也沒有好處：只是把整份工作交給一個 worker，工作沒有變快，卻多付了規劃、派工和合併。</p>
-              <p id="i4-2"><b>沿什麼切。</b><strong>依資料切最獨立</strong>，例如一批檔案一個 worker：每個 worker 只碰自己那批，結果不會互相指涉，合併就是把各批接起來，所以也最簡單。依專業角度切（安全、效能）時，不同角度常會看到同一個問題（一段把整個檔案一次讀進記憶體的 code，安全 worker 報它會被超大的檔案打掛，效能 worker 報它吃記憶體，兩份報告指著同一行），所以要在合併時去重。依階段切有先後順序，回到第 2 章要小心的循序問題。Debug 時可以依假設切，每個 agent 驗證一個互斥的解釋。</p>
-              <p id="i4-3"><b>一定要設上限。</b>Worker 可以再開 worker 時，每層開 3 個，四層加起來就是 3 + 9 + 27 + 81 = 120 個 agent，每個都有自己的帳單。要限制四件事：深度（往下能開幾層）、寬度（同時開幾個）、預算（最多花多少）和終止條件（怎樣算做完）。總數會爆開，是因為一層一層往下乘，所以<strong>最先要限制的是深度</strong>：</p>
+              <p>圖右邊是每多拆一份的帳：最慢那份省下的秒數越來越少，派工卻固定每份多 8 秒。省下的比 8 秒多，總時間就變短；比 8 秒少，就變長。所以<strong>派工越貴，省下的秒數越早追不上派工花的時間，該拆的份數就越少；拆之前，先用自己的數字算一次</strong>。只拆 1 份也沒有好處：只是把整份工作交給一個 worker，工作沒有變快，卻多付了規劃、派工和合併。</p>
+              <p id="i4-2"><b>沿什麼切。</b><strong>依資料切最獨立，例如一批檔案一個 worker：每個 worker 只碰自己那批，結果不會互相指涉</strong>，合併就是把各批接起來，所以也最簡單。依專業角度切（安全、效能）時，不同角度常會看到同一個問題（一段把整個檔案一次讀進記憶體的 code，安全 worker 報它會被超大的檔案打掛，效能 worker 報它吃記憶體，兩份報告指著同一行），所以要在合併時去重。依階段切有先後順序，回到第 2 章要小心的循序問題。Debug 時可以依假設切，每個 agent 驗證一個互斥的解釋。</p>
+              <p id="i4-3"><b>一定要設上限。</b>Worker 可以再開 worker 時，每層開 3 個，四層加起來就是 3 + 9 + 27 + 81 = 120 個 agent，每個都有自己的帳單。要限制四件事：深度（往下能開幾層）、寬度（同時開幾個）、預算（最多花多少）和終止條件（怎樣算做完）。<strong>Agent 總數會爆開，是因為一層一層往下乘，所以最先要限制的是深度</strong>：</p>
               <figure class="file"><figcaption>terminal：Claude Code 的深度、寬度、預算都有開關（依 2026-12 的<a href="https://code.claude.com/docs/en/cli-reference" target="_blank" rel="noopener">文件</a>）；怎樣算做完沒有開關，寫在規格的 done_when，由 supervisor 判斷</figcaption><pre><code>$ export CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1   # 深度：subagent 不能再開 subagent
 $ export CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=5   # 寬度：同時最多 5 個
 $ claude -p --max-budget-usd 5.00 "..."           # 預算：估計花費到 5 美元就停，subagent 的也算</code></pre></figure>
@@ -546,7 +546,7 @@ $ claude -p --max-budget-usd 5.00 "..."           # 預算：估計花費到 5 �
   "artifact": "analysis/T17.json"                   // 給 LLM：完整分析的路徑，要查證才打開
 }</code></pre></figure>
               <p>這則訊息有兩種讀者。前三個欄位給 runtime，也就是在 agent 之間轉送訊息、排程、重試的程式；第 1 章的 harness 只管一個 agent 自己的 loop。後三個給收訊息的 model（LLM）：先讀 <code>claim</code>，要查證才照 <code>evidence</code> 和 <code>artifact</code> 去找。</p>
-              <p>前三個欄位像寫在信封上的字，不用拆信就能處理，常叫做 envelope。<strong>Runtime 只看欄位就能決定下一步</strong>：重送哪一件看 <code>task_id</code>，能不能收工看 <code>status</code>。這比問 model「這段話是什麼意思」更快、更便宜，而且程式比對欄位每次都一樣，model 讀同一段話，每次的判斷可能不同。</p>
+              <p>前三個欄位像寫在信封上的字，不用拆信就能處理，常叫做 envelope。<strong>Runtime 只看訊息的前三個欄位就能決定下一步：重送哪一件看 <code>task_id</code>，能不能收工看 <code>status</code></strong>。這比問 model「這段話是什麼意思」更快、更便宜，而且程式比對欄位每次都一樣，model 讀同一段話，每次的判斷可能不同。</p>
             </div>
           </div>
 
@@ -846,7 +846,7 @@ $ claude -p --max-budget-usd 5.00 "..."           # 預算：估計花費到 5 �
 error: failed to push some refs to 'github.com:team/repo.git'
 $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版，再寫一次</code></pre></figure>
               <p>所以用 git 當 blackboard（多個 agent 共用、各自讀寫的工作區，〈查閱〉列的一種架構）不只是方便：push 時 git 就擋住了 lost update（不用 <code>--force</code> 的話）。前提是每個 agent 有自己的 worktree 或 clone；在同一個目錄改同一個檔案，git 擋不住。用一般檔案或資料庫時，認領任務這種寫入要自己加版本檢查。</p>
-              <p><span class="anchor" id="i7-3"></span>兩次寫入衝突、要決定留哪一次時，<strong>讓同一個地方發號碼</strong>來排先後：放共享狀態的那個地方（下面叫 store）替每次寫入發遞增的版本號（前面那張圖的 v1、v2）。不比時間戳，因為各台機器的時鐘都會漂移；第 6 章的 fencing token 也是這個做法。</p>
+              <p><span class="anchor" id="i7-3"></span><strong>兩次寫入衝突、要決定留哪一次時，讓同一個地方發號碼來排先後</strong>：放共享狀態的那個地方（下面叫 store）替每次寫入發遞增的版本號（前面那張圖的 v1、v2）。不比時間戳，因為各台機器的時鐘都會漂移；第 6 章的 fencing token 也是這個做法。</p>
               <details class="gloss" id="n-lamport">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">沒有全域時鐘：時間戳為什麼排不出先後，Lamport clock 怎麼排</span></summary>
                 <div class="gloss-body prose">
@@ -922,7 +922,7 @@ $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版�
               <p>這樣<strong>有因果關係的事件，順序一定排得對，不靠任何人的時鐘</strong>。有因果關係指的是：同一個 agent 先後做的兩件事，或一則訊息的送出和收到，以及由這兩種關係一路串起來的事。圖右半的兩次寫入，誰也沒通知誰，兩邊的計數器各自累加。這種事件叫 concurrent（並行）：不是說它們同時發生，是說從計數器看不出誰先誰後。要排它們的先後，還是要由 store 發號。</p>
                 </div>
               </details>
-              <p id="i7-2"><b>CAP：網路斷開時，只能保住一個。</b>CAP 說的是：當網路分成兩半（partition，下面叫分區），系統只能在 consistency（簡寫 C：每個人看到同一份最新狀態）和 availability（簡寫 A：每個人都能繼續做事）之間選一個。對 agent 來說，就是連不上共享狀態時，手上那份舊副本要不要用：</p>
+              <p id="i7-2"><b>CAP：網路斷開時，只能保住一個。</b>CAP 說的是：當網路分成兩半（partition，下面叫分區），<strong>系統只能在 consistency（簡寫 C：每個人看到同一份最新狀態）和 availability（簡寫 A：每個人都能繼續做事）之間選一個</strong>。對 agent 來說，就是連不上共享狀態時，手上那份舊副本要不要用：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 290" role="img" aria-label="網路分區。上方是 shared store，裡面的 task list 最新版是 v3。Agent A 和 store 相連，讀到 v3。一道紅色虛線把 Agent B 和 store 隔開，標示 network partition。B 手上只有早先讀的 v2，必須二選一：選 C（consistency），停下來等網路恢復；選 A（availability，和 Agent A 無關），用手上的 v2 繼續做，可能做錯。每種動作選哪一邊要事先決定；沒有決定時，agent 通常會默默選 Availability：沒有規定行動前要重讀，agent 就不會去連 store，也不知道已經分區，只會照 context 裡的 v2 做下去。">
@@ -1574,7 +1574,7 @@ $ git pull --rebase &amp;&amp; git push origin main          # 重讀最新版�
 </figure>
                 </div>
               </details>
-              <p id="i9-1"><b>兩個協定。</b>看對面是什麼：對面是明確的動作（查資料、跑 build），用 MCP（Model Context Protocol，Anthropic 2024-11 提出、讓 model 呼叫外部 tool 的協定）；<strong>對面是會自己推理、不公開內部怎麼做的 agent，用 A2A</strong>（Google 2025-04 提出、現在由 Linux Foundation 管理）。<strong>兩者都不替你決定要不要委派、怎麼拆、何時停</strong>，那些仍由你自己的系統決定。</p>
+              <p id="i9-1"><b>兩個協定。</b>用哪一個，看你的 agent 對面是什麼：<strong>對面是明確的動作（查資料、跑 build），用 MCP；對面是會自己推理、不公開內部怎麼做的 agent，用 A2A</strong>。MCP（Model Context Protocol）是 Anthropic 2024-11 提出、讓 model 呼叫外部 tool 的協定；A2A（Agent2Agent）由 Google 2025-04 提出，現在由 Linux Foundation 管理。<strong>兩者都不替你決定要不要委派、怎麼拆、何時停</strong>，那些仍由你自己的系統決定。</p>
               <figure class="diagram">
 <div class="scroll">
 <svg viewBox="0 0 640 436" role="img" aria-label="同一個 agent 用兩種協定的工作單位對照。左邊是我的 agent，要不要委派、怎麼拆、何時停止都在這裡決定，兩個協定都不管這一層。上半是 MCP 一般的 tool call：agent 發出一次呼叫給 MCP server，拿回一個結果就結束。下半是 A2A：agent 送 message 給遠端 agent，開啟 task-42。Task 從 Submitted 到 Working，遠端回傳進度更新；接著進入 Input required，反問出發日期；agent 回覆日期，加入同一個 task，回到 Working；最後 Completed，回傳行程 PDF 這個 artifact。遠端 agent 的內部狀態不公開，裡面可能再呼叫多個 MCP server。">

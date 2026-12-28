@@ -353,7 +353,7 @@ $ claude
 }</code></pre></figure>
 </div>
 </details>
-<p>官方文件明說 CLAUDE.md 放在 <code>messages</code> 裡送出，不在 <code>system</code> 欄位。但要記的不是位置：不管放在 <code>system</code> 還是 <code>messages</code>，<strong>CLAUDE.md 都只是 model 讀到的文字，harness 不會照著它擋下任何動作</strong>。它和你打的 prompt 一樣，照不照做由 model 決定。</p>
+<p>官方文件明說 CLAUDE.md 放在 <code>messages</code> 裡送出，不在 <code>system</code> 欄位。但要記的不是位置：<strong>不管放在 <code>system</code> 還是 <code>messages</code>，你寫的規則檔 CLAUDE.md 都只是 model 讀到的文字，harness 不會照著它擋下任何動作</strong>。它和你打的 prompt 一樣，照不照做由 model 決定。</p>
 <p id="i1-4"><b>Stateless API：「對話」是 harness 每一圈重送的 messages。</b>API 沒有 session。<strong>每一次呼叫，provider 只看到這一次送來的 request，不記得上一次</strong>。所以 <code>messages</code> 每一圈都整包重送，harness 只在尾端多接一組。Model 看起來記得剛才跑過 pytest，是因為那段輸出還在 <code>messages</code> 裡。從 stateless 的 model 走到 agent 就是兩步：用 loop 讓它能連續做事，用 <code>messages</code> 和記憶（session 開始時載入 context 的檔案，例如 CLAUDE.md）讓它看起來有狀態。</p>
 <p id="i1-5"><span class="anchor" id="x1"></span><span class="anchor" id="d1"></span><b>Harness 對產品行為的影響：同一個 model，行為也會差很多。</b>Loop、權限、記憶、擴充機制（在 Claude Code 上加功能的幾種方法，第 2 章會一個一個認）都在 harness，所以兩個 agent 產品用同一個 model，行為仍然可以差很多（實驗在 Context Management〈<a href="l04.html#i2-1">Harness 改良的效果</a>〉）。本文的判斷是，<strong>比較兩個 agent 時要把 model 和 harness 分開看</strong>，最簡單的做法是 2×2：兩個 model 乘上兩個 harness，看差異來自哪一邊。</p>
 </div>
@@ -498,7 +498,7 @@ $ claude
 <div class="idea" id="i3">
 <h3><span class="idea-no">3</span>Context：常駐的每一行，每一圈都重送</h3>
 <div class="prose">
-<p>第 1 章說 harness 每一圈都把整個 context 送給 model。這一章看裡面有什麼、為什麼每一行都要算錢、太長會發生什麼。這幾件事決定 <a href="l02b.html">Extending Claude Code</a> 各種機制的設計：<strong>記憶要精簡，擴充的東西要用到才載入</strong>。</p>
+<p>第 1 章說 harness 每一圈都把整個 context 送給 model。這一章看裡面有什麼、為什麼每一行都要算錢、太長會發生什麼。這幾件事決定 <a href="l02b.html">Extending Claude Code</a> 各種機制的設計：<strong>CLAUDE.md 這類記憶要精簡，skill 這類擴充的東西要用到才載入</strong>。</p>
 <p id="i3-1"><b>Startup context：還沒打字就有幾千 token。</b></p>
 <figure class="diagram">
               <div class="scroll">
@@ -617,7 +617,7 @@ $ claude
               <figcaption>Repo 會整包送給 model 嗎？不會。Repo 留在磁碟上，model 需要什麼就用 tool 去拿，只有拿回來的片段進 context。</figcaption>
             </figure>
 <p>這種做法叫 agentic search：不事先建索引，由 model 依任務決定找什麼、讀哪一段。另一種做法是事先替 repo 建索引的 RAG，兩者的取捨在 <a href="l04b.html#i3">Tool Design 的 search tool</a>。對使用者最重要的後果只有一個：<strong>agent 沒讀到的檔案，它就不知道</strong>。</p>
-<p id="i3-3"><span class="anchor" id="t1"></span><b>Prefix cache：每圈重送為什麼負擔得起。</b>API 沒有狀態，所以一段文字只要進了 context，之後每一圈都要再送一次，直到 compaction（對話太長時換成摘要，本章後面講）或 <code>/clear</code>（清空對話，從頭開始）清掉它。下一圈的 context 開頭和這一圈一字不差，所以 provider 可以把這個 model 對開頭那一段算出來的結果暫存起來，下一圈直接讀，這叫 prefix cache；<strong>開頭改了一個字，或換了 model，就要整條重算</strong>。</p>
+<p id="i3-3"><span class="anchor" id="t1"></span><b>Prefix cache：每圈重送為什麼負擔得起。</b>API 沒有狀態，所以一段文字只要進了 context，之後每一圈都要再送一次，直到 compaction（對話太長時換成摘要，本章後面講）或 <code>/clear</code>（清空對話，從頭開始）清掉它。下一圈的 context 開頭和這一圈一字不差，所以 provider 可以把這個 model 對開頭那一段算出來的結果暫存起來，下一圈直接讀，這叫 prefix cache；開頭改了一個字，或換了 model，就要整條重算。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="四次 request 畫成四條橫條。第二次和第三次，前段和上一次完全相同，讀 cache，只有尾端新接的一組要處理。第四次換了 model 或 tool 定義，開頭變了，整條都要重算，標紅。">
@@ -645,7 +645,7 @@ $ claude
               </div>
               <figcaption>灰色是讀 cache，黃色是這一圈要新算的部分，紅色是開頭變了、整條重算。</figcaption>
             </figure>
-<p>Agent 的每一圈都是「上一圈加一點」，所以送進去的 token 絕大部分讀得到 cache。讀 cache 的 token（計費項目叫 cache read）單價是一般 input token（沒有 cache、要重算的）的十分之一或更低，細的算法在 Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉。</p>
+<p><strong>Agent 的每一圈都是「上一圈加一點」，所以送進去的 token 絕大部分讀得到 cache</strong>。讀 cache 的 token（計費項目叫 cache read）單價是一般 input token（沒有 cache、要重算的）的十分之一或更低，細的算法在 Cost &amp; Prefix Cache〈<a href="l08.html#i3">Prefix cache</a>〉。</p>
 <p id="i3-4"><b>常駐 context 的成本：CLAUDE.md 這類常駐文字每一圈都付一次錢。</b>拿一份 150 行、約 2,000 token 的 CLAUDE.md 當例子。先定義：<code>T</code> 是這段文字的 token 數，<code>N</code> 是這段 session 跑幾圈，第 1 圈算一般價格，之後每圈讀 cache，算 0.1 倍：</p>
 <figure class="file"><figcaption>一段常駐文字的成本</figcaption><pre><code class="lang-text">等於多少一般 input token = T + T × (N − 1) × 0.1</code></pre></figure>
 <figure class="diagram">
@@ -738,7 +738,7 @@ $ claude
               <figcaption>灰色是每一次都要帶的固定內容（常駐的文字），黃色是對話與 tool 結果，藍色是摘要。摘要留什麼由 model 決定。</figcaption>
             </figure>
 <p>摘要由 model 決定留什麼，所以 compaction 是有損的：原文只留在磁碟上的對話紀錄，不會自己回到 context。不同的東西在 compaction 之後命運不同，差別在 harness 之後會不會把它重新放回 context：對話裡說過的事可能不見，session 一開始就載入的檔案會從磁碟重讀、再放回去，讀過的程式檔和有 paths 的 rule 不會自己回來。Rule 是 <code>.claude/rules/</code> 底下的 Markdown 檔，內容和 CLAUDE.md 一樣是寫給 model 的規則；檔案開頭加了 <code>paths</code> 欄位的，碰到符合的檔案才載入（Extending Claude Code〈<a href="l02b.html#i1-3">CLAUDE.md 該放什麼</a>〉）。</p>
-<p>所以<strong>要整段 session 都記得的規則，至少寫進 CLAUDE.md，不要只在對話裡交代</strong>；違反一次就會出事的，照第 2 章再寫成程式。反過來，也<strong>不要在 session 中途改 CLAUDE.md 就期待它生效</strong>：它在 session 開始時讀一次，改了要等下一次 compaction、<code>/clear</code> 或重開才會進 context。</p>
+<p>所以<strong>要整段 session 都記得的規則，至少寫進 CLAUDE.md，不要只在對話裡交代</strong>；違反一次就會出事的，照第 2 章再寫成程式。反過來，也不要在 session 中途改 CLAUDE.md 就期待它生效：<strong>它在 session 開始時讀一次，改了要等下一次 compaction、<code>/clear</code> 或重開才會進 context</strong>。</p>
 <details class="gloss" id="n-after-compaction">
 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Compaction 之後，七類東西各自回不回來（依 2026-12 的官方文件）</span></summary>
 <div class="gloss-body prose">
@@ -793,7 +793,7 @@ Do not change any code.</code></pre></figure>
 <div class="idea" id="i4">
 <h3><span class="idea-no">4</span>權限：規則、permission mode、sandbox</h3>
 <div class="prose">
-<p>第 1 章說 model 提議的動作要先過 harness 才會執行。Model 提議 <code>Bash("rm -rf build/")</code> 時，這只是一個提案，結果有三種：allowed 直接跑，ask 停下來等你確認，denied 什麼都不發生。哪一種結果合適，要看這個 tool 做錯的後果，由輕到重是：</p>
+<p>第 1 章說 model 提議的動作要先過 harness 才會執行。Model 提議 <code>Bash("rm -rf build/")</code> 時，這只是一個提案，結果有三種：allowed 直接跑，ask 停下來等你確認，denied 什麼都不發生。<strong>該放行、先問還是擋下，要看這個 tool 做錯的後果</strong>，由輕到重是：</p>
 <ul><li><b>讀檔、搜尋。</b>沒有副作用。</li><li><b>WebFetch。</b>抓一個網頁，把不可信的文字帶進 context，裡面夾帶的指令 model 可能照做（第 5 章）。</li><li><b>Edit、Write。</b>會改掉你的檔案，但改錯可以退回。</li><li><b>Bash。</b>沒有 sandbox 時，影響範圍是整台機器。</li></ul>
 <p id="i4-1"><b>Tool call 的檢查順序：hook、deny／ask／allow 規則、permission mode。</b>最前面一關是 PreToolUse hook（tool 執行前觸發的 hook，Extending Claude Code〈<a href="l02b.html#i2-2">PreToolUse hook 的例子</a>〉），它回 exit 2 就直接擋下，不論後面怎麼設。過了 hook，決定結果的是兩層東西。第一層是你寫的規則清單：<code>settings.json</code> 裡的 deny、ask、allow，每一條是「tool 名稱加參數的樣式」。第二層是 permission mode（權限模式），沒有規則符合時才輪到它決定放行、問你或拒絕。</p>
 <figure class="diagram">
@@ -852,8 +852,8 @@ Do not change any code.</code></pre></figure>
   "deny":  ["Read(./.env)", "Read(./secrets/**)"]    ← deny 最先比。Read tool 讀不到；Bash 的 cat 也讀不到：Claude Code 認得這類讀檔指令，會比它要讀的路徑
                                                      ← 腳本自己開檔，Claude Code 看不出來，要開 sandbox（這一章後面）才擋得住
 }</code></pre></figure>
-<p>照這個順序，deny 和 ask 規則永遠先於 mode，allow 大多也是（範圍太大的 allow 規則，例如 <code>Bash(*)</code>，在 auto mode 裡暫時失效）。另外，用 Edit、Write 改的檔案可以回復：改之前會存快照，按兩次 Esc 就能退回。Shell 指令刪掉的檔案不行，遠端的動作也不行：<strong>資料庫、API、部署都沒有快照，只能靠這一章的設定在動手前擋</strong>。</p>
-<p id="i4-2"><span class="anchor" id="x4"></span><span class="anchor" id="n-modes"></span><b>Permission mode：從 plan 到 bypassPermissions 的自主程度光譜。</b>六種 mode 由左到右排成下圖的一條線：越往右，不問你就會跑的動作越多（最左邊三種差不多，都以讀為主，差在其餘的動作是先擋下、問你還是拒絕），也就越快；<strong>出錯的代價也越大，因為沒有人在它動手前看一眼</strong>。</p>
+<p>照這個順序，<strong>deny 和 ask 規則永遠先於 mode，allow 大多也是</strong>（範圍太大的 allow 規則，例如 <code>Bash(*)</code>，在 auto mode 裡暫時失效）。另外，用 Edit、Write 改的檔案可以回復：改之前會存快照，按兩次 Esc 就能退回。Shell 指令刪掉的檔案不行，遠端的動作也不行：<strong>對資料庫、API、部署做錯了動作，沒有快照可以退回，只能靠這一章的設定在動手前擋</strong>。</p>
+<p id="i4-2"><span class="anchor" id="x4"></span><span class="anchor" id="n-modes"></span><b>Permission mode：從 plan 到 bypassPermissions 的自主程度光譜。</b>六種 mode 由左到右排成下圖的一條線：<strong>越往 bypassPermissions 那一端，不問你就會跑的動作越多，也就越快；出錯的代價也越大，因為沒有人在它動手前看一眼</strong>。最左邊三種差不多，都以讀為主，差在其餘的動作是先擋下、問你還是拒絕。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 240" role="img" aria-label="六種模式排成一條光譜，由左到右不問你就會跑的範圍越來越大：plan 讀和探索，改檔先擋下、等你核准計畫；default 讀和 allow 清單，其他問你；dontAsk 讀和 allow 清單，其他拒絕；acceptEdits 讀和檔案編輯，其他問你；auto 全部，由另一個 model 審查；bypassPermissions 全部，平常不問你（deny 規則仍然擋，ask 規則仍然問）。下方對應四種環境：正式資料用 plan 或 default，CI 用 dontAsk，日常開發用 acceptEdits 或 auto，可丟棄的環境才用 bypass。">
@@ -898,9 +898,9 @@ Do not change any code.</code></pre></figure>
               </div>
               <figcaption>六種 mode 怎麼選？本文的整理：看下排的環境，出錯越難挽回，就越往左選；CI 沒有人可以回答，所以用直接拒絕的 <code>dontAsk</code>。圖上寫的是設定值，<code>default</code> 在官方文件的內文裡叫 Manual mode。完整行為見官方文件的 <a href="https://code.claude.com/docs/en/permission-modes" target="_blank" rel="noopener">permission modes</a>。</figcaption>
             </figure>
-<p id="i4-3"><b>Approval fatigue：每步都問，也不代表安全。</b>直覺上每一步都問人的 <code>default</code>（Manual mode）最安全，實際上人會蓋章。Anthropic 2026 年 3 月介紹 auto mode 的文章〈<a href="https://www.anthropic.com/engineering/claude-code-auto-mode" target="_blank" rel="noopener">Claude Code auto mode</a>〉說，使用者接受了 93% 的權限提示；文章的解讀是<strong>提示一多，人就不再細看自己同意了什麼</strong>，這叫 approval fatigue（Anthropic 一家的數字與解讀，不是對照實驗）。Auto mode 就是這樣來的：讓另一個 model（classifier）代替人審查。它也會漏，<strong>官方文件也明說 auto mode「不保證安全」</strong>。</p>
+<p id="i4-3"><b>Approval fatigue：每步都問，也不代表安全。</b>直覺上每一步都問人的 <code>default</code>（Manual mode）最安全，實際上人會蓋章。Anthropic 2026 年 3 月介紹 auto mode 的文章〈<a href="https://www.anthropic.com/engineering/claude-code-auto-mode" target="_blank" rel="noopener">Claude Code auto mode</a>〉說，使用者接受了 93% 的權限提示；文章的解讀是<strong>提示一多，人就不再細看自己同意了什麼</strong>，這叫 approval fatigue（Anthropic 一家的數字與解讀，不是對照實驗）。<strong>Auto mode 就是這樣來的：讓另一個 model（classifier）代替人審查。它也會漏</strong>，官方文件也明說 auto mode「不保證安全」。</p>
 <p id="i4-4"><b>Sandbox：規則只比指令文字，作業系統才限制行程。</b>上面兩層都還是在動手前「判斷」。判斷會漏：規則比的是指令的文字（〈<a href="#i2-5">確定性的限制</a>〉的圖），classifier 是機率性的。</p>
-<p>Sandbox 用作業系統的機制包住 shell 指令和它開的子行程。預設只准寫工作目錄和暫存目錄；機器上大部分的檔案預設都讀得到，寫進 <code>Read(…)</code> 的 deny 規則才讀不到；網路要經過一個 proxy，設了 <code>strictAllowlist</code> 才只放行你列出的網域，<a href="https://code.claude.com/docs/en/sandbox-reference" target="_blank" rel="noopener">沒設就看 permission mode</a>（2026-12）。<strong>檔案和網路兩種隔離要一起開</strong>，少一種就有洞：</p>
+<p>Sandbox 用作業系統的機制包住 shell 指令和它開的子行程。預設只准寫工作目錄和暫存目錄；機器上大部分的檔案預設都讀得到，寫進 <code>Read(…)</code> 的 deny 規則才讀不到；網路要經過一個 proxy，設了 <code>strictAllowlist</code> 才只放行你列出的網域，<a href="https://code.claude.com/docs/en/sandbox-reference" target="_blank" rel="noopener">沒設就看 permission mode</a>（2026-12）。<strong>檔案和網路兩種隔離要一起開，少一種就有洞</strong>：</p>
 <ul><li><b>沒有網路隔離。</b>指令讀得到的東西就傳得出去，例如原始碼和工作目錄裡的 <code>.env</code>。</li><li><b>沒有檔案隔離。</b>指令可以改寫 <code>~/.claude/settings.json</code> 這類設定檔，替自己放寬權限，下一次就逃出 sandbox。</li></ul>
 <p>越界的動作由作業系統先擋，指令就不必一個一個問：sandbox 可以設成 auto-allow，在 sandbox 裡跑的 shell 指令大多不問你就執行。</p>
 <details class="gloss" id="n-sandbox-config">
