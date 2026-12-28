@@ -99,7 +99,7 @@ if [ "$L" = all ]; then
     [ -n "${out//[[:space:]]/}" ] && { echo "== $l"; printf '%s\n' "$out"; }
   done
   # 不是講次、但有題庫的頁（l01-more）：上面的檔名規則跳過它，題庫照樣要查（2026-12-28）
-  for f in $(grep -l 'id="quiz"' docs/*.html | grep -Ev '/l[0-9]{2}[a-z]?\.html$'); do
+  for f in $(grep -l 'type="application/json" id="quiz"' docs/*.html | grep -Ev '/l[0-9]{2}[a-z]?\.html$'); do
     run "quiz $(basename "$f" .html)" '^ok ' python3 -I tools/quiz.py check "$f"
   done
 else
