@@ -5,7 +5,7 @@ import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { arrange, el, label, mark, nameOf } from './tree.js';
-import { makeStars } from './view.js?v=1';      // 讀者是球（stars3d.js）；管理者可以換成球之前的星盤
+import { makeStars } from './view.js?v=2';      // 讀者是球（stars3d.js）；管理者可以換成球之前的星盤
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」

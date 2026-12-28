@@ -3,7 +3,7 @@
 // 介面和 stars3d.js 一樣，me.js 只換 import 那一行。
 import { config } from './config.js';
 import { el } from './tree.js';
-import { makeStars as makeGlobe } from './stars3d.js?v=8';
+import { makeStars as makeGlobe } from './stars3d.js?v=9';
 
 const VIEW = 'cs2680.me.view';      // 管理者上次選的那一版
 const ROLE = 'cs2680.me.admin';     // 這個瀏覽器上次確認過是管理者的帳號。只用來開場就畫對版本，每次打開都會再問一次資料庫
