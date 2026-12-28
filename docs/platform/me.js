@@ -5,12 +5,13 @@ import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { arrange, el, label, mark, nameOf } from './tree.js';
-import { makeStars } from './stars3d.js?v=4';
+import { makeStars } from './stars3d.js?v=5';
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，拿掉編輯按鈕，快捷鍵就跟著失效
 const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const runUrl = (n) => `run.html?n=${encodeURIComponent(n.id)}`;   // 連續模式：從這一顆開始
 const lessonUrl = (key, hash) => `../${key}.html${hash ? `#${hash}` : ''}`;
 const plain = (t) => t.split('：')[0], names = (list) => list.map((n) => nameOf(n)).join('、');
 const icon = (name) => el('img', { className: 'ti', src: new URL(`./icons/${name}.webp`, import.meta.url).href, alt: '', width: 128, height: 128, draggable: false });
@@ -39,7 +40,8 @@ function paintSide(answers) {
   }
   const { node, section, kind } = next, s = states.get(node.id), title = nameOf(node);
   const after = live.filter((n) => n.deps.includes(node.id) && !lit(n) && n.deps.every((d) => d === node.id || lit(course.byId.get(d)) || states.get(d).state === 'bare'));
-  const act = el('p', { className: 'st-act' }, el('a', { className: 'st-go', href: lessonUrl(node.page, section.from), textContent: kind === 'miss' ? '回去補這一節' : '讀這一節' }));
+  const act = el('p', { className: 'st-act' }, el('a', { className: 'st-go st-run', href: runUrl(node) }, kind === 'start' ? '開始' : '繼續', el('span', { textContent: title })),
+    el('a', { className: 'st-more', href: lessonUrl(node.page, section.from), textContent: '在課文裡讀這一節' }));
   if (kind === 'miss' && TUTOR) act.append(el('a', { className: 'st-more', href: `${lessonUrl(node.page)}?tutor=${section.id}#quiz-${section.id}`, textContent: '和 tutor 談這一節' }));
   box.replaceChildren(...[
     el('p', { className: 'st-k', textContent: `下一步・${BANDS[node.band]}` }),
@@ -121,7 +123,8 @@ function show(id, by = null) {
   box.setAttribute('aria-label', nameOf(n));
   box.replaceChildren(el('div', { className: 'st-in' }, big,
     el('div', {}, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` }), el('p', { className: 'st-claim', textContent: n.claim, lang: 'en' }), n.above ? el('p', { className: 'st-soft', textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null),
-    el('div', { className: 'st-do' }, el('a', { className: 'st-go', href: lessonUrl(n.page, n.anchor), textContent: '讀這一節' }), el('p', { className: 'st-soft', textContent: `在〈${course.pages[n.page]}〉` }),
+    el('div', { className: 'st-do' }, el('a', { className: 'st-go', href: look(s) === 'max' ? lessonUrl(n.page, n.anchor) : runUrl(n), textContent: look(s) === 'max' ? '讀這一節' : s.state === 'ok' ? '做到滿級' : '從這顆開始' }),
+      el('p', { className: 'st-soft' }, '在〈', el('a', { className: 'st-more', href: lessonUrl(n.page, n.anchor), textContent: course.pages[n.page] }), '〉'),
       n.exams?.length && s.state !== 'ok' ? el('a', { className: 'st-more', href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null,
       deps.length ? el('p', { className: 'st-soft', textContent: '要先懂' }) : null, deps.length ? el('ul', {}, ...deps) : null)), close);
   box.hidden = false;

@@ -61,9 +61,9 @@ function start() {
     panel.append(action('登出', signOut));
   }
   function set(text) { status = text; paint(); }
-  // 進度頁與 tutor 聽這個事件，不必自己問登入狀態。
-  function tell() {
-    window.dispatchEvent(new CustomEvent('account', { detail: { user } }));
+  // 進度頁、連續模式與 tutor 聽這個事件，不必自己問登入狀態。synced：雲端的紀錄已經拿到這個瀏覽器了。
+  function tell(synced = false) {
+    window.dispatchEvent(new CustomEvent('account', { detail: { user, synced } }));
   }
   function fail(e) { console.error('[account]', e); set('連不上，紀錄先留在這個瀏覽器，之後會自動補存。'); }
 
@@ -85,7 +85,7 @@ function start() {
     try {
       const changed = await sync.sync();
       // 畫面上的答案框是舊的：還沒動過就直接重新整理，動過就讓讀者自己決定。
-      if (page === '*') tell();
+      if (page === '*') tell(true);
       else if (changed && !touched) return location.reload();
       else if (changed) needReload = true;
       set(sync.pending() ? '儲存中…' : '紀錄已存到雲端。');
@@ -109,7 +109,7 @@ function start() {
   const inQuiz = (e) => e.target.closest?.('.ks-quiz');
   document.addEventListener('click', (e) => { if (inQuiz(e)) later(); });
   document.addEventListener('input', (e) => { if (inQuiz(e)) later(); });
-  window.addEventListener('answers:changed', later);   // 章考試交卷：一次寫很多題，不在 .ks-quiz 裡
+  window.addEventListener('answers:changed', later);   // 章考試交卷、連續模式答題：不在 .ks-quiz 裡
   document.addEventListener('visibilitychange', () => { if (document.hidden && user && sync.pending()) save(); });
   window.addEventListener('online', () => { if (user && sync.pending()) save(); });
 

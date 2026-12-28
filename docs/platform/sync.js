@@ -4,9 +4,9 @@ import { PREFIX, scan, write, merge, same, dirtyIds, pageOf } from './merge.js';
 const BASE = 'cs2680.sync.base';
 const OWNER = 'cs2680.sync.owner';
 
-// currentPage 是目前這一堂；'*' 是進度頁，要全部的紀錄。
+// currentPage 是目前這一堂；'*' 是進度頁和連續模式，要全部的紀錄：第一次拿全部，之後只對有動過的那幾堂（連續模式每答一題就存一次）。
 export function createSync(storage, store, currentPage) {
-  const all = currentPage === '*';
+  let all = currentPage === '*';
   const readBase = () => { try { return JSON.parse(storage.getItem(BASE)) || {}; } catch { return {}; } };
   const saveBase = (b) => storage.setItem(BASE, JSON.stringify(b));
 
@@ -29,10 +29,11 @@ export function createSync(storage, store, currentPage) {
   async function run() {
     const base = readBase(), local = scan(storage);
     const pages = new Set(dirtyIds(base, local).map(pageOf));
-    if (currentPage && !all) pages.add(currentPage);
-    if (!pages.size && !all) return false;
-    const only = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => all || pages.has(pageOf(id))));
-    const server = await store.pull(all ? null : [...pages]);
+    if (currentPage && currentPage !== '*') pages.add(currentPage);
+    const whole = all;
+    if (!pages.size && !whole) return false;
+    const only = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => whole || pages.has(pageOf(id))));
+    const server = await store.pull(whole ? null : [...pages]);
     const next = merge(only(base), only(local), server);
 
     const push = Object.keys(next).filter((id) => !same(next[id], server[id]));
@@ -49,10 +50,11 @@ export function createSync(storage, store, currentPage) {
       else newBase[id] = rec;
       if (untouched && !same(now[id], rec)) {
         write(storage, id, rec);
-        if (all || pageOf(id) === currentPage) changed = true;
+        if (currentPage === '*' || pageOf(id) === currentPage) changed = true;
       }
     }
     saveBase(newBase);
+    all = false;
     return changed;
   }
 

@@ -221,6 +221,7 @@ export function makeStars(root, course, { pick, turn }) {
   /* ---- 疊在畫面上的字：跟著 3D 的位置走 ---- */
   const spot = (n, x, y) => { n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; };
   function write() {
+    if (!canvas.offsetParent) return;      // 連續模式把星盤收起來的那一格
     const c = canvas.getBoundingClientRect(), h = canvas.offsetParent.getBoundingClientRect(), ox = c.left - h.left, oy = c.top - h.top, turning = Math.min(1, Math.abs(aim - yaw) * 5), cell = root.getBoundingClientRect().left - c.left, free = box.small ? 0 : words0.getBoundingClientRect().top - c.top - 60;
     const deep = height(1) * clamp((.62 - Math.abs(sight.high)) / .3, 0, 1), lower = flip * (Math.sign(sight.up[1]) || 1);      // 接近平視時碗身露在環的下面，那一側的區名再讓開一個碗的深度
     buttons.forEach((b, i) => {
