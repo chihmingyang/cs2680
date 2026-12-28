@@ -20,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = "repos/chihmingyang/cs2680"
+REPO = "repos/chihmingyang/modern-ai-systems"
 OWNER = "chihmingyang"
 MARK = "<!-- cs2680:claude -->"
 
@@ -61,7 +61,7 @@ def cmd_list(show_all):
         f, a = (m.group(1), m.group(2)) if m else ("?", "")
         state = "等 James 看" if "answered" in labels(i) else "等 Claude"
         print(f"\n===== #{i['number']}  {f}#{a}  （{state}，{i['created_at'][:10]}）")
-        print(f"https://github.com/chihmingyang/cs2680/issues/{i['number']}")
+        print(f"https://github.com/chihmingyang/modern-ai-systems/issues/{i['number']}")
         print("--- James：")
         print(strip(i["body"]))
         for c in api(f"/issues/{i['number']}/comments?per_page=100"):

@@ -708,7 +708,7 @@ body:has(.dag-detail:not([hidden])) .totop {{ display: none; }}
     <h3>How difficulty is assigned</h3>
     <ul class="dag-tiers">{tiers_desc}</ul>
     <p>Difficulty is a property of the concept, not of its depth in the figure. One hard rule: a prerequisite can never be harder than the concept that depends on it (Basic ≤ Intermediate ≤ Expert). A violation means either the edge or the difficulty is wrong, and <code>tools/dag.py --check</code> rejects it.</p>
-    <p>Data: <a href="https://github.com/chihmingyang/cs2680/blob/main/docs/dag.json" target="_blank" rel="noopener">docs/dag.json</a>. Rules in full (Chinese): <a href="https://github.com/chihmingyang/cs2680/blob/main/guide/DAG.md" target="_blank" rel="noopener">guide/DAG.md</a>. This page is generated from the data by <code>tools/dag.py</code>; edit the data and rerun.</p>
+    <p>Data: <a href="https://github.com/chihmingyang/modern-ai-systems/blob/main/docs/dag.json" target="_blank" rel="noopener">docs/dag.json</a>. Rules in full (Chinese): <a href="https://github.com/chihmingyang/modern-ai-systems/blob/main/guide/DAG.md" target="_blank" rel="noopener">guide/DAG.md</a>. This page is generated from the data by <code>tools/dag.py</code>; edit the data and rerun.</p>
   </section>
 
   <p class="fineprint">This figure is this site's reading of the course. The claims, edges and difficulty levels are our judgment, not the instructor's. The original slides and course content are © Juncheng Yang and Harvard CS2680. Chapter links go to the group's Chinese-language lecture articles.</p>

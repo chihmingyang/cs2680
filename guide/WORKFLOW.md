@@ -8,7 +8,7 @@
 
 | 路徑 | 內容 |
 |---|---|
-| `docs/` | 站台。GitHub Pages 從 `main` 的 `/docs` 發布到 https://chihmingyang.github.io/cs2680/ |
+| `docs/` | 站台。GitHub Pages 從 `main` 的 `/docs` 發布到 https://chihmingyang.github.io/modern-ai-systems/ 。2026-12-28 前叫 `cs2680`，舊連結由 repo `chihmingyang/chihmingyang.github.io` 轉過來；不要再開叫 `cs2680` 的 repo |
 | `tools/` | 檢查與組裝腳本，用法寫在每個檔案開頭 |
 | `guide/` | 這份流程與撰寫規範 |
 | `slides/` | 每堂 slides 的逐頁筆記 `lXX-notes.md` |
@@ -55,11 +55,11 @@ git config core.hooksPath tools/hooks             # commit、push 前的 hook（
    - 呼叫 `add_repo`（owner `chihmingyang`、repo `cs2680`、access `push`）。
    - **要有 James 的一句授權，`add_repo` 才會過**（2026-11-20 查明）。session 開工時沒有 repo，auto mode 的 classifier 把 cs2680 當成外面的 repo；要拿 push 權限，必須是 James 的訊息直接講到這個動作。Project instructions「改完 push」、這個 repo 的 `CLAUDE.md` 都不算。沒有授權時，`add_repo` 會被擋，理由是 `[Unauthorized Access]`。這不是 GitHub 權限的問題，不要重試，也不要繞路。James 的開場白是這一句：
      ```
-     這個 session 授權你：add_repo chihmingyang/cs2680（access push），改完直接 push 到 main。
+     這個 session 授權你：add_repo chihmingyang/modern-ai-systems（access push），改完直接 push 到 main。
      ```
      他的訊息裡有這句或同義的話，就直接呼叫 `add_repo`。沒有的話，**第一則回覆就用一行請他貼這句**，工作照做，push 前拿到授權即可。不要等改完才說「沒有 push 權限」。
    - 為什麼問題以前總在最後才出現：repo 是 public，沒有 `add_repo` 也 clone 得下來。session 會照常改完、commit，到 `git push` 才收到 proxy 的 403：`not in this session's authorized repository set`。
-   - `git clone --depth 1 https://github.com/chihmingyang/cs2680 /home/claude/cs2680`（timeout 給 10 分鐘）。
+   - `git clone --depth 1 https://github.com/chihmingyang/modern-ai-systems /home/claude/cs2680`（timeout 給 10 分鐘）。
    - clone 完呼叫 `register_repo_root`（owner `chihmingyang`、repo `cs2680`、directory `/home/claude/cs2680`）。2026-11-06 起 claude.ai 的 session 也有這個工具（10-30 時還沒有），實測下一步就生效：`CLAUDE.md` 以 system-reminder 自動載入，`.claude/skills/` 的 skill 進到 skill 清單，用 Skill 工具載入，不必自己 Read。呼叫失敗才改成自己 Read `CLAUDE.md` 和 `.claude/skills/<name>/SKILL.md`。
 
 ### A3. 開工檢查（兩種都做）
@@ -211,9 +211,9 @@ git push origin main
   - `pre-push`：push 到 `main` 前查要 push 的那個 commit（約 1 秒），少一樣就不讓 push：每一堂、每一章、每一個小節都有題目；每一題都對得到地圖上的觀念；地圖的資料是新的。訊息會寫是哪一節、怎麼修。故意不出題的登記在 `guide/quiz_waivers.tsv`。
   - 不要用 `--no-verify` 跳過。網頁編輯和「問 Claude」不經過這台 Mac 的 git，hook 管不到，靠 push 後的 CI（J）亮紅燈。
 - **改了正文就先過 I 的可讀性審查**（2026-11-06 起）：BLOCK 清零才 push。
-- push 後 GitHub Pages 約 1–2 分鐘更新。用 WebFetch 打開 `https://chihmingyang.github.io/cs2680/l09.html` 抽查一次。
+- push 後 GitHub Pages 約 1–2 分鐘更新。用 WebFetch 打開 `https://chihmingyang.github.io/modern-ai-systems/l09.html` 抽查一次。
 - 直接 push 到 `main`，不開 PR（只有 James 一個維護者）。
-- push 後 CI（J）自動對全站跑 `verify.sh all` 和 `test_editor.py`，約 2 分鐘：`gh run list -R chihmingyang/cs2680 -w verify.yml -L 1`。紅的就修，不要等 James 收到信。
+- push 後 CI（J）自動對全站跑 `verify.sh all` 和 `test_editor.py`，約 2 分鐘：`gh run list -R chihmingyang/modern-ai-systems -w verify.yml -L 1`。紅的就修，不要等 James 收到信。
 
 ---
 
@@ -383,7 +383,7 @@ James 問：每次改一章，能不能像 CI 的 regression test 一樣，確�
 
 第 1 層：
 
-- 觸發：push 到 `main` 且動到 `docs/`、`tools/`；「問 Claude」跑完（它用 `GITHUB_TOKEN` push，GitHub 不會因此觸發 `on: push`，所以改掛 `workflow_run`，main 沒動就跳過）；手動 `gh workflow run verify.yml -R chihmingyang/cs2680`。
+- 觸發：push 到 `main` 且動到 `docs/`、`tools/`；「問 Claude」跑完（它用 `GITHUB_TOKEN` push，GitHub 不會因此觸發 `on: push`，所以改掛 `workflow_run`，main 沒動就跳過）；手動 `gh workflow run verify.yml -R chihmingyang/modern-ai-systems`。
 - 只亮燈、不擋。push 已經進 `main`，Pages 照常部署；沒過時 commit 旁打 ✗，GitHub 寄信給觸發的人。不擋的原因：網頁編輯存檔後若檢查沒過、頁面不更新，James 會以為沒存到。
 - 兩個 job 平行跑：`verify.sh all`，和網頁編輯器的測試 `test_editor.py`（2026-12-25 加；之前只有手動跑，改正文或側欄弄壞編輯器、測試過時，都要等下次有人跑才知道）。`test_editor.py` 紅了先看是哪一種：編輯器真的壞了就修 `edit.js`；L3 改寫後測試選不到它要的段落，就修測試。
 - 輸出在該次 run 的 summary。本機重現：`bash tools/verify.sh all`（約 30 秒）、`python3 -I tools/test_editor.py`（約 30 秒）。

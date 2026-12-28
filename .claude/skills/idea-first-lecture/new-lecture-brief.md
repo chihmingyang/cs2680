@@ -2,7 +2,7 @@
 
 2026-11-06 起用（L9、L10、L11 由三個 subagent 同時寫）。改寫既有講次用同目錄的 `subagent-brief.md`；這份是**從零寫一堂新的**。
 
-James 的讀書會站台（https://chihmingyang.github.io/cs2680/ ）每一堂一篇文章，v7「依想法的重要性重組」。L1–L8 已經寫好，`docs/l05.html` 是範本。你只負責一堂新講次。其他新講次有別的 subagent 同時在寫，跨頁的整合、首頁、開 issue、commit、push 由主線做。
+James 的讀書會站台（https://chihmingyang.github.io/modern-ai-systems/ ）每一堂一篇文章，v7「依想法的重要性重組」。L1–L8 已經寫好，`docs/l05.html` 是範本。你只負責一堂新講次。其他新講次有別的 subagent 同時在寫，跨頁的整合、首頁、開 issue、commit、push 由主線做。
 
 讀完的人要能判斷、能設計，不是記住 slides 的分類。James 的原話：「以最適合的方式吸收投影片的內容，不需要在文章特別寫投影片第幾頁講了什麼」；「看投影片很舒爽，我的文章字太多、圖相對少，講架構的地方不畫圖很奇怪」。他會問「決策的邏輯」：為什麼這樣排、為什麼補、為什麼刪。這門課沒有錄影，成員只能讀 slides，所以**文章是主體**：不看 slides 也要能從頭讀懂，教授沒解釋的名詞要先講清楚。
 

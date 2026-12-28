@@ -14,7 +14,7 @@
 - `p.qtag` 的 `a.ref` 連到本頁的章：`<a class="ref" href="#i1">第 1、8 章</a> · 主題`，不加 `target`。`check_article.py` 與 `check_discuss.py` 接受這種寫法。
 - 「重點拆解」只用文章的內容，標章號，不標 slide 頁碼。
 - `qset-lede` 寫「讀文章之前先看一遍這 N 題。它們依核心觀念的章節排列……」；複製按鈕的 `data-title` 是 `CS2680 LX 基礎題（帶著問題讀文章）：<標題> <頁面網址>`，不放 `data-slides`；`copyhint` 寫「只複製題目與章節」。
-- 改完跑 `discuss.py docs/lXX.html`（寫回 GitHub 連結），再跑 `discuss.py docs/lXX.html --sync-body`（issue 內文改成「讀文章前先看這 N 題」，連結指到文章的章）。換題前先確認 issue 沒有成員的留言：`gh api repos/chihmingyang/cs2680/issues/<n>/comments --jq length`。
+- 改完跑 `discuss.py docs/lXX.html`（寫回 GitHub 連結），再跑 `discuss.py docs/lXX.html --sync-body`（issue 內文改成「讀文章前先看這 N 題」，連結指到文章的章）。換題前先確認 issue 沒有成員的留言：`gh api repos/chihmingyang/modern-ai-systems/issues/<n>/comments --jq length`。
 
 ## 定位
 

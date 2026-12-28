@@ -2,7 +2,7 @@
 
 更新紀錄在 `guide/CHANGELOG.md`。
 
-頁面：https://chihmingyang.github.io/cs2680/dag.html （2026-11-08 起；首頁「課程地圖」有連結，2026-11-09）。**頁面是英文的**（James 2026-11-08 要求；中文的主題名像「放大與人」他讀不出語意），所以 `dag.json` 的 `name`、`short`、`why`、主題名、難度名都用英文；出處章名照頁面的中文顯示，因為連過去的是中文頁。
+頁面：https://chihmingyang.github.io/modern-ai-systems/dag.html （2026-11-08 起；首頁「課程地圖」有連結，2026-11-09）。**頁面是英文的**（James 2026-11-08 要求；中文的主題名像「放大與人」他讀不出語意），所以 `dag.json` 的 `name`、`short`、`why`、主題名、難度名都用英文；出處章名照頁面的中文顯示，因為連過去的是中文頁。
 資料：`docs/dag.json`。頁面由 `python3 -I tools/dag.py` 產生，改資料就重跑；`--check` 只檢查，`verify.sh` 會跑。
 
 ## 為什麼要有這張圖

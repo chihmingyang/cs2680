@@ -16,7 +16,7 @@ import sys
 
 OWNER = "chihmingyang"
 BOT = "github-actions[bot]"
-REPO = os.environ.get("GITHUB_REPOSITORY", "chihmingyang/cs2680")
+REPO = os.environ.get("GITHUB_REPOSITORY", "chihmingyang/modern-ai-systems")
 
 
 def api(path):

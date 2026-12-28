@@ -43,7 +43,7 @@ push 之後才回覆，連結才看得到新文字（Pages 約 1–2 分鐘）�
 cat > notes/reply-110.md <<'MD'
 「fork」在這裡是複製一份對話給 subagent：它拿到主對話到目前為止的全部內容，從那裡接著跑。
 
-文件改了：[第 2 章〈Subagent〉](https://chihmingyang.github.io/cs2680/l03.html#i2-4) 第一次出現 fork 的地方補了這句定義和一個例子。
+文件改了：[第 2 章〈Subagent〉](https://chihmingyang.github.io/modern-ai-systems/l03.html#i2-4) 第一次出現 fork 的地方補了這句定義和一個例子。
 MD
 python3 -I tools/comments.py reply 110 notes/reply-110.md
 ```

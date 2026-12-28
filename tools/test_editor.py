@@ -80,7 +80,7 @@ class FakeGitHub:
             route.fulfill(status=status, headers=headers, content_type="application/json", body=json.dumps(data))
         if method == "OPTIONS":
             return route.fulfill(status=204, headers=headers)
-        path = url.split("/repos/chihmingyang/cs2680", 1)[-1].split("?")[0]
+        path = url.split("/repos/chihmingyang/modern-ai-systems", 1)[-1].split("?")[0]
         if path.startswith("/contents/"):
             if method == "GET":
                 return reply({"sha": "abc", "content": base64.b64encode(self.source.encode()).decode()})

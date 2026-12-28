@@ -2,7 +2,7 @@
 
 動手前先讀 `guide/README.md` 和 `guide/WORKFLOW.md`。
 
-- 這個 repo（`main`）是唯一來源。站台在 `docs/`，push 後 GitHub Pages 自動更新：https://chihmingyang.github.io/cs2680/
+- 這個 repo（`main`）是唯一來源。站台在 `docs/`，push 後 GitHub Pages 自動更新：https://chihmingyang.github.io/modern-ai-systems/
 - 頁面沒有「問題討論」段，也不開 GitHub 討論串（2026-11-09 James 決定拿掉，舊串已關閉，`discuss.py`、`check_discuss.py` 已刪）。題目改放在每一節後面的小測，規則在 `guide/QUIZ.md`。
 - 主要在 James 的 Mac 上用本機 Claude Code 做（2026-12-23 起），開工照 `guide/WORKFLOW.md` A1：改完、檢查過就直接 push 到 `main`。GitHub 用 `gh api` 的 REST endpoint；不要自己改 repo 設定。
 - 舊的 claude.ai artifact 已停用，不要再發布到它。

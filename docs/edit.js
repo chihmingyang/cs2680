@@ -10,7 +10,7 @@
    Comments: a comment is an issue with the label "comment", shown on the page like a
    Confluence inline comment. The next Claude session answers it (see the comments section). */
 (function () {
-  var REPO = 'chihmingyang/cs2680';
+  var REPO = 'chihmingyang/modern-ai-systems';
   var OWNER = 'chihmingyang';
   var API = 'https://api.github.com/repos/' + REPO;
   var BRANCH = 'main';
@@ -1561,7 +1561,7 @@
     panelBody.textContent = '';
     if (reason) panelBody.appendChild(h('p', 'ed-note is-warn', reason));
     panelBody.appendChild(h('h3', 'ed-h', 'GitHub token'));
-    panelBody.appendChild(h('p', 'ed-note', '存檔和留言都用這個 token 呼叫 GitHub，只有能寫入 cs2680 repo 的帳號（站台維護者）做得到。Token 只存在這個瀏覽器。'));
+    panelBody.appendChild(h('p', 'ed-note', '存檔和留言都用這個 token 呼叫 GitHub，只有能寫入 modern-ai-systems repo 的帳號（站台維護者）做得到。Token 只存在這個瀏覽器。'));
     var ol = h('ol', 'ed-steps');
     var li1 = h('li');
     var a = h('a', '', '開 GitHub 的建立頁');
@@ -1571,7 +1571,7 @@
     li1.appendChild(a);
     li1.appendChild(document.createTextNode('。名稱與權限已帶好（Contents、Issues 都是 write）。'));
     ol.appendChild(li1);
-    ol.appendChild(h('li', '', 'Repository access 選 Only select repositories，再選 cs2680。'));
+    ol.appendChild(h('li', '', 'Repository access 選 Only select repositories，再選 modern-ai-systems。'));
     ol.appendChild(h('li', '', '按 Generate token，把 token 貼到下面。'));
     panelBody.appendChild(ol);
     var input = h('input', 'ed-input');
@@ -1612,7 +1612,7 @@
       store(TOKEN_KEY, value);
       msg.textContent = '驗證中…';
       gh('').then(function (repo) {
-        if (!repo.permissions || !repo.permissions.push) throw new Error('這個 token 不能寫入 cs2680');
+        if (!repo.permissions || !repo.permissions.push) throw new Error('這個 token 不能寫入 modern-ai-systems');
         msg.textContent = '可以用了。';
         showList();
       }).catch(function (err) {
@@ -1868,7 +1868,7 @@
       msg.textContent = '送出中…';
       var anchor = quote && quote.anchor ? quote.anchor : '';
       var body = '<!-- cs2680:comment file=' + filePath + ' anchor=' + anchor + ' -->\n';
-      body += '頁面：https://' + OWNER + '.github.io/cs2680/' + fileName + (anchor ? '#' + anchor : '') + '\n\n';
+      body += '頁面：https://' + OWNER + '.github.io/modern-ai-systems/' + fileName + (anchor ? '#' + anchor : '') + '\n\n';
       if (quote && quote.text) body += quote.text.split('\n').map(function (l) { return '> ' + l; }).join('\n') + '\n\n';
       body += text;
       var title = '[' + pageTag + '] ' + text.replace(/\s+/g, ' ').slice(0, 50);

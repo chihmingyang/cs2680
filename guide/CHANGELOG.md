@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-28（**網址改成 modern-ai-systems**，James：「現在的網址有辦法改嗎？ 例如 改成更 modern ai system related」「現在改名」）：GitHub repo 從 `cs2680` 改名成 `modern-ai-systems`，站台變成 https://chihmingyang.github.io/modern-ai-systems/ 。網域沒變，所以讀者瀏覽器裡的紀錄都在，`cs2680.` 開頭的 localStorage key 也不改（改了紀錄就讀不到）；本機資料夾照舊叫 `cs2680`。GitHub 會轉 git 與 Issues 的舊網址，不轉 Pages 的，舊連結 `/cs2680/…` 由另一個公開 repo `chihmingyang/chihmingyang.github.io` 轉到新網址的同一頁。**不要再開一個叫 `cs2680` 的 repo**，開了這兩種轉址都會斷。
 - 2026-12-28（**點擊之後找得到原位，和幾處手感**，James：「請你分析這個網站所有點擊的轉場動畫」「兩批一起改」「兩批都上線」；換堂淡入淡出他說不做）：原則是會讓人迷路的跳轉直接到，只有短距離才留動畫。`styles.css` 不再寫 `scroll-behavior: smooth`，頁內跳轉由 `app.js` 看距離決定，超過兩個螢幕就直接到、標題亮一下。名詞註的返回鍵回到原本那個詞，註裡有「回到剛才讀的地方」；換堂後側欄留在剛才點的位置；小測「錯在哪」寫在全部選項的下面，選項不會被推開；觀念 DAG 的說明固定在畫面下緣（`dag.py`）。平台：交卷直接看到分數，星亮了才寫「點亮了」，「下一顆」淡出，說明欄滑上來，按「繼續」之前先載好課文。
 - 2026-12-28（**只有管理者看得到的彙總頁**，James：「直接做頁面 做只有你能看的彙總頁，一樣不列個人對錯」「現在上線」）：新增 `docs/platform/admin.html`，用來找哪一題最多人錯、讀者停在哪一堂。GitHub Pages 的檔案誰都打得開，所以擋在資料庫：不是管理者的帳號呼叫 `admin_stats` 會報錯，管理者拿到的也只有加總，不到 5 個人做過的題不回傳對錯。隱私權說明加上「加總之後拿來改進內容」與管理者看得到什麼，並補上漏寫的「有些堂會記第一次選了哪個選項」。只放這一頁用到的六個檔，`learning-platform` 裡其他還沒上線的改動沒有帶上來。
 - 2026-12-28（**同一堂的題都算進點亮**，James：「同一堂的算進去　64 題算進點亮，14 顆星門檻變高；別堂 259 題只顯示」）：接下面〈由 git hook 強制〉那一則。同一堂別章考同一個觀念的 64 題，原本和別堂的題一起只顯示，現在算進點亮（`course-data.json` 的 `sections`），變最多的是 Harness boundaries（18 → 37 題）和 Human review is the bottleneck（6 → 17 題）。已經亮的星可能因此暗掉，再答對幾題就亮回來。算法在 `skill_tree.py` 和 learning-platform 的 `build-index.js`；頁面程式沒動。
