@@ -1071,7 +1071,7 @@ histogram_quantile(0.99,
               <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b>不預留就等於超收（overcommit）。Engine 照每個 request 現在的長度收人，但它們都還在變長，記憶體用完時要有人讓出來。vLLM 預設暫停最晚到的那個 request，和排隊用 FCFS（<a href="#i4-5">第 4 章</a>）是同一個理由：先到的優先，不會被後來的擠掉，所以每個 request 遲早做得完，被暫停的這個也是（<a href="https://arxiv.org/abs/2309.06180" target="_blank" rel="noopener">PagedAttention 論文</a>）。被暫停的 request，block 只能整份留著或整份收回，因為 attention 每一步都要讀一個 request 全部的 KV：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 330" role="img" aria-label="標題：記憶體用完時，最晚到的 request 讓出全部的 block。上半是同一塊 GPU 記憶體在三個時間點的樣子，畫成 12 個 block。收進來時：A 有 3 個、B 有 3 個、最晚到的 C 有 2 個，還空 4 個。都變長之後：A、B、C 各 4 個，全滿。暫停 C 之後：C 的 4 個 block 全部收回（深紅字標出），A 和 B 各長到 5 個，空 2 個。下半是等有空位、C 回來時還原 KV cache 的兩條路。Swap：暫停時把 block 搬到 CPU 那一側的記憶體，回來時搬回 GPU。Recompute，vLLM 的預設：暫停時直接丟掉，回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill。">
+                <svg viewBox="0 0 720 330" role="img" aria-label="標題：記憶體用完時，最晚到的 request 讓出全部的 block。上半是同一塊 GPU 記憶體在三個時間點的樣子，畫成 12 個 block。收進來時：A 有 3 個、B 有 3 個、最晚到的 C 有 2 個，還有 4 個沒有人用。都變長之後：A、B、C 各 4 個，全滿。暫停 C 之後：C 的 4 個 block 全部收回（深紅字標出），A 和 B 各長到 5 個，剩 2 個沒有人用。下半是等有空位、C 回來時還原 KV cache 的兩條路。Swap：暫停時把 block 搬到 CPU 那一側的記憶體，回來時搬回 GPU。Recompute，vLLM 的預設：暫停時只收回 block，不備份，還沒換裝別的 token 的 block 裡 KV 還在；回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill，KV 還在的部分不用重算。">
                   <defs><marker id="l12v-preempt-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-preempt-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">記憶體用完時，最晚到的 request 讓出全部的 block</text>
                   <text x="14" y="63" class="dg-l">收進來</text>
@@ -1146,7 +1146,7 @@ histogram_quantile(0.99,
                   <rect x="500" y="126" width="32" height="32" rx="4" class="dg-n-n"/>
                   <rect x="535" y="126" width="32" height="32" rx="4" class="dg-n-n"/>
                   <text x="580" y="147" class="dg-k">C 的 block 全部收回</text>
-                  <text x="150" y="180" class="dg-c">A、B 先到，C 最晚到；灰格是空的 block</text>
+                  <text x="150" y="180" class="dg-c">A、B 先到，C 最晚到；灰格是沒有人用的 block</text>
                   <text x="14" y="216" class="dg-cb">C 回來時，KV cache 怎麼還原</text>
                   <text x="265" y="216" text-anchor="middle" class="dg-c">暫停時</text>
                   <text x="588" y="216" text-anchor="middle" class="dg-c">回來時</text>
@@ -1160,15 +1160,16 @@ histogram_quantile(0.99,
                   <text x="14" y="293" class="dg-l">Recompute</text>
                   <text x="14" y="310" class="dg-c">vLLM 的預設</text>
                   <rect x="150" y="276" width="230" height="40" rx="4" class="dg-n-n"/>
-                  <text x="265" y="301.0" text-anchor="middle" class="dg-ls">直接丟掉</text>
+                  <text x="265" y="293" text-anchor="middle" class="dg-ls">收回 block，不備份</text>
+                  <text x="265" y="309" text-anchor="middle" class="dg-c">換裝別的 token 之前，KV 還在</text>
                   <rect x="470" y="276" width="236" height="40" rx="4" class="dg-n-b"/>
                   <text x="588" y="293" text-anchor="middle" class="dg-ls">prompt 加已產生的 token</text>
-                  <text x="588" y="309" text-anchor="middle" class="dg-c">重新 prefill 一次</text>
+                  <text x="588" y="309" text-anchor="middle" class="dg-c">重新 prefill，KV 還在的不用重算</text>
                 </svg>
               </div>
               <figcaption>示意圖，block 的數目是舉例。</figcaption>
             </figure>
-              <p>Recompute 做得到，靠的是第 1 章的推論：token 是 KV cache 的 checkpoint。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute。暫停的 request 回來時要重做一次 prefill，它的使用者會看到一次長的 stall（被收回的 block 裡，還沒換裝別的 token 的那幾塊，KV 還在、不用重算，見第 6 章）。<strong>偶爾發生沒有關係；常常發生，表示 engine 收的人超過記憶體放得下的量，所以要監看暫停的次數</strong>：vLLM 的指標是 <code>vllm:num_preemptions_total</code>，它常常增加，就把同時在跑的 request 上限 <code>--max-num-seqs</code> 調小（SGLang 的參數在〈查閱〉）。</p>
+              <p>Recompute 做得到，靠的是第 1 章的推論：token 是 KV cache 的 checkpoint。依 2026-12 查到的 <a href="https://docs.vllm.ai/en/v0.34.0/configuration/optimization/" target="_blank" rel="noopener">vLLM 文件</a>，預設用 recompute。暫停的 request 回來時要重做一次 prefill，它的使用者會看到一次長的 stall（收回只是還給 engine，不是馬上清掉：還沒換裝別的 token 的那幾塊，KV 還在，開著 prefix cache 就能接上、不用重算，見第 6 章）。<strong>偶爾發生沒有關係；常常發生，表示 engine 收的人超過記憶體放得下的量，所以要監看暫停的次數</strong>：vLLM 的指標是 <code>vllm:num_preemptions_total</code>，它常常增加，就把同時在跑的 request 上限 <code>--max-num-seqs</code> 調小（SGLang 的參數在〈查閱〉）。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -2548,7 +2549,7 @@ histogram_quantile(0.99,
     {
      "id": "k25.3",
      "type": "mechanism",
-     "t": "被暫停的 request 回來時有兩種方法還原 KV cache：swap 在暫停時把 block 搬到 CPU 那一側的記憶體、回來再搬回；recompute 直接丟掉，回來時把 prompt 加上已經產生的 token 重新 prefill。",
+     "t": "被暫停的 request 回來時有兩種方法還原 KV cache：swap 在暫停時把 block 搬到 CPU 那一側的記憶體、回來再搬回；recompute 只收回 block、不備份，回來時把 prompt 加上已經產生的 token 重新 prefill。",
      "at": [
       "#i5 圖3 內容",
       "#i5 ¶9"
@@ -2565,7 +2566,7 @@ histogram_quantile(0.99,
     {
      "id": "k25.5",
      "type": "limit",
-     "t": "Recompute 不一定要全部重算：被收回的 block 裡，還沒換裝別的 token 的那幾塊，KV 還在，不用重算。",
+     "t": "Recompute 不一定要全部重算：收回只是還給 engine，還沒換裝別的 token 的那幾塊 KV 還在，開著 prefix cache 就不用重算。",
      "at": [
       "#i5 ¶9"
      ]
@@ -4521,7 +4522,7 @@ histogram_quantile(0.99,
     }
    ],
    "key": [
-    "這種做法叫 recompute：丟掉 KV cache，回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill，使用者會看到一次長的停頓。開著 prefix cache 時，還沒換裝別的 token 的 block 不用重算。另一種做法是 swap：暫停時搬到 CPU 那一側的記憶體，回來再搬回。"
+    "這種做法叫 recompute：收回 KV cache 的 block、不備份，回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill，使用者會看到一次長的停頓。開著 prefix cache 時，還沒換裝別的 token 的 block 不用重算。另一種做法是 swap：暫停時搬到 CPU 那一側的記憶體，回來再搬回。"
    ],
    "covers": [
     "k25.3",

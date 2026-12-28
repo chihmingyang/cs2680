@@ -1081,7 +1081,7 @@
             </figure>
               <p id="i6-2"><b>FP8 KV cache：大小減半，throughput 提高。</b>KV cache 存的是 activations，做法和 4.5 一樣：每個 token 的 K、V 算出來之後，除以 scale、轉成 FP8（E4M3）再寫進 cache；decode 用的時候乘回 scale。換到兩樣：<strong>同樣的記憶體放得下兩倍的 token</strong>，可以多收幾個 request 或讓 context 更長，整台每秒產生的 token（throughput）也變多；decode 每一步要讀的 KV cache 也少一半（context 長的時候 decode 慢在讀 KV cache，見 GPU Basics〈<a href="l10.html#i3-4">Context 長度對 decode 的影響</a>〉）。FP8 是 float 的 grid，照第 2 章的理由，品質的風險低。</p>
               <p>在 vLLM（常用的開源 serving engine，也就是把 model 跑成線上服務的軟體）上是一個獨立的啟動參數（<code>--kv-cache-dtype fp8</code>），<strong>weights 換成 FP8 的版本，KV cache 也不會跟著變</strong>。Scale 要另外事先估。文件只寫了第一樣好處，沒有說單一個 request 的 decode 會變快，所以第二樣要自己量。開了之後照 5.3 用自己的任務驗收一次。</p>
-              <p class="h-minor"><b>低於 8 bit：又回到 outlier 的問題。</b><span class="anchor" id="i6-3"></span>Bit 數再往下降，格點變少，<strong>outlier 會把一般的值擠到只剩一兩個格點</strong>（第 2 章），就要像第 3 章的 group scale 那樣分組定 scale，K 和 V 各用各的分法（KIVI、KVQuant 這兩個方法，見最後的〈查閱〉）。vLLM 的 <a href="https://docs.vllm.ai/en/stable/configuration/engine_args/" target="_blank" rel="noopener"><code>--kv-cache-dtype</code></a> 和 llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noopener"><code>--cache-type-k</code></a> 已經有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。本文的判斷是：<strong>KV cache 佔滿記憶體時先開 FP8</strong>，還是不夠，再試更低的 bit 數，或減少 KV cache 本身的做法（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</p>
+              <p class="h-minor"><b>低於 8 bit：又回到 outlier 的問題。</b><span class="anchor" id="i6-3"></span>Bit 數再往下降，格點變少，<strong>outlier 會把一般的值擠到只剩一兩個格點</strong>（第 2 章），就要像第 3 章的 group scale 那樣分組定 scale，K 和 V 各用各的分法（KIVI、KVQuant 這兩個方法，見最後的〈查閱〉）。vLLM 的 <a href="https://docs.vllm.ai/en/stable/configuration/engine_args/" target="_blank" rel="noopener"><code>--kv-cache-dtype</code></a> 和 llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noopener"><code>--cache-type-k</code></a> 已經有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。本文的判斷是：<strong>KV cache 佔滿記憶體時先開 FP8</strong>；還是不夠，再把 weights 換成 W4A16（第 7 章的流程圖）；最後才把 KV cache 降到更低的 bit 數，或用減少 KV cache 本身的做法（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</p>
             </div>
           </div>
           <div class="idea" id="i7">
@@ -1163,46 +1163,48 @@
               <p id="i7-3"><b>量化版本的選擇流程：先看在哪裡跑，再看 8-bit 放不放得下。</b></p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 396" role="img" aria-label="決策流程，由上到下。第一個問題：model 在哪裡跑，這決定能用哪一類格式。左邊的分支是 llama.cpp 或 Ollama，用 CPU、Mac 或單張小 GPU：選 GGUF，從 Q4_K_M 開始，記憶體放得下就往 Q5_K_M、Q6_K 走。右邊的分支是 vLLM 這類 GPU server，接著問第二個問題：8-bit 的 weights 放得下，還有空間給 KV cache 嗎。放得下，先試 FP8，也就是 W8A8，幾乎不掉品質，不用拿資料調整 weights（第 3 章 GPTQ 那種 calibration），矩陣乘法也變快，這一格深紅色。放不下，選 W4A16，用 AWQ 或 GPTQ，bytes 再減半，矩陣乘法不變快。兩個答案下面都接一格：context 長、KV cache 佔滿記憶體時，KV cache 也開 FP8，這是另一個獨立的開關。最下面一條橫跨全圖：不管選哪一個，都用自己的任務驗收。">
+                <svg viewBox="0 0 720 396" role="img" aria-label="決策流程，由上到下。第一個問題：model 在哪裡跑，這決定能用哪一類格式。左邊的分支是 llama.cpp 或 Ollama，用 CPU、Mac 或單張小 GPU：選 GGUF，從 Q4_K_M 開始，記憶體放得下就往 Q5_K_M、Q6_K 走。右邊的分支是 vLLM 這類 GPU server，接著問第二個問題：FP8 的 weights 加上 KV cache 放得下嗎。放得下，先試 FP8，也就是 W8A8，幾乎不掉品質，不用拿資料調整 weights（第 3 章 GPTQ 那種 calibration），矩陣乘法也變快，這一格深紅色。放不下，先把 KV cache 也開成 FP8，這是獨立的開關，和 weights 用哪個版本無關；這樣放得下，weights 就還是用 FP8。還是放不下，才再把 weights 換成 W4A16，用 AWQ 或 GPTQ，bytes 再減半，矩陣乘法不變快。最下面一條橫跨全圖：不管選哪一個，都用自己的任務驗收（第 5 章），用自己的負載量速度（7.5）。">
                   <defs><marker id="l14v-choose-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l14v-choose-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <path d="M360,58 L360,74 L130,74 L130,96" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
+                  <path d="M360,58 L360,74 L115,74 L115,96" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
                   <path d="M360,74 L500,74 L500,96" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
-                  <path d="M130,148 L130,180" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
-                  <path d="M500,148 L500,168 L390,168 L390,190" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
+                  <path d="M115,148 L115,190" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
+                  <path d="M500,148 L500,168 L335,168 L335,190" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
                   <path d="M500,168 L610,168 L610,190" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
-                  <path d="M390,260 L390,276 L500,276 L500,292" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
-                  <path d="M610,260 L610,276 L500,276" class="dg-link"/>
+                  <path d="M510,225 L432,225" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
+                  <path d="M610,260 L610,292" class="dg-link" marker-end="url(#l14v-choose-ah)"/>
                   <rect x="250" y="14" width="220" height="44" rx="4" class="dg-n-n"/>
                   <text x="360" y="34" text-anchor="middle" class="dg-l">Model 在哪裡跑？</text>
                   <text x="360" y="51" text-anchor="middle" class="dg-c">決定能用哪一類格式</text>
-                  <rect x="20" y="96" width="220" height="52" rx="4" class="dg-n-b"/>
-                  <text x="130" y="119.0" text-anchor="middle" class="dg-l">llama.cpp、Ollama</text>
-                  <text x="130" y="136.0" text-anchor="middle" class="dg-c">CPU、Mac、單張小 GPU</text>
-                  <rect x="390" y="96" width="220" height="52" rx="4" class="dg-n-b"/>
-                  <text x="500" y="119.0" text-anchor="middle" class="dg-l">vLLM 這類 GPU server</text>
-                  <text x="500" y="136.0" text-anchor="middle" class="dg-c">8-bit 放得下、還有空間給 KV？</text>
-                  <rect x="20" y="180" width="220" height="62" rx="4" class="dg-n-a"/>
-                  <text x="130" y="208.0" text-anchor="middle" class="dg-l">GGUF：Q4_K_M 起</text>
-                  <text x="130" y="225.0" text-anchor="middle" class="dg-c">放得下就 Q5_K_M、Q6_K</text>
-                  <rect x="290" y="190" width="200" height="70" rx="4" class="dg-n-focus"/>
-                  <text x="390" y="213.0" text-anchor="middle" class="dg-l-on">FP8（W8A8）</text>
-                  <text x="390" y="231" text-anchor="middle" class="dg-c-on">幾乎不掉品質，matmul 也快</text>
-                  <text x="390" y="249" text-anchor="middle" class="dg-c-on">不用拿資料調整 weights</text>
-                  <rect x="510" y="190" width="200" height="70" rx="4" class="dg-n-a"/>
-                  <text x="610" y="213.0" text-anchor="middle" class="dg-l">W4A16（AWQ、GPTQ）</text>
-                  <text x="610" y="231" text-anchor="middle" class="dg-c">bytes 再減半，matmul 不變</text>
-                  <text x="398" y="184" class="dg-c">放得下：先試這個</text>
-                  <text x="618" y="184" class="dg-c">放不下才選</text>
-                  <rect x="360" y="292" width="280" height="50" rx="4" class="dg-n-d"/>
-                  <text x="500" y="314" text-anchor="middle" class="dg-l">Context 長：KV cache 也開 FP8</text>
-                  <text x="500" y="332" text-anchor="middle" class="dg-c">獨立的開關，和上面選哪個無關</text>
+                  <rect x="20" y="96" width="190" height="52" rx="4" class="dg-n-b"/>
+                  <text x="115" y="119" text-anchor="middle" class="dg-l">llama.cpp、Ollama</text>
+                  <text x="115" y="136" text-anchor="middle" class="dg-c">CPU、Mac、單張小 GPU</text>
+                  <rect x="380" y="96" width="240" height="52" rx="4" class="dg-n-b"/>
+                  <text x="500" y="119" text-anchor="middle" class="dg-l">vLLM 這類 GPU server</text>
+                  <text x="500" y="136" text-anchor="middle" class="dg-c">FP8 的 weights 加 KV cache 放得下？</text>
+                  <rect x="20" y="190" width="190" height="70" rx="4" class="dg-n-a"/>
+                  <text x="115" y="222" text-anchor="middle" class="dg-l">GGUF：Q4_K_M 起</text>
+                  <text x="115" y="239" text-anchor="middle" class="dg-c">放得下就 Q5_K_M、Q6_K</text>
+                  <rect x="240" y="190" width="190" height="70" rx="4" class="dg-n-focus"/>
+                  <text x="335" y="213" text-anchor="middle" class="dg-l-on">FP8（W8A8）</text>
+                  <text x="335" y="231" text-anchor="middle" class="dg-c-on">幾乎不掉品質，matmul 也快</text>
+                  <text x="335" y="249" text-anchor="middle" class="dg-c-on">不用拿資料調整 weights</text>
+                  <rect x="510" y="190" width="200" height="70" rx="4" class="dg-n-d"/>
+                  <text x="610" y="222" text-anchor="middle" class="dg-l">KV cache 也開 FP8</text>
+                  <text x="610" y="239" text-anchor="middle" class="dg-c">獨立的開關，和 weights 無關</text>
+                  <rect x="510" y="292" width="200" height="50" rx="4" class="dg-n-a"/>
+                  <text x="610" y="314" text-anchor="middle" class="dg-l">W4A16（AWQ、GPTQ）</text>
+                  <text x="610" y="332" text-anchor="middle" class="dg-c">bytes 再減半，matmul 不變快</text>
+                  <text x="343" y="184" class="dg-c">放得下：先試這個</text>
+                  <text x="618" y="184" class="dg-c">放不下</text>
+                  <text x="470" y="218" text-anchor="middle" class="dg-c">放得下</text>
+                  <text x="618" y="280" class="dg-c">還是放不下才選</text>
                   <rect x="20" y="354" width="3" height="24" class="dg-n-focus"/>
                   <text x="32" y="371" class="dg-cb">不管選哪一個：用自己的任務驗收（第 5 章），用自己的負載量速度（7.5）</text>
                 </svg>
               </div>
               <figcaption>這張圖是本文的整理，以 H200 為準；換別代的 GPU，先對 1.3 的表，看 FP8 的 matmul（矩陣乘法）有沒有硬體加速。</figcaption>
             </figure>
-              <p>套回「導讀」的例子：一張 H200、vLLM。FP8 的 weights 是 70 GB，剩下約一半的記憶體給 KV cache，品質幾乎不掉，矩陣乘法也變快，所以先選它。<strong>如果要在同一張卡上放兩個 model，或 context 很長，才往 W4A16 和 KV cache FP8 走</strong>。</p>
+              <p>套回「導讀」的例子：一張 H200、vLLM。FP8 的 weights 是 70 GB，剩下約一半的記憶體給 KV cache，品質幾乎不掉，矩陣乘法也變快，所以先選它。<strong>Context 很長、KV cache 放不下時，先把 KV cache 也開成 FP8；還是放不下，才再把 weights 換成 W4A16</strong>，因為 W4A16 的矩陣乘法不會變快。例如同一張卡上要放兩個這樣的 model，光是 FP8 的 weights 就快把記憶體佔滿了。</p>
               <p>W4A16 的版本，名字常帶 AWQ 或 GPTQ（3.3）。本文沒有能在選版本時把兩者分出高下的依據：下載頁上有哪一個就先試哪一個，再用自己的任務驗收（5.3）。</p>
               <p><strong>4 bit 的品質不夠、8 bit 又放不下時，還有一條路：看 model 的提供者有沒有放出 QAT 的版本</strong>（quantization-aware training，訓練時就帶著量化一起訓練，讓 model 自己適應低 bit），例如 Google 的 Gemma 有 <a href="https://blog.google/innovation-and-ai/technology/developers-tools/quantization-aware-training-gemma-4/" target="_blank" rel="noopener"><code>Q4_0</code> 的 QAT 版</a>。</p>
               <p id="i7-4"><b>Simulated quantization 與 bit accounting：論文的「4-bit 無損」沒有量速度，bit 數的算法也不一致。</b><strong>很多量化的論文用的是 simulated quantization：把 weights 量化之後馬上還原成 16 bit，再照一般的 16 bit model 跑</strong>。這樣量得到 accuracy，但記憶體和速度都和沒量化一樣，因為記憶體裡放的還是 16 bit。4.1 的 W4A16 放的才是 4 bit 的版本。讀到一個新方法時，先問兩件事：</p>
@@ -2455,7 +2457,7 @@
     {
      "id": "k27.8",
      "type": "condition",
-     "t": "KV cache 佔滿記憶體時先開 FP8；還是不夠，才試更低的 bit 數，或改用減少 KV cache 本身的做法。",
+     "t": "KV cache 佔滿記憶體時先開 FP8；還是不夠，再把 weights 換成 W4A16；最後才試更低的 bit 數，或改用減少 KV cache 本身的做法。",
      "at": [
       "#i6 ¶6"
      ]
@@ -2610,7 +2612,7 @@
     {
      "id": "k31.4",
      "type": "limit",
-     "t": "8-bit 放不下時選 W4A16，weights 的 bytes 再減半，但矩陣乘法不會變快。",
+     "t": "把 KV cache 也開成 FP8 還是放不下，才選 W4A16：weights 的 bytes 再減半，但矩陣乘法不會變快。",
      "at": [
       "#i7 圖2 內容"
      ]
@@ -2618,7 +2620,7 @@
     {
      "id": "k31.5",
      "type": "condition",
-     "t": "Context 長、KV cache 佔滿記憶體時，不管 weights 選 FP8 還是 W4A16，都可以再另外把 KV cache 開成 FP8。",
+     "t": "Context 長、KV cache 放不下時，先把 KV cache 開成 FP8，再考慮換 W4A16；它是獨立的開關，和 weights 用哪個版本無關。",
      "at": [
       "#i7 圖2 內容",
       "#i7 ¶6"
@@ -4268,7 +4270,7 @@
     }
    ],
    "key": [
-    "看記憶體大半給了誰。KV cache 減半，剩下的空間就放得下兩倍的 token：40 個 request 變成 80 個。KV cache 佔滿記憶體時先開 FP8，還不夠，再試更低的 bit 數，或減少 KV cache 本身。"
+    "看記憶體大半給了誰。KV cache 減半，剩下的空間就放得下兩倍的 token：40 個 request 變成 80 個。KV cache 佔滿記憶體時先開 FP8；還不夠，再把 weights 換成 4 bit，最後才試更低的 bit 數，或減少 KV cache 本身。"
    ],
    "covers": [
     "k27.1",
@@ -4547,7 +4549,7 @@
     }
    ],
    "key": [
-    "看 8 bit 的 weights 加上尖峰的 KV cache 放不放得下。放不下時，再看是誰佔的：這裡是 KV cache，它是獨立的開關，開成 FP8 剩約 48 GB。Weights 壓成 4 bit 也放得下，但矩陣乘法就不會變快了。"
+    "看 8 bit 的 weights 加上尖峰的 KV cache 放不放得下。放不下時，先把 KV cache 開成 FP8：它是獨立的開關，95 GB 剩約 48 GB，就放得下了。Weights 壓成 4 bit 也放得下，但矩陣乘法就不會變快了。"
    ],
    "covers": [
     "k31.3",
