@@ -1332,7 +1332,7 @@
               <p id="i6-1"><b>選擇的順序：一張放得下用 DP，一台放得下用 TP，一台放不下才跨機用 PP。</b>下圖只問兩個問題：放得進一張 GPU 嗎？放得進一台有 NVLink 的 server 嗎？每個答案選的，是那個範圍裡的線撐得住的切法，理由寫在圖上（<a href="https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/" target="_blank" rel="noopener">vLLM 文件</a>給的順序也一樣；沒有 NVLink 的機型，它建議機內也用 PP）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 326" role="img" aria-label="一張由上到下的決策流程圖。第一問：model 加上需要的 KV cache，放得進一張 GPU 嗎？是，往右：Data parallelism，不切，多的 GPU 拿去開 replica，GPU 之間不通訊，這一格是深紅色。否，往下到第二問：放得進一台有 NVLink 的 server 嗎？是，往右：機內用 Tensor parallelism，因為機內有 NVLink，GPU 有剩就多開 replica。否，往下：機內 Tensor parallelism 加跨機 Pipeline parallelism，因為跨機的網卡慢，跨機只送每個 token 的 16 KB。最下面兩行附註：model 是 MoE 時，MoE 層改用 Expert parallelism；prompt 很長、prefill 太慢時，prefill 加 Context parallelism。">
+                <svg viewBox="0 0 720 326" role="img" aria-label="一張由上到下的決策流程圖。第一問：model 加 KV cache 放得進一張 GPU 嗎？一張當一個 replica，KV cache 算它分到的 request。是，往右：Data parallelism，不切，多的 GPU 拿去開 replica，GPU 之間不通訊，這一格是深紅色。否，往下到第二問：放得進一台有 NVLink 的 server 嗎？一台當一個 replica，KV cache 一樣算它分到的 request。是，往右：機內用 Tensor parallelism，因為機內有 NVLink，GPU 有剩就多開 replica。否，往下：機內 Tensor parallelism 加跨機 Pipeline parallelism，因為跨機的網卡慢，跨機只送每個 token 的 16 KB。最下面兩行附註：model 是 MoE 時，MoE 層改用 Expert parallelism；prompt 很長、prefill 太慢時，prefill 加 Context parallelism。">
                   <defs><marker id="l12bv-choose-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-choose-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M350,45 L408,45" class="dg-link" marker-end="url(#l12bv-choose-ah)"/>
                   <path d="M185,70 L185,108" class="dg-link" marker-end="url(#l12bv-choose-ah)"/>
@@ -1343,12 +1343,14 @@
                   <text x="378" y="127" text-anchor="middle" class="dg-cb">是</text>
                   <text x="197" y="188" class="dg-cb">否</text>
                   <rect x="20" y="20" width="330" height="50" rx="4" class="dg-n-n"/>
-                  <text x="185" y="50.0" text-anchor="middle" class="dg-l">Model 加 KV cache 放得進一張 GPU？</text>
+                  <text x="185" y="42.0" text-anchor="middle" class="dg-l">Model 加 KV cache 放得進一張 GPU？</text>
+                  <text x="185" y="59.0" text-anchor="middle" class="dg-c">一張當一個 replica，KV cache 算它分到的</text>
                   <rect x="410" y="20" width="296" height="50" rx="4" class="dg-n-focus"/>
                   <text x="558" y="42.0" text-anchor="middle" class="dg-l-on">Data parallelism</text>
                   <text x="558" y="59.0" text-anchor="middle" class="dg-c-on">不切；多的 GPU 拿去開 replica，不通訊</text>
                   <rect x="20" y="110" width="330" height="50" rx="4" class="dg-n-n"/>
-                  <text x="185" y="140.0" text-anchor="middle" class="dg-l">放得進一台有 NVLink 的 server？</text>
+                  <text x="185" y="132.0" text-anchor="middle" class="dg-l">放得進一台有 NVLink 的 server？</text>
+                  <text x="185" y="149.0" text-anchor="middle" class="dg-c">一台當一個 replica，KV cache 算它分到的</text>
                   <rect x="410" y="104" width="296" height="68" rx="4" class="dg-n-a"/>
                   <text x="558" y="126" text-anchor="middle" class="dg-l">機內 Tensor parallelism</text>
                   <text x="558" y="144" text-anchor="middle" class="dg-c">因為機內有 NVLink</text>
@@ -1363,7 +1365,7 @@
               </div>
               <figcaption>本文的整理：放得進一張就不切（深紅）；放不下，才選那個範圍裡的線撐得住的切法。</figcaption>
             </figure>
-              <p><strong>「放得下」要把 KV cache 算進去</strong>：weights 一份，加上要同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小（算法在 Inference Basics〈<a href="l09.html#i4-3">KV cache 決定 token 預算</a>〉）。</p>
+              <p><strong>「放得下」要把 KV cache 算進去</strong>，算的是一個 replica 的量：weights 一份，加上分到這個 replica、要同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小（算法在 Inference Basics〈<a href="l09.html#i4-3">KV cache 決定 token 預算</a>〉）。第一問把一張 GPU 當成一個 replica，第二問把一台 server 當成一個 replica，全部的 request 由這些 replica 平均分：4 張 GPU 就是 4 個 replica，一張放得下四分之一的 request 就夠；只有一台 server 時，這一台要放得下全部。</p>
               <p id="i6-2"><b>TP4 與 DP2 × TP2 的取捨：4 張 H200 跑 70B。</b>這個 model 一張放不下、一台放得下，所以機內用 TP。配法有兩種：全部合跑一份（記成 TP4），或兩張一組、跑兩個 replica（記成 DP2 × TP2）。差在 weights 放幾份：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>配置</th><th>Weights 放幾份</th><th>剩給 KV cache 的空間</th><th>一次 all-reduce<br>要同步幾張 GPU</th></tr></thead>
@@ -2726,7 +2728,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     {
      "id": "k78.1",
      "type": "claim",
-     "t": "Model 加上需要的 KV cache 放得進一張 GPU 時就不切，用 data parallelism，多的 GPU 拿去開 replica。",
+     "t": "Model 加上一個 replica 分到的 request 的 KV cache，放得進一張 GPU 時就不切，用 data parallelism，多的 GPU 拿去開 replica。",
      "at": [
       "#i6 ¶2",
       "#i6 圖1 說明",
@@ -2764,7 +2766,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     {
      "id": "k78.5",
      "type": "condition",
-     "t": "判斷「放得下」要把 KV cache 算進去：weights 一份，加上同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小。",
+     "t": "判斷「放得下」要把 KV cache 算進去，而且只算一個 replica 的量：weights 一份，加上這個 replica 同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小。",
      "at": [
       "#i6 ¶3",
       "#i6 圖1 內容"
@@ -4430,7 +4432,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     }
    ],
    "key": [
-    "「放得下」要把 KV cache 算進去：weights 一份，加上同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小。一張放不下、一台放得下，機內又有 NVLink，就在機內用 tensor parallelism；還有剩的 GPU，再多開 replica。"
+    "「放得下」要把 KV cache 算進去，算的是一個 replica 的量：weights 一份，加上這個 replica 同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小。一張放不下、一台放得下，機內又有 NVLink，就在機內用 tensor parallelism；還有剩的 GPU，再多開 replica。"
    ],
    "covers": [
     "k78.2",

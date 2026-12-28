@@ -1068,7 +1068,7 @@ histogram_quantile(0.99,
                   <p>不同 request 之間共用 system prompt 是另一種情況：只共用填滿的 block（第 6 章，vLLM 只替填滿的 block 算 hash），填滿的 block 不會再被寫入，所以用不到 copy-on-write；現在的 vLLM 把上面的 n 個回答也拆成 n 個 request，走的是這一種。</p>
                 </div>
               </details>
-              <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b>不預留就等於超收（overcommit）。Engine 照每個 request 現在的長度收人，但它們都還在變長，記憶體用完時要有人讓出來。vLLM 的做法是暫停最晚到的那個 request。它的 block 只能整份留著或整份收回，因為 attention 每一步都要讀一個 request 全部的 KV：</p>
+              <p id="i5-4"><b>Preemption：KV cache 的記憶體用完時，暫停最晚到的 request。</b>不預留就等於超收（overcommit）。Engine 照每個 request 現在的長度收人，但它們都還在變長，記憶體用完時要有人讓出來。vLLM 預設暫停最晚到的那個 request，和排隊用 FCFS（<a href="#i4-5">第 4 章</a>）是同一個理由：先到的優先，不會被後來的擠掉，所以每個 request 遲早做得完，被暫停的這個也是（<a href="https://arxiv.org/abs/2309.06180" target="_blank" rel="noopener">PagedAttention 論文</a>）。被暫停的 request，block 只能整份留著或整份收回，因為 attention 每一步都要讀一個 request 全部的 KV：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 330" role="img" aria-label="標題：記憶體用完時，最晚到的 request 讓出全部的 block。上半是同一塊 GPU 記憶體在三個時間點的樣子，畫成 12 個 block。收進來時：A 有 3 個、B 有 3 個、最晚到的 C 有 2 個，還空 4 個。都變長之後：A、B、C 各 4 個，全滿。暫停 C 之後：C 的 4 個 block 全部收回（深紅字標出），A 和 B 各長到 5 個，空 2 個。下半是等有空位、C 回來時還原 KV cache 的兩條路。Swap：暫停時把 block 搬到 CPU 那一側的記憶體，回來時搬回 GPU。Recompute，vLLM 的預設：暫停時直接丟掉，回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill。">
@@ -2539,7 +2539,7 @@ histogram_quantile(0.99,
     {
      "id": "k25.2",
      "type": "mechanism",
-     "t": "記憶體用完時，vLLM 暫停最晚到的 request，而且把它的 block 整份收回、不能只收一部分，因為 attention 每一步都要讀一個 request 全部的 KV。",
+     "t": "記憶體用完時，vLLM 預設暫停最晚到的 request，因為先到的優先、不被後來的擠掉，每個 request 才遲早做得完；而且把它的 block 整份收回、不能只收一部分，因為 attention 每一步都要讀一個 request 全部的 KV。",
      "at": [
       "#i5 ¶8",
       "#i5 圖3 內容"
@@ -4494,7 +4494,7 @@ histogram_quantile(0.99,
     }
    ],
    "key": [
-    "Attention 每一步都要讀一個 request 全部的 KV cache，少一塊就算不下去，留下的那一半只是白佔記憶體。所以暫停時整份收回；vLLM 選的是最晚到的那個 request。"
+    "Attention 每一步都要讀一個 request 全部的 KV cache，少一塊就算不下去，留下的那一半只是白佔記憶體。所以暫停時整份收回。vLLM 預設選最晚到的那個 request：先到的優先，不會被後來的擠掉。"
    ],
    "covers": [
     "k25.2"
