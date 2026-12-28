@@ -32,6 +32,8 @@ const shuffle = (list) => {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
+// 題目的圖：app.js 的 ksqFig 畫，和課文頁的小測同一支
+const fig = (f, mini) => (f && window.ksqFig?.(f, mini)) || null;
 const plain = (t) => t.split('：')[0];
 
 const params = new URLSearchParams(location.search);
@@ -68,11 +70,11 @@ function take() {
   };
   const items = questions.map((q, i) => {
     const opts = shuffle(q.choices).map((c) => {
-      const input = el('input', { type: 'radio', name: q.id });
+      const input = el('input', { type: 'radio', name: q.id, aria: c.fig ? { label: c.t } : {} });
       input.addEventListener('change', () => { picks.set(q.id, c); count(); });
-      return el('label', { className: 'ex-opt' }, input, put(el('span'), c.t));
+      return el('label', { className: 'ex-opt' }, input, fig(c.fig, true) ?? put(el('span'), c.t));
     });
-    return el('li', { className: 'ex-q' }, el('fieldset', {}, el('legend', {}, el('span', { className: 'ex-no', textContent: `${i + 1}` }), put(el('span'), q.q)), ...opts));
+    return el('li', { className: 'ex-q' }, el('fieldset', {}, el('legend', {}, el('span', { className: 'ex-no', textContent: `${i + 1}` }), put(el('span'), q.q)), fig(q.fig), q.choices.every((c) => c.fig) ? el('div', { className: 'ex-pics' }, ...opts) : opts));
   });
   const form = el('form', { className: 'ex-form' }, el('ol', { className: 'ex-list' }, ...items), el('p', { className: 'ex-act' }, send, left));
   form.addEventListener('submit', (e) => {
@@ -122,16 +124,16 @@ function result(picks) {
   const items = questions.map((q, i) => {
     const ok = right(q), mine = picks?.get(q.id);
     const li = el('li', { className: `ex-q ${ok ? 'is-ok' : 'is-miss'}` },
-      el('p', { className: 'ex-mark', textContent: `第 ${i + 1} 題　${ok ? '答對' : '答錯'}` }), put(el('p', { className: 'ex-stem' }), q.q));
+      el('p', { className: 'ex-mark', textContent: `第 ${i + 1} 題　${ok ? '答對' : '答錯'}` }), put(el('p', { className: 'ex-stem' }), q.q), fig(q.fig));
     if (s.pass) {
       const good = q.choices.find((c) => c.ok);
-      if (mine && !mine.ok) li.append(put(el('p', { className: 'ex-pick is-wrong' }), `你選的：${mine.t}`), mine.why ? put(el('p', { className: 'ex-why' }), mine.why) : null);
-      li.append(put(el('p', { className: 'ex-pick is-right' }), `答案：${good.t}`), el('ul', { className: 'ex-key' }, ...q.key.map((t) => put(el('li'), t))));
+      if (mine && !mine.ok) li.append(put(el('p', { className: 'ex-pick is-wrong' }), `你選的：${mine.t}`), fig(mine.fig, true) ?? '', mine.why ? put(el('p', { className: 'ex-why' }), mine.why) : '');
+      li.append(put(el('p', { className: 'ex-pick is-right' }), `答案：${good.t}`), fig(good.fig, true) ?? '', el('ul', { className: 'ex-key' }, ...q.key.map((t) => put(el('li'), t))));
     } else if (mine) li.append(put(el('p', { className: `ex-pick ${ok ? 'is-right' : 'is-wrong'}` }), `你選的：${mine.t}`));
     li.append(el('p', { className: 'ex-uses' }, '用到：', ...q.ks.flatMap((id, i) => [i ? '、' : '', el('a', { href: lessonUrl(sec(id)?.from), textContent: plain(sec(id)?.title ?? id) })])));
     return li;
   });
-  body.replaceChildren(top, el('ol', { className: 'ex-list' }, ...items), s.pass ? el('p', { className: 'ex-act' }, again, el('span', { className: 'ex-left', textContent: '再考會蓋掉這次的結果。' })) : null);
+  body.replaceChildren(top, el('ol', { className: 'ex-list' }, ...items), s.pass ? el('p', { className: 'ex-act' }, again, el('span', { className: 'ex-left', textContent: '再考會蓋掉這次的結果。' })) : '');
 }
 
 try {

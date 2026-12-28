@@ -89,6 +89,16 @@ python3 -I tools/quiz.py check docs/lXX.html
 
 `check` 的 FAIL 要清到零：沒有題目的觀念要補題，`covers` 指錯節要改，重點節題數不夠要補。`warn 正確選項明顯最長` 列出的題要全部改掉，閉卷第一個抓到的就是這個。補題寫成一個小 JSON（`{"unit": [...]}`），用 `merge` 併進去。題號已經存在的題會被換掉。
 
+### 3a-2. 圖表題：線索看得出來的，放到圖上（2026-12-28）
+
+Unit 題併好之後，整堂的題看一遍，把「答案要從一張時間線、曲線、表或一段紀錄看出來」的題改成圖表題。約三分之一的題做得到；做不到的不硬做。規則在 `guide/QUIZ.md`〈圖表題〉。
+
+- 每 2–3 堂開一個 general-purpose subagent，prompt 是 `.claude/skills/build-quiz/fig-brief.md` 全文，加它負責哪幾堂、結果寫到哪裡。它只寫 `patch` 用的 JSON，不動 `docs/`。
+- 併進頁面用 `patch`，不用 `merge`（`merge` 會把沒寫到的欄位蓋掉）：`python3 -I tools/quiz.py patch docs/lXX.html notes/quiz/lXX/fig.json`。
+- 自己看一次：`~/.venvs/cs2680/bin/python3 -I tools/quiz_figs.py docs/lXX.html --brief`，一張六題、標出答案。
+- 審題多兩關，都用全新的 subagent：兩個人只看 `quiz_figs.py docs/lXX.html` 的截圖作答（不含答案）；一個人只拿到題幹和選項的字。前者選錯或沒把握、後者有把握而且答對，都要處理，做法在 QUIZ.md 同一節。
+- 有圖的題照樣過開卷、閉卷、可讀性、翻轉題四關：作答包印的是 `alt`。
+
 ### 3b. 整合題：主線自己寫
 
 Unit 題都併好了才寫。

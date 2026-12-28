@@ -8,6 +8,7 @@ app.js 讀它，在每一節後面放小測、在範圍最後一章後面放整�
   python3 -I tools/quiz.py init docs/l07.html               # 新題庫：從頁面的小節產生節的骨架，寫進頁面（已有題庫就不動）
   python3 -I tools/quiz.py spec docs/l07.html [i1 i2 …] > spec.md   # 給列觀念的 agent：讀者文字依節分組，不含 tldr 與題目
   python3 -I tools/quiz.py merge docs/l07.html part.json …  # 把 subagent 寫的 points／unit／integration 併進頁面的題庫
+  python3 -I tools/quiz.py patch docs/l06.html part.json …  # 改既有的題，只動寫到的欄位（加圖、改字）；選項順序不變
   python3 -I tools/quiz.py check docs/l06.html              # 題庫和頁面對得上嗎（verify.sh 會跑）
   python3 -I tools/quiz.py units docs/l06.html              # 每個單位屬於哪一節（除錯用）
   python3 -I tools/quiz.py exam docs/l06.html [k14b …] > exam.md   # 作答包：讀者文字＋題目，不含答案；列題號就只出那幾題
@@ -68,6 +69,52 @@ def shown(u):
     cs = list(u["choices"])
     random.Random(u["id"]).shuffle(cs)
     return cs
+
+
+FIG_NEED = {"lanes": ("rows", "to"), "bars": ("rows",), "strip": ("rows",), "line": ("x", "y", "series"), "dots": ("x", "rows"),
+            "cols": ("v",), "grid": ("rows",), "table": ("head", "rows"), "log": ("rows",), "graph": ("nodes",)}
+
+
+def fig_text(f):
+    """圖的文字版：螢幕報讀器和只讀得到文字的 agent 用。表和紀錄直接印內容，其他印 alt。"""
+    if f["type"] == "table":
+        return "表：" + "；".join("｜".join(str(c) for c in r) for r in [f["head"]] + f["rows"]) + (f'（{f["note"]}）' if f.get("note") else "")
+    if f["type"] == "log":
+        return "紀錄：" + " ⏎ ".join(f["rows"]) + (f'（{f["note"]}）' if f.get("note") else "")
+    return "圖：" + f.get("alt", "")
+
+
+def ask(u):
+    """題幹，加上圖的文字版（QUIZ.md〈圖表題〉）。給 agent 的每一種包都用這個，不然它看不到圖。"""
+    return u["q"] + (f'\n    〔{fig_text(u["fig"])}〕' if u.get("fig") else "")
+
+
+def check_fig(u):
+    """圖表題（2026-12-28 James：「思考放入圖表選擇題」）：格式對不對、文字版有沒有寫、圖有沒有把答案寫出來。"""
+    errs, cs = [], u.get("choices") or []
+    pics = [c for c in cs if c.get("fig")]
+    for f, who in [(u.get("fig"), "")] + [(c["fig"], f'選項「{c.get("t", "")[:12]}」') for c in pics]:
+        if not f:
+            continue
+        need = FIG_NEED.get(f.get("type"))
+        if need is None:
+            errs.append(f'{u["id"]}{who}：圖的 type（{f.get("type")}）不認得，只有 {"、".join(FIG_NEED)}')
+            continue
+        lost = [k for k in need if f.get(k) in (None, [], "")]
+        if lost:
+            errs.append(f'{u["id"]}{who}：{f["type"]} 圖缺 {"、".join(lost)}')
+        if not who and f["type"] not in ("table", "log") and len(f.get("alt", "")) < 20:
+            errs.append(f'{u["id"]}：圖要寫 alt（把看得到的事實講一遍，不寫結論）')
+        kinds = 3 if f["type"] in ("lanes", "line", "cols") else 4
+        if len(f.get("kinds") or f.get("series") or []) > kinds:
+            errs.append(f'{u["id"]}{who}：一張圖最多分 {kinds} 種，再多就分不出來')
+    if pics and len(pics) != len(cs):
+        errs.append(f'{u["id"]}：選圖題的每個選項都要有圖')
+    if pics and len({json.dumps(c["fig"], sort_keys=True) for c in pics}) != len(pics):
+        errs.append(f'{u["id"]}：有兩個選項的圖一樣')
+    if pics and u.get("fig"):
+        errs.append(f'{u["id"]}：圖放題幹或放選項，擇一')
+    return errs
 
 
 def key_letter(u):
@@ -143,8 +190,10 @@ def check_flips(q):
             continue
         if {c["t"] for c in a["choices"]} != {c["t"] for c in b["choices"]}:
             errs.append(f"翻轉題 {name}：兩題的選項要一字不差，只換題幹的條件")
-        if a["q"] == b["q"]:
-            errs.append(f"翻轉題 {name}：兩題的題幹一樣")
+        if a["q"] == b["q"] and a.get("fig") == b.get("fig"):
+            errs.append(f"翻轉題 {name}：兩題的題幹一樣（圖也一樣）")
+        if a["q"] != b["q"] and a.get("fig") != b.get("fig"):
+            errs.append(f"翻轉題 {name}：字和圖都換了；只換一個條件，換圖就不換字")
         if right_text(a) == right_text(b):
             same += 1
             if not b.get("same"):
@@ -281,7 +330,9 @@ def check(path):
         # 「文章哪裡寫過」，不是判斷；有經驗的讀者不讀文章也要看得懂題目在問什麼。
         # 2026-12-17：預設就擋。原本要題庫自己加 "unit_no_cite": true 才擋，沒加的題庫（L5–L8）就一直沒被檢查，
         # 債也看不到。現在反過來：還沒掃過的舊題庫標 "unit_legacy": "理由"，降成 warn，每次 verify 都印題數。
-        ucite = UNIT_CITE.search(u.get("q", ""))
+        errs += check_fig(u)
+        # 有圖的題，「圖上」「表上」指的是題目自己的圖
+        ucite = UNIT_CITE.search(re.sub("圖上|表上", "", u.get("q", "")) if u.get("fig") else u.get("q", ""))
         if ucite:
             if q.get("unit_legacy"):
                 legacy_cite.append(u["id"])
@@ -347,6 +398,7 @@ def check(path):
                 errs.append(f"{eid}：節 {k} 不存在")
             elif order[k]["from"].split("-")[0] != ch:
                 errs.append(f"{eid}：節 {k} 不在 #{ch} 這一章，章考試只用這一章的節")
+        errs += check_fig(e)
         cs = e.get("choices") or []
         if not 3 <= len(cs) <= 4 or sum(1 for c in cs if c.get("ok")) != 1:
             errs.append(f"{eid}：章考試是選擇題，3 或 4 個選項、剛好一個 ok")
@@ -354,7 +406,7 @@ def check(path):
             errs.append(f"{eid}：錯的選項都要寫 why")
         if not e.get("q") or not e.get("key"):
             errs.append(f"{eid}：缺題目或解說（key）")
-        mcite = UNIT_CITE.search(e.get("q", "")) or re.search(r"第\s*\d+\s*章", e.get("q", ""))
+        mcite = UNIT_CITE.search(re.sub("圖上|表上", "", e.get("q", "")) if e.get("fig") else e.get("q", "")) or re.search(r"第\s*\d+\s*章", e.get("q", ""))
         if mcite:
             errs.append(f"{eid}：章考試的題幹指了文章（「{mcite.group(0)}」），沒讀的人也要看得懂題目")
         sk = {num_skeleton(c.get("t", "")) for c in cs}
@@ -535,7 +587,7 @@ def exam(path, only=()):
         print(f"[{lc}] {tx}")
     print("\n## 題目\n")
     for x in items:
-        print(f"- {x['id']}：{'（選擇題）' if x.get('kind') == 'choice' else ''}{x['q']}")
+        print(f"- {x['id']}：{'（選擇題）' if x.get('kind') == 'choice' else ''}{ask(x)}")
         if x.get("kind") == "choice":
             for i, c in enumerate(shown(x) + [{"t": NOT_IN_TEXT}]):
                 print(f"    {LETTERS[i]}. {c['t']}")
@@ -581,7 +633,7 @@ def closed(path, only=()):
 只輸出一個 JSON 物件，不要其他文字：{"k1a": {"choice": "C", "sure": true, "why": "…"}, …}，每一題一個 key。
 """)
     for u in items:
-        print(f"- {u['id']}：{u['q']}")
+        print(f"- {u['id']}：{ask(u)}")
         for i, c in enumerate(shown(u)):
             print(f"    {LETTERS[i]}. {c['t']}")
     return 0
@@ -599,7 +651,7 @@ def readpack(path, only=()):
     for u in items:
         ks = u["ks"] if isinstance(u["ks"], str) else None
         head = f"〔{title.get(ks, '')}〕" if ks else "〔整合題〕"
-        print(f"- {u['id']} {head}：{u['q']}")
+        print(f"- {u['id']} {head}：{ask(u)}")
         for i, c in enumerate(shown(u) if u.get("choices") else []):
             print(f"    {LETTERS[i]}. {c['t']}")
     return 0
@@ -636,7 +688,7 @@ def flippack(path, only=()):
             print(f"[{lc}] {tx}")
     print("\n## 題目\n")
     for u in items:
-        print(f"- {u['id']}：{u['q']}")
+        print(f"- {u['id']}：{ask(u)}")
         for i, c in enumerate(shown(u)):
             print(f"    {LETTERS[i]}. {c['t']}")
     return 0
@@ -656,7 +708,7 @@ def flipshow(path, only=()):
             continue
         print(f"\n## {us[0]['ks']} {title[us[0]['ks']]}（{'／'.join(u['id'] for u in us)}）" + "".join(f"　答案不變：{u['same']}" for u in us if u.get("same")))
         for n, u in enumerate(us):
-            print(f"{'①②③④'[n]} {u['q']}")
+            print(f"{'①②③④'[n]} {ask(u)}")
         for c in us[0]["choices"]:
             twin = [next((x for x in u["choices"] if x["t"] == c["t"]), {}) for u in us]
             print(f"  [{''.join('①②③④'[n] if x.get('ok') else '　' for n, x in enumerate(twin))}] {c['t']}")
@@ -841,7 +893,15 @@ BLOCK = re.compile(r'<script type="application/json" id="quiz">(.*?)</script>', 
 
 
 def save(path, src, q):
-    body = json.dumps(q, ensure_ascii=False, indent=1)
+    # 圖的資料一張寫成一行，不然一條曲線就是上百行
+    figs = []
+
+    def pack(x):
+        if isinstance(x, dict):
+            return {k: (figs.append(v) or f"@@fig{len(figs) - 1}@@") if k == "fig" and isinstance(v, dict) else pack(v) for k, v in x.items()}
+        return [pack(v) for v in x] if isinstance(x, list) else x
+
+    body = re.sub(r'"@@fig(\d+)@@"', lambda m: json.dumps(figs[int(m.group(1))], ensure_ascii=False), json.dumps(pack(q), ensure_ascii=False, indent=1))
     Path(path).write_text(BLOCK.sub(lambda m: f'<script type="application/json" id="quiz">\n{body}\n</script>', src, count=1),
                           encoding="utf-8")
 
@@ -962,6 +1022,41 @@ def merge(path, parts):
     return 0
 
 
+def patch(path, parts):
+    """改既有的題，只動寫到的欄位（2026-12-28，加圖用）。每一份 {"id": {"q": …, "fig": {…}, "key": […], "covers": […],
+    "choices": [{"i": 0, "t": …, "why": …, "fig": {…}}, {"t": …, "why": …}]}}：i 是題庫裡原本的順序，沒寫 i 的加在最後。
+    選項的順序不變：讀者第一次選了第幾個，是照這個順序記的。欄位寫 null 就拿掉。別的欄位（flip、level、back…）留著。"""
+    src, q = load(path)
+    have = {u["id"]: u for u in q["unit"] + q.get("chapter_exam", [])}
+    n = 0
+    for part in parts:
+        d = json.loads(Path(part).read_text(encoding="utf-8"))
+        for qid, new in d.items():
+            if qid.startswith("_"):
+                continue
+            if qid not in have:
+                sys.exit(f"{part}：{qid} 不存在")
+            u = have[qid]
+            for k, v in new.items():
+                if k == "choices":
+                    for c in v:
+                        c = dict(c)
+                        i = c.pop("i", None)
+                        if i is None:
+                            if all(x["t"] != c["t"] for x in u["choices"]):
+                                u["choices"].append(c)
+                        else:
+                            u["choices"][i].update(c)
+                elif v is None:
+                    u.pop(k, None)
+                else:
+                    u[k] = v
+            n += 1
+    save(path, src, q)
+    print(f"改了 {path} 的 {n} 題")
+    return 0
+
+
 def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
@@ -972,6 +1067,8 @@ def main(argv):
         return init(path)
     if cmd == "merge" and len(argv) >= 4:
         return merge(path, argv[3:])
+    if cmd == "patch" and len(argv) >= 4:
+        return patch(path, argv[3:])
     src, q = load(path)
     if q is None:
         sys.exit(f"{path} 沒有題庫")

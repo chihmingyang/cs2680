@@ -128,6 +128,211 @@
     });
   })();
 
+  /* 題目裡的圖（2026-12-28 James：「思考放入圖表選擇題」「找出所有能加圖的題目做完」；格式與規則在 guide/QUIZ.md〈圖表題〉）。
+     題庫只存資料（u.fig、c.fig），這裡畫：課文頁的小測、連續模式、章考試都用這一支（三頁都載入 app.js）。
+     照手機的寬度畫（300 寬，選項裡的小圖 160），放大也不會糊。圖上只有事實：顏色分種類，不標重點，也不用滑過才看得到的數字。
+     mini 是選項裡的小圖。畫不出來就回傳 null，題目照樣能做。 */
+  window.ksqFig = (function () {
+    var NS = 'http://www.w3.org/2000/svg';
+    function s(tag, at, text) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in at) n.setAttribute(k, at[k]);
+      if (text !== undefined && text !== null) n.textContent = text;
+      return n;
+    }
+    function h(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined && text !== null) n.textContent = text;
+      return n;
+    }
+    function add(box) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) box.appendChild(arguments[i]); return box; }
+    function f1(v) { return Math.round(v * 100) / 100; }
+    // 字寬的估計：中文一個字一格，英文數字約 0.56 格
+    function tw(t, size) { var w = 0; String(t).replace(/[\s\S]/g, function (c) { w += c.charCodeAt(0) > 0x2e7f ? 1 : /[A-Zmw%]/.test(c) ? .7 : .56; }); return w * size; }
+    function names(rows) { var w = 0; rows.forEach(function (r) { w = Math.max(w, tw(r.n || '', 12)); }); return w; }
+    function svg(w, ht) { return s('svg', { viewBox: '0 0 ' + w + ' ' + Math.ceil(ht), 'aria-hidden': 'true', focusable: 'false' }); }
+    function txt(x, y, t, cls, anchor) { var a = { x: f1(x), y: f1(y) }; if (cls) a['class'] = cls; if (anchor) a['text-anchor'] = anchor; return s('text', a, t); }
+    function legend(items) {   // [[class, 名稱], …]
+      if (!items.length) return null;
+      var p = h('span', 'qf-legend');
+      items.forEach(function (it) { add(p, add(h('span'), h('i', it[0]), document.createTextNode(it[1]))); });
+      return p;
+    }
+    function kindLegend(kinds, pre) { return kinds && kinds.length ? legend(kinds.map(function (k, i) { return [pre + (i + 1), k]; })) : null; }
+
+    var draw = {
+      // 一列一個東西，橫軸是時間，有色的一段是在忙：rows [{n, on: [[起, 迄, 種類], …]}]
+      lanes: function (f, mini) {
+        var W = mini ? 160 : 300, fs = mini ? 14 : 12, nw = names(f.rows) * fs / 12, above = nw > (mini ? 50 : 104), L = above ? 2 : nw ? nw + (mini ? 6 : 10) : 1, R = 4, bh = mini ? 16 : 20, up = above ? fs + 3 : 0, step = bh + up + (mini ? 6 : above ? 7 : 10), top = f.marks ? 20 : 4;
+        var from = f.from || 0, v = svg(W, top + f.rows.length * step + fs + 6), x = function (t) { return L + (t - from) / (f.to - from) * (W - L - R); };
+        f.rows.forEach(function (r, i) {
+          var y = top + i * step + up;
+          add(v, r.n ? above ? txt(L, y - 4, r.n, 'qf-n') : txt(0, y + bh / 2 + fs * .36, r.n, 'qf-n') : null, s('path', { d: 'M' + f1(L) + ',' + (y + bh + .5) + 'H' + (W - R), 'class': 'qf-ax' }));
+          r.on.forEach(function (o) { v.appendChild(s('rect', { x: f1(x(o[0])), y: y, width: f1(Math.max(1.2, x(o[1]) - x(o[0]) - .9)), height: bh, 'class': 'qf-k' + (o[2] || 1) })); });
+        });
+        (f.marks || []).forEach(function (m) {
+          var mx = x(m[0]), half = tw(m[1], fs) / 2;
+          // 虛線只畫在長條那一段，不壓到上面的名字
+          add(v, s('path', { d: f.rows.map(function (r, i) { var y = top + i * step + up; return 'M' + f1(mx) + ',' + (y - 3) + 'V' + (y + bh + 3); }).join(''), 'class': 'qf-ref' }), txt(Math.max(L + half, Math.min(W - half, mx)), 11, m[1], '', 'middle'));
+        });
+        var y0 = top + f.rows.length * step + fs, tk = f.ticks || [[from, String(from)], [f.to, f.to + ' ' + (f.unit || '')]];
+        tk.forEach(function (t) { if (!t.length) t = [t, String(t)]; v.appendChild(txt(x(t[0]), y0, t[1], '', t[0] === from ? 'start' : t[0] === f.to ? 'end' : 'middle')); });
+        if (f.xlab) v.appendChild(txt((L + W - R) / 2, y0, f.xlab, '', 'middle'));
+        for (var kids = v.querySelectorAll('text'), i = 0; i < kids.length; i++) kids[i].style.fontSize = fs + 'px';
+        return [kindLegend(f.kinds, 'qf-k'), v];
+      },
+      // 疊起來的長條：rows [{n, v: [數字, …]}]，順序對到 kinds；limit [數字, 名稱] 畫一條虛線；nums: false 不寫數字
+      bars: function (f) {
+        var max = f.max || 0;
+        f.rows.forEach(function (r) { max = Math.max(max, r.v.reduce(function (a, b) { return a + b; }, 0)); });
+        if (f.limit) max = Math.max(max, f.limit[0] * 1.02);
+        var box = h('span', 'qf-bars');
+        f.rows.forEach(function (r) {
+          var bar = h('span', 'qf-bar'), top = add(h('span', 'qf-top'), h('b', '', r.n));
+          if (f.nums !== false) top.appendChild(h('span', '', (r.v.filter(function (a) { return a; }).join('＋') || '0') + ' ' + (f.unit || '')));
+          r.v.forEach(function (a, i) { if (!a) return; var g = h('i', 'qf-k' + (i + 1)); g.style.width = f1(a / max * 100) + '%'; bar.appendChild(g); });
+          if (f.limit) { var l = h('i', 'qf-limit'); l.style.left = f1(f.limit[0] / max * 100) + '%'; bar.appendChild(l); }
+          add(box, add(h('span', 'qf-row'), top, bar));
+        });
+        var items = (f.kinds || []).map(function (k, i) { return ['qf-k' + (i + 1), k]; });
+        if (f.limit) items.push(['qf-dash', f.limit[1]]);
+        return [legend(items), box];
+      },
+      // 排成一列的幾段（context 的順序、prompt 的組成）：rows [{n, s: [[字, 寬, 種類], …]}]
+      strip: function (f) {
+        var box = h('span', 'qf-bars'), max = 0;
+        f.rows.forEach(function (r) { max = Math.max(max, r.s.reduce(function (a, b) { return a + b[1]; }, 0)); });
+        f.rows.forEach(function (r) {
+          var bar = h('span', 'qf-strip'), sum = 0;
+          r.s.forEach(function (g) { sum += g[1]; var i = h('span', 'qf-p' + (g[2] || 0), g[0]); i.style.flexGrow = g[1]; bar.appendChild(i); });
+          bar.style.width = f1(sum / max * 100) + '%';
+          add(box, add(h('span', 'qf-row'), r.n ? add(h('span', 'qf-top'), h('b', '', r.n)) : null, bar));
+        });
+        return [kindLegend(f.kinds, 'qf-p'), box];
+      },
+      // 曲線：series [{n, p: [[x, y], …]}]；x、y 是刻度，數字或 [數字, 名稱]；ref [y, 名稱] 畫水平虛線；ylab 是縱軸的單位；dots 加點；p 只有一點就畫成一個點
+      line: function (f, mini) {
+        var W = mini ? 160 : 300, fs = mini ? 14 : 12, H = mini ? 126 : 178, pair = function (t) { return t.length ? t : [t, String(t)]; }, xs = f.x.map(pair), ys = f.y.map(pair), L = 6;
+        ys.forEach(function (t) { L = Math.max(L, tw(t[1], fs) + 7); });
+        var T = f.ylab ? fs + 12 : 8, B = f.xlab ? fs * 2 + 13 : fs + 10, R = 8, x0 = xs[0][0], x1 = xs[xs.length - 1][0], y0 = ys[0][0], y1 = ys[ys.length - 1][0], v = svg(W, H);
+        var x = function (a) { return L + (a - x0) / (x1 - x0) * (W - L - R); }, y = function (a) { return H - B - (a - y0) / (y1 - y0) * (H - B - T); };
+        ys.forEach(function (t) { add(v, s('path', { d: 'M' + f1(L) + ',' + f1(y(t[0])) + 'H' + (W - R), 'class': 'qf-ax' }), txt(L - 5, y(t[0]) + fs * .36, t[1], '', 'end')); });
+        xs.forEach(function (t, i) { v.appendChild(txt(x(t[0]), H - B + fs + 5, t[1], '', i === 0 ? 'start' : i === xs.length - 1 ? 'end' : 'middle')); });
+        if (f.ylab) v.appendChild(txt(0, fs, f.ylab));
+        if (f.xlab) v.appendChild(txt((L + W - R) / 2, H - 4, f.xlab, '', 'middle'));
+        if (f.ref) add(v, s('path', { d: 'M' + f1(L) + ',' + f1(y(f.ref[0])) + 'H' + (W - R), 'class': 'qf-ref' }), null);
+        f.series.forEach(function (se, i) {
+          v.appendChild(s('path', { d: se.p.map(function (p, j) { return (j ? 'L' : 'M') + f1(x(p[0])) + ',' + f1(y(p[1])); }).join(''), 'class': 'qf-l' + (i + 1) }));
+          if (f.dots || se.p.length === 1) se.p.forEach(function (p) { v.appendChild(s('circle', { cx: f1(x(p[0])), cy: f1(y(p[1])), r: 4, 'class': 'qf-k' + (i + 1) })); });
+        });
+        for (var kids = v.querySelectorAll('text'), i = 0; i < kids.length; i++) kids[i].style.fontSize = fs + 'px';
+        var items = f.series.length > 1 ? f.series.map(function (se, i) { return [(se.p.length === 1 ? 'qf-dot qf-k' : 'qf-ln qf-ln') + (i + 1), se.n]; }) : [];
+        if (f.ref && !mini) items.push(['qf-ln qf-lnr', f.ref[1]]);
+        return [legend(items), v];
+      },
+      // 一點加範圍（誤差、P50 到 P99）：rows [{n, v, lo, hi}]；x 是刻度
+      dots: function (f) {
+        var W = 300, xs = f.x.map(function (t) { return t.length ? t : [t, String(t)]; }), nw = names(f.rows), L = nw + 14, R = 12, step = 28, v = svg(W, f.rows.length * step + 22 + (f.xlab ? 16 : 0)), x0 = xs[0][0], x1 = xs[xs.length - 1][0];
+        var x = function (a) { return L + (a - x0) / (x1 - x0) * (W - L - R); }, y1 = f.rows.length * step + 2;
+        xs.forEach(function (t) { add(v, s('path', { d: 'M' + f1(x(t[0])) + ',2V' + y1, 'class': 'qf-ax' }), txt(x(t[0]), y1 + 14, t[1], '', 'middle')); });
+        if (f.xlab) v.appendChild(txt((L + W - R) / 2, y1 + 30, f.xlab, '', 'middle'));
+        f.rows.forEach(function (r, i) {
+          var y = i * step + step / 2 + 2;
+          v.appendChild(txt(0, y + 4.5, r.n, 'qf-n'));
+          if (r.lo !== undefined) v.appendChild(s('path', { d: 'M' + f1(x(r.lo)) + ',' + y + 'H' + f1(x(r.hi)) + 'M' + f1(x(r.lo)) + ',' + (y - 5) + 'v10M' + f1(x(r.hi)) + ',' + (y - 5) + 'v10', 'class': 'qf-l1' }));
+          if (r.v !== undefined) v.appendChild(s('circle', { cx: f1(x(r.v)), cy: y, r: 5, 'class': 'qf-k1' }));
+        });
+        return [null, v];
+      },
+      // 直條（分布）：v [數字, …]，x 每一條下面的字（可以留空）；xlab、ylab
+      cols: function (f, mini) {
+        var W = mini ? 160 : 300, fs = mini ? 14 : 12, T = f.ylab || f.nums ? fs + 8 : 4, ph = mini ? 78 : 110, H = T + ph + fs + 8 + (f.xlab ? fs + 5 : 0), v = svg(W, H), n = f.v.length, max = f.max || Math.max.apply(null, f.v), w = (W - 4) / n;
+        f.v.forEach(function (a, i) {
+          var bh = a / max * ph;
+          if (a) v.appendChild(s('rect', { x: f1(2 + i * w + Math.min(2, w * .1)), y: f1(T + ph - bh), width: f1(w - Math.min(4, w * .2)), height: f1(Math.max(bh, 1.5)), 'class': 'qf-k' + (f.k ? f.k[i] : 1) }));
+          if (f.nums) v.appendChild(txt(2 + (i + .5) * w, T + ph - bh - 4, a, '', 'middle'));
+          if (f.x && f.x[i]) v.appendChild(txt(i === 0 && tw(f.x[i], fs) > w ? 2 : i === n - 1 && tw(f.x[i], fs) > w ? W - 2 : 2 + (i + .5) * w, T + ph + fs + 3, f.x[i], '', i === 0 && tw(f.x[i], fs) > w ? 'start' : i === n - 1 && tw(f.x[i], fs) > w ? 'end' : 'middle'));
+        });
+        add(v, s('path', { d: 'M0,' + (T + ph + .5) + 'H' + W, 'class': 'qf-ax' }));
+        if (f.ylab) v.appendChild(txt(0, fs, f.ylab));
+        if (f.xlab) v.appendChild(txt(W / 2, H - 4, f.xlab, '', 'middle'));
+        for (var kids = v.querySelectorAll('text'), i = 0; i < kids.length; i++) kids[i].style.fontSize = fs + 'px';
+        return [kindLegend(f.kinds, 'qf-k'), v];
+      },
+      // 過與沒過的格子：rows [{n, c: '1101'}]，1 是過、0 是沒過、2 是第三種、空白不畫；labels [過的名稱, 沒過的名稱, 第三種]
+      grid: function (f) {
+        var W = 300, nw = names(f.rows), above = nw > 104, L = above ? 0 : nw ? nw + 10 : 0, n = 0, top = f.cols ? 18 : 2;
+        f.rows.forEach(function (r) { n = Math.max(n, r.c.length); });
+        var c = Math.min(26, (W - L) / n), gap = c > 12 ? 3 : 1, min = c - gap, step = Math.max(c, 14) + (above ? 20 : 4), v = svg(W, top + f.rows.length * step + (f.xlab ? 16 : 0));
+        (f.cols || []).forEach(function (t, i) { if (t) v.appendChild(txt(L + (i + .5) * c, 11, t, '', 'middle')); });
+        f.rows.forEach(function (r, i) {
+          var y = top + i * step + (above ? 16 : 0);
+          v.appendChild(txt(0, above ? y - 4 : y + Math.max(c, 14) / 2 + 3, r.n, 'qf-n'));
+          r.c.split('').forEach(function (k, j) {
+            if (k === ' ') return;
+            var x = L + j * c, w = c - gap, hh = Math.max(c, 14) - gap;
+            v.appendChild(s('rect', { x: f1(x + .5), y: f1(y + .5), width: f1(w - 1), height: f1(hh - 1), 'class': k === '1' ? 'qf-k1' : k === '2' ? 'qf-k2' : 'qf-no' }));
+            if (k === '0' && w > 9) v.appendChild(s('path', { d: 'M' + f1(x + w * .3) + ',' + f1(y + hh * .3) + 'L' + f1(x + w * .7) + ',' + f1(y + hh * .7) + 'M' + f1(x + w * .7) + ',' + f1(y + hh * .3) + 'L' + f1(x + w * .3) + ',' + f1(y + hh * .7), 'class': 'qf-x' }));
+          });
+        });
+        if (f.xlab) v.appendChild(txt(L, top + f.rows.length * step + 12, f.xlab));
+        var cl = ['qf-k1', 'qf-no', 'qf-k2'];
+        return [f.labels ? legend(f.labels.map(function (t, i) { return [cl[i] === 'qf-no' && min > 9 ? 'qf-no is-x' : cl[i], t]; })) : null, v];
+      },
+      // 表：head [字, …]，rows [[字, …], …]
+      table: function (f) {
+        var t = h('table', 'qf-table'), b = h('tbody'), r0 = h('tr');
+        // 數字的欄靠右，好比大小；整欄是字的靠左
+        var words = f.head.map(function (_, i) { return !f.rows.some(function (r) { return /^[^A-Za-z\u4e00-\u9fff]{0,3}\d/.test(r[i]); }) ? 'is-words' : ''; });
+        f.head.forEach(function (c, i) { r0.appendChild(h('th', words[i], c)).setAttribute('scope', 'col'); });
+        f.rows.forEach(function (r) { var tr = h('tr'); r.forEach(function (c, i) { tr.appendChild(h(i ? 'td' : 'th', words[i], c)); }); b.appendChild(tr); });
+        return [null, add(t, add(h('thead'), r0), b)];
+      },
+      // agent 的紀錄、terminal 的畫面：rows [字, …]，一列一行
+      log: function (f) {
+        var p = h('span', 'qf-log');
+        f.rows.forEach(function (r) { p.appendChild(h('span', '', r)); });
+        return [null, p];
+      },
+      // 方塊和箭頭：nodes [[id, 欄, 列, 字, 種類], …]，edges [[從, 到, 字, 'dash' 或 'both' 或 'none'], …]
+      graph: function (f, mini) {
+        var W = mini ? 160 : 300, fs = mini ? 14 : 12, C = 0, Rw = 0, at = {}, two = false;
+        f.nodes.forEach(function (n) { C = Math.max(C, n[1] + 1); Rw = Math.max(Rw, n[2] + 1); if (String(n[3]).indexOf('\n') > 0) two = true; });
+        var cw = W / C, bh = two ? fs * 2 + 14 : fs + 14, rh = bh + (mini ? 20 : 26), v = svg(W, Rw * rh - (rh - bh) + 4), boxes = [];
+        f.nodes.forEach(function (n) {
+          var ls = String(n[3]).split('\n'), w = 0;
+          ls.forEach(function (l) { w = Math.max(w, tw(l, fs)); });
+          var b = at[n[0]] = { x: (n[1] + .5) * cw, y: n[2] * rh + bh / 2 + 2, w: Math.min(cw - 6, w + 14), h: bh };
+          boxes.push(s('rect', { x: f1(b.x - b.w / 2), y: f1(b.y - bh / 2), width: f1(b.w), height: bh, rx: 4, 'class': 'qf-node qf-p' + (n[4] || 0) }));
+          ls.forEach(function (l, i) { boxes.push(txt(b.x, b.y + fs * .36 + (i - (ls.length - 1) / 2) * (fs + 3), l, 'qf-n', 'middle')); });
+        });
+        function edge(b, dx, dy) { var k = Math.min(dx ? (b.w / 2 + 2) / Math.abs(dx) : 1e9, dy ? (b.h / 2 + 2) / Math.abs(dy) : 1e9); return [b.x + dx * k, b.y + dy * k]; }
+        function head(p, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy), ux = dx / l, uy = dy / l; return s('path', { d: 'M' + f1(p[0]) + ',' + f1(p[1]) + 'L' + f1(p[0] - ux * 7 - uy * 3.6) + ',' + f1(p[1] - uy * 7 + ux * 3.6) + 'L' + f1(p[0] - ux * 7 + uy * 3.6) + ',' + f1(p[1] - uy * 7 - ux * 3.6) + 'Z', 'class': 'qf-head' }); }
+        (f.edges || []).forEach(function (e) {
+          var a = at[e[0]], b = at[e[1]], dx = b.x - a.x, dy = b.y - a.y, p = edge(a, dx, dy), q = edge(b, -dx, -dy);
+          v.appendChild(s('path', { d: 'M' + f1(p[0]) + ',' + f1(p[1]) + 'L' + f1(q[0]) + ',' + f1(q[1]), 'class': 'qf-edge' + (e[3] === 'dash' ? ' is-dash' : '') }));
+          if (e[3] !== 'none') v.appendChild(head(q, dx, dy));
+          if (e[3] === 'both') v.appendChild(head(p, -dx, -dy));
+          if (e[2]) v.appendChild(txt((p[0] + q[0]) / 2 + (Math.abs(dx) < 4 ? 5 : 0), (p[1] + q[1]) / 2 + (Math.abs(dy) < 4 ? -5 : 4), e[2], 'qf-et', Math.abs(dx) < 4 ? 'start' : 'middle'));
+        });
+        boxes.forEach(function (b) { v.appendChild(b); });
+        for (var kids = v.querySelectorAll('text'), i = 0; i < kids.length; i++) kids[i].style.fontSize = fs + 'px';
+        return [null, v];
+      }
+    };
+    return function (f, mini) {
+      if (!f || !draw[f.type]) return null;
+      try {
+        var real = f.type === 'table' || f.type === 'log', box = h(mini ? 'span' : f.type === 'table' ? 'div' : 'figure', 'qf is-' + f.type + (mini ? ' is-mini' : ''));
+        draw[f.type](f, mini).forEach(function (n) { if (n) box.appendChild(n); });
+        if (f.note && !mini) box.appendChild(h('span', 'qf-note', f.note));
+        if (!mini && !real) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', f.alt || ''); }
+        return box;
+      } catch (e) { return null; }
+    };
+  })();
+
   /* 小測與整合題: the page's question bank (<script type="application/json" id="quiz">,
      guide/QUIZ.md) becomes a collapsed quiz after each knowledge section and the
      integration questions after the last chapter in scope. The reader's draft answers
@@ -257,10 +462,12 @@
       li.id = 'q-' + u.id;
       var first = u.flip && flips[u.flip];
       var qp = mk('p', 'ksq-q');
-      qp.appendChild(mk('span', 'ksq-kind', !u.flip ? '選擇' : first ? '換一個條件' : '取捨'));
-      if (first) putChanged(qp, first.q, u.q);
+      qp.appendChild(mk('span', 'ksq-kind', !u.flip ? '選擇' : !first ? '取捨' : first.q === u.q ? '換一張圖' : '換一個條件'));
+      if (first && first.q !== u.q) putChanged(qp, first.q, u.q);
       else put(qp, u.q);
       li.appendChild(qp);
+      var pic = window.ksqFig(u.fig);
+      if (pic) li.appendChild(pic);
       var opts = u.choices.slice();
       for (var i = opts.length - 1; i > 0; i--) {
         var j = Math.floor(Math.random() * (i + 1));
@@ -278,7 +485,8 @@
         more = mk('p', 'ksq-more', '答對之後，下面會出現同樣的選項、換一個條件的題目。');
         more.hidden = !!get(k(u.id, 'v'));
       }
-      var ul = mk('ul', 'ksq-opts');
+      var pics = opts.every(function (c) { return c.fig; }), caps = [], wide = [];   // 選圖題：選項是小圖，那一句說明答完才出現
+      var ul = mk('ul', 'ksq-opts' + (pics ? ' is-pics' : ''));
       var mark = mk('p', 'ksq-mark');
       var box = mk('div', 'ksq-key');
       box.hidden = true;
@@ -299,8 +507,16 @@
       }
       opts.forEach(function (c) {
         var oli = mk('li');
-        var b = mk('button', 'ksq-opt', c.t);
+        var b = mk('button', 'ksq-opt', pics ? '' : c.t), cap = null;
         b.type = 'button';
+        if (pics) {
+          cap = mk('span', 'ksq-cap', c.t);
+          cap.hidden = true;
+          caps.push(cap);
+          b.appendChild(window.ksqFig(c.fig, true) || document.createTextNode(c.t));
+          b.appendChild(cap);
+          b.setAttribute('aria-label', c.t);
+        }
         var why = mk('p', 'ksq-why');
         why.hidden = true;
         b.addEventListener('click', function () {
@@ -318,6 +534,7 @@
             b.classList.add('is-right');
             b.setAttribute('aria-pressed', 'true');
             ul.querySelectorAll('.ksq-opt').forEach(function (x) { x.disabled = true; });
+            caps.forEach(function (x) { x.hidden = false; });
             mark.textContent = get(k(u.id, 'v')) === 'ok' ? '✓ 答對了' : '✓ 這次選對了（第一次答錯，記為有漏）';
             mark.className = 'ksq-mark is-ok';
             box.hidden = false;
@@ -328,17 +545,20 @@
           } else {
             b.classList.add('is-wrong');
             b.disabled = true;
+            if (cap) cap.hidden = false;
             why.textContent = '';
-            put(why, (u.flip ? '不是最好的：' : '✗ 不對：') + c.why);
+            put(why, (u.flip ? '不是最好的：' : '✗ 不對：') + (pics ? '「' + c.t + '」這一張。' : '') + c.why);
             why.hidden = false;
             mark.textContent = '再選一次';
             mark.className = 'ksq-mark is-miss';
           }
         });
         oli.appendChild(b);
-        oli.appendChild(why);
         ul.appendChild(oli);
+        if (pics) { var row = mk('li', 'ksq-wide'); row.appendChild(why); wide.push(row); }   // 小圖兩欄，解說放在整排圖下面，不擠在半欄裡
+        else oli.appendChild(why);
       });
+      wide.forEach(function (x) { ul.appendChild(x); });
       li.appendChild(ul);
       li.appendChild(mark);
       li.appendChild(box);

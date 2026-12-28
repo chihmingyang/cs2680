@@ -17,6 +17,9 @@ export function askAt(text) {
   return n;
 }
 
+// 題目的圖：app.js 的 ksqFig 畫（課文頁的小測也是它）。圖放在情境和問句之間，問句才會緊接著選項。
+const fig = (f, mini) => (f && window.ksqFig?.(f, mini)) || null;
+
 // 前面是情境，最後一句是問句，分兩段排。翻轉題把換掉的那一句標出來，上面寫原本是什麼，不必回頭找。
 function stem(u, item, pair) {
   const at = askAt(u.q), [a, b] = pair ? changed(pair.q, u.q) : [u.q, ''], was = pair ? changed(u.q, pair.q)[1] : '';
@@ -26,9 +29,9 @@ function stem(u, item, pair) {
     if (y > x) box.append(put(el('mark', { className: 'ksq-new' }), u.q.slice(x, y)));
     return put(box, u.q.slice(y, e));
   };
-  const chips = [item.back && '前置觀念', item.again && '再來一次', pair && '換一個條件'].filter(Boolean).map((t) => el('span', { className: 'ksq-kind', textContent: t }));
+  const chips = [item.back && '前置觀念', item.again && '再來一次', pair && (pair.q === u.q ? '換一張圖' : '換一個條件')].filter(Boolean).map((t) => el('span', { className: 'ksq-kind', textContent: t }));
   const top = chips.length ? el('p', { className: 'run-was' }, ...chips, was ? put(el('span', { textContent: '上一題是：' }), was) : null) : null;
-  return el('div', { className: 'run-stem', data: { len: u.q.length > 110 ? 'l' : u.q.length > 55 ? 'm' : 's' } }, top, at ? piece(el('p', { className: 'run-scene' }), 0, at) : null, at < u.q.length ? piece(el('p', { className: 'run-q' }), at, u.q.length) : null);
+  return el('div', { className: 'run-stem', data: { len: u.q.length > 110 ? 'l' : u.q.length > 55 ? 'm' : 's' } }, top, at ? piece(el('p', { className: 'run-scene' }), 0, at) : null, fig(u.fig), at < u.q.length ? piece(el('p', { className: 'run-q' }), at, u.q.length) : null);
 }
 
 // first：第一次選的結果，記的就是這個。seen：現在看的是哪個選項的說明。
@@ -38,7 +41,9 @@ export function makeCard({ u, item, pair = null, order = null, onFirst, onPick }
   const opts = order ? [...u.choices].sort((a, b) => order.indexOf(a.t) - order.indexOf(b.t)) : shuffle(u.choices);
   const card = { u, item, opts, first: null, done: false, seen: null, tried: new Set(), hold: null, came: null };
   const keys = opts.map((_, i) => el('span', { className: 'run-key' }, letter(i)));
-  const buttons = opts.map((c, i) => el('button', { type: 'button', className: 'ksq-opt', onclick: () => card.pick(i) }, keys[i], put(el('span'), c.t)));
+  const buttons = opts.map((c, i) => el('button', { type: 'button', className: 'ksq-opt', onclick: () => card.pick(i) }, keys[i], fig(c.fig, true) ?? put(el('span'), c.t)));
+  const pics = u.choices.every((c) => c.fig);
+  if (pics) buttons.forEach((b, i) => b.setAttribute('aria-label', `${letter(i)}：${opts[i].t}`));   // 選圖題：這張圖在說什麼，選了才寫在下面那一塊
   const paint = () => buttons.forEach((b, i) => {
     const right = card.done && opts[i].ok, wrong = card.tried.has(i);
     b.className = `ksq-opt${right ? ' is-right' : wrong ? ' is-wrong' : card.done ? ' is-rest' : ''}${card.seen === i ? ' is-on' : ''}`;
@@ -64,7 +69,7 @@ export function makeCard({ u, item, pair = null, order = null, onFirst, onPick }
   card.button = (i) => buttons[i];
   // 前置那一題問完（或載不到）：回到這一題再選一次。先不指著剛才選錯的那個，讓讀者自己重看題目。
   card.resume = (name) => { card.hold = null; card.came = name; if (name) card.seen = null; paint(); };
-  card.el = el('div', { className: 'run-card' }, stem(u, item, pair), el('ul', { className: 'ksq-opts' }, ...buttons.map((b) => el('li', {}, b))));
+  card.el = el('div', { className: 'run-card' }, stem(u, item, pair), el('ul', { className: pics ? 'ksq-opts is-pics' : 'ksq-opts' }, ...buttons.map((b) => el('li', {}, b))));
   return card;
 }
 
@@ -72,9 +77,9 @@ export function makeCard({ u, item, pair = null, order = null, onFirst, onPick }
 export function feedback({ u, item, opts, first, done, seen, hold = null, came = null }) {
   if (!done && hold) return { tone: 'back', head: '先退一步', body: [`這個選項錯在哪，先不說。先答一題前面的〈${hold.name}〉，再回來選一次。`] };
   if (seen === null) return came ? { tone: 'back', head: '回到這一題', body: [`剛才答的是〈${came}〉。帶著它再看一次題目，重新選。`] } : null;
-  const c = opts[seen], why = [c.why ?? ''];
+  const c = opts[seen], pic = c.fig ? [`${letter(seen)} 這張圖：${c.t}`] : [], why = [...pic, c.why ?? ''];
   if (!done) return { tone: 'miss', head: u.flip ? '不是最好的，再選一次' : '不對，再選一次', body: why };
   if (!c.ok) return { tone: 'why', head: u.flip ? '這個為什麼不是最好的' : '這個為什麼不對', body: why };
   const later = item.back ? '這一題記在它自己那一節，之後會再遇到' : item.again ? '這一題先記著還沒對' : '這一題等一下再來一次';
-  return { tone: 'ok', head: first === 'ok' ? '答對了' : '選對了', note: first === 'ok' ? '' : later, body: u.key };
+  return { tone: 'ok', head: first === 'ok' ? '答對了' : '選對了', note: first === 'ok' ? '' : later, body: [...pic, ...u.key] };
 }
