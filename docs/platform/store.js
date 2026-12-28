@@ -12,9 +12,9 @@ function loadLibrary() {
   });
 }
 
+let client = null;        // 整頁共用一個：帳號按鈕和彙總頁各自呼叫 makeStore，登入狀態才不會有兩份
 export function makeStore({ url, key }) {
   const tokenKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
-  let client = null;
   async function open() {
     if (client) return client;
     await loadLibrary();
@@ -45,6 +45,8 @@ export function makeStore({ url, key }) {
       }));
     },
     async signOut() { must(await (await open()).auth.signOut({ scope: 'local' })); },
+    // 彙總頁用。不是管理者會丟出 code 42501；資料表還沒有這個函式是 PGRST202。
+    async stats(bank) { return must(await (await open()).rpc('admin_stats', { bank })); },
     async invited() { return must(await (await open()).rpc('is_invited')); },
     // pages 是 null 就拿這個人的全部。
     async pull(pages) {
