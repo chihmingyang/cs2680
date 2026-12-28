@@ -58,7 +58,7 @@ function paintTop() {
 let onGo = null, onSide = null;
 function bar(go, side = null, hint = '') {
   const b = $('run-go'), s = $('run-side');
-  $('run-bar').hidden = !go && !side;
+  $('run-bar').hidden = !go && !side && $('run-shell').dataset.face !== 'ask';   // 做題時一直在：追問插進來的題沒有「看這一節」，收掉的話答錯的說明也跟著不見
   $('run-hint').textContent = hint;
   b.hidden = !go; s.hidden = !side; onGo = go?.run ?? null; onSide = side?.run ?? null;
   if (go) { b.replaceChildren(go.text, ...(go.sub ? [el('span', { textContent: go.sub })] : [])); b.classList.toggle('is-gold', !!go.gold); }
