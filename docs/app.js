@@ -344,7 +344,7 @@
       li.appendChild(qp);
       var ta = mk('textarea', 'ksq-ans');
       ta.rows = 3;
-      ta.placeholder = '先寫下你的答案，再看要點（只存在這個瀏覽器）';
+      ta.placeholder = '先寫下你的答案，再看要點（沒登入時只存在這個瀏覽器）';
       ta.setAttribute('aria-label', '你的答案');
       ta.value = get(k(u.id, 'a')) || '';
       ta.addEventListener('input', function () { set(k(u.id, 'a'), ta.value || null); });
@@ -1310,4 +1310,8 @@
       edLaunch.click();
     });
   }
+
+  /* 帳號按鈕（2026-12-28 James：閱讀區沒有使用者欄位）：課文頁也能登入，答題當下就存到雲端。
+     程式在 docs/platform/，由 learning-platform 產生；「我的學習」和考試頁自己會載入。載不到就照舊只存在瀏覽器。 */
+  if (topbarInner && !/\/platform\//.test(location.pathname)) import('./platform/account.js').catch(function () {});
 })();
