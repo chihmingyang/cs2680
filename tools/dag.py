@@ -848,7 +848,7 @@ def render(d, info, L, A):
   if (m && by[m[1]]) select(m[1], true);
 }})();
 </script>
-<script src="app.js?v=20261228c"></script>
+<script src="app.js?v=20261228d"></script>
 </body>
 </html>
 """

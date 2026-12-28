@@ -429,7 +429,8 @@ def main():
         page.wait_for_timeout(80)
         check(page.locator(".ed-fab.is-shown").count() == 1, "pencil appears after 10px of scrolling up")
         y = page.evaluate("window.pageYOffset")
-        p_top = page.evaluate("(()=>{const e=[...document.querySelectorAll('main p')].find(p=>p.getBoundingClientRect().top>200);window.__p=e;return e.getBoundingClientRect().top})()")
+        # the first paragraph the reader can see: text inside a closed 小測 also reports a position
+        p_top = page.evaluate("(()=>{const e=[...document.querySelectorAll('main p')].find(p=>p.getBoundingClientRect().top>120&&!p.closest('.ks-quiz,.ch-map,.ch-exam,details:not([open])'));window.__p=e;return e.getBoundingClientRect().top})()")
         page.locator(".ed-fab").click()
         page.wait_for_selector(".ed-bar:not([hidden])")
         page.wait_for_timeout(150)

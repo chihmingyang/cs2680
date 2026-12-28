@@ -197,6 +197,8 @@
     var all = main.querySelectorAll('p,li,h1,h2,h3,h4,h5,td,th,figcaption,blockquote,dt,dd,div');
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
+      /* app.js builds these; their cells are not in the source and would shift the count of equal cells */
+      if (el.closest('.ks-quiz,.ch-map,.ch-exam')) continue;
       var html = el.innerHTML;
       var key = el.tagName.toLowerCase() + '|' + html;
       var nth = seen[key] || 0;
@@ -1161,7 +1163,8 @@
     var refEl = null;
     var ps = main.querySelectorAll('p');
     for (var pi = 0; pi < ps.length && !refEl; pi++) {
-      if (ps[pi].getBoundingClientRect().top > 120) refEl = ps[pi];
+      /* a closed 小測 or details still reports a position for text nobody can see */
+      if (ps[pi].getBoundingClientRect().top > 120 && !ps[pi].closest('.ks-quiz,.ch-map,.ch-exam,details:not([open])')) refEl = ps[pi];
     }
     var refTop = refEl ? refEl.getBoundingClientRect().top : 0;
     root.classList.toggle('ed-on', on);
