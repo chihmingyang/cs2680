@@ -1,11 +1,11 @@
-// 「我的學習」：左邊下一步，右邊星盤（stars.js），下面是選中那一區的格子和照堂看的清單。
+// 「我的學習」：左邊下一步，右邊 3D 星盤（stars3d.js；畫不出來就用平面的 stars.js），下面是選中那一區的格子和照堂看的清單。
 // 進度的規則全部在 progress.js。
 import { config } from './config.js';
 import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { arrange, el, label, mark, nameOf } from './tree.js';
-import { makeStars } from './stars.js';
+import { makeStars } from './stars3d.js';
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」

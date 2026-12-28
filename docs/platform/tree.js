@@ -1,5 +1,5 @@
 // 技能樹的格子怎麼排（一棵是一個主題，由上往下是基礎、進階、專家），和畫面共用的小工具。
-// 畫格子和連線在 me.js，星盤在 stars.js。
+// 畫格子和連線在 me.js，星盤在 stars3d.js 和 stars.js。
 import { look } from './progress.js';
 
 const COLS = 3;
