@@ -9,7 +9,7 @@ import { guessNext, nextUnit, queueOf, readFirst } from './run-plan.js';
 import { carry, cut } from './section.js';
 import { changed, put } from './qtext.js';
 
-const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=6';
+const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=7';
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，沒有可編輯的正文
 const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const plain = (t) => t.split('：')[0], names = (list) => list.map(nameOf).join('、');

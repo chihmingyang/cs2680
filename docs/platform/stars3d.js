@@ -8,7 +8,13 @@ import { cross, makeEngine, mul, orbit, spin, unit } from './stars3d-gl.js?v=5';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 27 * RAD, LEVEL = 14 * RAD, LIFT = 1.04, INTRO = 2400, GLIDE = 3.6;      // LEVEL：正面從多高看；LIFT：星浮在球面外一點點
-const GOLD = [1, .6, .2], WARM = [1, .8, .5], BLUE = [.24, .5, 1], TINT = { max: GOLD, ok: GOLD, part: [.75, .5, .24], miss: [1, .27, .1], ready: BLUE, none: [.34, .42, .54] };
+const GOLD = [1, .6, .2], WARM = [1, .8, .5], BLUE = [.24, .5, 1], RED = [1, .27, .1];
+// 還沒亮的星長什麼樣子：[顏色, 大小, 水晶自己的光, 光暈大小, 光暈濃淡]。做過的看得出來、做得越多越大越亮，沒做過的退到後面；星芒只給真的亮了的。got 是離點亮走了多少（0 到 1）
+const UNLIT = {
+  part: (got) => [[.95, .56, .2], .024 + .006 * got, .55 + .75 * got, .05 + .05 * got, .4 + .5 * got],
+  miss: () => [RED, .025, .8, .055, .5], ready: () => [BLUE, .023, .38, .055, .18],
+  none: () => [[.17, .22, .31], .019, .08, 0, 0], look: () => [[.34, .42, .54], .025, .22, .055, .5],      // look：前置還沒亮、但正在看的那一顆
+};
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, t) => a + (b - a) * t, ease = (t) => 1 - (1 - clamp(t, 0, 1)) ** 4, soft = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 function rng(seed) { return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; }
 
@@ -96,7 +102,7 @@ export function makeStars(root, course, { pick, turn }) {
     for (const n of nodes) for (const d of near(n.id)) {
       const on = lit(n.id) && lit(d) && !hold.has(n.id) && !hold.has(d), mine = at.get(n.id).tab === tab;
       if (on) arc(out, pos.get(d), pos.get(n.id), tone(GOLD, .85 * dim * thinned()), 3.4, 1.01, .2 + order.get(n.id) * .37 % 1);
-      else arc(out, pos.get(d), pos.get(n.id), tone([.42, .52, .68], (mine ? .24 : .10) * dim), 2.2);
+      else arc(out, pos.get(d), pos.get(n.id), tone([.42, .52, .68], (mine ? .13 : .06) * dim), 2.2);
     }
     gpu.links('link', new Float32Array(out));
     stale = false;
@@ -169,11 +175,12 @@ export function makeStars(root, course, { pick, turn }) {
     nodes.forEach((n, i) => {
       const p = world(pos.get(n.id)), s = project(p), f = fore(p), clear = soft((f + .10) / .32), kind = look(states.get(n.id)), on = lit(n.id) && !hold.has(n.id), g = grow.find((x) => x.id === n.id), late = g ? soft((now - g.t - 800) / 700) : 0;
       s.push(f); screen.set(n.id, s);
-      const pop = still ? 1 : ease((now - born - 500 - polar(p).down * 380) / 900), dim = (kin && !kin.has(n.id) ? (held ? .35 : .7) : 1) * mix(.22, 1, clear), shine = on ? 1 : late, color = shine ? GOLD : hold.has(n.id) ? TINT.none : TINT[kind], beat = still ? 1 : .88 + .12 * Math.sin(t * 1.7 + i * 2.4);
-      const me = n.id === focus || n.id === todo, big = (shine ? .032 : .025) * (n.id === held ? 1.7 : me ? 1.35 : 1) * (box.small ? 1.35 : 1) * pop;
-      gems.push(p[0], p[1] + (still ? 0 : Math.sin(t * .8 + i) * .004), p[2], big, ...color, (shine ? (.9 + 1.1 * thin) * shine : kind === 'none' ? .22 : .8) * dim * beat, i * 1.7, shine ? 1 : .4, 0, 0);
+      const pop = still ? 1 : ease((now - born - 500 - polar(p).down * 380) / 900), dim = (kin && !kin.has(n.id) ? (held ? .35 : .7) : 1) * mix(on ? .42 : .22, 1, clear), shine = on ? 1 : late, beat = still ? 1 : .88 + .12 * Math.sin(t * 1.7 + i * 2.4);
+      const me = n.id === focus || n.id === todo, s0 = states.get(n.id), was = hold.has(n.id) ? 'none' : kind, [tint, size0, light, halo, haze] = shine ? [GOLD, .032] : UNLIT[was === 'none' && me ? 'look' : was](clamp(s0.ok / s0.need, 0, 1));
+      const big = size0 * (n.id === held ? 1.7 : me ? 1.35 : 1) * (box.small ? 1.35 : 1) * pop;
+      gems.push(p[0], p[1] + (still ? 0 : Math.sin(t * .8 + i) * .004), p[2], big, ...tint, (shine ? (.9 + 1.1 * thin) * shine : light) * dim * beat, i * 1.7, shine ? 1 : .4, 0, 0);
       if (shine) { face(p, .125 * pop * beat, GOLD, .62 * dim * shine * thin, 0); face(p, (kind === 'max' ? .17 : .135) * pop * beat, WARM, .75 * dim * shine * thin * clear, 1); }
-      else if (kind !== 'none' || me) face(p, .055 * pop, color, .5 * dim, 0);
+      else if (halo) face(p, halo * pop, tint, haze * dim, 0);
       if (g && late) { face(p, .5 * (.3 + late), GOLD, Math.sin(late * Math.PI) * .6, 0); face(p, .62 * late, WARM, Math.sin(late * Math.PI) * 1.2, 1); flat(face, p, .05 + late * .32, GOLD, (1 - late) * .9); }
       if (on && !still) for (let q = 0; q < 2; q++) { const v = (t * (.05 + i % 5 * .008) + q * .5 + i * .137) % 1; const h = 1 + v * .17; face([p[0] * h + Math.sin(v * 7 + i) * .022, p[1] * h + Math.cos(v * 5 + i) * .014, p[2] * h + Math.cos(v * 6 + i * 2) * .022], .0075, WARM, Math.sin(v * Math.PI) * 1.1 * dim, 0); }
     });
