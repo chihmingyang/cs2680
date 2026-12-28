@@ -1,99 +1,200 @@
+// 「我的學習」：左邊下一步，右邊星盤（stars.js），下面是選中那一區的格子和照堂看的清單。
+// 進度的規則全部在 progress.js。
 import { config } from './config.js';
 import { scan } from './merge.js';
+import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
-import { el, label, makeTree, mark } from './tree.js';
+import { arrange, el, label, mark, nameOf } from './tree.js';
+import { makeStars } from './stars.js';
 
-// 還沒設定好的功能不要出現在頁面上：按了沒反應比沒有更糟
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」
-// 內容站的頂列有編輯按鈕，按 E 也會開。這一頁不是課文，拿掉按鈕，快捷鍵就跟著失效。
-document.querySelector('.ed-launch')?.remove();
-const $ = (id) => document.getElementById(id);
+document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，拿掉編輯按鈕，快捷鍵就跟著失效
+const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lessonUrl = (key, hash) => `../${key}.html${hash ? `#${hash}` : ''}`;
-const talkUrl = (key, ks) => `../${key}.html?tutor=${ks}#quiz-${ks}`;
-const plain = (t) => t.split('：')[0];
+const plain = (t) => t.split('：')[0], names = (list) => list.map((n) => nameOf(n)).join('、');
+const icon = (name) => el('img', { className: 'ti', src: new URL(`./icons/${name}.webp`, import.meta.url).href, alt: '', width: 128, height: 128, draggable: false });
+// 名字只在標好的地方斷行，標在 tools/names.js
+const broken = (n) => (n.zh ?? n.name).split('|').flatMap((t, i) => (i ? [el('wbr'), t] : [t]));
 
-const opened = new Map();   // 重畫時保留讀者打開的那幾堂
-let user = null, course = null, states = new Map(), tree = null;
+let course = null, states = new Map(), stars = null, live = [], user = null, next = null, tab = 0, chosen = false, open = null, from = null, drawn = [];
+const opened = new Map();        // 重畫時保留讀者打開的那幾堂
+const lit = (n) => states.get(n.id).state === 'ok', tabOf = (n) => course.tabs.findIndex((t) => t.themes.includes(n.theme));
+const share = (s) => (s.exam ? 100 : s.total ? Math.min(100, s.ok / s.total * 100) : 0);
 
-function paintNext(answers) {
-  const n = nextStep(course.nodes, answers);
-  const box = $('next');
-  if (!n) {
-    box.replaceChildren(el('h2', { id: 'next-h', textContent: '基礎和進階，有小測的都亮了' }),
-      el('p', { textContent: '想再深入，從技能樹最下面的「專家・選讀」挑一個。' + (TUTOR ? '想確認自己真的懂，挑一節和 tutor 談。' : '') }));
-    return null;
-  }
-  const name = plain(n.section.title), { node } = n, lesson = course.pages[node.page];
-  const title = { miss: `回去補：${name}`, read: `接著讀：${name}`, start: `從這裡開始：${name}` }[n.kind];
-  const rely = node.above ? `後面有 ${node.above} 個觀念要靠它。` : '';
-  const why = {
-    miss: `這個觀念選錯了 ${n.miss} 題，再答對 ${n.need - n.ok} 題就會亮。${rely}`,
-    read: `${n.state === 'part' ? '這個觀念做到一半' : `這是${BANDS[node.band]}的下一個觀念`}，在〈${lesson}〉。${rely}`,
-    start: '讀完一節，做那一節的小測，下面的技能樹就會開始亮。',
-  }[n.kind];
-  box.replaceChildren(
-    el('p', { className: 'me-k', textContent: `${BANDS[node.band]} ／ ${lesson}` }),
-    el('h2', { id: 'next-h', textContent: title }),
-    el('p', { textContent: why }),
-    el('p', { className: 'me-act' },
-      el('a', { className: 'me-btn is-main', href: lessonUrl(node.page, n.section.from), textContent: '讀這一節' }),
-      n.kind === 'miss' && TUTOR ? el('a', { className: 'me-btn', href: talkUrl(node.page, n.section.id), textContent: '和 tutor 談這一節' }) : null));
-  return node;
+function status(n) {
+  const s = states.get(n.id), got = `答對 ${s.ok}／${s.total} 題`, more = `再對 ${s.need - s.ok} 題就亮`;
+  return { max: '滿級，每一節都全對', ok: s.exam && s.ok < s.need ? '亮了，這一章的考試過了' : `亮了，${got}`, part: `${got}，${more}`, miss: `${got}，${more}`,
+    ready: `可以學了，${s.total} 題小測，對 ${s.need} 題就亮`, none: '前置還沒全亮，想先讀也可以', bare: '還沒有小測，暫時亮不了' }[look(s)];
 }
 
+/* ---- 左邊：進度與下一步 ---- */
+function paintSide(answers) {
+  next = nextStep(course.nodes, answers);
+  $('sum').replaceChildren('技能樹點亮 ', el('b', { textContent: live.filter(lit).length }), `／${live.length}，滿級 `, el('b', { textContent: live.filter((n) => look(states.get(n.id)) === 'max').length }));
+  const box = $('next');
+  if (!next) {
+    box.replaceChildren(el('h2', { className: 'is-long', textContent: '基礎和進階，有小測的都亮了' }), el('p', { textContent: `想再深入，從星盤的最外圈挑一個。${TUTOR ? '想確認自己真的懂，挑一節和 tutor 談。' : ''}` }));
+    return;
+  }
+  const { node, section, kind } = next, s = states.get(node.id), title = nameOf(node);
+  const after = live.filter((n) => n.deps.includes(node.id) && !lit(n) && n.deps.every((d) => d === node.id || lit(course.byId.get(d)) || states.get(d).state === 'bare'));
+  const act = el('p', { className: 'st-act' }, el('a', { className: 'st-go', href: lessonUrl(node.page, section.from), textContent: kind === 'miss' ? '回去補這一節' : '讀這一節' }));
+  if (kind === 'miss' && TUTOR) act.append(el('a', { className: 'st-more', href: `${lessonUrl(node.page)}?tutor=${section.id}#quiz-${section.id}`, textContent: '和 tutor 談這一節' }));
+  box.replaceChildren(...[
+    el('p', { className: 'st-k', textContent: `下一步・${BANDS[node.band]}` }),
+    el('h2', { lang: label(node).lang, className: title.length > 11 ? 'is-long' : '' }, ...broken(node)),
+    el('div', { className: 'st-bar', aria: { hidden: 'true' } }, el('i', { style: { width: `${share(s)}%` } }), el('b', { style: { left: `${s.need / s.total * 100}%` } })),
+    el('p', { textContent: `${status(node)}。` }),
+    el('p', { className: 'st-soft', textContent: `${kind === 'miss' ? '先補' : '這次讀'}〈${course.pages[node.page]}〉的「${plain(section.title)}」。${after.length ? `亮了就能學：${names(after.slice(0, 2))}${after.length > 2 ? ` 等 ${after.length} 個` : ''}。` : ''}` }),
+    act].filter(Boolean));
+}
+
+/* ---- 下面：選中的那一區 ---- */
+function cell(n, line, p) {
+  const s = states.get(n.id), b = el('button', { type: 'button', className: `st-n${n.id === next?.node.id ? ' is-next' : ''}`, data: { id: n.id, s: look(s) }, aria: { expanded: 'false', label: `${nameOf(n)}，${status(n)}` }, style: { 'grid-row': line(p.row), 'grid-column': p.col + 1 } },
+    el('span', { className: 'st-o', style: { '--p': `${share(s)}%` } }, icon(n.icon)), el('span', { className: 'st-name', lang: label(n).lang }, ...broken(n)));
+  b.addEventListener('click', () => (open === n.id ? shut() : show(n.id, b)));
+  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') play(b.querySelector('.ti'), 'swing', { duration: 800, iterations: 2, direction: 'alternate' }); });
+  return b;
+}
+function paintRealm() {
+  const t = course.tabs[tab], mine = live.filter((n) => tabOf(n) === tab), root = $('realm');
+  drawn = [];
+  const trees = t.themes.map((id) => {
+    const theme = course.themes.find((x) => x.id === id), list = live.filter((n) => n.theme === id), bare = course.nodes.filter((n) => n.theme === id && !n.sections.length);
+    const { at, bands } = arrange(list), lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), grid = el('div', { className: 'st-grid' }, lines);
+    const line = (r) => r + 2 + bands.findIndex((b) => r >= b.start && r < b.end);   // 每一層上面多一列放層名
+    lines.setAttribute('aria-hidden', 'true');
+    for (const b of bands) grid.append(el('div', { className: 'st-tier', style: { 'grid-row': line(b.start) - 1 } }, el('span', { textContent: BANDS[b.band] })));
+    grid.append(...[...list].sort((a, b) => at.get(a.id).row - at.get(b.id).row || at.get(a.id).col - at.get(b.id).col).map((n) => cell(n, line, at.get(n.id))));
+    if (list.length) drawn.push({ grid, lines, at });
+    return el('section', { className: 'st-tree', aria: { label: theme.name } },
+      el('header', {}, el('h3', { textContent: theme.name, lang: 'en' }), list.length ? el('span', { textContent: `${list.filter(lit).length}／${list.length}` }) : null), list.length ? grid : null,
+      bare.length ? el('details', { className: 'st-bare' }, el('summary', { textContent: `${list.length ? '另外 ' : ''}${bare.length} 個觀念還沒有小測，可以先讀` }),
+        el('ul', {}, ...bare.map((n) => el('li', {}, el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }))))) : null);
+  });
+  root.setAttribute('aria-labelledby', `st-tab-${tab}`);
+  root.replaceChildren(el('h2', { textContent: t.name }), el('p', { className: 'st-note', textContent: `點亮 ${mine.filter(lit).length}／${mine.length}。小測答對八成就亮；沒有上鎖，想先讀哪個都可以。` }), el('div', { className: 'st-trees' }, ...trees),
+    el('ul', { className: 'st-key' }, ...['ok', 'part', 'miss', 'ready', 'none'].map((s) => el('li', {}, el('i', { data: { s }, style: { '--p': '60%' } }), STATE[s])), el('li', { textContent: '外圈是答對的比例，雙圈是滿級' })));
+  drawn.forEach(wire);
+}
+// 線走列與列、欄與欄之間的空隙，不穿過別格（和 tree.js 同一個走法）
+function wire({ grid, lines, at }) {
+  const box = grid.getBoundingClientRect(), pos = new Map();
+  for (const b of grid.querySelectorAll('.st-n')) {
+    const o = b.firstChild.getBoundingClientRect(), t = b.lastChild.getBoundingClientRect();
+    pos.set(b.dataset.id, { x: o.left + o.width / 2 - box.left, top: o.top - box.top - 3, bottom: t.bottom - box.top + 4, w: b.getBoundingClientRect().width });
+  }
+  lines.replaceChildren(...[...at].filter(([, p]) => p.up).map(([id, p]) => {
+    const a = pos.get(p.up), b = pos.get(id), up = at.get(p.up), mid = b.top - 9, on = lit(course.byId.get(p.up)) && lit(course.byId.get(id));
+    let d = `M${a.x} ${a.bottom}V${mid}H${b.x}V${b.top}`;
+    if (p.row - up.row > 1) {
+      const floor = Math.max(...[...at].filter(([, q]) => q.row === up.row).map(([x]) => pos.get(x).bottom)), side = a.x + (b.x > a.x || (b.x === a.x && up.col === 0) ? 1 : -1) * a.w / 2;
+      d = `M${a.x} ${a.bottom}V${floor + 5}H${side}V${mid}H${b.x}V${b.top}`;
+    }
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d); path.dataset.lit = on;
+    return path;
+  }).sort((a, b) => (a.dataset.lit === 'true') - (b.dataset.lit === 'true')));   // 亮的線畫在上面
+}
+function turn(i) { chosen = true; tab = i; shut(); stars.update(states, next?.node, tab); paintRealm(); }
+
+/* ---- 說明欄：固定在畫面下緣 ---- */
+const cellOf = (id) => $('realm').querySelector(`.st-n[data-id="${id}"]`);
+function shut(back = false) {
+  if (!open) return;
+  cellOf(open)?.setAttribute('aria-expanded', 'false');
+  open = null; $('item').hidden = true; stars.hold(null);
+  if (back) from?.focus({ preventScroll: true });
+}
+function show(id, by = null) {
+  const n = course.byId.get(id), s = states.get(id), box = $('item');
+  shut();
+  if (tabOf(n) !== tab) turn(tabOf(n));
+  open = id; from = by?.isConnected ? by : cellOf(id);
+  cellOf(id)?.setAttribute('aria-expanded', 'true');
+  stars.hold(id);
+  const big = el('div', { className: 'st-big' }, icon(n.icon)), close = el('button', { type: 'button', className: 'st-x', textContent: '×', aria: { label: '關掉說明' } });
+  close.addEventListener('click', () => shut(true));
+  const deps = n.deps.map((d) => { const b = el('button', { type: 'button' }, mark(states.get(d)), el('span', label(course.byId.get(d)))); b.addEventListener('click', () => (states.get(d).state === 'bare' ? location.assign(lessonUrl(course.byId.get(d).page, course.byId.get(d).anchor)) : show(d))); return el('li', {}, b); });
+  box.setAttribute('aria-label', nameOf(n));
+  box.replaceChildren(el('div', { className: 'st-in' }, big,
+    el('div', {}, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` }), el('p', { className: 'st-claim', textContent: n.claim, lang: 'en' }), n.above ? el('p', { className: 'st-soft', textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null),
+    el('div', { className: 'st-do' }, el('a', { className: 'st-go', href: lessonUrl(n.page, n.anchor), textContent: '讀這一節' }), el('p', { className: 'st-soft', textContent: `在〈${course.pages[n.page]}〉` }),
+      n.exams?.length && s.state !== 'ok' ? el('a', { className: 'st-more', href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null,
+      deps.length ? el('p', { className: 'st-soft', textContent: '要先懂' }) : null, deps.length ? el('ul', {}, ...deps) : null)), close);
+  box.hidden = false;
+  box.focus({ preventScroll: true });
+  play(big.firstChild, 'turn', { duration: 3600, keep: true });
+  if (by?.classList.contains('st-n')) {      // 不要讓說明欄蓋住剛點的格子
+    const gap = by.getBoundingClientRect().bottom - box.getBoundingClientRect().top + 24;
+    if (gap > 0) scrollBy({ top: gap, behavior: calm() ? 'auto' : 'smooth' });
+  }
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) shut(true); });
+document.addEventListener('click', (e) => { if (open && !e.composedPath().some((x) => x.id === 'item' || x.classList?.contains('st-n') || x.classList?.contains('st-front'))) shut(); });
+
+/* ---- 剛亮的那一刻 ---- */
+let fresh = [];
+function compare(synced) {      // 和上次打開時比，多亮了哪些。從雲端拿回來的不算剛亮。
+  const now = course.nodes.filter(lit).map((n) => n.id);
+  try {
+    if (!synced) { const old = new Set(JSON.parse(localStorage.getItem(LIT) ?? '[]')); fresh.push(...now.filter((id) => !old.has(id) && !fresh.includes(id))); }
+    localStorage.setItem(LIT, JSON.stringify(now));
+  } catch { fresh = []; }
+}
+// 在別的分頁答題時，等讀者切回來再播
+function cheer() {
+  if (!fresh.length || document.hidden) return;
+  const list = fresh.map((id) => course.byId.get(id)), ids = new Set(fresh), open2 = live.filter((n) => states.get(n.id).state === 'ready' && n.deps.some((d) => ids.has(d))), box = $('lit');
+  fresh = [];
+  stars.light();
+  box.replaceChildren(el('div', {}, el('strong', { textContent: list.length > 1 ? `點亮 ${list.length} 個觀念` : '觀念點亮' }), el('p', { textContent: `${names(list.slice(0, 3))}${list.length > 3 ? ' 等' : ''}` }),
+    open2.length ? el('p', { className: 'st-soft', textContent: `現在可以學：${names(open2.slice(0, 3))}${open2.length > 3 ? ` 等 ${open2.length} 個` : ''}` }) : null));
+  box.classList.remove('is-on'); void box.offsetWidth; box.classList.add('is-on');
+}
+$('lit').addEventListener('animationend', (e) => { if (e.target === $('lit')) $('lit').classList.remove('is-on'); });
+document.addEventListener('visibilitychange', cheer);
+
+/* ---- 照堂看 ---- */
 function conceptList(list) {
   return el('ul', { className: 'me-con' }, ...list.map((n) => {
     const s = states.get(n.id), l = look(s);
-    return el('li', {}, mark(s),
-      el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }),
-      el('span', { className: 'me-s', data: { s: l },
-        textContent: l === 'none' ? '' : s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
+    return el('li', {}, mark(s), el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }),
+      el('span', { className: 'me-s', data: { s: l }, textContent: l === 'none' ? '' : s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
   }));
 }
 function lessonRow(c, lesson, openKey) {
   const key = `${c.id}/${lesson.key}`;
-  if (!lesson.quiz) {
-    return el('li', { className: 'me-les is-bare' }, el('div', { className: 'me-row' },
-      el('a', { className: 'me-t', href: lessonUrl(lesson.key), textContent: lesson.title }),
-      el('span', { className: 'me-n', textContent: '這一堂還沒有小測' })));
-  }
-  const count = (s) => lesson.concepts.filter((n) => states.get(n.id).state === s).length;
-  const d = el('details', { open: opened.get(key) ?? key === openKey });
+  if (!lesson.quiz) return el('li', { className: 'me-les is-bare' }, el('div', { className: 'me-row' }, el('a', { className: 'me-t', href: lessonUrl(lesson.key), textContent: lesson.title }), el('span', { className: 'me-n', textContent: '這一堂還沒有小測' })));
+  const count = (s) => lesson.concepts.filter((n) => states.get(n.id).state === s).length, d = el('details', { open: opened.get(key) ?? key === openKey });
   d.addEventListener('toggle', () => opened.set(key, d.open));
-  d.append(
-    el('summary', { className: 'me-row' },
-      el('span', { className: 'me-t', textContent: lesson.title }),
-      el('span', { className: 'me-strip', aria: { hidden: 'true' } }, ...lesson.concepts.map((n) => mark(states.get(n.id)))),
-      el('span', { className: 'me-n', textContent: `亮了 ${count('ok')}／${lesson.concepts.length}${count('miss') ? `，${count('miss')} 個要補` : ''}` })),
-    conceptList(lesson.concepts));
+  d.append(el('summary', { className: 'me-row' }, el('span', { className: 'me-t', textContent: lesson.title }), el('span', { className: 'me-strip', aria: { hidden: 'true' } }, ...lesson.concepts.map((n) => mark(states.get(n.id)))),
+    el('span', { className: 'me-n', textContent: `亮了 ${count('ok')}／${lesson.concepts.length}${count('miss') ? `，${count('miss')} 個要補` : ''}` })), conceptList(lesson.concepts));
   return el('li', { className: 'me-les' }, d);
 }
-
-// 和上次打開時比，多亮了哪些。從雲端拿回來的不算剛亮。
-let news = [];
-function compare(synced) {
-  const lit = course.nodes.filter((n) => states.get(n.id).state === 'ok').map((n) => n.id);
-  try {
-    if (!synced) { const old = new Set(JSON.parse(localStorage.getItem(LIT) ?? '[]')); news = lit.filter((id) => !old.has(id)); }
-    localStorage.setItem(LIT, JSON.stringify(lit));
-  } catch { news = []; }
-}
-
-function paint({ synced = false } = {}) {
-  if (!course) return;
-  const answers = scan(localStorage);
-  states = allStates(course.nodes, answers);
-  const n = paintNext(answers);
-  compare(synced);
-  tree.update(states, new Set(news), n);
-  const openKey = n ? `${n.course}/${n.page}` : '';
+function paintCourses() {
+  const openKey = next ? `${next.node.course}/${next.node.page}` : '';
   $('courses').replaceChildren(el('h2', { className: 'me-h', textContent: '照堂看' }), ...course.courses.map((c) => el('section', { className: 'me-course', aria: { labelledby: `c-${c.id}` } },
     el('div', { className: 'me-head' }, el('h3', { id: `c-${c.id}`, textContent: c.title }), el('span', { textContent: `給${c.audience}` })),
     c.status === 'planned' ? el('p', { className: 'me-soon', textContent: `還沒寫。會講：${c.desc.split('：').slice(1).join('：') || c.desc}` })
       : c.lessons.length === 1 ? conceptList(c.lessons[0].concepts)   // 只有一堂就不多包一層
       : el('ol', { className: 'me-list' }, ...c.lessons.map((l) => lessonRow(c, l, openKey))))));
+}
 
+function paint({ synced = false } = {}) {
+  if (!course) return;
+  const answers = scan(localStorage), was = open;
+  states = allStates(course.nodes, answers);
+  compare(synced);
+  shut();
+  paintSide(answers);
+  if (!chosen) { const first = course.byId.get(fresh[0]) ?? next?.node; if (first) tab = tabOf(first); }   // 讀者自己選過區之後就不再替他換
+  stars.update(states, next?.node, tab, new Set(fresh));
+  paintRealm();
+  paintCourses();
+  if (was) show(was);
   const w = $('where');
   w.hidden = !!user;
   if (!LOGIN) w.textContent = '紀錄只存在這個瀏覽器。換電腦或清掉瀏覽資料，就看不到了。';
@@ -102,6 +203,7 @@ function paint({ synced = false } = {}) {
     b.addEventListener('click', (e) => { e.stopPropagation(); window.dispatchEvent(new Event('account:open')); });
     w.replaceChildren('紀錄目前只存在這個瀏覽器。', b, '之後，換電腦也看得到。');
   }
+  cheer();
 }
 
 if (LOGIN) import('./account.js');
@@ -110,12 +212,16 @@ window.addEventListener('storage', (e) => { if (e.key !== LIT) paint(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted) paint(); });
 try {
   course = link(await (await fetch(new URL('./course-data.json', import.meta.url))).json());
-  $('tree').hidden = false;
-  tree = makeTree($('tree'), course);
+  live = course.nodes.filter((n) => n.sections.length);
+  $('map').hidden = $('realm').hidden = false;
+  stars = makeStars($('map'), course, { pick: (id) => (id && id !== open ? show(id) : shut()), turn });
+  let width = 0;
+  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== width) { width = w; drawn.forEach(wire); } }).observe($('realm'));
+  document.fonts?.ready.then(() => drawn.forEach(wire));   // 字型換上來，名字的高度會變
   paint();
 } catch (e) {
   console.error('[me]', e);
   course = null;
-  $('tree').hidden = true;
-  $('next').replaceChildren(el('h2', { id: 'next-h', textContent: '課程清單載入失敗' }), el('p', { textContent: '你的答題紀錄還在。重新整理再試一次。' }));
+  $('map').hidden = $('realm').hidden = true;
+  $('next').replaceChildren(el('h2', { textContent: '課程清單載入失敗' }), el('p', { textContent: '你的答題紀錄還在。重新整理再試一次。' }));
 }
