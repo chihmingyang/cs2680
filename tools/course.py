@@ -17,7 +17,7 @@ GROUPS = [
     ("Model 一次只算下一個 token", "所以後面每一組的限制都從這裡推", ["l00"], []),
     ("要做成任務，而且便宜", "所以先定目標：每個成功任務的成本", ["l01"], []),
     ("Model 只會輸出文字", "所以外面要有一圈程式替它動手", ["l02", "l04b", "l02b"], []),
-    ("Model 沒有記憶", "所以每一步重送 context，要決定放什麼", ["l04"], ["l06b"]),
+    ("Model 沒有記憶", "所以每一步重送 context，要決定放什麼", ["l04"], ["l04c", "l06b"]),
     ("一個 agent 做不快、裝不下", "所以拆給多個 agent，也付出協調的代價", ["l03", "l05"], ["l03b"]),
     ("Model 會錯", "所以要驗證、能退回、能量測", ["l06", "l07", "l07b"], ["l08d", "l11"]),
     ("Model 分不出資料和指令", "所以保證放在 model 外面", ["l08c"], ["l08b"]),
@@ -31,7 +31,7 @@ SHORT = {
     "l00": "Foundations",
     "l01": "Systems Overview", "l02": "How Claude Code Works", "l02b": "Extending Claude Code",
     "l03": "Multi-agent Workflows", "l03b": "Plugin Case Studies", "l04": "Context Management",
-    "l04b": "Tool Design", "l05": "Multi-agent Architecture", "l06": "Agent Reliability",
+    "l04b": "Tool Design", "l04c": "RAG", "l05": "Multi-agent Architecture", "l06": "Agent Reliability",
     "l06b": "Agent Memory", "l07": "Agent Benchmarks", "l07b": "Building Evals", "l08": "Cost & Prefix Cache", "l08e": "Cost Levers & Latency",
     "l08b": "Harness Architecture", "l08c": "Agent Safety", "l08d": "Self-evolving Harnesses",
     "l09": "Inference Basics", "l10": "GPU Basics", "l10b": "Kernel Optimization", "l11": "Agent Pitfalls",
@@ -75,6 +75,7 @@ COURSES = [
      "reuse": ["prompt-injection", "lethal-trifecta"],
      "todo": ["什麼資料不能貼進 AI 工具", "輸出會錯：什麼時候要核實、怎麼核實",
               "不可逆的動作留給人確認（Agent Safety 7.4 有做 agent 的人的版本）",
+              "隱私：AI 知道不該說，動手時還是會說",
               "揭露 AI 的使用", "不過度依賴：哪些事不交給 AI"]},
 ]
 

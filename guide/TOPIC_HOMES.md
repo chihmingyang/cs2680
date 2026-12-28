@@ -23,6 +23,10 @@
 | Reward hacking、ImpossibleBench | `l07#i6-1`；`l06#i2-1` 一句 |
 | Held-out、題目分三堆 | `l07b#i2-1`〈題目分三堆〉；`l07#i7-4`、`l08d#i5-1` 連過去 |
 | 一次只改一件事的迴圈（iteration loop） | `l07b#i2-2`〈怎麼比〉（六步的圖在這裡）；`l11#i4-1`、`l08#i4-4` 各一句 |
+| LLM judge 的偏誤（答案順序、長度、同一家）與怎麼寫 judge | `l07b#i1-8`；校準怎麼過期的實例在同一節的收合註 `#t3` |
+| 改 prompt 還是改 weights（prompt optimizer、SFT、RL、distillation、什麼時候才 fine-tune） | `l08d#i8`；l00、l04b 不提 |
+| 檢索與 RAG（切段、BM25 加向量、rerank、怎麼量檢索） | `l04c`；找程式碼（grep first）在 `l04b#i3`，記憶的檢索在 `l06b#i4` |
+| 隱私：AI 動手時把不該說的寫出去 | AI Safety（還沒上線），草稿只在 James 的本機，沒有放進 repo（2026-12-28 James：「隱私草稿不上」）；外洩的攻擊面在 `l08c#i1-3` |
 | Paired comparison、flip、sign test | `l07b#i2-7`；`l07#i4-1`、`l08d#i7-2` 各一句 |
 | 評估環境的資源下限與上限（requests、limits） | `l07b#i1-3`；資源改變分數的實驗在 `l07#i4-3` |
 | 報分數的範本 | `l07b#i2-4`；要附哪五項的表在 `l07#i4-5` |
