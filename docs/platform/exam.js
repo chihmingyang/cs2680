@@ -58,6 +58,12 @@ function head() {
   document.title = `${plain(chapterName)}：章考試 · Modern AI Systems`;
 }
 
+// 交卷、再考一次：整頁換掉了，直接從最上面開始，不從最後幾題一路捲上來。交卷後焦點在分數上，螢幕閱讀器先唸結果。
+function toTop() {
+  scrollTo({ top: 0, behavior: 'instant' });
+  body.querySelector('.ex-result h2')?.focus({ preventScroll: true });
+}
+
 // 作答：全部答完才能交卷，交卷前不顯示對錯
 function take() {
   const s = state(), picks = new Map();
@@ -83,8 +89,7 @@ function take() {
     for (const q of questions) localStorage.setItem(key(q.id), picks.get(q.id).ok ? 'ok' : 'miss');
     window.dispatchEvent(new Event('answers:changed'));
     result(picks);
-    scrollTo({ top: 0 });
-    $('ex-h').focus?.();
+    toTop();
   });
   const lit = concepts().map((n) => `〈${nameOf(n)}〉`).join('、');
   body.replaceChildren(
@@ -100,12 +105,12 @@ function result(picks) {
   const right = (q) => answers[`${page}.${q.id}`]?.result === 'ok';
   const sec = (id) => sections.get(id);
   const again = el('button', { type: 'button', className: s.pass ? 'ex-btn' : 'ex-btn is-main', textContent: '再考一次' });
-  again.addEventListener('click', () => { take(); scrollTo({ top: 0 }); });
+  again.addEventListener('click', () => { take(); toTop(); });
   const at = exams.indexOf(ch), next = exams[at + 1];
   const lit = concepts().map((n) => `〈${nameOf(n)}〉`).join('、');
 
   const top = el('section', { className: `ex-result ${s.pass ? 'is-pass' : 'is-fail'}` },
-    el('h2', { textContent: s.pass ? `過了：${s.total} 題對 ${s.ok} 題` : `還沒過：${s.total} 題對 ${s.ok} 題，要對 ${s.need} 題` }));
+    el('h2', { tabIndex: -1, textContent: s.pass ? `過了：${s.total} 題對 ${s.ok} 題` : `還沒過：${s.total} 題對 ${s.ok} 題，要對 ${s.need} 題` }));
   if (s.pass) {
     top.append(
       el('p', { textContent: lit ? `技能樹上的${lit}亮了。下面是每一題的解說。` : '下面是每一題的解說。' }),

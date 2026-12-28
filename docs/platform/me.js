@@ -50,7 +50,20 @@ function paintSide(answers) {
     el('p', { textContent: `${status(node)}。` }),
     el('p', { className: 'st-soft', textContent: `${kind === 'miss' ? '先補' : '這次讀'}〈${course.pages[node.page]}〉的「${plain(section.title)}」。${after.length ? `亮了就能學：${names(after.slice(0, 2))}${after.length > 2 ? ` 等 ${after.length} 個` : ''}。` : ''}` }),
     act].filter(Boolean));
+  if (ahead !== runUrl(node)) { ahead = runUrl(node); (window.requestIdleCallback ?? setTimeout)(() => warm(ahead, node.page)); }
 }
+// 按「繼續」之前，先把那一頁和要讀的那一堂載進瀏覽器的快取；開了省流量的不載
+let ahead = '';
+function warm(url, page) {
+  if (navigator.connection?.saveData) return;
+  for (const u of [url, `../${page}.html`]) fetch(new URL(u, import.meta.url), { priority: 'low' }).catch(() => {});
+}
+// 按下去到換頁之間有一段空檔：按鈕先變，讀者知道按到了
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a.st-go');
+  if (a && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) a.classList.add('is-going');
+});
+addEventListener('pageshow', () => document.querySelectorAll('.is-going').forEach((a) => a.classList.remove('is-going')));   // 按返回鍵回來，按鈕要恢復原樣
 
 /* ---- 下面：選中的那一區 ---- */
 function cell(n, line, p) {
@@ -121,6 +134,7 @@ function elsewhere(n) {
 }
 function show(id, by = null) {
   const n = course.byId.get(id), s = states.get(id), box = $('item');
+  box.classList.toggle('is-up', !open);   // 從畫面下緣滑上來；已經開著、只是換一顆，就不再滑一次
   shut();
   if (tabOf(n) !== tab) turn(tabOf(n));
   open = id; from = by?.isConnected ? by : cellOf(id);
@@ -140,7 +154,7 @@ function show(id, by = null) {
   box.focus({ preventScroll: true });
   play(big.firstChild, 'turn', { duration: 3600, keep: true });
   if (by?.classList.contains('st-n')) {      // 不要讓說明欄蓋住剛點的格子
-    const gap = by.getBoundingClientRect().bottom - box.getBoundingClientRect().top + 24;
+    const gap = by.getBoundingClientRect().bottom - (innerHeight - box.offsetHeight) + 24;
     if (gap > 0) scrollBy({ top: gap, behavior: calm() ? 'auto' : 'smooth' });
   }
 }

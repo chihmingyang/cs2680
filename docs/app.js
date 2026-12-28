@@ -485,8 +485,13 @@
         more = mk('p', 'ksq-more', '答對之後，下面會出現同樣的選項、換一個條件的題目。');
         more.hidden = !!get(k(u.id, 'v'));
       }
-      var pics = opts.every(function (c) { return c.fig; }), caps = [], wide = [];   // 選圖題：選項是小圖，那一句說明答完才出現
+      var pics = opts.every(function (c) { return c.fig; }), caps = [];   // 選圖題：選項是小圖，那一句說明答完才出現
       var ul = mk('ul', 'ksq-opts' + (pics ? ' is-pics' : ''));
+      /* 錯在哪寫在選項下面固定的一塊，不插在選項之間（2026-12-28，連續模式同一個做法）：選項不會被往下推，
+         第二下才不會按到別的。選錯的還能再點，看它錯在哪。 */
+      var why = mk('p', 'ksq-why');
+      why.hidden = true;
+      why.setAttribute('role', 'status');
       var mark = mk('p', 'ksq-mark');
       var box = mk('div', 'ksq-key');
       box.hidden = true;
@@ -507,19 +512,25 @@
       }
       opts.forEach(function (c) {
         var oli = mk('li');
-        var b = mk('button', 'ksq-opt', pics ? '' : c.t), cap = null;
+        var b = mk('button', 'ksq-opt', pics ? '' : c.t);
         b.type = 'button';
         if (pics) {
-          cap = mk('span', 'ksq-cap', c.t);
+          var cap = mk('span', 'ksq-cap', c.t);   // 選錯時不打開：那一句寫在下面，圖的高度不變
           cap.hidden = true;
           caps.push(cap);
           b.appendChild(window.ksqFig(c.fig, true) || document.createTextNode(c.t));
           b.appendChild(cap);
           b.setAttribute('aria-label', c.t);
         }
-        var why = mk('p', 'ksq-why');
-        why.hidden = true;
+        function explain() {
+          ul.querySelectorAll('.is-said').forEach(function (x) { x.classList.remove('is-said'); });
+          b.classList.add('is-said');
+          why.textContent = '';
+          put(why, (u.flip ? '不是最好的：' : '✗ 不對：') + (pics ? '「' + c.t + '」這一張。' : '') + c.why);
+          why.hidden = false;
+        }
         b.addEventListener('click', function () {
+          if (b.classList.contains('is-wrong')) return explain();
           if (done) return;
           if (!tried) {
             tried = true;
@@ -533,7 +544,7 @@
             done = true;
             b.classList.add('is-right');
             b.setAttribute('aria-pressed', 'true');
-            ul.querySelectorAll('.ksq-opt').forEach(function (x) { x.disabled = true; });
+            ul.querySelectorAll('.ksq-opt').forEach(function (x) { x.disabled = !x.classList.contains('is-wrong'); });
             caps.forEach(function (x) { x.hidden = false; });
             mark.textContent = get(k(u.id, 'v')) === 'ok' ? '✓ 答對了' : '✓ 這次選對了（第一次答錯，記為有漏）';
             mark.className = 'ksq-mark is-ok';
@@ -544,22 +555,16 @@
             }
           } else {
             b.classList.add('is-wrong');
-            b.disabled = true;
-            if (cap) cap.hidden = false;
-            why.textContent = '';
-            put(why, (u.flip ? '不是最好的：' : '✗ 不對：') + (pics ? '「' + c.t + '」這一張。' : '') + c.why);
-            why.hidden = false;
+            explain();
             mark.textContent = '再選一次';
             mark.className = 'ksq-mark is-miss';
           }
         });
         oli.appendChild(b);
         ul.appendChild(oli);
-        if (pics) { var row = mk('li', 'ksq-wide'); row.appendChild(why); wide.push(row); }   // 小圖兩欄，解說放在整排圖下面，不擠在半欄裡
-        else oli.appendChild(why);
       });
-      wide.forEach(function (x) { ul.appendChild(x); });
       li.appendChild(ul);
+      li.appendChild(why);
       li.appendChild(mark);
       li.appendChild(box);
       if (more) li.appendChild(more);
@@ -937,11 +942,27 @@
     else if (r.bottom > box.bottom - pad) nav.scrollTop += (r.bottom - box.bottom + pad);
   }
 
+  /* 換堂之後，側欄裡這一堂要看得到（2026-12-28）。從側欄點過來的，那一列留在剛才點的位置；
+     從別的地方來的，不在畫面裡才捲過去，放在上面四分之一，下面看得到這一堂的章。 */
+  var NAV_KEY = 'cs2680.nav.at';
+  function placeNav() {
+    var row = nav && isWide() && nav.querySelector('.sn-lec.is-here > .sn-row');
+    if (!row) return;
+    var was = null;
+    try { was = JSON.parse(sessionStorage.getItem(NAV_KEY)); sessionStorage.removeItem(NAV_KEY); } catch (e) { /* 沒有就照一般的放 */ }
+    var box = nav.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (was && was.to === location.pathname) nav.scrollTop += r.top - was.top;
+    else if (r.top < box.top || r.bottom > box.bottom - 32) nav.scrollTop += r.top - box.top - box.height / 4;
+  }
+  placeNav();
+
+  /* 灰底跟著目錄一起淡入淡出，由 CSS 管；寬螢幕沒有抽屜，整個收起來 */
+  function setScrim() { if (scrim) scrim.hidden = isWide(); }
+  setScrim();
   function setDrawer(open, refocus) {
     if (!nav) return;
     var wasOpen = root.classList.contains('sn-is-open');
     root.classList.toggle('sn-is-open', open);
-    if (scrim) scrim.hidden = !open;
     if (openBtn) openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
       keepInView(nav.querySelector('.sn-sub.is-active, .is-active > .sn-sec, [aria-current="page"]'));
@@ -959,12 +980,16 @@
     if (closeBtn) closeBtn.addEventListener('click', function () { setDrawer(false, true); });
     nav.addEventListener('click', function (event) {
       var link = event.target.closest ? event.target.closest('a') : null;
-      if (link && !isWide()) setDrawer(false, false);
+      if (!link) return;
+      if (!isWide()) setDrawer(false, false);
+      else if (link.pathname !== location.pathname) {
+        try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ to: link.pathname, top: link.getBoundingClientRect().top })); } catch (e) { /* 存不了就照一般的放 */ }
+      }
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && root.classList.contains('sn-is-open')) setDrawer(false, true);
     });
-    var onWide = function () { if (isWide()) setDrawer(false, false); setTopbarH(); };
+    var onWide = function () { if (isWide()) setDrawer(false, false); setScrim(); setTopbarH(); };
     onMq(wideMq, onWide);
   }
 
@@ -1298,10 +1323,7 @@
       var to = document.getElementById(pending.id);
       if (!to) return;
       var top = to.getBoundingClientRect().top + (window.pageYOffset || 0) - readingLine() + (pending.off || 0);
-      var before = root.style.scrollBehavior;
-      root.style.scrollBehavior = 'auto';
       window.scrollTo(0, Math.max(0, top));
-      root.style.scrollBehavior = before;
     });
   }
   function offerSoon() { window.setTimeout(offerResume, 400); }
@@ -1401,27 +1423,90 @@
       /* the browser scrolled before the content existed; scroll again now that it does */
       el.scrollIntoView();
     }
-    if (el.classList && el.classList.contains('gloss')) {
-      el.classList.add('is-lit');
-      setTimeout(function () { el.classList.remove('is-lit'); }, 2500);
-    }
+    if (el.classList && el.classList.contains('gloss')) markNote(el);
   }
-  document.addEventListener('click', function (event) {
-    var a = event.target.closest ? event.target.closest('a.tm') : null;
-    if (!a) return;
-    var href = a.getAttribute('href') || '';
-    if (href.charAt(0) !== '#') return;
-    var note = document.getElementById(href.slice(1));
-    if (!note) return;
-    event.preventDefault();
-    openDetailsFor(note);
-    note.scrollIntoView({ block: 'nearest' });
+  function markNote(note) {
     note.classList.add('is-lit');
     setTimeout(function () { note.classList.remove('is-lit'); }, 2500);
-    if (history.replaceState) history.replaceState(null, '', href);
+  }
+  /* 頁內跳轉（2026-12-28 James：「請你分析這個網站所有點擊的轉場動畫」「兩批一起改」）: 近的平滑捲過去，看得出
+     往哪裡去；超過兩個螢幕就直接到，再讓標題亮一下。一堂有二十幾個螢幕，一路捲過去要 1.5 秒，中間什麼都看不清楚。
+     捲動和網址都交給瀏覽器，返回鍵照舊；這裡只決定這一次要不要平滑。styles.css 不寫 scroll-behavior，
+     所以從別頁連進某一節、按返回鍵、回到頂端都是直接到。 */
+  function lightUp(el) {
+    if (root.classList.contains('ed-on')) return; /* 編輯中不要在正文加 class */
+    var head = /^(H[1-6]|A)$/.test(el.tagName) ? el : el.querySelector(':scope > h2, :scope > h3, :scope > summary, :scope > b');
+    if (!head) head = el.classList.contains('anchor') ? el.closest('summary, h3, p, li') || el.parentNode : el;
+    head.classList.remove('is-landed');
+    void head.offsetWidth; /* 同一個地方再跳一次也要亮 */
+    head.classList.add('is-landed');
+    setTimeout(function () { head.classList.remove('is-landed'); }, 1600);
+  }
+  function screensTo(el) { return Math.abs(el.getBoundingClientRect().top) / window.innerHeight; }
+
+  /* 名詞註: 跳過去之前記下從哪個名詞來，註的最後放「回到剛才讀的地方」。按它就是按返回鍵；
+     回來時對準那個名詞，不只是同一個高度，因為打開上面的註會把正文往下推。 */
+  var backBtn = null;
+  function dropBack() { if (backBtn) { backBtn.parentNode.removeChild(backBtn); backBtn = null; } }
+  function leaveFor(note, a) {
+    var state = {}, k;
+    for (k in history.state || {}) state[k] = history.state[k];
+    state.term = [].indexOf.call(document.querySelectorAll('a.tm'), a);
+    state.top = a.getBoundingClientRect().top;
+    history.replaceState(state, '');
+    if (location.hash === a.hash) history.pushState(null, '', a.hash); /* 再點同一個名詞，瀏覽器不會多記一筆 */
+    dropBack();
+    backBtn = document.createElement('p');
+    backBtn.className = 'gloss-back';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↩ 回到剛才讀的地方';
+    b.addEventListener('click', function () { history.back(); });
+    backBtn.appendChild(b);
+    note.appendChild(backBtn);
+  }
+  window.addEventListener('popstate', function (event) {
+    var was = event.state || {}, a = was.term >= 0 && document.querySelectorAll('a.tm')[was.term], rest = {}, k;
+    if (!a) return;
+    /* 用過就清掉：讀者回來之後再去別的地方、再按返回鍵，要回到那時候的位置，不是這個名詞 */
+    for (k in was) if (k !== 'term' && k !== 'top') rest[k] = was[k];
+    history.replaceState(rest, '');
+    /* 瀏覽器自己的捲動先做完，再對準 */
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        dropBack();
+        window.scrollBy({ top: a.getBoundingClientRect().top - was.top, behavior: 'instant' });
+        a.focus({ preventScroll: true });
+        lightUp(a);
+      });
+    });
+  });
+
+  document.addEventListener('click', function (event) {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.target.isContentEditable) return;
+    var a = event.target.closest ? event.target.closest('a[href*="#"]') : null;
+    if (!a || a.target || a.pathname !== location.pathname || a.search !== location.search) return;
+    var id;
+    try { id = decodeURIComponent(a.hash.slice(1)); } catch (e) { return; }
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    openDetailsFor(el);
+    if (a.classList.contains('tm')) {
+      markNote(el);
+      var r = el.getBoundingClientRect(), roof = topbar ? topbar.getBoundingClientRect().bottom : 0;
+      if (r.top >= roof && r.bottom <= window.innerHeight) { event.preventDefault(); return; } /* 整則註都看得到，畫面不用動 */
+      leaveFor(el, a);
+    }
+    if (screensTo(el) > 2) { lightUp(el); return; }
+    root.style.scrollBehavior = 'smooth';
+    setTimeout(function () { root.style.scrollBehavior = ''; }, 100); /* 捲動已經開始，拿掉不會停 */
   });
   window.addEventListener('hashchange', function () { revealTarget(location.hash.slice(1)); });
-  if (location.hash) revealTarget(location.hash.slice(1));
+  if (location.hash) {
+    revealTarget(location.hash.slice(1));
+    var landing = document.getElementById(location.hash.slice(1));
+    if (landing) lightUp(landing);
+  }
 
   /* 複製題目: one button per set; copies question, context and answer checklist only */
   var copyBtns = document.querySelectorAll('.copybtn');

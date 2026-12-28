@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261228b">
+<link rel="stylesheet" href="styles.css?v=20261228c">
 <script>try{var m=localStorage.getItem('cs2680.mode');if(m==='light'||m==='dark')document.documentElement.setAttribute('data-mode',m)}catch(e){}</script>
 <style>
 /* 這一頁自己的樣式；配色全部用 styles.css 的 token，暗色才正常 */
@@ -70,8 +70,20 @@
 .dag-legend i.box.num { font-weight: 400; text-align: right; padding: .1rem .2rem 0 0; line-height: .8rem; }
 .dag-legend i.box.ab:first-child { margin-right: 0; }
 .dag-legend i.box.practice { border: 1px dotted var(--ink-soft); background: color-mix(in srgb, var(--dg-c) 38%, var(--sheet)); }
-.dag-detail { margin-top: 1rem; border: 1px solid var(--rule); border-left: 4px solid var(--signal); border-radius: var(--radius); background: var(--sheet); padding: 1rem 1.1rem; display: grid; gap: .6rem; max-width: 52rem; }
-.dag-detail .hint { color: var(--ink-soft); margin: 0; }
+/* 說明欄固定在畫面下緣（2026-12-28）：點一格，圖留在原處，前後關係和說明一起看得到 */
+.dag-detail { position: fixed; z-index: 22; inset: auto 0 0; border-top: 1px solid var(--rule); background: var(--sheet); box-shadow: 0 -8px 30px rgba(0, 0, 0, .16); animation: dag-up .2s ease-out; }
+.dag-in { max-height: min(44vh, 24rem); overflow: auto; overscroll-behavior: contain; padding: 1rem max(16px, calc((100% - 76rem) / 2 + 16px)) calc(1.1rem + env(safe-area-inset-bottom, 0px)); display: grid; gap: .6rem 2.5rem; align-items: start; }
+@keyframes dag-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .dag-detail { animation: none; } }
+@media (min-width: 900px) { .dag-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-right: max(4rem, calc((100% - 76rem) / 2 + 4rem)); } }
+.dag-in > div { display: grid; gap: .5rem; padding-right: 2.5rem; }
+.dag-x { position: absolute; right: .6rem; top: .4rem; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; background: none; font: inherit; font-size: 1.5rem; line-height: 1; color: var(--ink-soft); cursor: pointer; }
+.dag-x:hover { color: var(--signal); }
+body:has(.dag-detail:not([hidden])) .dag-page { padding-bottom: 26rem; }   /* 圖的最下面幾列捲得到說明欄上面 */
+body:has(.dag-detail:not([hidden])) .totop { display: none; }
+.dag-to { justify-self: start; font: inherit; font-size: .8125rem; padding: .2rem .7rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--signal); cursor: pointer; }
+.dag-to:hover { border-color: var(--signal); }
+@media (max-width: 640px) { .topbar .lecnav { display: none; } }   /* 這兩個連結會把整頁撐得比手機寬，說明欄的 × 就在畫面外；站名本來就連回首頁 */
 .dag-detail h2 { margin: 0; font-size: 1.15rem; font-family: var(--font-display); display: flex; flex-wrap: wrap; gap: .5rem .6rem; align-items: center; }
 .dag-detail h2 small { font-family: var(--font-mono); font-weight: 400; font-size: .75rem; color: var(--ink-soft); }
 .dag-detail .claim { margin: 0; font-weight: 500; }
@@ -1420,9 +1432,7 @@
     <figcaption>A concept split across two lessons shows one number here; both lessons are listed below.</figcaption>
   </figure>
 
-  <aside class="dag-detail" id="dag-detail" aria-live="polite">
-    <p class="hint">Click a concept in the figure. This panel shows its claim, why it builds on its prerequisites, where it is taught, and what builds on it.</p>
-  </aside>
+  <aside class="dag-detail" id="dag-detail" aria-label="Selected concept" aria-live="polite" hidden></aside>
 
   <section class="dag-sec" aria-labelledby="gap-h">
     <h2 id="gap-h">Where lectures and concepts disagree</h2>
@@ -1475,7 +1485,6 @@
 <script>
 (function () {
   var data = JSON.parse(document.getElementById('dag-data').textContent);
-  var HINT = "Click a concept in the figure. This panel shows its claim, why it builds on its prerequisites, where it is taught, and what builds on it.";
   var by = {}, kids = {};
   data.nodes.forEach(function (n) { by[n.id] = n; kids[n.id] = []; });
   data.nodes.forEach(function (n) { n.deps.forEach(function (d) { kids[d].push(n.id); }); });
@@ -1520,15 +1529,23 @@
   function show(id) {
     var n = by[id];
     detail.innerHTML = '';
+    var x = document.createElement('button');
+    x.type = 'button'; x.className = 'dag-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', clear);
+    detail.appendChild(x);
+    var box = document.createElement('div'), left = document.createElement('div');
+    box.className = 'dag-in';
+    detail.appendChild(box);
+    box.appendChild(left);
     var h = document.createElement('h2');
     var badge = document.createElement('span'); badge.className = 'dag-badge tier-' + ({'Basic': 'a', 'Intermediate': 'c', 'Expert': 'd'})[n.tier]; badge.textContent = n.tier;
     h.appendChild(badge);
     h.appendChild(document.createTextNode(n.short));
     var sm = document.createElement('small'); sm.textContent = n.kind + ' · ' + n.theme + ' · layer ' + n.depth + ' · ' + n.lecn.join(', ');
     h.appendChild(sm);
-    detail.appendChild(h);
-    var claim = document.createElement('p'); claim.className = 'claim'; claim.textContent = n.name; detail.appendChild(claim);
-    var why = document.createElement('p'); why.className = 'why'; why.textContent = n.why; detail.appendChild(why);
+    left.appendChild(h);
+    var claim = document.createElement('p'); claim.className = 'claim'; claim.textContent = n.name; left.appendChild(claim);
+    var why = document.createElement('p'); why.className = 'why'; why.textContent = n.why; left.appendChild(why);
     var dl = document.createElement('dl');
     function row(label, fill) {
       var dt = document.createElement('dt'); dt.textContent = label; dl.appendChild(dt);
@@ -1549,40 +1566,60 @@
         dd.appendChild(a);
       });
     });
-    detail.appendChild(dl);
+    box.appendChild(dl);
+    detail.hidden = false;
+    if (!figShown()) {
+      var to = document.createElement('button');
+      to.type = 'button'; to.className = 'dag-to'; to.textContent = 'Show in figure';
+      to.addEventListener('click', function () { to.remove(); reach(id, true); });
+      left.appendChild(to);
+    }
   }
-  function select(id, scroll) {
+  var topbar = document.querySelector('.topbar');
+  function free() { return { top: topbar.getBoundingClientRect().bottom, bottom: window.innerHeight - (detail.hidden ? 0 : detail.offsetHeight) }; }
+  function figShown() { var r = fig.querySelector('.scroll').getBoundingClientRect(), f = free(); return r.top < f.bottom - 80 && r.bottom > f.top + 80; }
+  // 把那一格帶進看得到的範圍。已經看得到就不動；近的平滑捲過去，遠的（mid 或超過兩個螢幕）直接到，放在中間
+  function reach(id, mid) {
+    var g = nodeEls[id], box = fig.querySelector('.scroll'), r = g.getBoundingClientRect(), fr = box.getBoundingClientRect(), f = free(), pad = 24, by = 0;
+    if (r.left < fr.left || r.right > fr.right) box.scrollLeft += (r.left + r.right) / 2 - (fr.left + fr.right) / 2;
+    if (r.top < f.top + pad) by = r.top - f.top - pad;
+    else if (r.bottom > f.bottom - pad) by = r.bottom - f.bottom + pad;
+    if (!by) return;
+    var far = mid || Math.abs(by) > window.innerHeight * 2;
+    if (far) by = (r.top + r.bottom) / 2 - (f.top + f.bottom) / 2;
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollBy({ top: by, behavior: far || calm ? 'instant' : 'smooth' });
+  }
+  function select(id) {
     selected = id;
     paint(id);
     show(id);
     if (history.replaceState) history.replaceState(null, '', '#n-' + id);
-    if (scroll) {
-      var g = nodeEls[id];
-      var box = fig.querySelector('.scroll');
-      var r = g.getBoundingClientRect(), fr = box.getBoundingClientRect();
-      if (r.left < fr.left || r.right > fr.right) box.scrollLeft += (r.left + r.right) / 2 - (fr.left + fr.right) / 2;
-      detail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
+  }
+  function clear() {
+    var had = selected && detail.contains(document.activeElement) ? nodeEls[selected] : null;
+    selected = null; paint(null);
+    detail.hidden = true;
+    if (had && figShown()) had.focus({ preventScroll: true });
+    if (history.replaceState) history.replaceState(null, '', location.pathname);
   }
   Object.keys(nodeEls).forEach(function (id) {
     var g = nodeEls[id];
     g.addEventListener('mouseenter', function () { paint(id); });
     g.addEventListener('mouseleave', function () { paint(selected); });
-    g.addEventListener('click', function () { select(id, false); detail.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-    g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(id, false); detail.scrollIntoView({ block: 'nearest' }); } });
+    g.addEventListener('click', function () { select(id); reach(id); });
+    g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(id); reach(id); } });
   });
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('.dag-ref');
     if (!b) return;
     var id = b.getAttribute('data-id');
-    if (by[id]) { select(id, true); fig.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    if (!by[id]) return;
+    select(id);
+    if (figShown()) reach(id);   // 從下面的清單點的，人留在清單，說明欄裡有回到圖的按鈕
   });
-  document.getElementById('dag-clear').addEventListener('click', function () {
-    selected = null; paint(null);
-    detail.innerHTML = '';
-    var p = document.createElement('p'); p.className = 'hint'; p.textContent = HINT; detail.appendChild(p);
-    if (history.replaceState) history.replaceState(null, '', location.pathname);
-  });
+  document.getElementById('dag-clear').addEventListener('click', clear);
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && selected) clear(); });
 
   var tierBoxes = Array.prototype.slice.call(document.querySelectorAll('.dag-f-tier'));
   var lecSel = document.getElementById('dag-f-lec');
@@ -1611,9 +1648,13 @@
   fit.addEventListener('change', applyFit); applyFit();
 
   var m = /^#n-(.+)$/.exec(location.hash);
-  if (m && by[m[1]]) select(m[1], true);
+  if (m && by[m[1]]) {
+    select(m[1]); reach(m[1], true);
+    // 瀏覽器載入完會自己捲到 #n-…，把那一格放在最上面、被頂列蓋住；等它捲完再放回中間
+    window.addEventListener('load', function () { setTimeout(function () { if (selected === m[1]) reach(m[1], true); }, 0); });
+  }
 })();
 </script>
-<script src="app.js?v=20261228d"></script>
+<script src="app.js?v=20261228e"></script>
 </body>
 </html>

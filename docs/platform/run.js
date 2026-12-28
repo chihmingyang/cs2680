@@ -40,12 +40,17 @@ async function dress(root) {
 }
 
 /* ---- 頂列與下面的按鈕 ---- */
+let barOf = null;   // 進度條現在畫的是哪一顆
 function paintTop() {
   const n = unit.node, s = conceptState(n, answersNow()), lit = s.state === 'ok', total = s.total || 1;
   $('run-prog').hidden = false;
   $('run-name').textContent = nameOf(n);
   $('run-left').textContent = !lit ? `再對 ${s.need - s.ok} 題就亮` : s.full === s.of ? '滿級' : `亮了，再對 ${s.total - s.ok} 題滿級`;
-  $('run-fill').style.transform = `scaleX(${Math.min(1, s.ok / total)})`;
+  // 換了一顆，進度條直接是新的那一顆的長度；只有答對時才看得到它往前長
+  const fill = $('run-fill'), jump = barOf !== n.id;
+  if (jump) fill.style.transition = 'none';
+  fill.style.transform = `scaleX(${Math.min(1, s.ok / total)})`;
+  if (jump) { void fill.offsetWidth; fill.style.transition = ''; barOf = n.id; }
   $('run-goal').style.left = `${s.need / total * 100}%`;
   $('run-goal').parentNode.classList.toggle('is-lit', lit);
   document.title = `${nameOf(n)} · 連續模式`;
@@ -242,15 +247,24 @@ function record(card) {
   states = allStates(course.nodes, answersNow());
   fresh.push(...live.filter((n) => isLit(n) && !was.has(n.id)));
   if (full && look(states.get(unit.node.id)) === 'max' && !fresh.length) fresh.push(unit.node);
+  if (fresh.length) import(STAR3D).catch(() => {});   // 讀者看解說的時候先把星盤載好，按「點亮這顆星」才不會先黑一下
   paintTop();
 }
 
 /* ---- 點亮的那一刻 ---- */
+let leaving = 0;
 async function openSky() {
-  $('run-sky').hidden = false; document.body.classList.add('night');
+  const box = $('run-sky');
+  clearTimeout(leaving); box.inert = false; box.classList.remove('is-off'); box.classList.add('night');
+  box.hidden = false; document.body.classList.add('night');
   if (!sky) { const { makeStars } = await import(STAR3D); let tab = 0; sky = makeStars($('run-map'), course, { pick() {}, turn(i) { tab = i; sky.update(states, unit?.node, i); } }); }
 }
-function closeSky() { $('run-sky').hidden = true; document.body.classList.remove('night'); }
+// 星圖淡出，下面已經是下一節的課文。深色留在星圖自己身上，課文先換回讀者選的顏色，淡出時看到的就是它
+function closeSky() {
+  const box = $('run-sky');
+  document.body.classList.remove('night'); box.inert = true; box.classList.add('is-off');
+  leaving = setTimeout(() => { box.hidden = true; box.classList.remove('is-off', 'night'); }, calm() ? 0 : 260);
+}
 function remember(list) {   // 這裡慶祝過了，回到「我的學習」不要再播一次
   try { localStorage.setItem(LIT, JSON.stringify([...new Set([...JSON.parse(localStorage.getItem(LIT) ?? '[]'), ...list.map((n) => n.id)])])); } catch { /* 沒存到就是多播一次 */ }
 }
@@ -267,17 +281,23 @@ async function shine() {
   go.addEventListener('click', () => { full = false; unit = null; closeSky(); start(up); });
   const more = !max && isLit(me) ? el('button', { type: 'button', className: 'run-more', textContent: unread ? `還有 ${unread} 節沒讀，讀完做到滿級` : `把剩下 ${rest} 題做完，做到滿級` }) : null;
   more?.addEventListener('click', () => { full = true; closeSky(); start(plan()); });
+  if (up) lesson(up.node.page).catch(() => {});   // 先載好，按「下一顆」時課文已經在星圖下面
+  const won = $('run-won'), told = () => won.classList.remove('is-wait');
+  won.classList.add('is-wait');   // 星亮了才寫「點亮了」；按鈕一開始就在，不想等的可以直接走
   $('run-sky-act').replaceChildren(...[go, more, el('a', { className: 'run-more', href: 'me.html', textContent: '先停在這裡' })].filter(Boolean));
   try {
     await openSky();
     sky.hold(null);
     sky.update(states, up?.node, tabOf(list[0]), ids);
-    Promise.resolve(sky.light()).then(() => { if (!$('run-sky').hidden && list.length === 1) sky.hold(list[0].id); });   // 亮了之後鏡頭推近，看得到它接到哪裡
-  } catch (e) { console.error('[run]', e); }   // 星盤畫不出來，字和按鈕照樣能用
+    const done = Promise.resolve(sky.light());
+    done.then(() => { if (!$('run-sky').hidden && list.length === 1) sky.hold(list[0].id); });   // 亮了之後鏡頭推近，看得到它接到哪裡
+    Promise.race([done, new Promise((ok) => setTimeout(ok, 4000))]).then(told);   // 分頁在背景時動畫會停，字不能跟著不出來
+  } catch (e) { console.error('[run]', e); told(); }   // 星盤畫不出來，字和按鈕照樣能用
   go.focus({ preventScroll: true });
 }
 async function finish() {
   $('run-prog').hidden = true; bar(null); say('');
+  $('run-won').classList.remove('is-wait');
   $('run-sky-h').textContent = '主線都亮了';
   $('run-sky-n').textContent = '基礎和進階的每一顆都點亮了。';
   $('run-sky-p').textContent = '想再深入，從星圖的專家那一層挑一顆。';
