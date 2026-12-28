@@ -1,13 +1,14 @@
 // 連續模式：讀一節 → 一屏一題 → 錯的在這一節最後再來一次 → 答對八成，星星當場亮 → 自動接下一節。
 // 進度就是答題紀錄（cs2680.quiz.<堂>.<題號>.v），沒有另外存東西，所以關掉再開、換一支手機登入，都從同一節接下去。
-// 做哪一節、哪幾題在 run-plan.js；課文從那一堂的頁面切出來，在 section.js。網址 run.html?n=觀念代號 從那一顆開始，沒寫就從下一步開始。
+// 做哪一節、哪幾題在 run-plan.js；課文從那一堂的頁面切出來，在 section.js；一張題目卡在 run-card.js，這裡管一疊卡怎麼翻。網址 run.html?n=觀念代號 從那一顆開始，沒寫就從下一步開始。
 import { config } from './config.js';
 import { PREFIX, scan } from './merge.js';
 import { allStates, conceptState, link, look } from './progress.js';
 import { el, nameOf } from './tree.js';
 import { guessNext, nextUnit, queueOf, readFirst } from './run-plan.js';
 import { carry, cut } from './section.js';
-import { changed, put } from './qtext.js';
+import { put } from './qtext.js';
+import { feedback, letter, makeCard } from './run-card.js';
 
 const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=7';
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，沒有可編輯的正文
@@ -15,7 +16,7 @@ const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers
 const plain = (t) => t.split('：')[0], names = (list) => list.map(nameOf).join('、');
 const top0 = () => scrollTo({ top: 0, behavior: 'instant' });
 
-let course = null, live = [], states = new Map(), unit = null, book = null, queue = [], at = 0, full = false, fresh = [], touched = false, sky = null;
+let course = null, live = [], states = new Map(), unit = null, book = null, queue = [], cards = [], view = 0, full = false, fresh = [], touched = false, sky = null;
 const answersNow = () => scan(localStorage), isLit = (n) => states.get(n.id)?.state === 'ok', tabOf = (n) => course.tabs.findIndex((t) => t.themes.includes(n.theme));
 const plan = () => nextUnit(course.nodes, answersNow(), unit?.node.id ?? null, full);
 
@@ -50,9 +51,10 @@ function paintTop() {
   document.title = `${nameOf(n)} · 連續模式`;
 }
 let onGo = null, onSide = null;
-function bar(go, side = null) {
+function bar(go, side = null, hint = '') {
   const b = $('run-go'), s = $('run-side');
   $('run-bar').hidden = !go && !side;
+  $('run-hint').textContent = hint;
   b.hidden = !go; s.hidden = !side; onGo = go?.run ?? null; onSide = side?.run ?? null;
   if (go) { b.replaceChildren(go.text, ...(go.sub ? [el('span', { textContent: go.sub })] : [])); b.classList.toggle('is-gold', !!go.gold); }
   if (side) s.textContent = side.text;
@@ -61,6 +63,8 @@ $('run-go').addEventListener('click', () => { touched = true; onGo?.(); });
 $('run-side').addEventListener('click', () => { touched = true; onSide?.(); });
 function face(name) {   // read、ask，或 null（只剩一行字）
   $('run-read').hidden = name !== 'read'; $('run-ask').hidden = name !== 'ask'; $('run-say').hidden = !!name;
+  $('run-shell').dataset.face = name ?? 'say';
+  if (name !== 'ask') tell(null);
 }
 function say(text, go = null) { face(null); $('run-say').textContent = text; bar(go); }
 
@@ -80,11 +84,11 @@ async function start(u) {
   if (unit !== u) return;
   const answers = answersNow();
   queue = queueOf(u, answers).filter((id) => book.byId.has(id)).map((id) => ({ id, again: false }));
-  at = 0;
+  cards = []; view = 0;
   // 索引和課文對不上時（剛改版，瀏覽器還留著舊的索引），不要卡住
   if (!queue.length) return say('這一節的題目剛更新。重新整理就能繼續。', { text: '重新整理', run: () => location.reload() });
   paintRead(answers);
-  if (readFirst(u, answers)) showRead(); else ask();
+  if (readFirst(u, answers)) showRead(); else show(0);
   const after = guessNext(course.nodes, answers, u, full);
   if (after) (window.requestIdleCallback ?? setTimeout)(() => lesson(after.node.page).catch(() => {}));
 }
@@ -101,61 +105,95 @@ function paintRead(answers) {
 }
 function showRead(back = null) {
   face('read');
-  bar(back ? { text: '回到題目', run: back } : { text: `做 ${queue.length} 題`, run: ask });
+  bar(back ? { text: '回到題目', run: back } : { text: `做 ${queue.length} 題`, run: () => show(0) });
   top0(); $('run-read').focus({ preventScroll: true });
 }
 
-/* ---- 一題 ---- */
+/* ---- 一疊題目卡：做過的留著，可以翻回去看 ---- */
 const orders = new Map();   // 翻轉題兩題的選項同一個順序，讀者比的是條件，不是字
-const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function stem(u) {
-  const before = at > 0 && u.flip ? book.byId.get(queue[at - 1].id) : null, pair = before && before.flip === u.flip && before.id !== u.id ? before : null, p = el('p', { className: 'run-q' });
-  if (queue[at].again) p.append(el('span', { className: 'ksq-kind', textContent: '再來一次' }));
-  if (!pair) return { p: put(p, u.q), pair };
-  const [a, b, c] = changed(pair.q, u.q);
-  p.append(el('span', { className: 'ksq-kind', textContent: '換一個條件' })); put(p, a); p.append(put(el('mark', { className: 'ksq-new' }), b)); put(p, c);
-  return { p, pair };
+let hinted = false;         // 點過一次別的選項，就不用再提醒可以點
+function deal(i) {
+  const item = queue[i], u = book.byId.get(item.id), before = i > 0 && u.flip ? book.byId.get(queue[i - 1].id) : null, pair = before && before.flip === u.flip && before.id !== u.id ? before : null;
+  const card = makeCard({ u, item, pair, order: pair && orders.get(u.flip), onFirst: () => record(`${PREFIX}${unit.node.page}.${u.id}.v`, card.first === 'ok', item), onPick: picked });
+  if (u.flip) orders.set(u.flip, card.opts.map((c) => c.t));
+  return card;
 }
-function ask() {
-  const item = queue[at], u = book.byId.get(item.id), box = $('run-ask'), key = `${PREFIX}${unit.node.page}.${u.id}.v`, first = queue.filter((q) => !q.again).length;
-  const { p, pair } = stem(u), old = pair && orders.get(u.flip);
-  const opts = old ? [...u.choices].sort((a, b) => old.indexOf(a.t) - old.indexOf(b.t)) : shuffle(u.choices);
-  if (u.flip) orders.set(u.flip, opts.map((c) => c.t));
-  const say1 = el('p', { className: 'ksq-mark', aria: { role: 'status' } }), why = el('div', { className: 'ksq-key', hidden: true }, el('ul', {}, ...u.key.map((t) => put(el('li'), t))));
-  let tried = false, done = false;
-  const buttons = opts.map((c) => {
-    const b = put(el('button', { type: 'button', className: 'ksq-opt' }), c.t), no = el('p', { className: 'ksq-why', hidden: true });
-    b.addEventListener('click', () => {
-      if (done) return;
-      touched = true;
-      if (!tried) { tried = true; record(key, c.ok, item); }
-      if (!c.ok) {
-        b.classList.add('is-wrong'); b.disabled = true; no.hidden = false; no.replaceChildren(); put(no, `${u.flip ? '不是最好的：' : '✗ 不對：'}${c.why ?? ''}`);
-        say1.textContent = '再選一次'; say1.className = 'ksq-mark is-miss';
-        return reveal(no);
-      }
-      done = true;
-      b.classList.add('is-right'); b.setAttribute('aria-pressed', 'true');
-      buttons.forEach((x) => { x.firstChild.disabled = true; });
-      const clean = localStorage.getItem(key) === 'ok';
-      say1.textContent = clean ? '✓ 答對了' : item.again ? '✓ 這次選對了，先記著還沒對' : '✓ 這次選對了，這一題等一下再來一次'; say1.className = 'ksq-mark is-ok';
-      why.hidden = false;
-      after(); reveal(why);
-    });
-    return el('li', {}, b, no);
-  });
-  const count = item.again ? '剛才沒對的題' : `第 ${at + 1}／${first} 題`;
-  box.replaceChildren(el('p', { className: 'run-k', textContent: `${plain(unit.section.title)}　${count}` }), p, el('ul', { className: 'ksq-opts' }, ...buttons), say1, why);
-  face('ask');
-  bar(null, { text: '看這一節', run: peek });
-  top0(); box.focus({ preventScroll: true });
+function show(i, dir = 0, y = 0) {
+  if (i === cards.length) cards.push(deal(i));
+  view = i;
+  const card = cards[i];
+  $('run-card').replaceChildren(card.el);
+  face('ask'); paintDots(); tell(card); paintBar();
+  scrollTo({ top: y, behavior: 'instant' }); $('run-ask').focus({ preventScroll: true });
+  if (dir && !calm()) card.el.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .7, .2, 1)' });
 }
+function paintDots() {
+  $('run-prev').hidden = !view;
+  $('run-k').textContent = plain(unit.section.title);
+  $('run-n').replaceChildren(el('span', { className: 'run-hide', textContent: '第 ' }), `${view + 1}／${queue.length}`, el('span', { className: 'run-hide', textContent: ' 題' }));
+  $('run-dots').replaceChildren(...queue.map((_, i) => el('i', { className: `${cards[i]?.first ? `is-${cards[i].first}` : ''}${i === view ? ' is-now' : ''}` })));
+}
+// 對在哪、錯在哪都寫在下面這一塊，永遠在同一個位置
+function tell(card) {
+  const f = card && feedback(card), box = $('run-fb');
+  $('run-bar').dataset.tone = f?.tone ?? '';
+  if (!f) return box.replaceChildren();
+  const tip = f.tone === 'ok' && !hinted && card.opts.some((c, i) => c.why && !card.tried.has(i)) ? '點其他選項，看它錯在哪' : '', note = f.note || tip;
+  box.replaceChildren(el('p', { className: 'run-fb-h' }, el('b', { textContent: f.head }), note ? el('span', { textContent: note }) : null),
+    f.body.length > 1 ? el('ul', {}, ...f.body.map((t) => put(el('li'), t))) : put(el('p'), f.body[0]));
+  box.scrollTop = 0;
+}
+function picked(card, now) {
+  touched = true;
+  if (card.done && !card.opts[card.seen].ok) hinted = true;
+  paintDots(); tell(card); paintBar(); clear(card);
+  if (now) $('run-go').focus({ preventScroll: true });
+}
+// 長的題目，說明會蓋到選項。還要再選的，捲到剩下的都看得到（剛按的那一個不捲出畫面）；選對了就只管剛按的那一個，畫面盡量不動
+function clear(card) {
+  const list = card.el.querySelector('.ksq-opts').getBoundingClientRect(), hit = card.button(card.seen).getBoundingClientRect(), roof = document.querySelector('.topbar').getBoundingClientRect().bottom;
+  const by = Math.min((card.done ? hit : list).bottom + 12 - $('run-bar').getBoundingClientRect().top, hit.top - roof - 12);
+  if (by > 0) scrollBy({ top: by, behavior: calm() ? 'instant' : 'smooth' });
+}
+// 主要的按鈕：回頭看的時候是往前翻一張；最後一張做完，才是點亮、下一節
+function paintBar() {
+  const card = cards[view], side = { text: '看這一節', run: peek };
+  if (!card.done) return bar(null, side, card.first ? '' : `按 A–${letter(card.opts.length - 1)} 選答案，Enter 下一題`);
+  if (view + 1 < cards.length) return bar({ text: '下一題', run: () => show(view + 1, 1) }, side);
+  if (fresh.length) return bar({ text: fresh[0] === unit.node && full ? '做到滿級了' : '點亮這顆星', gold: true, run: shine }, side);
+  if (view + 1 < queue.length) return bar({ text: queue[view + 1].again ? '再做一次沒對的' : '下一題', run: () => show(view + 1, 1) }, side);
+  const u = plan(), same = u?.section.id === unit.section.id && u.node.id === unit.node.id;
+  bar({ text: !u ? '完成' : same ? '再讀一次這一節' : '下一節', sub: u && !same ? plain(u.section.title) : '', run: () => start(u) }, side);
+}
+const back = () => { if (view > 0) show(view - 1, -1); };
+$('run-prev').addEventListener('click', back);
 // 答題中途回去看課文，再回來時題目還在原地
-function peek() {
-  const y = scrollY, go = onGo && { text: $('run-go').firstChild.textContent, sub: $('run-go').querySelector('span')?.textContent, gold: $('run-go').classList.contains('is-gold'), run: onGo };
-  showRead(() => { face('ask'); bar(go, { text: '看這一節', run: peek }); scrollTo({ top: y, behavior: 'instant' }); });
+function peek() { const y = scrollY; showRead(() => show(view, 0, y)); }
+
+// 手機：右滑回上一題，左滑等於按主要的按鈕
+{
+  const box = $('run-ask');
+  let from = null, dx = 0;
+  const end = (go) => {
+    if (!from) return;
+    const on = from.on, card = $('run-card').firstElementChild, x = dx;
+    from = null; dx = 0;
+    if (!on) return;
+    card.style.transform = '';
+    if (go && x > 64 && view > 0) return back();
+    if (go && x < -64 && onGo) return $('run-go').click();
+    if (!calm()) card.animate([{ transform: `translateX(${x * .3}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  };
+  box.addEventListener('pointerdown', (e) => { from = e.pointerType === 'touch' && e.isPrimary ? { x: e.clientX, y: e.clientY, on: false } : null; dx = 0; });
+  box.addEventListener('pointermove', (e) => {
+    if (!from || !e.isPrimary) return;
+    dx = e.clientX - from.x;
+    if (!from.on && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - from.y) * 1.5) { from.on = true; box.setPointerCapture(e.pointerId); }
+    if (from.on) $('run-card').firstElementChild.style.transform = `translateX(${(dx > 0 ? view > 0 : onGo) ? dx : dx * .3}px)`;   // 沒有下一張時拉得動一點點，放手就彈回去
+  });
+  box.addEventListener('pointerup', () => end(true));
+  box.addEventListener('pointercancel', () => end(false));
 }
-function reveal(n) { n.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' }); }
 // 記的是第一次選的結果，和課文頁的小測一樣；沒對的排到這一節最後再來一次
 function record(key, ok, item) {
   try { localStorage.setItem(key, ok ? 'ok' : 'miss'); } catch { /* 存不了就只留在這一次 */ }
@@ -166,16 +204,6 @@ function record(key, ok, item) {
   fresh.push(...live.filter((n) => isLit(n) && !was.has(n.id)));
   if (full && look(states.get(unit.node.id)) === 'max' && !fresh.length) fresh.push(unit.node);
   paintTop();
-}
-function after() {
-  const side = { text: '看這一節', run: peek };
-  if (fresh.length) bar({ text: fresh[0] === unit.node && full ? '做到滿級了' : '點亮這顆星', gold: true, run: shine }, side);
-  else if (at + 1 < queue.length) bar({ text: queue[at + 1].again ? '再做一次沒對的' : '下一題', run: () => { at++; ask(); } }, side);
-  else {
-    const u = plan(), same = u?.section.id === unit.section.id && u.node.id === unit.node.id;
-    bar({ text: !u ? '完成' : same ? '再讀一次這一節' : '下一節', sub: u && !same ? plain(u.section.title) : '', run: () => start(u) }, side);
-  }
-  $('run-go').focus({ preventScroll: true });
 }
 
 /* ---- 點亮的那一刻 ---- */
@@ -219,11 +247,14 @@ async function finish() {
   go.focus({ preventScroll: true });
 }
 
-/* ---- 鍵盤：數字選答案，Enter 是主要的按鈕 ---- */
+/* ---- 鍵盤：A B C 或數字選答案，Enter 是主要的按鈕，左右鍵翻卡 ---- */
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.target.closest?.('input, textarea, .acct-panel')) return;
   if (!$('run-sky').hidden) return;
-  if (/^[1-9]$/.test(e.key) && !$('run-ask').hidden) $('run-ask').querySelectorAll('.ksq-opt')[e.key - 1]?.click();
+  const card = $('run-ask').hidden ? null : cards[view], n = /^(?:Key([A-F])|(?:Digit|Numpad)([1-6]))$/.exec(e.code);
+  if (card && n && !e.shiftKey) card.pick(n[1] ? n[1].charCodeAt(0) - 65 : n[2] - 1);
+  else if (card && e.key === 'ArrowLeft') back();
+  else if (card && e.key === 'ArrowRight' && view + 1 < cards.length) show(view + 1, 1);
   else if (e.key === 'Enter' && onGo && !e.target.closest?.('a, button, summary')) { e.preventDefault(); $('run-go').click(); }
 });
 
