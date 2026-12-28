@@ -89,6 +89,9 @@ def check(paths):
         tmp.write_text(page(cards), encoding="utf-8")
         pg.goto(tmp.as_uri())
         bad = pg.evaluate(JS)
+        # 再用寬一點的字型量一次：Mac 的預設字型比讀者看到的 IBM Plex Sans 窄，只量一次會漏掉被切掉的字（2026-12-28，CI 才抓到）
+        pg.evaluate("() => { document.documentElement.style.setProperty('--font-body', 'Verdana, Inter, \"Noto Sans TC\", \"PingFang TC\", sans-serif'); document.querySelectorAll('[data-fig]').forEach((s) => s.replaceChildren()); }")
+        bad += [x + "（寬字型）" for x in pg.evaluate(JS) if x not in bad]
         b.close()
     tmp.unlink()
     for x in bad:

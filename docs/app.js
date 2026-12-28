@@ -148,8 +148,8 @@
     }
     function add(box) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) box.appendChild(arguments[i]); return box; }
     function f1(v) { return Math.round(v * 100) / 100; }
-    // 字寬的估計：中文一個字一格，英文數字約 0.56 格
-    function tw(t, size) { var w = 0; String(t).replace(/[\s\S]/g, function (c) { w += c.charCodeAt(0) > 0x2e7f ? 1 : /[A-Zmw%]/.test(c) ? .7 : .56; }); return w * size; }
+    // 字寬的估計，照 IBM Plex Sans 抓寬一點：中文和 % 一格，英文數字約 0.6 格
+    function tw(t, size) { var w = 0; String(t).replace(/[\s\S]/g, function (c) { w += c.charCodeAt(0) > 0x2e7f ? 1 : c === '%' ? 1 : /[A-Zmw]/.test(c) ? .72 : /[0-9]/.test(c) ? .64 : .57; }); return w * size; }
     function names(rows) { var w = 0; rows.forEach(function (r) { w = Math.max(w, tw(r.n || '', 12)); }); return w; }
     function svg(w, ht) { return s('svg', { viewBox: '0 0 ' + w + ' ' + Math.ceil(ht), 'aria-hidden': 'true', focusable: 'false' }); }
     function txt(x, y, t, cls, anchor) { var a = { x: f1(x), y: f1(y) }; if (cls) a['class'] = cls; if (anchor) a['text-anchor'] = anchor; return s('text', a, t); }
