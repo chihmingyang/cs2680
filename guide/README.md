@@ -40,7 +40,7 @@
 | 互動圖 | `docs/calc.js`、`figure.diagram[data-calc]` | 拖滑桿換假設、圖照算式重畫；HTML 裡是預設值的靜態圖。目前只有 L6 3.1（2026-11-09）。規則在 `STYLE_ARTICLE.md` 第 6 節〈互動圖〉。 有時間軸的叫動畫圖：播放、下一步、拖時間，靜態 SVG 是最後一格，由 `tools/anim_static.js` 從 `calc.js` 產生；L8 有五張（2026-11-19）：2.1 context 重送、3.1 prefix cache 比對、3.4 TTL 的帳、3.7 batch 與 KV cache、8.1 critical path；共用 `calc.js` 的 `makePlayer`，加新的一張只要寫 STYLE_ARTICLE 第 6 節列的四樣。 |
 | 立體圖 | `docs/calc3d.js`、`figure.diagram[data-calc]` | 第三個維度本身就是內容的圖，八張：L9 2.2、L10 3.3、3.5、4.2、4.3、L12b 1.3、L13b 1.1、1.5（2026-12-25）。播放與還原用 `calc.js` 的 `makePlayer`，頁面要先載入 `calc3d.js` 再載入 `calc.js`。規則在 `STYLE_ARTICLE.md` 第 6 節〈立體圖〉。 |
 | CI | `.github/workflows/verify.yml` | push 後對全站跑 `verify.sh all` 和 `test_editor.py`，只亮燈不擋（WORKFLOW J，2026-11-07）。`ask.yml` 是舊的「問 Claude」，2026-11-16 起頁面改成留言（WORKFLOW G），不再觸發它。 |
-| Slide 筆記 | `slides/lXX-notes.md` | 從 PDF 整理的逐頁筆記。Part II 起每堂一份。 |
+| Slide 筆記（2026-12-28 拿掉） | 原本在 `slides/lXX-notes.md` | 從 PDF 整理的逐頁筆記，加上 L8c／L8d、L13b 的 readings 清單。James：「我們已經不是在用 CS2680 了，已經全部都換掉了」「把所有的 slide 都拿掉」。`guide/sources/` 裡寫「以 `slides/lXX-notes.md` 為準」的地方是當時的紀錄，要對舊筆記用 `git show ee41891:slides/lXX-notes.md`；readings 的每一篇本來就逐篇記在 `guide/sources/l08c.md`、`l08d.md`、`l13b.md`。 |
 
 已停用（2026-10-19）：
 

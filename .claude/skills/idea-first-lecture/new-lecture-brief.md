@@ -9,7 +9,7 @@ James 的讀書會站台（https://chihmingyang.github.io/modern-ai-systems/ ）
 ## 環境
 
 - 工作目錄是 repo 根目錄（`<repo>`，主線派工時換成 `git rev-parse --show-toplevel` 印出的路徑；repo 本身，三個 subagent 共用；**不是** worktree）。`cd` 不會跨指令保留，不在根目錄時，Bash 指令以 `cd "<repo>" &&` 開頭。Python 一律 `python3 -I`；build script 裡 `sys.path.insert(0, 'tools')` 再 import。
-- **你只能寫這些檔案**：`docs/lXX.html`、`notes/lXX/`（暫存，git-ignored）、`shots/lXX-*`、`guide/sources/lXX.md`（新檔）、`slides/lXX-notes.md`（只在發現筆記有錯時更正，加註更正日期）。別頁、`index.html`、`styles.css`、`app.js`、`code.js`、`tools/`、`guide/` 其他檔案都不要動。工具有 bug 或需要新的 CSS class，先用現有的繞過，寫進回報。
+- **你只能寫這些檔案**：`docs/lXX.html`、`notes/lXX/`（暫存，git-ignored）、`shots/lXX-*`、`guide/sources/lXX.md`（新檔）。別頁、`index.html`、`styles.css`、`app.js`、`code.js`、`tools/`、`guide/` 其他檔案都不要動。工具有 bug 或需要新的 CSS class，先用現有的繞過，寫進回報。
 - **頁面不留課程外殼**（2026-12-24）：頁首沒有 Slides 連結、頁數、英文原題，頁尾沒有版權句，正文不寫「課程說」「教授列了 N 篇」，也不連 cs2680.com。骨架已經是這樣，不要加回去；規則在 STYLE_ARTICLE 第 0 節〈不提 slides 怎麼寫〉。
 - 頁面骨架已經由 `tools/new_lecture.py` 建好（head、topbar、側欄、meta、延伸閱讀的 legend、pager、scripts）。存一份：`cp docs/lXX.html notes/lXX/base.html`，之後一律用 `--base` 從它組裝，script 才能重跑。
 - 今天是 2026-11-06，你的知識可能過時。
@@ -20,7 +20,7 @@ James 的讀書會站台（https://chihmingyang.github.io/modern-ai-systems/ ）
 2. `guide/STYLE_ARTICLE.md`：第 0 節（`sed -n 10,23p`）是 v7 規則，衝突時它優先。再讀第 1 節定位、第 3 節頁面結構、第 4 節（名詞註 `details.gloss`、`a.tm`、並列項目、問題討論、動手試試、延伸閱讀）、第 5 節語言、第 6 節圖（v6.0 畫法）、第 6b 節 code snippet、第 6c 節紅字。第 3 行是很長的更新紀錄，不用讀。
 3. `guide/STYLE_BASIC.md` 全文（v7 一節優先）。
 4. 範本：`python3 -I tools/page_text.py docs/l05.html` 看文字與章法；markup 用 Grep／Read（offset、limit）看 `docs/l05.html` 的 `tldr`、`header.part-head`、`nav.map`、第 3、4 章、`#qset-basic`、`#qset-adv`、`.quiz`、`#s-try`、`#wrap`。L8（`docs/l08.html`）的基礎題也是 v7 重出的，可以對照。頁面 200–350 KB，不要整個 Read。
-5. `slides/lXX-notes.md` 全文：事實的來源，最後有 readings 清單。
+5. 這堂的 readings 清單（主線給，之後記在 `guide/sources/lXX.md` 開頭）：事實直接取自各篇原文。Slide 筆記 2026-12-28 從 repo 拿掉，不再有逐頁筆記。
 6. `guide/V7_DECISIONS.md`：別堂怎麼排份量、補、刪，照同樣的思路。
 7. 會連到的前情：用 `python3 -I tools/page_text.py docs/lYY.html s-ideas` 讀相關的那幾章，`… ids` 查錨點。
 
@@ -90,7 +90,7 @@ meta 的「註」標籤照頁面實際有的收合內容改（L5 是「前情註
 
 ## 原文出處（2026-11-13 之前叫延伸閱讀）
 
-- 清單在 `slides/lXX-notes.md` 最後。只列標題、連結和 `rg-meta`（作者或出處 · 類型 · 年份），放在一個 `ol.rg.rg-src`，不分組、不寫等級、時間、導讀、摘要。格式見 `STYLE_ARTICLE.md`〈3 原文出處〉。
+- 清單是這堂的 readings（「先讀」第 5 點）。只列標題、連結和 `rg-meta`（作者或出處 · 類型 · 年份），放在一個 `ol.rg.rg-src`，不分組、不寫等級、時間、導讀、摘要。格式見 `STYLE_ARTICLE.md`〈3 原文出處〉。
 - `p.rg-intro` 一兩句：這幾篇講什麼，再接「要對照原文時從這裡找，不必讀；本文引用的其他來源列在頁尾」（L11）。不寫是誰列的、不連課程網站。
 
 ## 檢查

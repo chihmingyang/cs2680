@@ -11,7 +11,6 @@
 | `docs/` | 站台。GitHub Pages 從 `main` 的 `/docs` 發布到 https://chihmingyang.github.io/modern-ai-systems/ 。2026-12-28 前叫 `cs2680`，舊連結由 repo `chihmingyang/chihmingyang.github.io` 轉過來；不要再開叫 `cs2680` 的 repo |
 | `tools/` | 檢查與組裝腳本，用法寫在每個檔案開頭 |
 | `guide/` | 這份流程與撰寫規範 |
-| `slides/` | 每堂 slides 的逐頁筆記 `lXX-notes.md` |
 | `notes/`、`shots/` | 暫存（`.gitignore` 排除，不 commit） |
 
 - 用 `gh` 的 REST API：開 issue、加 label、讀留言。不用 Discussions（2026-10-19；雲端 session 不能用 GraphQL）。
@@ -84,12 +83,14 @@ git config core.hooksPath tools/hooks             # commit、push 前的 hook（
 
 ## B. 新增一堂（例：L9）
 
+> 2026-12-28：`slides/` 從 repo 拿掉，站台不再跟著課程的 slides 寫（James：「我們已經不是在用 CS2680 了，已經全部都換掉了」「把所有的 slide 都拿掉」）。新的一堂照 B1 第 4 點從原文寫，readings 清單記在 `guide/sources/lXX.md` 開頭。B1 第 1–3 點和 B2 是課程還在上時的做法，留作紀錄；舊筆記用 `git show ee41891:slides/lXX-notes.md` 讀。
+
 ### B1. 確認素材
 
 1. 用 WebFetch 打開 `https://cs2680.com`，找到這一講的 slides PDF 檔名和 readings 頁（格式像 `https://cs2680.com/readings/oct-19.html`）。雲端 session 的 shell 連不到 cs2680.com，只能用 WebFetch。
 2. Slides 還沒公開，就停下來告訴 James。
 3. 講次編號依站台順序往下排。只有公開 slides 的講次才編號（10/05 客座沒有 slides，就不佔編號）。編號有疑問就問 James。
-4. **沒有 slides 但有 readings 頁的講次**（2026-12-22，10/14 與 11/16 的學生主講）：直接從論文寫。骨架一樣用 `new_lecture.py`；鍵用字母接在日期前一堂後面（10/14 → `l08c`、`l08d`；11/16 → `l13b`），不重編後面的堂。一次上課的 readings 是兩個互不依賴的主題就拆成兩堂。B2 改成把 readings 清單存成 `slides/lXX-notes.md`（只有標題與網址）；B3 的簡報多一份 `.claude/skills/idea-first-lecture/readings-lecture-brief.md`（論文是證據不是章、每個數字回原文核對、來源檔記讀到哪一層）。可讀性審查的修改交回寫那一堂的 subagent（用 SendMessage 續用同一個 agent：它手上有來源），主線只開審查者、接線、發布。
+4. **沒有 slides 但有 readings 頁的講次**（2026-12-22，10/14 與 11/16 的學生主講）：直接從論文寫。骨架一樣用 `new_lecture.py`；鍵用字母接在日期前一堂後面（10/14 → `l08c`、`l08d`；11/16 → `l13b`），不重編後面的堂。一次上課的 readings 是兩個互不依賴的主題就拆成兩堂。B2 改成把 readings 清單（只有標題與網址）記在 `guide/sources/lXX.md` 開頭（2026-12-28 前另存成 `slides/lXX-notes.md`）；B3 的簡報多一份 `.claude/skills/idea-first-lecture/readings-lecture-brief.md`（論文是證據不是章、每個數字回原文核對、來源檔記讀到哪一層）。可讀性審查的修改交回寫那一堂的 subagent（用 SendMessage 續用同一個 agent：它手上有來源），主線只開審查者、接線、發布。
 
 ### B2. 整理 slide 筆記
 
