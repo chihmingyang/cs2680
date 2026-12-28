@@ -48,6 +48,12 @@ export function makeStore({ url, key }) {
     // 彙總頁用。不是管理者會丟出 code 42501；資料表還沒有這個函式是 PGRST202。
     async stats(bank) { return must(await (await open()).rpc('admin_stats', { bank })); },
     async invited() { return must(await (await open()).rpc('is_invited')); },
+    // 這個帳號是不是管理者（private.admins）。資料庫還沒有這個函式（PGRST202，migration 20261228130000_is_admin.sql 還沒跑）就當作不是。
+    async isAdmin() {
+      const { data, error } = await (await open()).rpc('is_admin');
+      if (error?.code === 'PGRST202') return false;
+      return must({ data, error }) === true;
+    },
     // pages 是 null 就拿這個人的全部。
     async pull(pages) {
       const c = await open(), out = {};
