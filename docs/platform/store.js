@@ -24,6 +24,9 @@ export function makeStore({ url, key }) {
     return client;
   }
   const must = ({ data, error }) => { if (error) throw error; return data; };
+  // pick 這一欄是後來加的（migration 20261228000000_pick.sql）。資料表還沒有它時，照舊只同步對錯和草稿，不讓整個同步壞掉。
+  let hasPick = true;
+  const noPick = (e) => e?.code === '42703' || e?.code === 'PGRST204' || /\bpick\b/.test(e?.message ?? '');
 
   return {
     // 沒登入過的讀者不必下載登入程式。
@@ -47,18 +50,23 @@ export function makeStore({ url, key }) {
     async pull(pages) {
       const c = await open(), out = {};
       for (let from = 0; ; from += PAGE_SIZE) {
-        let q = c.from('answers').select('page,question_id,result,draft');
-        if (pages) q = q.in('page', pages);
-        const rows = must(await q.order('page').order('question_id').range(from, from + PAGE_SIZE - 1));
-        rows.forEach((r) => { out[`${r.page}.${r.question_id}`] = { result: r.result, draft: r.draft }; });
+        const ask = () => {
+          let q = c.from('answers').select(`page,question_id,result,draft${hasPick ? ',pick' : ''}`);
+          if (pages) q = q.in('page', pages);
+          return q.order('page').order('question_id').range(from, from + PAGE_SIZE - 1);
+        };
+        let got = await ask();
+        if (got.error && hasPick && noPick(got.error)) { hasPick = false; got = await ask(); }
+        const rows = must(got);
+        rows.forEach((r) => { out[`${r.page}.${r.question_id}`] = { result: r.result, draft: r.draft, pick: r.pick ?? null }; });
         if (rows.length < PAGE_SIZE) return out;
       }
     },
     async push(list) {
       const c = await open();
-      const rows = list.map(({ id, result, draft }) => {
+      const rows = list.map(({ id, result, draft, pick }) => {
         const dot = id.indexOf('.');
-        return { page: id.slice(0, dot), question_id: id.slice(dot + 1), result, draft };
+        return { page: id.slice(0, dot), question_id: id.slice(dot + 1), result, draft, ...(hasPick ? { pick: pick ?? null } : {}) };
       });
       for (let i = 0; i < rows.length; i += 500)
         must(await c.from('answers').upsert(rows.slice(i, i + 500), { onConflict: 'user_id,page,question_id' }));

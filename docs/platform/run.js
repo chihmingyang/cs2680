@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { PREFIX, scan } from './merge.js';
 import { allStates, conceptState, link, look } from './progress.js';
 import { el, nameOf } from './tree.js';
-import { guessNext, nextUnit, queueOf, readFirst } from './run-plan.js';
+import { DEPTH, LEVELS, backTarget, byLevel, easiest, guessNext, nextUnit, queueOf, readFirst } from './run-plan.js';
 import { carry, cut } from './section.js';
 import { put } from './qtext.js';
 import { feedback, letter, makeCard } from './run-card.js';
@@ -82,8 +82,9 @@ async function start(u) {
   }
   clearTimeout(slow);
   if (unit !== u) return;
-  const answers = answersNow();
-  queue = queueOf(u, answers).filter((id) => book.byId.has(id)).map((id) => ({ id, again: false }));
+  const answers = answersNow(), ids = queueOf(u, answers).filter((id) => book.byId.has(id));
+  // 標了 adaptive 的堂：一節裡由淺到深出題
+  queue = (book.quiz.adaptive ? byLevel(ids, (id) => book.byId.get(id).level) : ids).map((id) => ({ id, again: false }));
   cards = []; view = 0;
   // 索引和課文對不上時（剛改版，瀏覽器還留著舊的索引），不要卡住
   if (!queue.length) return say('這一節的題目剛更新。重新整理就能繼續。', { text: '重新整理', run: () => location.reload() });
@@ -112,11 +113,40 @@ function showRead(back = null) {
 /* ---- 一疊題目卡：做過的留著，可以翻回去看 ---- */
 const orders = new Map();   // 翻轉題兩題的選項同一個順序，讀者比的是條件，不是字
 let hinted = false;         // 點過一次別的選項，就不用再提醒可以點
+// 追問插進來的題（item.back）可能是別堂的：它自己帶著那一堂的頁面和堂號。
+const bookOf = (item) => item.book ?? book, pageOf = (item) => item.page ?? unit.node.page;
 function deal(i) {
-  const item = queue[i], u = book.byId.get(item.id), before = i > 0 && u.flip ? book.byId.get(queue[i - 1].id) : null, pair = before && before.flip === u.flip && before.id !== u.id ? before : null;
-  const card = makeCard({ u, item, pair, order: pair && orders.get(u.flip), onFirst: () => record(`${PREFIX}${unit.node.page}.${u.id}.v`, card.first === 'ok', item), onPick: picked });
-  if (u.flip) orders.set(u.flip, card.opts.map((c) => c.t));
+  const item = queue[i], u = bookOf(item).byId.get(item.id), last = !item.back && u.flip ? queue.slice(0, i).reverse().find((x) => !x.back) : null;
+  const before = last ? book.byId.get(last.id) : null, pair = before && before.flip === u.flip && before.id !== u.id ? before : null;
+  const card = makeCard({ u, item, pair, order: pair && orders.get(u.flip), onFirst: () => record(card), onPick: picked });
+  if (u.flip && !item.back) orders.set(u.flip, card.opts.map((c) => c.t));
   return card;
+}
+/* ---- 追問：第一次選錯，先退到前置問一題，再回來（規則在 run-plan.js 的 backTarget）---- */
+// 只從標了 adaptive 的堂出發；「再來一次」的那一張不再追問。
+function holdFor(card) {
+  const { item } = card, depth = (item.back?.depth ?? 0) + 1;
+  if (!book.quiz.adaptive || item.again || depth > DEPTH) return null;
+  const seen = item.back?.seen ?? new Set([unit.node.id, `${unit.node.page}#${unit.section.id}`]);
+  const t = backTarget(course.nodes, answersNow(), { node: item.back?.node ?? unit.node, back: card.opts[card.seen].back, seen });
+  if (!t) return null;
+  lesson(t.node.page).catch(() => {});   // 先載好，按下去不用等
+  // 同一堂的說節名；別堂的節名離開那一堂看不懂，說觀念的名字
+  return { ...t, depth, seen: new Set([...seen, t.key]), name: t.section && t.node.page === unit.node.page ? plain(t.section.title) : nameOf(t.node) };
+}
+// 前置那一題排在這一張的前面：答完往下一張，就回到這一題。
+async function detour(card) {
+  const h = card.hold;
+  if (!h || h.busy) return;
+  h.busy = true;
+  const bk = await lesson(h.node.page).catch((e) => { console.error('[run]', e); return null; });
+  const i = cards.indexOf(card), id = bk && easiest(h.ids, (x) => bk.byId.get(x));
+  if (i < 0) return;                                         // 等的時候已經換到別節
+  if (!id) { card.resume(null); if (view === i) { tell(card); paintBar(); } return; }   // 載不到，或那裡沒有題：照平常說錯在哪
+  card.resume(h.name);
+  queue.splice(i, 0, { id, again: false, page: h.node.page, book: bk, back: h });
+  cards.splice(i, 0, deal(i));
+  show(i, 1);
 }
 function show(i, dir = 0, y = 0) {
   if (i === cards.length) cards.push(deal(i));
@@ -128,10 +158,11 @@ function show(i, dir = 0, y = 0) {
   if (dir && !calm()) card.el.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .7, .2, 1)' });
 }
 function paintDots() {
+  const item = queue[view], level = book.quiz.adaptive && !item.back ? LEVELS[book.byId.get(item.id)?.level ?? 0] : '';
   $('run-prev').hidden = !view;
-  $('run-k').textContent = plain(unit.section.title);
+  $('run-k').textContent = item.back ? `前置：${item.back.name}` : `${plain(unit.section.title)}${level ? `・${level}` : ''}`;
   $('run-n').replaceChildren(el('span', { className: 'run-hide', textContent: '第 ' }), `${view + 1}／${queue.length}`, el('span', { className: 'run-hide', textContent: ' 題' }));
-  $('run-dots').replaceChildren(...queue.map((_, i) => el('i', { className: `${cards[i]?.first ? `is-${cards[i].first}` : ''}${i === view ? ' is-now' : ''}` })));
+  $('run-dots').replaceChildren(...queue.map((x, i) => el('i', { className: `${cards[i]?.first ? `is-${cards[i].first}` : ''}${i === view ? ' is-now' : ''}${x.back ? ' is-back' : ''}` })));
 }
 // 對在哪、錯在哪都寫在下面這一塊，永遠在同一個位置
 function tell(card) {
@@ -147,7 +178,7 @@ function picked(card, now) {
   touched = true;
   if (card.done && !card.opts[card.seen].ok) hinted = true;
   paintDots(); tell(card); paintBar(); clear(card);
-  if (now) $('run-go').focus({ preventScroll: true });
+  if (now || (card.hold && !card.done)) $('run-go').focus({ preventScroll: true });
 }
 // 長的題目，說明會蓋到選項。還要再選的，捲到剩下的都看得到（剛按的那一個不捲出畫面）；選對了就只管剛按的那一個，畫面盡量不動
 function clear(card) {
@@ -157,9 +188,10 @@ function clear(card) {
 }
 // 主要的按鈕：回頭看的時候是往前翻一張；最後一張做完，才是點亮、下一節
 function paintBar() {
-  const card = cards[view], side = { text: '看這一節', run: peek };
+  const card = cards[view], side = card.item.back ? null : { text: '看這一節', run: peek }, next = cards[view + 1];   // 前置的題不在這一節的課文裡
+  if (!card.done && card.hold) return bar({ text: '先答一題', sub: card.hold.name, run: () => detour(card) }, side);
   if (!card.done) return bar(null, side, card.first ? '' : `按 A–${letter(card.opts.length - 1)} 選答案，Enter 下一題`);
-  if (view + 1 < cards.length) return bar({ text: '下一題', run: () => show(view + 1, 1) }, side);
+  if (next) return bar({ text: !next.done && next.came ? '回到剛才那一題' : '下一題', run: () => show(view + 1, 1) }, side);
   if (fresh.length) return bar({ text: fresh[0] === unit.node && full ? '做到滿級了' : '點亮這顆星', gold: true, run: shine }, side);
   if (view + 1 < queue.length) return bar({ text: queue[view + 1].again ? '再做一次沒對的' : '下一題', run: () => show(view + 1, 1) }, side);
   const u = plan(), same = u?.section.id === unit.section.id && u.node.id === unit.node.id;
@@ -194,10 +226,16 @@ function peek() { const y = scrollY; showRead(() => show(view, 0, y)); }
   box.addEventListener('pointerup', () => end(true));
   box.addEventListener('pointercancel', () => end(false));
 }
-// 記的是第一次選的結果，和課文頁的小測一樣；沒對的排到這一節最後再來一次
-function record(key, ok, item) {
-  try { localStorage.setItem(key, ok ? 'ok' : 'miss'); } catch { /* 存不了就只留在這一次 */ }
-  if (!ok && !item.again) queue.push({ id: item.id, again: true });
+// 記的是第一次選的結果，和課文頁的小測一樣；沒對的排到這一節最後再來一次（追問插進來的題不排，它在自己那一節會再出現）。
+// 標了 adaptive 的題庫多記一樣：這一題第一次作答選了第幾個選項（.p），寫了就不再改。
+function record(card) {
+  const { u, item } = card, key = `${PREFIX}${pageOf(item)}.${u.id}`, ok = card.first === 'ok';
+  try {
+    if (bookOf(item).quiz.adaptive && localStorage.getItem(`${key}.v`) === null && localStorage.getItem(`${key}.p`) === null) localStorage.setItem(`${key}.p`, String(u.choices.indexOf(card.opts[card.seen])));
+    localStorage.setItem(`${key}.v`, ok ? 'ok' : 'miss');
+  } catch { /* 存不了就只留在這一次 */ }
+  if (!ok && !item.again && !item.back) queue.push({ id: item.id, again: true });
+  if (!ok) card.hold = holdFor(card);
   window.dispatchEvent(new Event('answers:changed'));
   const was = new Set(live.filter(isLit).map((n) => n.id));
   states = allStates(course.nodes, answersNow());
@@ -216,7 +254,8 @@ function remember(list) {   // 這裡慶祝過了，回到「我的學習」不�
   try { localStorage.setItem(LIT, JSON.stringify([...new Set([...JSON.parse(localStorage.getItem(LIT) ?? '[]'), ...list.map((n) => n.id)])])); } catch { /* 沒存到就是多播一次 */ }
 }
 async function shine() {
-  const list = fresh, me = unit.node, s = states.get(me.id), max = look(s) === 'max', up = nextUnit(course.nodes, answersNow(), null), ids = new Set(list.map((n) => n.id));
+  // 追問時亮的可能是前置那一顆：這一顆還沒亮，就留在這一顆
+  const list = fresh, me = unit.node, s = states.get(me.id), max = look(s) === 'max', up = nextUnit(course.nodes, answersNow(), isLit(me) ? null : me.id), ids = new Set(list.map((n) => n.id));
   const rest = s.total - s.ok, unread = me.sections.filter((x) => !x.questions.some((q) => localStorage.getItem(`${PREFIX}${me.page}.${q}.v`))).length, lit = live.filter(isLit).length;
   fresh = [];
   remember(list);
@@ -254,7 +293,7 @@ document.addEventListener('keydown', (e) => {
   const card = $('run-ask').hidden ? null : cards[view], n = /^(?:Key([A-F])|(?:Digit|Numpad)([1-6]))$/.exec(e.code);
   if (card && n && !e.shiftKey) card.pick(n[1] ? n[1].charCodeAt(0) - 65 : n[2] - 1);
   else if (card && e.key === 'ArrowLeft') back();
-  else if (card && e.key === 'ArrowRight' && view + 1 < cards.length) show(view + 1, 1);
+  else if (card?.done && e.key === 'ArrowRight' && view + 1 < cards.length) show(view + 1, 1);   // 沒答完的只有最後幾張：追問的題和等它的那一題
   else if (e.key === 'Enter' && onGo && !e.target.closest?.('a, button, summary')) { e.preventDefault(); $('run-go').click(); }
 });
 
