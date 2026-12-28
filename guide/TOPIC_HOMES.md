@@ -15,7 +15,9 @@
 | Prefix cache 省不下記憶體 | `l09#i4-4`〈Agent workload 的帳〉 |
 | Compaction | 什麼會回來 `l02#i3-5`；漏了什麼、什麼時候做 `l04#i5-4`；幾步回本 `l08#i4-2` |
 | Harness 改良的效果（Lewis） | `l04#i2-1`（留圖、結果、範圍半句） |
-| 每個成功任務的成本 | `l01#i2-1` 引入，`l08#i1-3`〈成功率〉完整 |
+| 每個成功任務的成本 | `l01#i2-1` 引入，`l08#i1-3`〈成功率〉完整；榜上的「每題成本」怎麼換算在 `l07#i3-3` |
+| Composite index（幾個 benchmark 合成的總分） | `l07#i3-5`；拿 Cyber Index 把五個問題跑一次在 `l07#x5` |
+| Refusal／safety block 算成失敗、榜首叫不到 | `l07#i3-6`（`l07b#i1` 講的是自己的題組要放「該拒絕的題」，是另一件事） |
 | 產能數字（METR、Faros、OpenAI） | `l03#i3-3`〈產能數字怎麼讀〉：METR 2025 一句（含 METR 自己標成過時）、Faros 一句；`l01#i3` 只留一句加連結 |
 | CLAUDE.md／AGENTS.md 的實驗（ETH） | `l02b#i1-4`：留結論兩三句；l06b 不再提 |
 | Reward hacking、ImpossibleBench | `l07#i6-1`；`l06#i2-1` 一句 |
