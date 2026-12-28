@@ -157,12 +157,12 @@
               <details class="gloss" id="n-pre">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂用到、前面的堂定義過的詞：decode、weights、KV cache、memory-bound、ridge point、batch、greedy、MoE</span></summary>
                 <div class="gloss-body prose">
-                  <p>下面幾個詞是前面的堂講過的，這一堂直接用。數字是一張 H200（NVIDIA 的 GPU）跑 Llama 3 8B 這個 model 的：</p>
+                  <p>下面幾個詞是前面的堂講過的，這一堂直接用。數字是一張 H200（NVIDIA 的 GPU）跑 Llama 3.1 8B 這個 model 的：</p>
                   <div class="table-wrap"><table>
                     <thead><tr><th>詞</th><th>一句話</th><th>在哪一堂講</th></tr></thead>
                     <tbody>
                       <tr><td>Prefill、decode</td><td>Prefill 一次讀完整段 prompt；decode 接著一步產生一個 token，回答有幾個 token 就跑幾步</td><td>Inference Basics〈<a href="l09.html#i1-1">Next-token generation</a>〉</td></tr>
-                      <tr><td>Weights</td><td>Model 的參數。Llama 3 8B 有 80 億個，每個佔 2 bytes，共 16 GB；decode 的每一步都要從 GPU 的記憶體讀一遍</td><td>GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉</td></tr>
+                      <tr><td>Weights</td><td>Model 的參數。Llama 3.1 8B 有 80 億個，每個佔 2 bytes，共 16 GB；decode 的每一步都要從 GPU 的記憶體讀一遍</td><td>GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉</td></tr>
                       <tr><td>KV cache</td><td>每個 request 的 context（到目前為止的全部 token）算出來的中間結果。Decode 每一步都要讀自己的那一份，別的 request 用不到；context 越長越大</td><td>Inference Basics〈<a href="l09.html#i3-4">KV cache 的原理</a>〉</td></tr>
                       <tr><td>Memory-bound、compute-bound</td><td>一步的時間由搬資料決定，叫 memory-bound，這時算力閒著；由運算決定，叫 compute-bound</td><td>GPU Basics〈<a href="l10.html#i2-4">Arithmetic intensity 與 ridge point</a>〉</td></tr>
                       <tr><td>Ridge point</td><td>兩種狀態的分界。這一堂把它寫成<strong>一步裡的 token 數：H200 約 206 個</strong></td><td>同上</td></tr>
@@ -173,11 +173,11 @@
                   </table></div>
                 </div>
               </details>
-              <p id="i1-1"><b>Decode 一步的時間：讀一遍 weights，算力大半閒著。</b>Model 每產生一個 token，要把全部的 weights（model 的參數）從 GPU 的記憶體讀到運算電路一遍。Llama 3 8B 的 weights 是 16 GB，在 H200 上讀一遍約 3.3 ms，一步不可能比這更快。這段時間裡運算電路幾乎都在等資料：讀進來的資料只夠它忙約 0.5% 的時間（GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。時間由搬資料決定的這種狀態叫 memory-bound。</p>
+              <p id="i1-1"><b>Decode 一步的時間：讀一遍 weights，算力大半閒著。</b>Model 每產生一個 token，要把全部的 weights（model 的參數）從 GPU 的記憶體讀到運算電路一遍。Llama 3.1 8B 的 weights 是 16 GB，在 H200 上讀一遍約 3.3 ms，一步不可能比這更快。這段時間裡運算電路幾乎都在等資料：讀進來的資料只夠它忙約 0.5% 的時間（GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。時間由搬資料決定的這種狀態叫 memory-bound。</p>
               <p>閒著的算力可以拿來用，因為<strong>一步的時間是讀 weights 的時間，和這一步算幾個 token 幾乎無關</strong>：weights 讀一遍，可以給很多個 token 用。Batching 用這一點，把很多個 request 併成一步（<a href="l12.html">Batching &amp; Scheduling</a>）。Speculative decoding 用同一點，把同一個 request 的後面幾個 token 也塞進這一步。</p>
               <p id="i1-2"><b>Ridge point：一步的時間先平後斜的轉折點。</b>一步能塞幾個 token，要看運算的時間什麼時候超過讀 weights 的時間：運算電路是一邊等資料讀進來、一邊算的，所以一步的時間是兩者裡比較久的那個。每個 token 要做的浮點運算次數（FLOPs）是固定的，token 越多，運算越久（下表的記憶體頻寬是 GPU 每秒能從記憶體讀出多少資料，G、T 是十億、一兆）：</p>
               <div class="table-wrap"><table data-no-figure>
-                <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3 8B、H200</th></tr></thead>
+                <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3.1 8B、H200</th></tr></thead>
                 <tbody>
                   <tr><td>讀 weights 的時間</td><td class="eq">weights 的大小 ÷ 記憶體頻寬</td><td class="eq">16 GB ÷ 4.8 TB/s ≈ 3.3 ms</td></tr>
                   <tr><td>n 個 token 的運算時間</td><td class="eq">n × 每個 token 的 FLOPs ÷ 算力</td><td class="eq">n × 16 GFLOP ÷ 989 TFLOP/s ≈ n × 0.016 ms</td></tr>
@@ -188,7 +188,7 @@
               <p>最後一列的式子裡沒有 weights 的大小：weights 有幾 GB，每個 token 就要做幾 GFLOP 的運算，所以在等式兩邊消掉了（推導在 GPU Basics〈<a href="l10.html#i2-4">Arithmetic intensity 與 ridge point</a>〉）。把一步的時間對 token 數畫出來，是先平後斜的一條線：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 330" role="img" aria-label="折線圖，標題是約 206 個 token 以內，一步的時間不變。橫軸是一步裡的 token 數，從 1 到 1,024；縱軸是這一步的時間，0 到 20 毫秒。Llama 3 8B、一張 H200 的估算。線先是平的：從 1 個 token 到約 206 個 token，時間都是 3.3 毫秒，這一段用深紅標出，寫著讀 weights 的時間、和 token 數無關。206 是 ridge point，用灰色虛線標出：左邊算力閒著，多算幾個 token 不花時間；右邊算力用完，運算的時間比讀 weights 長，每個 token 都要付時間。過了 206 之後線往右上斜：320 個 token 是 5.2 毫秒，1,024 個 token 是 16.6 毫秒，每多一個 token 多約 0.016 毫秒。平的那一段上有一個點：80 個 token 仍是 3.3 毫秒。">
+                <svg viewBox="0 0 720 330" role="img" aria-label="折線圖，標題是約 206 個 token 以內，一步的時間不變。橫軸是一步裡的 token 數，從 1 到 1,024；縱軸是這一步的時間，0 到 20 毫秒。Llama 3.1 8B、一張 H200 的估算。線先是平的：從 1 個 token 到約 206 個 token，時間都是 3.3 毫秒，這一段用深紅標出，寫著讀 weights 的時間、和 token 數無關。206 是 ridge point，用灰色虛線標出：左邊算力閒著，多算幾個 token 不花時間；右邊算力用完，運算的時間比讀 weights 長，每個 token 都要付時間。過了 206 之後線往右上斜：320 個 token 是 5.2 毫秒，1,024 個 token 是 16.6 毫秒，每多一個 token 多約 0.016 毫秒。平的那一段上有一個點：80 個 token 仍是 3.3 毫秒。">
                   <defs><marker id="l13v-step-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l13v-step-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M70,280 L600,280" class="dg-link"/>
                   <path d="M70,280 L70,60" class="dg-link"/>
@@ -223,7 +223,7 @@
                   <text x="16" y="22" class="dg-h">約 206 個 token 以內，一步的時間不變</text>
                 </svg>
               </div>
-              <figcaption>用 Llama 3 8B 和一張 H200 的規格估算，不是實測。</figcaption>
+              <figcaption>用 Llama 3.1 8B 和一張 H200 的規格估算，不是實測。</figcaption>
             </figure>
               <p><strong>平的那一段，就是 speculative decoding 能用的預算</strong>：一步裡大約 206 個 token 的免費位置，batching 和 speculative decoding 一起分。換一張 GPU、或 context 很長時，206 這個數字會變（第 7 章）。</p>
               <p id="i1-3"><b>Speculative execution：CPU 先猜、對答案、猜錯丟掉的做法。</b>位置有了，還有一個困難：decode 的每一步依賴上一步的輸出。第 5 個 token 沒出來，就不知道第 6 步的輸入是什麼，所以同一個 request 的幾個 token 不能直接併成一步。</p>
@@ -685,8 +685,8 @@ vllm serve &lt;target-model&gt; \
 vllm serve &lt;target-model&gt; \
   --speculative-config '{"method": "suffix", "num_speculative_tokens": 8, "enable_adaptive_verification": true}'</code></pre></figure>
                   <p><code>num_speculative_tokens</code> 就是 k。同一份文件還列了三個 method：<code>eagle3</code> 與 <code>mtp</code> 屬於重用 target 的 hidden state，<code>dflash</code> 是 block drafter；上面的 <code>ngram</code>、<code>suffix</code> 是 retrieval draft。</p>
-                  <p>Suffix 可以多開 <a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/adaptive_verification/" target="_blank" rel="noopener">Adaptive Verification</a>（第 3 個指令的 <code>enable_adaptive_verification</code>）：每個 request 猜的一樣長，<strong>依估計的 acceptance 各自決定驗前面幾個，湊數的就不驗</strong>。N-gram 不支援這個選項，湊數的也要驗。</p>
-                  <p>要讓 k 跟著負載變，<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/" target="_blank" rel="noopener">vLLM 的文件</a>（2026-12 查）列了 Dynamic Speculative Decoding：依同時的 request 數查表換 k，整批用同一個 k。</p>
+                  <p>Suffix 可以多開 <a href="https://docs.vllm.ai/en/v0.35.0/features/speculative_decoding/adaptive_verification/" target="_blank" rel="noopener">Adaptive Verification</a>（第 3 個指令的 <code>enable_adaptive_verification</code>）：每個 request 猜的一樣長，<strong>依估計的 acceptance 各自決定驗前面幾個，湊數的就不驗</strong>。N-gram 不支援這個選項，湊數的也要驗。</p>
+                  <p>要讓 k 跟著負載變，<a href="https://docs.vllm.ai/en/v0.35.0/features/speculative_decoding/" target="_blank" rel="noopener">vLLM 的文件</a>（2026-12 查）列了 Dynamic Speculative Decoding：依同時的 request 數查表換 k，整批用同一個 k。</p>
                 </div>
               </details>
               <p id="i5-1"><b>Separate draft model：設定最簡單，代價是第二份 weights 與 KV cache。</b>拿同一個家族的小 model 當 drafter，例如 8B 配 1B。好處是不必訓練，engine 加一行設定就能開。代價有三個。GPU 記憶體要多放一份 weights。Drafter 也是 transformer，每個 request 要多維護一份它自己的 KV cache。<strong>兩個 model 的 tokenizer（把文字切成 token 的程式）通常要相同</strong>，否則 token 要多一步轉換才對得上。</p>
@@ -1032,7 +1032,7 @@ vllm serve &lt;target-model&gt; \
                   <text x="376" y="355" text-anchor="end" class="dg-k">145</text>
                   <rect x="404" y="338" width="131.2" height="24" class="dg-n-focus"/>
                   <text x="543.2" y="355" class="dg-k">37.1K，不開的 0.6 倍</text>
-                  <text x="16" y="392" class="dg-c">α = 0.8、c = 0.15；Llama 3 8B、一張 H200 的估算（本文算的，不是實測）</text>
+                  <text x="16" y="392" class="dg-c">α = 0.8、c = 0.15；Llama 3.1 8B、一張 H200 的估算（本文算的，不是實測）</text>
                 </svg>
               </div>
               <figcaption>每個 request 的速度和整張 GPU 的總量，k = 4 對不開的倍數相同。</figcaption>
@@ -1274,7 +1274,7 @@ vllm serve &lt;target-model&gt; \
                   <text x="352" y="146" class="dg-c">batch 64：k 再大，一步就過 ridge point</text>
                 </svg>
               </div>
-              <figcaption>本文的估算，條件和第 7 章的圖相同：Llama 3 8B、H200、α = 0.8、c = 0.15。</figcaption>
+              <figcaption>本文的估算，條件和第 7 章的圖相同：Llama 3.1 8B、H200、α = 0.8、c = 0.15。</figcaption>
             </figure>
               <p>固定的 k = 4 跨不了 batch 16 與 256 這兩種負載（「導讀」的例子）：<strong>要嘛 k 跟著負載變，要嘛尖峰時關掉</strong>。vLLM 裡能讓 k 跟著負載變的功能，列在 5.2 的<a href="#n-vllm">查閱註</a>。</p>
               <p id="i8-4"><b>開或關：依 batch、context 長度、輸出的重複程度、model 的種類判斷。</b></p>
@@ -1459,7 +1459,7 @@ vllm serve &lt;target-model&gt; \
           <li><a class="rg-t" href="https://github.com/torchspec-project/TorchSpec" target="_blank" rel="noopener">TorchSpec</a><span class="rg-meta">torchspec-project · 程式碼 · 2026</span></li>
           <li><a class="rg-t" href="https://arxiv.org/abs/2605.18810" target="_blank" rel="noopener">Dynamic Position-Aware Cross-Entropy for Parallel Speculative Drafting (D-PACE)</a><span class="rg-meta">arXiv 2605.18810 · 論文 · 2026</span></li>
         </ol>
-        <p class="rg-fn">本文範例的依據（2026-12 查詢）：<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/" target="_blank" rel="noopener">vLLM 的 Speculative Decoding 文件</a>、<a href="https://developers.openai.com/api/docs/guides/predicted-outputs" target="_blank" rel="noopener">OpenAI 的 Predicted Outputs 文件</a>。</p>
+        <p class="rg-fn">本文範例的依據（2026-12 查詢）：<a href="https://docs.vllm.ai/en/v0.35.0/features/speculative_decoding/" target="_blank" rel="noopener">vLLM 的 Speculative Decoding 文件</a>、<a href="https://developers.openai.com/api/docs/guides/predicted-outputs" target="_blank" rel="noopener">OpenAI 的 Predicted Outputs 文件</a>。</p>
 
         <label class="readmark"><input type="checkbox" id="read-box"> 我讀完這一堂了（只存在你的瀏覽器）</label>
       </section>
@@ -1468,7 +1468,7 @@ vllm serve &lt;target-model&gt; \
         <a class="prev" href="l10.html"><span>← 主線 16</span>GPU Basics &amp; Roofline</a>
         <a class="next" href="l12.html"><span>主線下一堂 17 →</span>Batching, Scheduling &amp; KV Memory</a>
       </nav>
-      <p class="fineprint">標明「本文」的段落是本站的判斷。第 1、4、7、8 章的時間、throughput、goodput 是本文用 H200 的規格估算的，不是實測；vLLM 的設定依 2026 年 12 月查到的官方文件，本文沒有實際跑過。來源：<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener">Leviathan 等 2022</a>、<a href="https://arxiv.org/abs/2302.01318" target="_blank" rel="noopener">Chen 等 2023</a>、<a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">EAGLE-3</a>、<a href="https://raw.githubusercontent.com/eagle-hq/EAGLE-4/HEAD/docs/support-matrix.md" target="_blank" rel="noopener">EAGLE-4 的量測表</a>、<a href="https://arxiv.org/abs/2508.08192" target="_blank" rel="noopener">Meta 的 Llama serving 論文</a>、<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener">DeepSeek-V3 技術報告</a>、<a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">DFlash</a>、<a href="https://arxiv.org/abs/2607.05147" target="_blank" rel="noopener">DSpark</a>、<a href="https://arxiv.org/abs/2411.04975" target="_blank" rel="noopener">SuffixDecoding</a>、<a href="https://cursor.com/blog/instant-apply" target="_blank" rel="noopener">Cursor 的 speculative edits</a>、<a href="https://developers.openai.com/api/docs/guides/predicted-outputs" target="_blank" rel="noopener">OpenAI Predicted Outputs</a>、<a href="https://arxiv.org/abs/2406.14066" target="_blank" rel="noopener">SmartSpec／TurboSpec</a>、<a href="https://arxiv.org/abs/2408.11049" target="_blank" rel="noopener">MagicDec</a>、<a href="https://arxiv.org/abs/2506.20675" target="_blank" rel="noopener">Cascade</a>、<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/" target="_blank" rel="noopener">vLLM 文件</a>。</p>
+      <p class="fineprint">標明「本文」的段落是本站的判斷。第 1、4、7、8 章的時間、throughput、goodput 是本文用 H200 的規格估算的，不是實測；vLLM 的設定依 2026 年 12 月查到的官方文件，本文沒有實際跑過。來源：<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener">Leviathan 等 2022</a>、<a href="https://arxiv.org/abs/2302.01318" target="_blank" rel="noopener">Chen 等 2023</a>、<a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">EAGLE-3</a>、<a href="https://raw.githubusercontent.com/eagle-hq/EAGLE-4/HEAD/docs/support-matrix.md" target="_blank" rel="noopener">EAGLE-4 的量測表</a>、<a href="https://arxiv.org/abs/2508.08192" target="_blank" rel="noopener">Meta 的 Llama serving 論文</a>、<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener">DeepSeek-V3 技術報告</a>、<a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">DFlash</a>、<a href="https://arxiv.org/abs/2607.05147" target="_blank" rel="noopener">DSpark</a>、<a href="https://arxiv.org/abs/2411.04975" target="_blank" rel="noopener">SuffixDecoding</a>、<a href="https://cursor.com/blog/instant-apply" target="_blank" rel="noopener">Cursor 的 speculative edits</a>、<a href="https://developers.openai.com/api/docs/guides/predicted-outputs" target="_blank" rel="noopener">OpenAI Predicted Outputs</a>、<a href="https://arxiv.org/abs/2406.14066" target="_blank" rel="noopener">SmartSpec／TurboSpec</a>、<a href="https://arxiv.org/abs/2408.11049" target="_blank" rel="noopener">MagicDec</a>、<a href="https://arxiv.org/abs/2506.20675" target="_blank" rel="noopener">Cascade</a>、<a href="https://docs.vllm.ai/en/v0.35.0/features/speculative_decoding/" target="_blank" rel="noopener">vLLM 文件</a>。</p>
     </div>
   </div>
 </main>
@@ -1533,7 +1533,7 @@ vllm serve &lt;target-model&gt; \
     {
      "id": "k2.5",
      "type": "evidence",
-     "t": "Llama 3 8B 的 weights 是 16 GB，在 H200 上讀一遍約 3.3 ms，讀進來的資料只夠運算電路忙約 0.5% 的時間。",
+     "t": "Llama 3.1 8B 的 weights 是 16 GB，在 H200 上讀一遍約 3.3 ms，讀進來的資料只夠運算電路忙約 0.5% 的時間。",
      "at": [
       "#i1 ¶2"
      ]
@@ -1610,7 +1610,7 @@ vllm serve &lt;target-model&gt; \
     {
      "id": "k3.8",
      "type": "evidence",
-     "t": "一步時間先平後斜的那條線與 ridge point 的位置，是用 Llama 3 8B 和一張 H200 的規格估算的，不是實測。",
+     "t": "一步時間先平後斜的那條線與 ridge point 的位置，是用 Llama 3.1 8B 和一張 H200 的規格估算的，不是實測。",
      "at": [
       "#i1 圖1 說明"
      ]
@@ -3130,7 +3130,7 @@ vllm serve &lt;target-model&gt; \
     {
      "id": "k40.3",
      "type": "evidence",
-     "t": "不同 batch 下最好的 k 是本文的估算，條件是 Llama 3 8B、H200 和同一組 α、c。",
+     "t": "不同 batch 下最好的 k 是本文的估算，條件是 Llama 3.1 8B、H200 和同一組 α、c。",
      "at": [
       "#i8 圖2 說明"
      ]

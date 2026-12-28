@@ -221,13 +221,13 @@
                 </tbody>
               </table></div>
               <p>這裡的 70B 是取整數（<a href="l09.html">Inference Basics</a> 用精確的 70.6B）。Decode 上限是 batch 1 的理想值，推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉。Batch 變大之後，一份 weights 讀一次給很多個 token 用，讀的時間不變，矩陣乘法的運算和要讀的 KV cache 卻跟著變多。所以 <strong>batch 越大，weights 減半對 decode 速度的幫助越小</strong>（7.5）。</p>
-              <p id="i1-3"><b>Tensor Core 的 peak：bit 數每減半，矩陣乘法的算力上限加倍。</b>Prefill 一次處理整段 prompt，時間花在矩陣乘法（compute-bound）。下表的 FP8、FP4 是 8 bit、4 bit 的浮點格式（2.3 講浮點格式的樣子），單位 TFLOPS 是每秒幾兆次浮點運算。H200 和它的下一代 B200，在 GPU 有加速的格式裡，bit 數每減半，peak 就是 2 倍：H200 加速到 FP8，B200 加速到 FP4（規格表 2026-12 查）。</p>
+              <p id="i1-3"><b>Tensor Core 的 peak：bit 數每減半，矩陣乘法的算力上限加倍。</b>Prefill 一次處理整段 prompt，時間花在矩陣乘法（compute-bound）。下表的 FP8、FP4 是 8 bit、4 bit 的浮點格式（2.3 講浮點格式的樣子），單位 TFLOP/s 是每秒幾兆次浮點運算（規格表上寫成 TFLOPS）。H200 和它的下一代 B200，在 GPU 有加速的格式裡，bit 數每減半，peak 就是 2 倍：H200 加速到 FP8，B200 加速到 FP4（規格表 2026-12 查）。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>GPU</th><th>BF16</th><th>FP8</th><th>FP4</th><th>選格式時要注意的</th></tr></thead>
                 <tbody>
                   <tr><td>A100（比 H200 舊）</td><td>加速</td><td>不加速</td><td>不加速</td><td>選 FP8 只少搬 bytes，矩陣乘法照 BF16 的速度做</td></tr>
-                  <tr><td>H200</td><td>989 TFLOPS</td><td>1,979 TFLOPS</td><td>不加速</td><td>選 FP4 也只少搬 bytes，矩陣乘法照 BF16 的速度做</td></tr>
-                  <tr><td>B200</td><td>2,250 TFLOPS</td><td>4,500 TFLOPS</td><td>9,000 TFLOPS</td><td>FP4 從這一代起才加速</td></tr>
+                  <tr><td>H200</td><td>989 TFLOP/s</td><td>1,979 TFLOP/s</td><td>不加速</td><td>選 FP4 也只少搬 bytes，矩陣乘法照 BF16 的速度做</td></tr>
+                  <tr><td>B200</td><td>2,250 TFLOP/s</td><td>4,500 TFLOP/s</td><td>9,000 TFLOP/s</td><td>FP4 從這一代起才加速</td></tr>
                   <tr><td><a href="https://www.nvidia.com/en-us/data-center/hgx.md" target="_blank" rel="noopener">B300</a>（比 B200 再新）</td><td>和 B200 一樣</td><td>和 B200 一樣</td><td>加速，peak 比 B200 高</td><td>不加速 INT8（8 bit 的整數格式；在 H200、B200 上它和 FP8 一樣快），要選 FP8</td></tr>
                 </tbody>
               </table></div>
@@ -1081,7 +1081,7 @@
             </figure>
               <p id="i6-2"><b>FP8 KV cache：大小減半，throughput 提高。</b>KV cache 存的是 activations，做法和 4.5 一樣：每個 token 的 K、V 算出來之後，除以 scale、轉成 FP8（E4M3）再寫進 cache；decode 用的時候乘回 scale。換到兩樣：<strong>同樣的記憶體放得下兩倍的 token</strong>，可以多收幾個 request 或讓 context 更長，整台每秒產生的 token（throughput）也變多；decode 每一步要讀的 KV cache 也少一半（context 長的時候 decode 慢在讀 KV cache，見 GPU Basics〈<a href="l10.html#i3-4">Context 長度對 decode 的影響</a>〉）。FP8 是 float 的 grid，照第 2 章的理由，品質的風險低。</p>
               <p>在 vLLM（常用的開源 serving engine，也就是把 model 跑成線上服務的軟體）上是一個獨立的啟動參數（<code>--kv-cache-dtype fp8</code>），<strong>weights 換成 FP8 的版本，KV cache 也不會跟著變</strong>。Scale 要另外事先估。文件只寫了第一樣好處，沒有說單一個 request 的 decode 會變快，所以第二樣要自己量。開了之後照 5.3 用自己的任務驗收一次。</p>
-              <p class="h-minor"><b>低於 8 bit：又回到 outlier 的問題。</b><span class="anchor" id="i6-3"></span>Bit 數再往下降，格點變少，<strong>outlier 會把一般的值擠到只剩一兩個格點</strong>（第 2 章），就要像第 3 章的 group scale 那樣分組定 scale，K 和 V 各用各的分法（KIVI、KVQuant 這兩個方法，見最後的〈查閱〉）。vLLM 的 <a href="https://docs.vllm.ai/en/stable/configuration/engine_args/" target="_blank" rel="noopener"><code>--kv-cache-dtype</code></a> 和 llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noopener"><code>--cache-type-k</code></a> 已經有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。本文的判斷是：<strong>KV cache 佔滿記憶體時先開 FP8</strong>；還是不夠，再把 weights 換成 W4A16（第 7 章的流程圖）；最後才把 KV cache 降到更低的 bit 數，或用減少 KV cache 本身的做法（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</p>
+              <p class="h-minor"><b>低於 8 bit：又回到 outlier 的問題。</b><span class="anchor" id="i6-3"></span>Bit 數再往下降，格點變少，<strong>outlier 會把一般的值擠到只剩一兩個格點</strong>（第 2 章），就要像第 3 章的 group scale 那樣分組定 scale，K 和 V 各用各的分法（KIVI、KVQuant 這兩個方法，見最後的〈查閱〉）。vLLM 的 <a href="https://docs.vllm.ai/en/v0.35.0/configuration/engine_args/" target="_blank" rel="noopener"><code>--kv-cache-dtype</code></a> 和 llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noopener"><code>--cache-type-k</code></a> 已經有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。本文的判斷是：<strong>KV cache 佔滿記憶體時先開 FP8</strong>；還是不夠，再把 weights 換成 W4A16（第 7 章的流程圖）；最後才把 KV cache 降到更低的 bit 數，或用減少 KV cache 本身的做法（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</p>
             </div>
           </div>
           <div class="idea" id="i7">
@@ -1395,7 +1395,7 @@
         <a class="prev" href="l10.html"><span>← 主線 16</span>GPU Basics &amp; Roofline</a>
         <a class="next" href="l12.html"><span>主線下一堂 17 →</span>Batching, Scheduling &amp; KV Memory</a>
       </nav>
-      <p class="fineprint">標明「本文」的段落是本站的判斷。算例由本文用 python 重算；vLLM、llama.cpp 的參數依 2026 年 12 月查到的官方文件，本文沒有實際跑過。硬體規格依 <a href="https://www.nvidia.com/en-us/data-center/h200.md" target="_blank" rel="noopener">NVIDIA H200 產品頁</a>與 <a href="https://lenovopress.lenovo.com/LP2226" target="_blank" rel="noopener">Lenovo Press 的 HGX B200 規格表</a>。來源：<a href="https://arxiv.org/abs/2209.05433" target="_blank" rel="noopener">FP8 Formats for Deep Learning</a>、<a href="https://arxiv.org/abs/2310.10537" target="_blank" rel="noopener">Microscaling Data Formats</a>、<a href="https://arxiv.org/abs/2509.25149" target="_blank" rel="noopener">Pretraining LLMs with NVFP4</a>、<a href="https://arxiv.org/abs/2305.14314" target="_blank" rel="noopener">QLoRA</a>、<a href="https://arxiv.org/abs/2208.07339" target="_blank" rel="noopener">LLM.int8()</a>、<a href="https://arxiv.org/abs/2211.10438" target="_blank" rel="noopener">SmoothQuant</a>、<a href="https://arxiv.org/abs/2210.17323" target="_blank" rel="noopener">GPTQ</a>、<a href="https://arxiv.org/abs/2306.00978" target="_blank" rel="noopener">AWQ</a>、<a href="https://arxiv.org/abs/2404.00456" target="_blank" rel="noopener">QuaRot</a>、<a href="https://arxiv.org/abs/2402.02750" target="_blank" rel="noopener">KIVI</a>、<a href="https://arxiv.org/abs/2401.18079" target="_blank" rel="noopener">KVQuant</a>、<a href="https://arxiv.org/abs/2407.09141" target="_blank" rel="noopener">Accuracy is Not All You Need</a>、llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md" target="_blank" rel="noopener">quantize</a> 與 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/perplexity/README.md" target="_blank" rel="noopener">perplexity</a> README、<a href="https://github.com/ggml-org/llama.cpp/pull/1684" target="_blank" rel="noopener">k-quants 的 PR</a>、<a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md" target="_blank" rel="noopener">GGUF 規格</a>、vLLM 的 <a href="https://docs.vllm.ai/en/latest/features/quantization/quantized_kvcache/" target="_blank" rel="noopener">Quantized KV Cache</a> 與 llm-compressor 的 <a href="https://docs.vllm.ai/projects/llm-compressor/en/latest/guides/compression_schemes/" target="_blank" rel="noopener">Compression Schemes</a> 文件。</p>
+      <p class="fineprint">標明「本文」的段落是本站的判斷。算例由本文用 python 重算；vLLM、llama.cpp 的參數依 2026 年 12 月查到的官方文件，本文沒有實際跑過。硬體規格依 <a href="https://www.nvidia.com/en-us/data-center/h200.md" target="_blank" rel="noopener">NVIDIA H200 產品頁</a>與 <a href="https://lenovopress.lenovo.com/LP2226" target="_blank" rel="noopener">Lenovo Press 的 HGX B200 規格表</a>。來源：<a href="https://arxiv.org/abs/2209.05433" target="_blank" rel="noopener">FP8 Formats for Deep Learning</a>、<a href="https://arxiv.org/abs/2310.10537" target="_blank" rel="noopener">Microscaling Data Formats</a>、<a href="https://arxiv.org/abs/2509.25149" target="_blank" rel="noopener">Pretraining LLMs with NVFP4</a>、<a href="https://arxiv.org/abs/2305.14314" target="_blank" rel="noopener">QLoRA</a>、<a href="https://arxiv.org/abs/2208.07339" target="_blank" rel="noopener">LLM.int8()</a>、<a href="https://arxiv.org/abs/2211.10438" target="_blank" rel="noopener">SmoothQuant</a>、<a href="https://arxiv.org/abs/2210.17323" target="_blank" rel="noopener">GPTQ</a>、<a href="https://arxiv.org/abs/2306.00978" target="_blank" rel="noopener">AWQ</a>、<a href="https://arxiv.org/abs/2404.00456" target="_blank" rel="noopener">QuaRot</a>、<a href="https://arxiv.org/abs/2402.02750" target="_blank" rel="noopener">KIVI</a>、<a href="https://arxiv.org/abs/2401.18079" target="_blank" rel="noopener">KVQuant</a>、<a href="https://arxiv.org/abs/2407.09141" target="_blank" rel="noopener">Accuracy is Not All You Need</a>、llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md" target="_blank" rel="noopener">quantize</a> 與 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/perplexity/README.md" target="_blank" rel="noopener">perplexity</a> README、<a href="https://github.com/ggml-org/llama.cpp/pull/1684" target="_blank" rel="noopener">k-quants 的 PR</a>、<a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md" target="_blank" rel="noopener">GGUF 規格</a>、vLLM 的 <a href="https://docs.vllm.ai/en/v0.35.0/features/quantization/quantized_kvcache/" target="_blank" rel="noopener">Quantized KV Cache</a> 與 llm-compressor 的 <a href="https://docs.vllm.ai/projects/llm-compressor/en/latest/guides/compression_schemes/" target="_blank" rel="noopener">Compression Schemes</a> 文件。</p>
     </div>
   </div>
 </main>
@@ -1563,7 +1563,7 @@
     {
      "id": "k4.5",
      "type": "evidence",
-     "t": "規格表（2026-12 查）的 peak：H200 是 BF16 989、FP8 1,979 TFLOPS，不加速 FP4；B200 是 BF16 2,250、FP8 4,500、FP4 9,000 TFLOPS；A100 不加速 FP8 和 FP4；B300 不加速 INT8。",
+     "t": "規格表（2026-12 查）的 peak：H200 是 BF16 989、FP8 1,979 TFLOP/s，不加速 FP4；B200 是 BF16 2,250、FP8 4,500、FP4 9,000 TFLOP/s；A100 不加速 FP8 和 FP4；B300 不加速 INT8。",
      "at": [
       "#i1 ¶5",
       "#i1 表2 列1 ‹FP8›",
@@ -2988,7 +2988,7 @@
     "k4.3"
    ],
    "closed_ok": "推理：條件在圖上，看懂圖就推得出來；遮圖作答另外驗過。",
-   "fig": {"type": "table", "head": ["Tensor Core", "算力上限（TFLOPS）"], "rows": [["BF16", "990"], ["FP8", "1,980"], ["INT8", "1,980"], ["FP4", "—"]], "note": "示意。— 是沒有加速這種格式。"}
+   "fig": {"type": "table", "head": ["Tensor Core", "算力上限（TFLOP/s）"], "rows": [["BF16", "990"], ["FP8", "1,980"], ["INT8", "1,980"], ["FP4", "—"]], "note": "示意。— 是沒有加速這種格式。"}
   },
   {
    "id": "k4b",
