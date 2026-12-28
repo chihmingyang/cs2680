@@ -307,6 +307,9 @@
           if (done) return;
           if (!tried) {
             tried = true;
+            /* adaptive banks (guide/QUIZ.md〈級別與追問〉) also keep which option the reader picked the
+               very first time (its index in the bank); written once, never overwritten by a retry. */
+            if (q.adaptive && !get(k(u.id, 'v')) && !get(k(u.id, 'p'))) set(k(u.id, 'p'), String(u.choices.indexOf(c)));
             set(k(u.id, 'v'), c.ok ? 'ok' : 'miss');
             refresh();
           }

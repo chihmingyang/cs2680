@@ -162,6 +162,65 @@ def check_flips(q):
     return errs
 
 
+def check_adaptive(q, path):
+    """級別與追問（QUIZ.md〈級別與追問〉，2026-12-28，樣品 L6）。題庫標了 "adaptive": true 才檢查：
+    每題選擇題有 level（1 回想、2 情境、3 翻轉題），每個錯的選項有 back：false（錯在這一節自己），
+    或選它的人少了的前置——指定的一題（同一堂寫題號 "k1p"，別堂寫 "l02.k6a"）、同一堂的節（"k1"），
+    或 dag.json 上的觀念（"agent-loop"）。同一堂的要排在這一題之前。"""
+    if not q.get("adaptive"):
+        return []
+    errs = []
+    order = {s_["id"]: i for i, s_ in enumerate(q["sections"])}
+    mine = {u["id"]: u for u in q["unit"] if u.get("choices")}
+    docs = Path(path).parent
+    dag = docs / "dag.json"
+    nodes = {n["id"] for n in json.loads(dag.read_text(encoding="utf-8"))["nodes"]} if dag.exists() else set()
+    banks = {}
+
+    def other(page):
+        if page not in banks:
+            f = docs / f"{page}.html"
+            oq = load(f)[1] if f.exists() else None
+            banks[page] = {u["id"] for u in oq["unit"] if u.get("choices")} if oq else None
+        return banks[page]
+
+    for u in q["unit"]:
+        if u.get("kind") != "choice":
+            continue
+        lv = u.get("level")
+        if lv not in (1, 2, 3):
+            errs.append(f'{u["id"]}：缺 level（1 回想、2 情境、3 翻轉題；QUIZ.md〈級別與追問〉）')
+        elif (lv == 3) != bool(u.get("flip")):
+            errs.append(f'{u["id"]}：level 3 留給翻轉題，翻轉題都是 3')
+        here = order.get(u["ks"], -1)
+        for i, c in enumerate(u.get("choices") or []):
+            who = f'{u["id"]} 第 {i + 1} 個選項'
+            if c.get("ok"):
+                if "back" in c:
+                    errs.append(f'{u["id"]}：正確選項不標 back')
+                continue
+            bk = c.get("back", None)
+            if bk is False:
+                continue
+            if not isinstance(bk, str):
+                errs.append(f'{who}：缺 back。選它的人少了哪個前置？錯在這一節自己就寫 false')
+            elif "." in bk:
+                page, qid = bk.split(".", 1)
+                ids = other(page)
+                if page == Path(path).stem:
+                    errs.append(f'{who}：back 的 {bk} 是同一堂的題，直接寫題號')
+                elif ids is None:
+                    errs.append(f'{who}：back 的 {bk}：找不到 {page} 的題庫')
+                elif qid not in ids:
+                    errs.append(f'{who}：back 的 {bk}：{page} 沒有這一題選擇題（被刪了或改了題號？）')
+            elif bk in order or bk in mine:
+                if order.get(bk, order.get(mine.get(bk, {}).get("ks"), 99)) >= here:
+                    errs.append(f'{who}：back 的 {bk} 不在這一節之前，不是前置')
+            elif bk not in nodes:
+                errs.append(f'{who}：back 的 {bk} 不是這一堂的題或節，也不是 dag.json 上的觀念')
+    return errs
+
+
 def check(path):
     src, q = load(path)
     if q is None:
@@ -244,6 +303,7 @@ def check(path):
                     errs.append(f'{u["id"]}：錯選項的解說只說文章沒寫（「{m.group(0)}」）。改成寫它什麼時候會對、在這一題為什麼輸；寫不出來，就是題幹少給了條件（QUIZ.md〈翻轉題〉）')
                     break
     errs += check_flips(q)
+    errs += check_adaptive(q, path)
     chap_of = {s["id"]: s["from"].split("-")[0] for s in q["sections"]}
     legacy = []
     for x in q.get("integration", []):
