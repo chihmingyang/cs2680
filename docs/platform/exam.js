@@ -48,7 +48,7 @@ const lessonUrl = (hash) => `../${page}.html${hash ? `#${hash}` : ''}`;
 const state = () => examState(page, { ch, questions: questions.map((q) => q.id) }, scan(localStorage));
 // 過了會亮哪幾個觀念：它用到的章，考試都要過
 const concepts = () => data.nodes.filter((n) => n.page === page && n.exams?.some((e) => e.ch === ch));
-const nameOf = (n) => n.zh ?? n.name;
+const nameOf = (n) => n.zh?.replaceAll('|', '') ?? n.name;   // | 是技能樹格子的斷行記號，見 tools/names.js
 
 function head() {
   $('ex-k').replaceChildren(el('a', { href: lessonUrl(ch), textContent: lesson }), ` ／ 第 ${chapterNo} 章`);
