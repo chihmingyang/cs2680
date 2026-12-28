@@ -1398,6 +1398,3395 @@
   </div>
 </main>
 </div>
+<script type="application/json" id="quiz">
+{
+ "version": 1,
+ "note": "題庫：L14（規則見 guide/QUIZ.md）。",
+ "unit_kinds": [
+  "choice"
+ ],
+ "scope": [
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5",
+  "i6",
+  "i7",
+  "i8"
+ ],
+ "sections": [
+  {
+   "id": "k2",
+   "from": "i1",
+   "title": "Quantization：每個數字用比較少的 bit 存，是有損壓縮",
+   "core": false,
+   "points": [
+    {
+     "id": "k2.1",
+     "type": "mechanism",
+     "t": "Quantization 把 model 裡的每個數字改用比較少的 bit 存，可用的值變少，每個數字要移到最近的一個可用的值上，移動的距離就是誤差。",
+     "at": [
+      "#i1 ¶2"
+     ]
+    },
+    {
+     "id": "k2.2",
+     "type": "limit",
+     "t": "Quantization 是有損壓縮：檔案變小的代價是失真，壓多少、怎麼壓決定失真看不看得出來。",
+     "at": [
+      "#i1 ¶2"
+     ]
+    },
+    {
+     "id": "k2.3",
+     "type": "condition",
+     "t": "Quantization 有兩樣收益（要搬的 bytes 變少、矩陣乘法的 peak 變高），兩樣要量化不同的東西才拿得到，不是量化了就兩樣都有。",
+     "at": [
+      "#i1 ¶1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k3",
+   "from": "i1-2",
+   "title": "Weights 的 bytes 與 decode 上限：bit 數減半，bytes 減半、上限加倍",
+   "core": true,
+   "points": [
+    {
+     "id": "k3.1",
+     "type": "mechanism",
+     "t": "Weights 的 bytes 等於參數量 × bit 數 ÷ 8，所以 bit 數減半，weights 的 bytes 就減半。",
+     "at": [
+      "#i1 ¶3",
+      "#i1 表1 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k3.2",
+     "type": "claim",
+     "t": "Batch 小的時候，weights 的 bit 數減半，decode 每秒能產生的 token 上限就加倍。",
+     "at": [
+      "#i1 ¶3",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k3.3",
+     "type": "mechanism",
+     "t": "Decode 每產生一個 token 要把全部的 weights 從 HBM 讀一遍，所以一步最快就是 weights 的 bytes ÷ 記憶體頻寬，decode 上限是頻寬 ÷ weights 的 bytes。",
+     "at": [
+      "#i1 ¶3",
+      "#i1 表1 列2 ‹式子›",
+      "#i1 表1 列3 ‹式子›"
+     ]
+    },
+    {
+     "id": "k3.4",
+     "type": "condition",
+     "t": "用「頻寬 ÷ weights 的 bytes」估 decode 上限，前提是 batch 小、GPU 的時間花在等資料搬過來（memory-bound）；它是只算讀 weights 時間的理想值。",
+     "at": [
+      "#i1 ¶3",
+      "#i1 ¶4",
+      "#i1 圖1 說明"
+     ]
+    },
+    {
+     "id": "k3.5",
+     "type": "limit",
+     "t": "MoE 這類每個 token 只用一部分參數的 model 是例外，decode 一步不必把全部的 weights 讀一遍。",
+     "at": [
+      "#i1 ¶3"
+     ]
+    },
+    {
+     "id": "k3.6",
+     "type": "limit",
+     "t": "Batch 越大，weights 減半對 decode 速度的幫助越小：一份 weights 讀一次給很多個 token 用，讀的時間不變，矩陣乘法的運算和要讀的 KV cache 卻跟著變多。",
+     "at": [
+      "#i1 ¶4"
+     ]
+    },
+    {
+     "id": "k3.7",
+     "type": "evidence",
+     "t": "H200 的記憶體頻寬是 4.8 TB/s、記憶體是 141 GB；70B 的 model 用 BF16 存是 140 GB，剛好佔滿一張。",
+     "at": [
+      "#i1 圖1 說明",
+      "#i1 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k4",
+   "from": "i1-3",
+   "title": "Tensor Core 的 peak：bit 數每減半，矩陣乘法的算力上限加倍",
+   "core": false,
+   "points": [
+    {
+     "id": "k4.1",
+     "type": "claim",
+     "t": "在有硬體加速的格式上，bit 數每減半，矩陣乘法的 peak 就加倍；受益的是 prefill 這種時間花在矩陣乘法（compute-bound）的工作。",
+     "at": [
+      "#i1 ¶5"
+     ]
+    },
+    {
+     "id": "k4.2",
+     "type": "condition",
+     "t": "低 bit 要讓矩陣乘法變快，GPU 的 Tensor Core 得加速那種格式；不加速的話，選了低 bit 也只少搬 bytes，矩陣乘法照 BF16 的速度做。",
+     "at": [
+      "#i1 表2 列1 ‹選格式時要注意的›",
+      "#i1 表2 列2 ‹選格式時要注意的›"
+     ]
+    },
+    {
+     "id": "k4.3",
+     "type": "condition",
+     "t": "矩陣乘法的兩個輸入（weights 和 activations）都要是低 bit 才拿得到更高的 peak；只量化 weights 時，weights 要先還原成 BF16 才能和 activations 相乘，速度不變。",
+     "at": [
+      "#i1 ¶6"
+     ]
+    },
+    {
+     "id": "k4.4",
+     "type": "limit",
+     "t": "換一代 GPU 要重查它加速哪種格式：同樣是 8 bit，INT8 和 FP8 不一定都有加速，比較新的 GPU 也可能不加速舊的有加速的格式。",
+     "at": [
+      "#i1 表2 列4 ‹選格式時要注意的›"
+     ]
+    },
+    {
+     "id": "k4.5",
+     "type": "evidence",
+     "t": "規格表（2026-12 查）的 peak：H200 是 BF16 989、FP8 1,979 TFLOPS，不加速 FP4；B200 是 BF16 2,250、FP8 4,500、FP4 9,000 TFLOPS；A100 不加速 FP8 和 FP4；B300 不加速 INT8。",
+     "at": [
+      "#i1 ¶5",
+      "#i1 表2 列1 ‹FP8›",
+      "#i1 表2 列2 ‹BF16›",
+      "#i1 表2 列2 ‹FP8›",
+      "#i1 表2 列3 ‹BF16›",
+      "#i1 表2 列3 ‹FP8›",
+      "#i1 表2 列3 ‹FP4›",
+      "#i1 表2 列4 ‹選格式時要注意的›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k5",
+   "from": "i1-4",
+   "title": "三個量化對象：weights、activations、KV cache",
+   "core": false,
+   "points": [
+    {
+     "id": "k5.1",
+     "type": "claim",
+     "t": "要先看卡在哪裡再決定量化誰：量化 weights 解的是裝不下和 decode 每一步要讀的 bytes，量化 activations 解的是 prefill 的算力，量化 KV cache 解的是長 context 的記憶體。",
+     "at": [
+      "#i1 ¶7",
+      "#i1 圖2 內容",
+      "#i1 圖2 說明"
+     ]
+    },
+    {
+     "id": "k5.2",
+     "type": "mechanism",
+     "t": "三個對象產生的時間不同，量化的時間點也不同：weights 訓練完就固定，離線量化一次；activations 每個 token 現算，要在執行時每一步量化；KV cache 在寫入時量化。",
+     "at": [
+      "#i1 ¶7",
+      "#i1 圖2 內容"
+     ]
+    },
+    {
+     "id": "k5.3",
+     "type": "mechanism",
+     "t": "W4A16 這類記號寫的是量化了誰、各幾 bit：W 是 weights、A 是 activations、KV 是 KV cache；A16 表示 activations 沒有動，只量化了 weights（weight-only）。",
+     "at": [
+      "#i1 ¶8",
+      "#i1 ¶9",
+      "#i1 ¶10",
+      "#i1 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k7",
+   "from": "i2",
+   "title": "INT grid：等距的格點，scale 決定 grid 蓋多大",
+   "core": false,
+   "points": [
+    {
+     "id": "k7.1",
+     "type": "mechanism",
+     "t": "INT grid 的格點等距，step（scale）等於整組絕對值最大的值除以最大的整數編號；每個 weight 除以 step、四捨五入成整數存起來，用的時候把整數乘回 step。",
+     "at": [
+      "#i2 ¶2",
+      "#i2 ¶3",
+      "#i2 ¶4",
+      "#i2 ¶5",
+      "#i2 表1 列1 ‹式子›",
+      "#i2 表1 列2 ‹式子›",
+      "#i2 表1 列3 ‹式子›"
+     ]
+    },
+    {
+     "id": "k7.2",
+     "type": "limit",
+     "t": "Round-to-nearest 還原出來的值不等於原本的 weight，每個 weight 的誤差最多是半個 step。",
+     "at": [
+      "#i2 ¶6",
+      "#i2 表1 列3 ‹一組最大值是 0.40 的 weights，其中一個是 0.33›"
+     ]
+    },
+    {
+     "id": "k7.3",
+     "type": "claim",
+     "t": "Step 由整組的最大值決定，所以整組 weights 的量化精度都看那一個最大值。",
+     "at": [
+      "#i2 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k8",
+   "from": "i2-2",
+   "title": "Outlier：一個大值把整組的 grid 撐大，小的值擠在少數幾個格點上",
+   "core": true,
+   "points": [
+    {
+     "id": "k8.1",
+     "type": "claim",
+     "t": "一組數字裡只要有一個 outlier，整組共用的 grid 就被撐大，其他小的值擠在少數幾個格點上，精度跟著變差。",
+     "at": [
+      "#i2 ¶7",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k8.2",
+     "type": "mechanism",
+     "t": "Outlier 變成整組的最大值，step 就跟著放大同樣的倍數；小的值除以變大的 step 之後，只碰得到 0 和它旁邊的格點，原本不同的值變成同一個，有的直接變成 0。",
+     "at": [
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k8.3",
+     "type": "misconception",
+     "t": "量化的品質不是由 bit 數決定，主要看格點有沒有浪費，bit 數只是上限：多了 outlier 之後 bit 數和格點數都沒變，但大部分的格點落在沒有值的地方。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    },
+    {
+     "id": "k8.4",
+     "type": "mechanism",
+     "t": "Clipping 把 grid 的範圍訂得比最大值小、超過的值截到邊界，讓小的值拿回精度。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    },
+    {
+     "id": "k8.5",
+     "type": "limit",
+     "t": "Clipping 的代價是被截到邊界的 outlier 自己誤差變大。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    },
+    {
+     "id": "k8.6",
+     "type": "limit",
+     "t": "Outlier 剛好是重要的值時，clipping 反而比不做更糟。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    },
+    {
+     "id": "k8.7",
+     "type": "evidence",
+     "t": "本文的算例用同一組小的 weight 比較有沒有 outlier，示範多一個大值之後 step 變大、小的值的誤差平方和跟著大幅增加。",
+     "at": [
+      "#i2 圖1 說明",
+      "#i2 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k9",
+   "from": "i2-3",
+   "title": "Float grid（FP8 E4M3）：格點靠近 0 比較密，同樣 8 bit 蓋得到更大的範圍",
+   "core": false,
+   "points": [
+    {
+     "id": "k9.1",
+     "type": "claim",
+     "t": "Float grid（FP8 E4M3）的格點靠近 0 比較密，所以同樣 8 bit 能蓋到更大的範圍、又保住小的值，適合大部分的值小、少數幾個很大的 outlier 情況。",
+     "at": [
+      "#i2 ¶9",
+      "#i2 ¶10"
+     ]
+    },
+    {
+     "id": "k9.2",
+     "type": "mechanism",
+     "t": "浮點數的 exponent 選值落在哪一個翻倍的區間，管範圍；mantissa 把那個區間切成等分、選其中一格，管精度。",
+     "at": [
+      "#i2 ¶9",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k9.3",
+     "type": "limit",
+     "t": "INT8 的格點等距，要蓋到和 FP8 一樣遠，step 就得變得很大，小的值附近只剩少數幾個格點。",
+     "at": [
+      "#i2 ¶10",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k9.4",
+     "type": "limit",
+     "t": "Float grid 的精度不是到處一樣：小的值切得細，大的值切得粗。",
+     "at": [
+      "#i2 ¶10"
+     ]
+    },
+    {
+     "id": "k9.5",
+     "type": "evidence",
+     "t": "提出 FP8 的論文拿兩個語言 model 做問答測試（滿分 100），訓練完才轉成 8 bit：轉成 E4M3 都和原本差 0.1 分以內；轉成 INT8，一個掉 1.2 分，一個掉 11.3 分。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k10",
+   "from": "i2-4",
+   "title": "LLM 的 outlier：weights 有少數大值，activations 集中在固定幾個 channel",
+   "core": false,
+   "points": [
+    {
+     "id": "k10.1",
+     "type": "claim",
+     "t": "LLM 的 activations 的 outlier 比 weights 的更極端，而且集中在每一層固定的少數幾個 channel，大部分的 token 上都出現。",
+     "at": [
+      "#i2 ¶12"
+     ]
+    },
+    {
+     "id": "k10.2",
+     "type": "limit",
+     "t": "帶著 outlier 的那幾個 channel 不能直接丟掉或設成 0，model 會嚴重變差，所以只能想辦法處理它們。",
+     "at": [
+      "#i2 ¶12"
+     ]
+    },
+    {
+     "id": "k10.3",
+     "type": "mechanism",
+     "t": "一般的值在單邊分到的格點數，約等於 grid 單邊的格點數除以 outlier 的倍數；INT4 單邊的格點少，除完只剩一個左右，所以 4 bit 一定要處理 outlier。",
+     "at": [
+      "#i2 ¶13",
+      "#i2 表2 列1 ‹Weights（outlier 6 倍）›",
+      "#i2 表2 列1 ‹要不要處理 outlier›"
+     ]
+    },
+    {
+     "id": "k10.4",
+     "type": "condition",
+     "t": "INT8 要不要處理 outlier 看量化的是誰：weights 的格點還夠用，activations 的 outlier 更大，通常要處理。",
+     "at": [
+      "#i2 表2 列2 ‹Weights（outlier 6 倍）›",
+      "#i2 表2 列2 ‹Activations（outlier 20 倍）›",
+      "#i2 表2 列2 ‹要不要處理 outlier›"
+     ]
+    },
+    {
+     "id": "k10.5",
+     "type": "evidence",
+     "t": "LLM.int8() 論文量到：約 6.7B 參數以上的 model，每一層都有少數幾個固定的 channel 比其他 channel 大到 20 倍；把它們設成 0，perplexity 升高 600% 到 1000%。",
+     "at": [
+      "#i2 ¶12"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k12",
+   "from": "i3",
+   "title": "Group scale 與 block scale：每一小組一個 scale，代價是 scale 自己佔的 bit",
+   "core": false,
+   "points": [
+    {
+     "id": "k12.1",
+     "type": "mechanism",
+     "t": "Group scale 把 weights 切成小組，每一組用自己的最大值定 scale，outlier 就只拖累自己那一組，其他組的精度保得住。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k12.2",
+     "type": "limit",
+     "t": "Group scale 沒有消掉 outlier：和 outlier 同一組的小的值還是一樣被擠掉。",
+     "at": [
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k12.3",
+     "type": "limit",
+     "t": "每一組要多存一個 scale，所以組切得越細，品質越好，檔案也越大。",
+     "at": [
+      "#i3 ¶5",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k12.4",
+     "type": "misconception",
+     "t": "名字寫 4-bit 的 model 實際不是剛好 4 bit：要把每組的 scale（和 zero point）攤回每個 weight 才是平均 bit 數 bpw，估記憶體要用 bpw，不用名字上的數字。",
+     "at": [
+      "#i3 ¶4",
+      "#i3 ¶5",
+      "#i3 表1 列1 ‹式子›",
+      "#i3 表1 列2 ‹式子›"
+     ]
+    },
+    {
+     "id": "k12.5",
+     "type": "evidence",
+     "t": "Model 名字裡的 g128 是每 128 個 weight 一組；B200 這一代把同一招做進硬體，叫 block scale，每 16 或 32 個值一組，它加速的 FP4 就是這樣存的。",
+     "at": [
+      "#i3 ¶3"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k13",
+   "from": "i3-2",
+   "title": "Non-uniform grid：格點照 weights 的分佈擺",
+   "core": false,
+   "points": [
+    {
+     "id": "k13.1",
+     "type": "mechanism",
+     "t": "Weights 大多靠近 0，等距的 grid 卻把一半的格點放在沒幾個 weight 的兩端；non-uniform grid 把格點往 0 集中，少浪費格點。",
+     "at": [
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k13.2",
+     "type": "limit",
+     "t": "Non-uniform grid 存的是格點的編號，要查表換回浮點數才能相乘，所以矩陣乘法還是用 BF16 做，只能 weight-only，拿不到兩邊都是低 bit 時的 peak。",
+     "at": [
+      "#i3 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k14",
+   "from": "i3-3",
+   "title": "Calibration：用真實的輸入找出哪些 weight 的誤差比較貴",
+   "core": true,
+   "points": [
+    {
+     "id": "k14.1",
+     "type": "claim",
+     "t": "Calibration 拿一小批真實的文字跑過原本的 model、記下每一層實際收到的輸入，把量化的目標從「weights 的誤差最小」換成「這一層輸出的誤差最小」。",
+     "at": [
+      "#i3 ¶7",
+      "#i3 ¶8"
+     ]
+    },
+    {
+     "id": "k14.2",
+     "type": "misconception",
+     "t": "同樣大的 rounding 誤差不是一樣傷：乘到的輸入越大，傳到輸出的誤差越大；只看 weights 分不出來，要拿真實的輸入跑過才知道哪些 weight 的誤差比較貴。",
+     "at": [
+      "#i3 ¶7",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k14.3",
+     "type": "mechanism",
+     "t": "GPTQ 一個一個量化 weight，每量化一個就調整還沒量化的那些，把剛產生的誤差補回來，讓誤差互相抵消。",
+     "at": [
+      "#i3 ¶9",
+      "#i3 註 n-weight-only ¶3"
+     ]
+    },
+    {
+     "id": "k14.4",
+     "type": "condition",
+     "t": "GPTQ 要讓誤差互相抵消，前提是兩個 weight 乘到的輸入會一起變大變小；哪些輸入會這樣，要用 calibration 量過才知道。",
+     "at": [
+      "#i3 ¶9",
+      "#i3 註 n-weight-only ¶3"
+     ]
+    },
+    {
+     "id": "k14.5",
+     "type": "misconception",
+     "t": "AWQ 挑要保護的 channel 看的是輸入大不大，不是 weight 自己大不大：保住 weight 大的 channel 幾乎沒有用，保住輸入大的 channel 品質就接近原本。",
+     "at": [
+      "#i3 ¶10",
+      "#i3 圖3 內容"
+     ]
+    },
+    {
+     "id": "k14.6",
+     "type": "mechanism",
+     "t": "AWQ 在量化前把乘到重要 channel 的 weights 乘以 s、輸入除以 s：乘積不變，step 沒有跟著變大時 rounding 誤差一樣大，乘到的輸入卻小了 s 倍，傳到輸出的誤差就變小；它不是把這些 channel 留在原本的精度。",
+     "at": [
+      "#i3 ¶11",
+      "#i3 註 n-weight-only ¶4"
+     ]
+    },
+    {
+     "id": "k14.7",
+     "type": "limit",
+     "t": "Calibration 比 data-free 的做法多花成本：要準備一小批資料，還要 GPU 時間。",
+     "at": [
+      "#i3 ¶12"
+     ]
+    },
+    {
+     "id": "k14.8",
+     "type": "limit",
+     "t": "方法越貼著 calibration data 調整，這批資料和實際的用途差得越遠，效果越可能打折。",
+     "at": [
+      "#i3 ¶12"
+     ]
+    },
+    {
+     "id": "k14.9",
+     "type": "evidence",
+     "t": "AWQ 論文把一個 model 量化到 3 bit 的 perplexity：原本 10.86，全部量化 23.54；留 1% 的 channel 在原本的精度，挑 weight 大的是 22.37，挑輸入大的是 11.39。",
+     "at": [
+      "#i3 圖3 說明",
+      "#i3 圖3 內容"
+     ]
+    },
+    {
+     "id": "k14.10",
+     "type": "evidence",
+     "t": "GPTQ 量化一個 175B 的 model 約 4 個 GPU 小時；「calibration data 和用途差得遠，效果會打折」是本文的推論。",
+     "at": [
+      "#i3 ¶12"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k16",
+   "from": "i4",
+   "title": "W4A16 與 W8A8 的資料流：activations 也是低 bit，矩陣乘法才用得到低 bit 的 peak",
+   "core": false,
+   "points": [
+    {
+     "id": "k16.1",
+     "type": "mechanism",
+     "t": "W4A16 的 weights 讀出來要先還原成 BF16 再相乘，只省 bytes；W8A8 每一步多做一次 activations 的量化，兩邊直接用 8-bit 相乘，bytes 和矩陣乘法的 peak 兩樣都拿到。",
+     "at": [
+      "#i4 ¶2",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k16.2",
+     "type": "condition",
+     "t": "W4A16 適合 memory-bound 的情況：model 裝不下，或 batch 小的 decode。",
+     "at": [
+      "#i4 ¶3"
+     ]
+    },
+    {
+     "id": "k16.3",
+     "type": "condition",
+     "t": "W8A8 適合 compute-bound 的情況：prefill，或 batch 大的 decode。",
+     "at": [
+      "#i4 ¶3"
+     ]
+    },
+    {
+     "id": "k16.4",
+     "type": "limit",
+     "t": "Activations 比 weights 難量化：每個 token 都不一樣，不能離線慢慢處理，只能用很便宜的方法在執行時量化，而且 outlier 更大、grid 撐得更開。",
+     "at": [
+      "#i4 ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k18",
+   "from": "i4-3",
+   "title": "Equivalent scaling：把 activation 的 outlier 搬到 weights 那一邊",
+   "core": true,
+   "points": [
+    {
+     "id": "k18.1",
+     "type": "mechanism",
+     "t": "Activation 的第 j 個 channel 只會和 weights 的第 j 欄相乘，所以把 channel 除以 s、對應的那一欄乘以 s，乘積不變；equivalent scaling 就這樣把 activation 的 outlier 搬到 weights 那一邊。",
+     "at": [
+      "#i4 ¶5"
+     ]
+    },
+    {
+     "id": "k18.2",
+     "type": "condition",
+     "t": "Outlier 搬得過去，是因為 weights 沒有特別突出的欄、用 8 bit 量化還有餘裕，收下一部分 outlier 之後兩邊都還好量化。",
+     "at": [
+      "#i4 ¶5",
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k18.3",
+     "type": "limit",
+     "t": "Equivalent scaling 沒有讓 outlier 消失，只是分給 activations 和 weights 兩邊：縮放後那個 channel 還是比其他的大，但倍數小很多。",
+     "at": [
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k18.4",
+     "type": "claim",
+     "t": "Equivalent scaling 在執行時不多花任何東西：「除以 s」事先併進前一層的參數，「乘以 s」離線對 weights 做一次。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k18.5",
+     "type": "condition",
+     "t": "Equivalent scaling 要先用一小批 calibration data 量出每個 channel 平常的最大值，才定得出 s。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k18.6",
+     "type": "limit",
+     "t": "Equivalent scaling 只在 outlier 固定出現在同樣幾個 channel 時有用；每個 token 的 outlier 位置都不同的話，事先算好的 s 就沒有用。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k18.7",
+     "type": "misconception",
+     "t": "SmoothQuant 和 AWQ 用同一個等式，解的卻不是同一個問題：SmoothQuant 要解 activations 的 outlier；AWQ 只量化 weights，縮放是為了讓輸入大的 channel 上的誤差變小。",
+     "at": [
+      "#i4 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k19",
+   "from": "i4-4",
+   "title": "Rotation：把 outlier 攤平到所有 channel",
+   "core": false,
+   "points": [
+    {
+     "id": "k19.1",
+     "type": "mechanism",
+     "t": "Rotation 把整個 activation 向量重新混合，一個尖峰攤到所有 channel 之後就不再突出；weights 事先做對應的反向變換，所以輸出不變。",
+     "at": [
+      "#i4 ¶8",
+      "#i4 註 n-sq 圖1 內容"
+     ]
+    },
+    {
+     "id": "k19.2",
+     "type": "claim",
+     "t": "Rotation 不要求 outlier 固定在哪個 channel，所以適用的範圍比 equivalent scaling 大。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k19.3",
+     "type": "limit",
+     "t": "Rotation 的代價是 model 裡有幾處的變換不能事先乘進 weights，執行時要多做一次。",
+     "at": [
+      "#i4 ¶8",
+      "#i4 註 n-sq ¶4"
+     ]
+    },
+    {
+     "id": "k19.4",
+     "type": "limit",
+     "t": "Mixed precision 把 outlier 的 channel 留在 16 bit、其餘用 INT8 算，省了記憶體，整體卻不會變快，因為執行時要逐個輸入檢查 channel、再把一次乘法拆成兩條路徑。",
+     "at": [
+      "#i4 ¶9"
+     ]
+    },
+    {
+     "id": "k19.5",
+     "type": "evidence",
+     "t": "QuaRot 論文用在一個 70B 的 model 上，執行時多做的那次 rotation 選只需要加減法的 Hadamard transform，一次矩陣乘法慢不到一成。",
+     "at": [
+      "#i4 註 n-sq ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k20",
+   "from": "i4-6",
+   "title": "FP8 的 W8A8：float 的 grid 不怕 outlier，scale 容易定",
+   "core": false,
+   "points": [
+    {
+     "id": "k20.1",
+     "type": "claim",
+     "t": "W8A8 用 FP8 時，float 的 grid 不會因為 outlier 把小的值擠成同一個格點，所以除完 scale 直接 rounding 就可以，不必做調整 weights 的 calibration。",
+     "at": [
+      "#i4 ¶10",
+      "#i4 表1 列4 ‹動到什麼›"
+     ]
+    },
+    {
+     "id": "k20.2",
+     "type": "misconception",
+     "t": "FP8 不是不需要 scale，只是原因不同：E4M3 的最大值有限，轉換前要先除以 scale 把值縮進範圍；這個 scale 只看最大值就能定，activations 的可以執行時現算或事先估。",
+     "at": [
+      "#i4 ¶10"
+     ]
+    },
+    {
+     "id": "k20.3",
+     "type": "limit",
+     "t": "Weights 和 activations 兩邊都改用 INT8 的話，通常還要加上 equivalent scaling、rotation、mixed precision 其中一種處理。",
+     "at": [
+      "#i4 ¶10"
+     ]
+    },
+    {
+     "id": "k20.4",
+     "type": "condition",
+     "t": "FP8 的 W8A8 要變快，GPU 得有 FP8 的 Tensor Core；沒有的話照樣能跑，但只少搬 bytes，矩陣乘法不會比 BF16 的版本快。",
+     "at": [
+      "#i4 ¶11",
+      "#i4 表1 列4 ‹多花什麼›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k22",
+   "from": "i5",
+   "title": "量測的四層：weight error、layer error、perplexity 與 KL divergence、task success",
+   "core": false,
+   "points": [
+    {
+     "id": "k22.1",
+     "type": "claim",
+     "t": "量化品質的量測有四層（weight error、layer error、perplexity 與 KL divergence、task success），越後面越貴，也越接近真正在意的事；要不要上線由 task success 決定。",
+     "at": [
+      "#i5 ¶1",
+      "#i5 ¶2",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k22.2",
+     "type": "misconception",
+     "t": "Weight error、layer error 漂亮不代表 model 沒壞：它們是 data-free 和 calibration 的方法自己在最小化的目標，只說明方法達成了目標，不能拿來驗收。",
+     "at": [
+      "#i5 ¶3",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k22.3",
+     "type": "limit",
+     "t": "Perplexity 與 KL divergence 只能當快篩：幾分鐘有結果，用來篩掉明顯壞掉的版本，不能決定上線。",
+     "at": [
+      "#i5 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k23",
+   "from": "i5-2",
+   "title": "Perplexity 與 KL divergence：幾分鐘的快篩",
+   "core": false,
+   "points": [
+    {
+     "id": "k23.1",
+     "type": "mechanism",
+     "t": "Perplexity 看 model 給「實際出現的下一個 token」多高的機率，整段平均後換算成一個越低越好的數字；量化之後變高多少，就是掉了多少。",
+     "at": [
+      "#i5 ¶4"
+     ]
+    },
+    {
+     "id": "k23.2",
+     "type": "limit",
+     "t": "Perplexity 只看一個平均：有的 token 變準、有的變不準，會互相抵消。",
+     "at": [
+      "#i5 ¶4"
+     ]
+    },
+    {
+     "id": "k23.3",
+     "type": "claim",
+     "t": "KL divergence 直接比量化前後下一個 token 的整個機率分佈，每個 token 的差距都算正的、不會抵消，所以比 perplexity 敏感。",
+     "at": [
+      "#i5 ¶4"
+     ]
+    },
+    {
+     "id": "k23.4",
+     "type": "misconception",
+     "t": "量化後第一名的 token 和原版不同，不代表答案錯了；Same top p 只量換掉的比例，答案對不對要到 task success 才量得到。",
+     "at": [
+      "#i5 ¶6"
+     ]
+    },
+    {
+     "id": "k23.5",
+     "type": "evidence",
+     "t": "llama.cpp 對 Llama 3 8B 量的 KL divergence 與 Same top p：Q8_0（8.5 bpw）0.0014、97.7%；Q4_K_M（4.9 bpw）0.031、91.9%；Q3_K_M（4.0 bpw）0.10；Q2_K（3.2 bpw）0.45、71.1%；Q4_0（約 4.6 bpw）0.072，是 bpw 相近的 Q4_K_M 的兩倍多。",
+     "at": [
+      "#i5 ¶5",
+      "#i5 圖2 說明",
+      "#i5 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k24",
+   "from": "i5-3",
+   "title": "Task success：決定要不要上線；做對幾成（accuracy）沒變，不代表答案沒變",
+   "core": true,
+   "points": [
+    {
+     "id": "k24.1",
+     "type": "claim",
+     "t": "要不要上線，要拿自己的任務、用同樣的測試流程和設定，比量化前後各做對幾成來決定。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.2",
+     "type": "limit",
+     "t": "Perplexity 和 KL divergence 是在百科文字上量的平均，不一定反映 tool calling、很長的推理、中文這些實際的任務，所以不能代替 task success。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.3",
+     "type": "misconception",
+     "t": "量化前後做對幾成（accuracy）沒變，不代表答案沒變：對變錯和錯變對的題目（flips）在總分裡互相抵消。",
+     "at": [
+      "#i5 ¶7",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k24.4",
+     "type": "claim",
+     "t": "換量化版本要當成換 model：對使用者來說，對變錯就是昨天會的今天不會，所以要逐題和原本的 model 比對，看換掉的題目裡有沒有不能接受的，再決定上線。",
+     "at": [
+      "#i5 ¶8",
+      "#i5 ¶9",
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k24.5",
+     "type": "claim",
+     "t": "KL divergence 越大，flips 通常越多，所以可以先用它篩：KL divergence 太大的型別不必再測。",
+     "at": [
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k24.6",
+     "type": "limit",
+     "t": "KL divergence 不會告訴你換掉的是不是你在意的題目，這要靠自己的任務才知道。",
+     "at": [
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k24.7",
+     "type": "evidence",
+     "t": "Microsoft Research 2024 年的研究比較幾種量化方法：總分大多和量化前差不到 2%，flips 常佔全部題目的 5% 以上，有的超過 10%。",
+     "at": [
+      "#i5 ¶8",
+      "#i5 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k26",
+   "from": "i6",
+   "title": "KV cache 的大小：context 一長就超過 weights",
+   "core": false,
+   "points": [
+    {
+     "id": "k26.1",
+     "type": "claim",
+     "t": "Weights 的大小固定，KV cache 卻跟著 context 長度和同時服務的 request 數成長，context 一長就可能比 weights 還大。",
+     "at": [
+      "#i6 ¶1",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k26.2",
+     "type": "limit",
+     "t": "KV cache 的大小是每個 token 存的數字個數 × 每個數字的 bytes × request 數 × 每個 request 的 token 數，quantization 只動得了「每個數字的 bytes」這一項。",
+     "at": [
+      "#i6 ¶3",
+      "#i6 表1 列1 ‹式子›",
+      "#i6 表1 列2 ‹式子›"
+     ]
+    },
+    {
+     "id": "k26.3",
+     "type": "limit",
+     "t": "只量化 weights 不一定放得下：weights 已經是 FP8，context 長、request 多時 KV cache 還是會讓合計超出記憶體，要連 KV cache 也量化。",
+     "at": [
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k26.4",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 每個 token 要在 KV cache 存 163,840 個數字，BF16 約 0.33 MB；8 個 request 各 32,768 個 token 約 86 GB。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 表1 列1 ‹Llama 3.1 70B、BF16›",
+      "#i6 表1 列2 ‹Llama 3.1 70B、BF16›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k27",
+   "from": "i6-2",
+   "title": "FP8 KV cache：大小減半，throughput 提高",
+   "core": true,
+   "points": [
+    {
+     "id": "k27.1",
+     "type": "claim",
+     "t": "KV cache 改存 FP8 之後大小減半，同樣的記憶體放得下兩倍的 token，可以多收幾個 request 或讓 context 更長，整台的 throughput 也提高。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k27.2",
+     "type": "mechanism",
+     "t": "每個 token 的 K、V 算出來之後，除以 scale、轉成 FP8 再寫進 cache，decode 用的時候乘回 scale；這個 scale 要另外事先估。",
+     "at": [
+      "#i6 ¶4",
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k27.3",
+     "type": "mechanism",
+     "t": "KV cache 減半後，decode 每一步要讀的 KV cache 也少一半；這對 context 長的時候有意義，因為那時 decode 慢在讀 KV cache。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k27.4",
+     "type": "claim",
+     "t": "FP8 KV cache 的品質風險低，因為 KV cache 存的是 activations，而 FP8 的 float grid 不怕 outlier。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k27.5",
+     "type": "misconception",
+     "t": "Weights 換成 FP8 的版本，KV cache 不會跟著變成 FP8；KV cache 的量化是另一個獨立的設定，要自己開。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k27.6",
+     "type": "limit",
+     "t": "開了 FP8 KV cache，單一個 request 的 decode 會不會變快沒有保證，要自己量；品質也要用自己的任務驗收一次。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k27.7",
+     "type": "limit",
+     "t": "KV cache 低於 8 bit 時格點變少，outlier 又會把一般的值擠到只剩一兩個格點，要分組定 scale，而且 K 和 V 各用各的分法。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    },
+    {
+     "id": "k27.8",
+     "type": "condition",
+     "t": "KV cache 佔滿記憶體時先開 FP8；還是不夠，才試更低的 bit 數，或改用減少 KV cache 本身的做法。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    },
+    {
+     "id": "k27.9",
+     "type": "evidence",
+     "t": "vLLM 用啟動參數 --kv-cache-dtype fp8 開，文件只寫了放得下更多 token 這一樣好處；它和 llama.cpp 的 --cache-type-k 都有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。",
+     "at": [
+      "#i6 ¶5",
+      "#i6 ¶6"
+     ]
+    },
+    {
+     "id": "k27.10",
+     "type": "evidence",
+     "t": "KV cache 先開 FP8、不夠再試更低 bit 數的順序，是本文的判斷。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k29",
+   "from": "i7",
+   "title": "Model card 的記號：W4A16、g128、bpw、AWQ-INT4",
+   "core": false,
+   "points": [
+    {
+     "id": "k29.1",
+     "type": "mechanism",
+     "t": "量化版本的名字有兩個體系，看 model 是給哪一類 engine 跑的：vLLM 這類 serving engine 用 W4A16 這套記號，llama.cpp 這類個人電腦工具用 GGUF 的 Q4_K_M 這種。",
+     "at": [
+      "#i7 ¶2"
+     ]
+    },
+    {
+     "id": "k29.2",
+     "type": "misconception",
+     "t": "W4A16 和 Q4_K_M 名字上的 4 都不是實際的平均 bit 數：scale 要另外佔空間，Q4_K_M 還有一部分矩陣用更高的 bit 數，結尾的 S、M、L 依序換掉更多矩陣。",
+     "at": [
+      "#i7 ¶2",
+      "#i7 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.3",
+     "type": "mechanism",
+     "t": "名字結尾是 AWQ-INT4、GPTQ-INT4 的版本都是 W4A16：weights 是 4-bit 的整數，activations 沒有動；AWQ、GPTQ 說的是做 calibration 的方法。",
+     "at": [
+      "#i7 表1 列2 ‹意思›"
+     ]
+    },
+    {
+     "id": "k29.4",
+     "type": "mechanism",
+     "t": "名字結尾是 FP8 的版本是 W8A8，weights 與 activations 都是 FP8；dynamic 指 activations 的 scale 在執行時現算。",
+     "at": [
+      "#i7 表1 列1 ‹意思›"
+     ]
+    },
+    {
+     "id": "k29.5",
+     "type": "evidence",
+     "t": "Q4_K_M 的名字寫 4，平均是 4.9 bpw。",
+     "at": [
+      "#i7 圖1 內容",
+      "#i7 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k30",
+   "from": "i7-2",
+   "title": "GGUF 的 quant type：各型別的品質與大小",
+   "core": false,
+   "points": [
+    {
+     "id": "k30.1",
+     "type": "claim",
+     "t": "GGUF 的型別裡，Q5_K_M 以上的品質和原本幾乎一樣，Q4_K_M 開始看得出差距。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k30.2",
+     "type": "condition",
+     "t": "Q3_K_M 以下的型別只在記憶體真的放不下時才用。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k30.3",
+     "type": "mechanism",
+     "t": "Q4_K_M 不是每個矩陣都用一樣的 bit 數：對品質影響最大的那一部分矩陣用 6-bit，其餘用 4-bit。",
+     "at": [
+      "#i7 註 n-gguf ¶2"
+     ]
+    },
+    {
+     "id": "k30.4",
+     "type": "evidence",
+     "t": "llama.cpp 對 8B 的 model 量到的實際 bpw：Q8_0 是 8.50、Q6_K 是 6.56、Q5_K_M 是 5.70、Q4_K_M 是 4.89、Q3_K_M 是 4.00。",
+     "at": [
+      "#i7 註 n-gguf ¶4",
+      "#i7 註 n-gguf 表1 列2",
+      "#i7 註 n-gguf 表1 列3",
+      "#i7 註 n-gguf 表1 列4",
+      "#i7 註 n-gguf 表1 列5",
+      "#i7 註 n-gguf 表1 列7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k31",
+   "from": "i7-3",
+   "title": "量化版本的選擇流程：先看在哪裡跑，再看 8-bit 放不放得下",
+   "core": true,
+   "points": [
+    {
+     "id": "k31.1",
+     "type": "claim",
+     "t": "選量化版本先看 model 在哪裡跑，這決定能用哪一類格式：llama.cpp、Ollama 用 GGUF，從 Q4_K_M 開始，記憶體放得下就往 bit 數更高的型別走；GPU server 再看 8-bit 放不放得下。",
+     "at": [
+      "#i7 ¶5",
+      "#i7 圖2 內容"
+     ]
+    },
+    {
+     "id": "k31.2",
+     "type": "claim",
+     "t": "在 vLLM 這類 GPU server 上，8-bit 放得下就先試 FP8（W8A8），因為它幾乎不掉品質、不需要 calibration，矩陣乘法也變快。",
+     "at": [
+      "#i7 圖2 內容",
+      "#i7 ¶6"
+     ]
+    },
+    {
+     "id": "k31.3",
+     "type": "condition",
+     "t": "「8-bit 放得下」不能只算 weights，還要留得出空間給 KV cache。",
+     "at": [
+      "#i7 圖2 內容",
+      "#i7 ¶6"
+     ]
+    },
+    {
+     "id": "k31.4",
+     "type": "limit",
+     "t": "8-bit 放不下時選 W4A16，weights 的 bytes 再減半，但矩陣乘法不會變快。",
+     "at": [
+      "#i7 圖2 內容"
+     ]
+    },
+    {
+     "id": "k31.5",
+     "type": "condition",
+     "t": "Context 長、KV cache 佔滿記憶體時，不管 weights 選 FP8 還是 W4A16，都可以再另外把 KV cache 開成 FP8。",
+     "at": [
+      "#i7 圖2 內容",
+      "#i7 ¶6"
+     ]
+    },
+    {
+     "id": "k31.6",
+     "type": "condition",
+     "t": "先試 FP8 這個順序的前提是 GPU 有加速 FP8 的矩陣乘法；換別代的 GPU 要先查有沒有硬體加速。",
+     "at": [
+      "#i7 圖2 說明"
+     ]
+    },
+    {
+     "id": "k31.7",
+     "type": "limit",
+     "t": "AWQ 和 GPTQ 的版本沒有依據能在選版本時分出高下，下載頁上有哪一個就先試哪一個，再用自己的任務驗收。",
+     "at": [
+      "#i7 ¶7",
+      "#i7 圖2 內容"
+     ]
+    },
+    {
+     "id": "k31.8",
+     "type": "condition",
+     "t": "4 bit 的品質不夠、8 bit 又放不下時，可以找 model 的提供者有沒有放出 QAT 的版本；QAT 在訓練時就帶著量化一起訓練，讓 model 自己適應低 bit。",
+     "at": [
+      "#i7 ¶8"
+     ]
+    },
+    {
+     "id": "k31.9",
+     "type": "evidence",
+     "t": "這個選擇流程是本文的整理，以 H200 為準；QAT 版本的例子是 Google 的 Gemma 有 Q4_0 的 QAT 版。",
+     "at": [
+      "#i7 圖2 說明",
+      "#i7 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k32",
+   "from": "i7-4",
+   "title": "Simulated quantization 與 bit accounting：論文的「4-bit 無損」沒有量速度，bit 數的算法也不一致",
+   "core": false,
+   "points": [
+    {
+     "id": "k32.1",
+     "type": "misconception",
+     "t": "論文寫「4-bit 無損」不代表省了記憶體或變快：很多論文用 simulated quantization，量化後馬上還原成 16 bit 再跑，只量得到 accuracy，記憶體和速度都和沒量化一樣。",
+     "at": [
+      "#i7 ¶9"
+     ]
+    },
+    {
+     "id": "k32.2",
+     "type": "condition",
+     "t": "一個新的量化格式要有 engine 能直接跑，才拿得到記憶體和速度的好處；沒有的話，它目前只是一個 accuracy 的數字。",
+     "at": [
+      "#i7 ¶10"
+     ]
+    },
+    {
+     "id": "k32.3",
+     "type": "limit",
+     "t": "各篇論文的 bit 數算法不一致，scale、位移量、查表、留在高精度的 outlier 有的算進去、有的不算，所以比較兩篇論文之前要先對齊 bpw。",
+     "at": [
+      "#i7 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k33",
+   "from": "i7-5",
+   "title": "Amdahl's law：bit 數減半，一步的時間不會減半",
+   "core": false,
+   "points": [
+    {
+     "id": "k33.1",
+     "type": "misconception",
+     "t": "Bit 數減半，一步的時間不會減半：變快的只有乘 weights 的矩陣乘法，GPU 之間的通訊、softmax 與 normalization、attention 裡 K、V 參與的矩陣乘法都不會跟著縮。",
+     "at": [
+      "#i7 ¶12",
+      "#i7 ¶13",
+      "#i7 圖3 內容"
+     ]
+    },
+    {
+     "id": "k33.2",
+     "type": "limit",
+     "t": "量化本身會帶來新的工作（算 scale、把 activations 量化），組切得越小、要算的 scale 越多，所以實際的加速通常比只扣掉不縮的部分算出來的還少。",
+     "at": [
+      "#i7 ¶13"
+     ]
+    },
+    {
+     "id": "k33.3",
+     "type": "limit",
+     "t": "Batch 大到 decode 變成 compute-bound 之後，W4A16 可能完全沒有變快：少讀的 bytes 幫不上忙，矩陣乘法又還是 BF16。",
+     "at": [
+      "#i7 ¶14"
+     ]
+    },
+    {
+     "id": "k33.4",
+     "type": "claim",
+     "t": "量化後的速度要自己量：用自己的 batch 大小和 context 長度，比量化前後的 TTFT 和 TPOT。",
+     "at": [
+      "#i7 ¶14"
+     ]
+    },
+    {
+     "id": "k33.5",
+     "type": "evidence",
+     "t": "圖上乘 weights 的矩陣乘法佔一步時間的比例是示意，用來示範不縮的部分怎麼拉低整體的加速。",
+     "at": [
+      "#i7 圖3 說明",
+      "#i7 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k34",
+   "from": "i8",
+   "title": "查閱：數值格式、量化方法、從 PTQ 到 QAT 的光譜",
+   "core": false,
+   "points": [
+    {
+     "id": "k34.1",
+     "type": "limit",
+     "t": "從 data-free PTQ、calibration、learning-based PTQ 到 QAT，要的資料與算力越來越多；data-free 的目的是最快把 model 壓小，多花的資料與算力換到的是 4 bit 和更低 bit 時的品質。",
+     "at": [
+      "#i8 ¶4",
+      "#i8 註 n-ptq-qat 表1 列1 ‹需要什麼›",
+      "#i8 註 n-ptq-qat 表1 列1 ‹目的›",
+      "#i8 註 n-ptq-qat 表1 列2 ‹目的›",
+      "#i8 註 n-ptq-qat 表1 列3 ‹目的›",
+      "#i8 註 n-ptq-qat 表1 列4 ‹需要什麼›",
+      "#i8 註 n-ptq-qat 表1 列4 ‹目的›"
+     ]
+    },
+    {
+     "id": "k34.2",
+     "type": "evidence",
+     "t": "KV cache 的 K 和 V 要用不同的分法定 scale：K 的 outlier 固定在幾個 channel，所以每個 channel 一個 scale；V 沒有固定的 outlier，所以每個 token 一個 scale，別的 token 的誤差才不會影響少數重要的 token。",
+     "at": [
+      "#i8 註 n-methods 表1 列11 ‹一句話›"
+     ]
+    },
+    {
+     "id": "k34.3",
+     "type": "evidence",
+     "t": "數值格式的最大值與平均 bit 數：FP16 最大 65,504，FP8 E4M3 是 448，FP8 E5M2 是 57,344；MXFP4 是 4.25 bpw，NVFP4 是 4.5 bpw。",
+     "at": [
+      "#i8 註 n-formats 表1 列2 ‹最大值›",
+      "#i8 註 n-formats 表1 列4 ‹最大值›",
+      "#i8 註 n-formats 表1 列5 ‹最大值›",
+      "#i8 註 n-formats 表1 列6 ‹說明›",
+      "#i8 註 n-formats 表1 列7 ‹說明›"
+     ]
+    }
+   ]
+  }
+ ],
+ "unit": [
+  {
+   "id": "k2a",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "同事把一個 model 的參數從 16 bit 壓成 4 bit，然後刪掉原檔，說之後要用再轉回 16 bit 就好。轉回來的 model 會怎樣？",
+   "choices": [
+    {
+     "t": "和原本有落差：每個數字都移到最近的可用值，原本的值回不來",
+     "ok": true
+    },
+    {
+     "t": "和原本相同：省掉的只是重複的資訊，轉回來可以照樣補齊",
+     "why": "zip 這種無損壓縮是這樣：找出重複的資訊，解開就和原檔相同。Quantization 是有損的：4 bit 只編得出 16 種值，不同的數字變成同一個之後，就分不回來了。"
+    },
+    {
+     "t": "和原本有落差：影響小的數字已經被刪掉，轉回來只能補 0",
+     "why": "把影響小的參數刪掉，是另一種壓縮的做法。Quantization 留著每一個參數，只是每個都改用比較少的 bit 存，所以誤差散在所有的數字上。"
+    }
+   ],
+   "key": [
+    "4 bit 只有 16 種值，每個數字都要移到最近的一個，移動的距離就是誤差。這和 JPEG 一樣是有損壓縮：壓多少、怎麼壓，決定失真看不看得出來。"
+   ],
+   "covers": [
+    "k2.1",
+    "k2.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：量化是四捨五入到最近的格點，資訊丟了就回不來"
+  },
+  {
+   "id": "k2b",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "Quantization 有兩樣收益：要搬的 bytes 變少，矩陣乘法的算力上限變高。一個 model 的下載頁只寫「4-bit 量化版」。要知道這個版本拿得到幾樣收益，該看什麼？",
+   "choices": [
+    {
+     "t": "看它的檔案小了多少：檔案縮得越小，兩樣收益就一起變大",
+     "why": "檔案小了多少，就是第一樣收益：要搬的 bytes 少了多少。只關心裝不裝得下時，看它就夠。矩陣乘法有沒有變快，檔案大小看不出來。"
+    },
+    {
+     "t": "看它量化了什麼：只有參數，還是連中間的計算結果也有",
+     "ok": true
+    },
+    {
+     "t": "看它的品質掉多少：掉得越少，兩樣收益越可能都拿得到",
+     "why": "品質決定這個版本能不能用，驗收時一定要看。但它和快不快是兩件事：品質很好的版本，也可能只少搬了 bytes。"
+    }
+   ],
+   "key": [
+    "兩樣收益要量化不同的東西才拿得到，不是量化了就兩樣都有。參數（weights）壓小，要搬的 bytes 就少；矩陣乘法的算力上限要變高，算到一半的中間值也得是低 bit。"
+   ],
+   "covers": [
+    "k2.3"
+   ],
+   "closed_ok": "常識或推理：題幹給了兩樣收益，算力那一樣要連 activations 也量化"
+  },
+  {
+   "id": "k3a",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "一個 8B 的 model 用 16 bit 存，一次只服務一個 request，decode 每秒最多約 300 個 token。同一張 GPU 改跑 16B、用 4 bit 存的 model，也是一次一個 request。每秒的上限會怎麼變？",
+   "choices": [
+    {
+     "t": "約變 4 倍：bit 數剩四分之一，每一步要讀的也是",
+     "why": "這是只看 bit 數，漏了參數也多了一倍。參數量不變、只把 16 bit 換成 4 bit 時，才是這個倍數。"
+    },
+    {
+     "t": "約變 2 倍：每一步要讀的資料剩一半",
+     "ok": true
+    },
+    {
+     "t": "約剩一半：參數多了一倍，每一步要讀的也是",
+     "why": "這是只看參數量，漏了每個參數只用四分之一的 bit 存。兩個 model 的 bit 數相同時，參數多一倍，上限才會剩一半。"
+    }
+   ],
+   "key": [
+    "Weights 的 bytes 是參數量 × bit 數 ÷ 8：8B × 16 ÷ 8 是 16 GB，16B × 4 ÷ 8 是 8 GB。Batch 小的時候，decode 的上限是頻寬 ÷ weights 的 bytes，bytes 減半，上限就加倍。"
+   ],
+   "covers": [
+    "k3.1",
+    "k3.2"
+   ],
+   "closed_ok": "常識或推理：算得出來：16 GB 變 8 GB，每一步讀的剩一半，速度兩倍"
+  },
+  {
+   "id": "k3b",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "同事只看 weights 有多大和記憶體的頻寬，估出一個 request 的 decode 每秒最多幾個 token，把它當上限。哪一種情況，實際反而會比這個數字還快？",
+   "choices": [
+    {
+     "t": "同時有上百個 request，共用同一次讀進來的 weights",
+     "why": "整台每秒的 token 總數會變多，要看 throughput 時這是好處。但單一個 request 的每一步，還是至少要等 weights 讀完，人多了還要多等矩陣乘法和 KV cache。"
+    },
+    {
+     "t": "對話累積到很長，前面的內容都已經存在 KV cache 裡",
+     "why": "KV cache 省掉的是重算前面的 token，沒有它會慢得多。但 decode 每一步也要把它讀一遍，對話越長讀得越多，實際只會比估的慢。"
+    },
+    {
+     "t": "Model 是 MoE，每個 token 只用到一部分的參數",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這個估法假設每產生一個 token，要把整份 weights 讀一遍，而且時間只花在這裡。MoE 每個 token 只用一部分參數，讀得比較少，所以會更快。Batch 變大、KV cache 變長都是多出來的工作，實際只會比估的慢。"
+   ],
+   "covers": [
+    "k3.3",
+    "k3.4",
+    "k3.5"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：MoE 每個 token 只讀一部分 weights"
+  },
+  {
+   "id": "k3p",
+   "ks": "k3",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 8B 的 model，weights 用 16 bit 存是 16 GB，每個 request 的 KV cache 約 1 GB。GPU 算得很快，decode 每一步的時間幾乎都花在從記憶體讀資料。現在同時服務 4 個 request。只看速度，哪一個做法讓每一步縮短最多？",
+   "choices": [
+    {
+     "t": "把 weights 從 16 bit 換成 8 bit",
+     "ok": true
+    },
+    {
+     "t": "把每個 request 的 context 砍掉一半",
+     "why": "每一步要讀的 KV cache 少一半，對話長、人又多時最有效。這裡 4 個 request 的 KV cache 合計才 4 GB，砍掉一半只少讀 2 GB。"
+    },
+    {
+     "t": "換成記憶體頻寬高三成的 GPU",
+     "why": "不管讀什麼都快三成，也不必動 model，沒有品質的風險。Weights 和 KV cache 都很難再縮小時，就輪到它。這裡每一步約縮短四分之一，還不是最多的。"
+    }
+   ],
+   "key": [
+    "看同時有幾個 request。一份 weights 每一步只讀一次，人數不影響它；KV cache 每個 request 各一份。4 個 request 時，要讀的 20 GB 有 16 GB 是 weights，減半就少讀 8 GB。"
+   ],
+   "covers": [
+    "k3.2",
+    "k3.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：20 GB 換 8 bit 剩 12，頻寬高三成約等於 15.4，context 砍半剩 18"
+  },
+  {
+   "id": "k3q",
+   "ks": "k3",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 8B 的 model，weights 用 16 bit 存是 16 GB，每個 request 的 KV cache 約 1 GB。GPU 算得很快，decode 每一步的時間幾乎都花在從記憶體讀資料。現在同時服務 64 個 request。只看速度，哪一個做法讓每一步縮短最多？",
+   "choices": [
+    {
+     "t": "把 weights 從 16 bit 換成 8 bit",
+     "why": "每一步固定少讀 8 GB，人少的時候最有效。這裡 64 個 request 的 KV cache 合計 64 GB，總共要讀 80 GB，少讀 8 GB 只縮短一成。"
+    },
+    {
+     "t": "把每個 request 的 context 砍掉一半",
+     "ok": true
+    },
+    {
+     "t": "換成記憶體頻寬高三成的 GPU",
+     "why": "不管讀什麼都快三成，也不必動 model，沒有品質的風險。Weights 和 KV cache 都很難再縮小時，就輪到它。這裡每一步約縮短四分之一，還不是最多的。"
+    }
+   ],
+   "key": [
+    "看同時有幾個 request。Weights 還是只讀一次，KV cache 變成 64 份：要讀的 80 GB 有 64 GB 是 KV cache，砍半就少讀 32 GB。Batch 越大，weights 減半對 decode 速度的幫助越小。"
+   ],
+   "covers": [
+    "k3.6"
+   ],
+   "closed_ok": "常識或推理：算得出來：80 GB，context 砍半剩 48，頻寬約等於 61.5，weights 換 8 bit 剩 72"
+  },
+  {
+   "id": "k4a",
+   "ks": "k4",
+   "kind": "choice",
+   "q": "一個摘要服務每次送進 30K token、只回一句話，使用者等的幾乎都是 prefill。規格表寫這張 GPU 的 Tensor Core 加速 BF16 和 FP8，沒有加速 FP4。Weights 和 activations（model 算到一半的中間值）現在都是 BF16。換成哪一種，prefill 最快？",
+   "choices": [
+    {
+     "t": "Weights 和 activations 都換成 FP4",
+     "why": "Bit 數最低，搬的 bytes 也最少；GPU 有加速 FP4 時，它會最快。這張 GPU 沒有，矩陣乘法還是照 BF16 的速度做。"
+    },
+    {
+     "t": "Weights 換成 FP4，activations 維持 BF16",
+     "why": "Weights 剩四分之一，記憶體不夠，或 batch 很小的 decode 會受益。但相乘之前 weights 要先還原成 BF16，prefill 的矩陣乘法沒有變快。"
+    },
+    {
+     "t": "Weights 和 activations 都換成 FP8",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Prefill 的時間花在矩陣乘法。要讓它變快，兩個輸入都要是低 bit，GPU 也要加速那種格式。這裡只有 FP8 兩個條件都符合，算力上限是 BF16 的兩倍。"
+   ],
+   "covers": [
+    "k4.1",
+    "k4.2",
+    "k4.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：只有 BF16 和 FP8 有加速，FP4 的矩陣乘法拿不到"
+  },
+  {
+   "id": "k4b",
+   "ks": "k4",
+   "kind": "choice",
+   "q": "一個服務用 INT8 跑 model，在舊 GPU 上 prefill 比 BF16 的版本快將近一倍。換到更新一代的 GPU 之後，INT8 的版本照樣只佔一半的記憶體，prefill 卻只和 BF16 的版本一樣快。最可能的原因是？",
+   "choices": [
+    {
+     "t": "新 GPU 的記憶體頻寬，沒有比舊的那張高多少",
+     "why": "頻寬決定讀 weights 多快，decode 沒進步時先查它。Prefill 的時間花在矩陣乘法，頻寬高低解釋不了 INT8 在同一張 GPU 上為什麼輸掉原本的優勢。"
+    },
+    {
+     "t": "新 GPU 的運算單元，沒有加速 INT8",
+     "ok": true
+    },
+    {
+     "t": "INT8 的檔案是替舊 GPU 轉的，要重新量化一次",
+     "why": "檔案裡存的是壓過的數字，換一張 GPU，內容和輸出都不會變。換了 engine、讀不懂這個格式時，才要重轉。這裡它跑得起來，只是沒有比較快。"
+    }
+   ],
+   "key": [
+    "換一代 GPU，要重查它的 Tensor Core 加速哪些格式：同樣是 8 bit，INT8 和 FP8 不一定都有，新的也可能拿掉舊的。沒有加速的格式照樣跑得起來，但只少搬 bytes，矩陣乘法照 BF16 的速度做（例如 B300 不加速 INT8，規格表 2026-12 查）。"
+   ],
+   "covers": [
+    "k4.2",
+    "k4.4"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：prefill 卡在算力，INT8 要快得靠硬體有對應的加速"
+  },
+  {
+   "id": "k5a",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "一個服務跑 W8A8 的 model：weights 佔 40 GB，每個 request 的 KV cache 佔 2.5 GB，尖峰同時有 32 個。記憶體快滿了，新的 request 開始排隊。版本名字裡的 W、A、KV 依序指 weights、activations、KV cache，後面的數字是 bit 數，沒寫就是 16 bit。換成哪一個版本，騰出的記憶體最多？",
+   "choices": [
+    {
+     "t": "只標 W4A16 的版本",
+     "why": "Weights 從 40 GB 減到約 20 GB，model 裝不下時先選它。這裡 32 個 request 的 KV cache 合計 80 GB，它一點都沒有動到。"
+    },
+    {
+     "t": "標 W8A8、KV8 的版本",
+     "ok": true
+    },
+    {
+     "t": "只標 W4A8 的版本",
+     "why": "Weights 一樣少掉約 20 GB，activations 也留在 8 bit。但 activations 算完就丟，不佔多少記憶體；32 個 request 的 KV cache 合計 80 GB，一點都沒有少。"
+    }
+   ],
+   "key": [
+    "先看卡在哪裡，再決定量化誰。壓 weights 解的是裝不下，以及 decode 每一步要讀的 bytes；壓 activations 解的是 prefill 的算力；壓 KV cache 解的是長 context 的記憶體。這裡 KV cache 合計 80 GB，減半就騰出 40 GB。"
+   ],
+   "covers": [
+    "k5.1",
+    "k5.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：KV 共 80 GB 減半騰出 40，weights 再減半只有 20"
+  },
+  {
+   "id": "k5b",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "有一個量化方法品質很好，但是很慢：處理一層的數字要好幾秒。它最適合拿來量化 model 的哪一部分？",
+   "choices": [
+    {
+     "t": "KV cache：寫進去一次，之後每一步都要再讀",
+     "why": "寫一次、讀很多次是對的，所以它值得量化。但每產生一個 token 就要寫一筆，使用者正在等；每一筆花好幾秒，decode 就停在那裡。"
+    },
+    {
+     "t": "Activations：每個 token 一個向量，數字最少",
+     "why": "數字少，處理起來確實比整份 weights 快。但它每個 token 都要現算，每一步、每一層都得當場量化，只用得起很便宜的方法。"
+    },
+    {
+     "t": "Weights：訓練完就固定，事先做一次就好",
+     "ok": true
+    }
+   ],
+   "key": [
+    "三個對象產生的時間不同，量化的時間點也不同：weights 訓練完就固定，離線量化一次；activations 在執行時每一步量化；KV cache 在寫入時量化。慢的方法只有離線做才付得起。"
+   ],
+   "covers": [
+    "k5.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：慢的方法只能做在事先固定的東西上"
+  },
+  {
+   "id": "k7a",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "兩組 weights 都用 INT4 存：每組有 15 個等距的格點，最外面的格點對到那一組絕對值最大的值。甲組最大的是 0.42，乙組最大的是 0.84。兩組裡都有一個 0.07，會存得一樣準嗎？",
+   "choices": [
+    {
+     "t": "乙組比較不準：格點之間隔得比較遠",
+     "ok": true
+    },
+    {
+     "t": "甲組比較不準：0.07 比較靠近最外側",
+     "why": "有些格式的大值確實存得比較粗。等距的格點到處一樣密，落在中間或外側，移動的距離上限都相同。"
+    },
+    {
+     "t": "一樣準：都是 4 bit，格點也一樣多",
+     "why": "格點的個數一樣多沒錯。但同樣 15 個格點，乙組要攤在兩倍寬的範圍上。兩組的最大值也相同時，精度才會一樣。"
+    }
+   ],
+   "key": [
+    "等距的 grid，相鄰兩個格點的距離（step，也叫 scale）是最大值 ÷ 7。甲組的 step 是 0.06，0.07 存成 0.06；乙組的 step 是 0.12，0.07 存成 0.12。最大值大一倍，step 和誤差的上限也大一倍。"
+   ],
+   "covers": [
+    "k7.1",
+    "k7.3"
+   ],
+   "closed_ok": "常識或推理：用題幹的數字算：甲組格距 0.42/7 = 0.06，乙組 0.84/7 = 0.12，0.07 在乙組離最近的格點比較遠"
+  },
+  {
+   "id": "k7b",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "一組 weights 最大的是 0.40，用 INT4 存成 −7 到 7 的整數，最大值對到 7。用的時候把整數乘回 scale，原本的 0.33 變成 0.34。這 0.01 的差距最可能怎麼來的？",
+   "choices": [
+    {
+     "t": "scale 存的位數不夠多，乘回去的時候就偏掉了",
+     "why": "scale 存得太粗，確實會讓整組一起偏。但就算 scale 一點都不差，0.33 也不會剛好落在格點上：格點隔 0.057，最近的一個本來就約是 0.34。"
+    },
+    {
+     "t": "四捨五入到最近的整數，在正常的範圍內",
+     "ok": true
+    },
+    {
+     "t": "0.33 太靠近最大值，被截到最外面的格點",
+     "why": "超過範圍的值才會被截到最外面，變成 0.40。0.33 還在範圍裡，對到的是整數 6，不是 7。"
+    }
+   ],
+   "key": [
+    "scale 是 0.40 ÷ 7 = 0.057，0.33 ÷ 0.057 四捨五入是 6，乘回去約 0.34。還原的值通常不等於原值，每個 weight 的誤差最多是半個 step，這裡約 0.029。"
+   ],
+   "covers": [
+    "k7.1",
+    "k7.2"
+   ],
+   "closed_ok": "常識或推理：算得出來：0.33÷(0.4÷7)＝5.8，四捨五入到 6 是 0.343"
+  },
+  {
+   "id": "k8a",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "一個 4-bit 的版本品質很差，每組 weights 用 15 個等距的格點。同事說 4 bit 本來就只能這樣，要換成 5 bit。你查其中一組的 weights 各落在哪些格點上。看到哪一種結果，最能說明問題不在 bit 數？",
+   "choices": [
+    {
+     "t": "每個格點上都有 weight，越靠近 0 的越多",
+     "why": "Weights 本來就大多靠近 0，這是常見的樣子。格點都用到了還是不夠準，加 bit 數才幫得上忙。"
+    },
+    {
+     "t": "大部分的格點上，一個 weight 都沒有",
+     "ok": true
+    },
+    {
+     "t": "每個格點上都有 weight，數量都差不多",
+     "why": "格點用得最滿的就是這一種。這時品質還是不夠，原因就是格點太少，換成 5 bit 是對的方向。"
+    }
+   ],
+   "key": [
+    "量化的品質主要看格點有沒有浪費，bit 數只是上限。大部分的格點落在沒有值的地方時，先把格點放回有值的地方，比加 bit 數有用。"
+   ],
+   "covers": [
+    "k8.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：格點大多空著，代表範圍被少數大值撐開，問題在範圍不在 bit 數"
+  },
+  {
+   "id": "k8b",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "用同樣的 INT4 方法量化很多組 weights，每組 128 個，格點等距，範圍照那一組的最大值訂。大部分的組裡，量化後變成 0 的不到 20 個；有一組卻有 110 個。這一組原本最可能長什麼樣子？",
+   "choices": [
+    {
+     "t": "每個值都特別小，只有別組的十分之一左右",
+     "why": "和別組共用一個 scale 時，小的值才會變成 0。這裡範圍照自己那一組訂，整組一起小十倍，格點也跟著密十倍，變成 0 的不會比較多。"
+    },
+    {
+     "t": "每個值都很接近，彼此相差還不到一成",
+     "why": "值都很接近，就都靠近這一組的最大值，會一起落在最外側的格點上，不會變成 0。"
+    },
+    {
+     "t": "有一個值特別大，是其他值的十幾倍",
+     "ok": true
+    }
+   ],
+   "key": [
+    "特別大的值（outlier）成了這一組的最大值，格點的間距跟著放大十幾倍。其他的值連半個間距都不到，四捨五入就成了 0，原本不同的值也分不開了。整組共用一個 grid，一個 outlier 就會拖累全部。"
+   ],
+   "covers": [
+    "k8.1",
+    "k8.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：一個大值撐開範圍，其他值都落到 0"
+  },
+  {
+   "id": "k8p",
+   "ks": "k8",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一組 16 個 weights 用 4 bit 存，格點等距，範圍照最大值訂。其中 15 個在 0.4 以內，一個是 2.4。小的值存得不夠準。單獨把 2.4 改成 0.4 試跑，model 的輸出幾乎沒變。三個做法都能讓小的值夠準；輸出也要接近原本，哪一個的檔案最小？",
+   "choices": [
+    {
+     "t": "範圍縮到 0.4，超過的值截到邊界",
+     "ok": true
+    },
+    {
+     "t": "範圍照舊，16 個都改用 8 bit 存",
+     "why": "格點多了十幾倍，小的值夠準，2.4 也原樣留著。一組裡大的值有很多個、每個都要留時，它最省事。這裡大的值只有一個，檔案卻要變成兩倍。"
+    },
+    {
+     "t": "範圍縮到 0.4，2.4 另外用 16 bit 存",
+     "why": "小的值夠準，2.4 也保得住。那個大值動不得時，它最划算。這裡 2.4 截掉也沒有影響，卻要多存它的值和位置，檔案大三成左右。"
+    }
+   ],
+   "key": [
+    "看被截掉的 outlier 重不重要。把範圍訂得比最大值小（clipping），小的值拿回精度，代價是 outlier 自己的誤差變大。這裡 2.4 變成 0.4 也沒有影響，這個代價付得起，一個 bit 都不必多存。"
+   ],
+   "covers": [
+    "k8.4",
+    "k8.5"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：試跑說 2.4 改成 0.4 沒差，截掉最省"
+  },
+  {
+   "id": "k8q",
+   "ks": "k8",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一組 16 個 weights 用 4 bit 存，格點等距，範圍照最大值訂。其中 15 個在 0.4 以內，一個是 2.4。小的值存得不夠準。單獨把 2.4 改成 0.4 試跑，model 的輸出差了很多。三個做法都能讓小的值夠準；輸出也要接近原本，哪一個的檔案最小？",
+   "choices": [
+    {
+     "t": "範圍縮到 0.4，超過的值截到邊界",
+     "why": "不多佔一個 bit，小的值也拿回精度；大值不重要時，它最好。這裡 2.4 一截就變成 0.4，剛才的試跑已經看到，輸出會差很多。"
+    },
+    {
+     "t": "範圍照舊，16 個都改用 8 bit 存",
+     "why": "2.4 原樣留著，小的值也夠準，輸出沒有問題。一組裡大的值有很多個時，它最省事。這裡大的值只有一個，另外 15 個也跟著多用一倍的 bit。"
+    },
+    {
+     "t": "範圍縮到 0.4，2.4 另外用 16 bit 存",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看被截掉的 outlier 重不重要。它重要的時候，clipping 反而更糟，要讓它保持原樣。單獨存這一個，檔案大三成左右；整組改成 8 bit，檔案要兩倍。"
+   ],
+   "covers": [
+    "k8.5",
+    "k8.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：截掉會差很多，另外存一個 16 bit 比全部 8 bit 省"
+  },
+  {
+   "id": "k9a",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "FP8 和 INT8 都是 8 bit，格點的總數差不多。讓兩種都蓋到 448，FP8 在 0 到 1 之間的格點卻多出很多。這些格點是從哪裡省下來的？",
+   "choices": [
+    {
+     "t": "不記正負號，省下的 bit 拿來切細",
+     "why": "不記正負號，格點確實會多一倍，只有正值的資料可以這樣做。FP8 還是留了一個 bit 記正負，負的值也要存。"
+    },
+    {
+     "t": "另外存一個 scale，把小的值放大",
+     "why": "Scale 讓整排格點一起變密或變疏，整組的值都偏小時很有用。它不會讓靠近 0 的地方比別處密，而且兩種格式都可以配 scale。"
+    },
+    {
+     "t": "大的值那一段，格點隔得比較遠",
+     "ok": true
+    }
+   ],
+   "key": [
+    "格點的總數差不多，只是擺的位置不同。Float 的格點靠近 0 密、越大越疏；INT8 等距，要蓋到 448，間距就約是 3.5，0 到 1 之間只剩 0 這一個。大部分的值小、少數幾個很大時，float 比較合適。"
+   ],
+   "covers": [
+    "k9.1",
+    "k9.3",
+    "k9.4"
+   ],
+   "closed_ok": "常識或推理：懂浮點數：格點數固定，小的值密，大的值就疏"
+  },
+  {
+   "id": "k9b",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "8-bit 的浮點數，常用的分法是 exponent 4 個 bit、mantissa 3 個 bit，最大到 448。訓練時有些數字比 448 大得多，於是改成 exponent 5 個 bit、mantissa 2 個 bit。換到什麼，付出什麼？",
+   "choices": [
+    {
+     "t": "蓋得到更大的值，但每個區間切得比較粗",
+     "ok": true
+    },
+    {
+     "t": "蓋得到更大的值，但靠近 0 的值都變成 0",
+     "why": "等距的格點會這樣：範圍一拉大，小的值就擠到 0。浮點數每個翻倍的區間都有自己的格點，靠近 0 的區間也還在，不會整段消失。"
+    },
+    {
+     "t": "每個區間切得比較細，但最大值跟著變小",
+     "why": "方向反過來了。Mantissa 多一個 bit、exponent 少一個時才是這樣，數字都不大、想要更準時可以這樣分。"
+    }
+   ],
+   "key": [
+    "Exponent 選值落在哪一個翻倍的區間，管範圍；mantissa 把那個區間切成等分，管精度。總共只有 8 個 bit，多給 exponent 一個，範圍變大，每個區間就從 8 格變成 4 格。"
+   ],
+   "covers": [
+    "k9.2"
+   ],
+   "closed_ok": "常識或推理：懂浮點數：exponent 多一位換範圍，mantissa 少一位換粗細"
+  },
+  {
+   "id": "k10a",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "等距的 INT8 grid 單邊有 127 個格點，範圍照最大值訂。某個 model 的 weights，最大值約是一般值的 5 倍；activations 的最大值約是一般值的 40 倍。兩邊都打算用 INT8，哪一邊要另外處理 outlier？",
+   "choices": [
+    {
+     "t": "兩邊都要處理，有 outlier 就會把一般的值擠在一起",
+     "why": "4 bit 時是這樣：單邊只有 7 個格點，除以 5 只剩一個。這裡 weights 除以 5，還有約 25 個格點可以用，特別處理換不到多少。"
+    },
+    {
+     "t": "只處理 activations，一般的值單邊只剩約 3 個格點",
+     "ok": true
+    },
+    {
+     "t": "兩邊都不處理，8 bit 的格點夠多，擠一點也分得開",
+     "why": "Weights 這一邊確實夠用。另一邊的格點被 40 倍的大值帶走了大半，原本不同的值開始分不開。"
+    }
+   ],
+   "key": [
+    "單邊的格點數除以 outlier 的倍數，就是一般的值分到幾個格點：weights 是 127 ÷ 5，約 25 個；activations 是 127 ÷ 40，約 3 個。換成 INT4，單邊只有 7 個格點，兩邊都要處理。"
+   ],
+   "covers": [
+    "k10.3",
+    "k10.4"
+   ],
+   "closed_ok": "常識或推理：算得出來：127÷40 約 3，127÷5 約 25"
+  },
+  {
+   "id": "k10b",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "記錄一個大型 LLM 處理一百個 token 時的 activations，每個 token 是幾千個 channel 的向量。先找出每個 token 裡特別大的 channel，再把這些 channel 設成 0 重跑一次。最可能看到什麼？",
+   "choices": [
+    {
+     "t": "大多是同樣幾個 channel，設成 0 之後品質幾乎不變",
+     "why": "位置說對了。幾千個 channel 裡只少幾個，聽起來影響很小；但 model 很依賴這幾個值，量到的 perplexity（越低越好）升高 600% 以上。"
+    },
+    {
+     "t": "大多是不同的 channel，設成 0 之後品質幾乎不變",
+     "why": "Outlier 如果是隨機出現的雜訊，就會是這樣。實際上它們集中在固定的位置，大部分的 token 都有，model 也用得到它們。"
+    },
+    {
+     "t": "大多是同樣幾個 channel，設成 0 之後品質嚴重變差",
+     "ok": true
+    }
+   ],
+   "key": [
+    "LLM 的 activations 的 outlier 比 weights 的更極端，集中在每一層固定的少數幾個 channel，而且不能丟，所以只能想辦法處理它們（LLM.int8() 論文，約 6.7B 參數以上的 model）。"
+   ],
+   "covers": [
+    "k10.1",
+    "k10.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：讀過 massive activations 的結論，固定幾個 channel，拿掉就壞"
+  },
+  {
+   "id": "k12a",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "一個矩陣的 1,024 個 weights 原本共用一個 scale，其中有一個值特別大。改成每 128 個一組，每組照自己的最大值定 scale。哪些 weights 會存得比較準？",
+   "choices": [
+    {
+     "t": "和大值不在同一組的那七組",
+     "ok": true
+    },
+    {
+     "t": "只有和大值同組的那一組",
+     "why": "最需要幫忙的確實是這一組。但它的最大值沒有變，scale 也就沒有變，小的值還是擠在一起。"
+    },
+    {
+     "t": "八組都會，大值的影響攤平了",
+     "why": "把影響攤到每一組，聽起來比較公平，但分組做的不是這件事。每組只看自己的最大值，有大值的那一組，scale 還是和原本一樣大。"
+    }
+   ],
+   "key": [
+    "分組讓 outlier 只拖累自己那一組。其他七組照自己的最大值定 scale，間距變小，精度就回來了。Outlier 並沒有消失：和它同組的小值，還是一樣被擠掉。"
+   ],
+   "covers": [
+    "k12.1",
+    "k12.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推：每組照自己的最大值定 scale，沒有大值的七組 scale 變小、格子變細"
+  },
+  {
+   "id": "k12b",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "一個 70B 的 4-bit 版本，每 128 個 weights 一組，每組另外存一個 16-bit 的 scale，剛好放得進記憶體。品質差一點，打算改用每 32 個一組的 4-bit 版本。會怎樣？",
+   "choices": [
+    {
+     "t": "品質變好，檔案一樣大，因為兩個都是 4-bit",
+     "why": "Weights 本身確實都是 4 bit。但組變小，組數就變成四倍，要存的 scale 也是四倍，檔案會大將近一成。"
+    },
+    {
+     "t": "品質變差，檔案一樣大，因為每組樣本變少",
+     "why": "用樣本估平均值時，樣本少確實比較不準。Scale 只看一組的最大值，組越小，被同一個大值拖累的 weights 越少，品質是變好的。"
+    },
+    {
+     "t": "品質變好，檔案變大，可能就放不下了",
+     "ok": true
+    }
+   ],
+   "key": [
+    "平均 bit 數（bpw）是 4 加上 scale 攤回每個 weight：每 128 個一組是 4 + 16 ÷ 128 = 4.125，每 32 個一組是 4.5，70B 從約 36 GB 變成約 39 GB。估記憶體要用 bpw，不用名字上的 4。"
+   ],
+   "covers": [
+    "k12.3",
+    "k12.4"
+   ],
+   "closed_ok": "常識或推理：算得出來：每組的 scale 從 128 個攤 16 bit 變成 32 個攤 16 bit，檔案變大"
+  },
+  {
+   "id": "k13a",
+   "ks": "k13",
+   "kind": "choice",
+   "q": "一種 4-bit 格式把 16 個格點照 weights 的分佈擺，靠近 0 的比較密。檔案裡存的是格點的編號，用的時候查表換回 16-bit 浮點數。和格點等距的 4-bit 比，它的品質和 prefill 的速度會怎樣？",
+   "choices": [
+    {
+     "t": "品質比較好，prefill 也會比較快",
+     "why": "格點擺在 weights 多的地方，品質確實比較好。但編號不是能直接相乘的數字，換回 16 bit 之後，矩陣乘法就是 16-bit 的速度。"
+    },
+    {
+     "t": "品質比較好，但是 prefill 沒有比較快",
+     "ok": true
+    },
+    {
+     "t": "品質差不多，但 prefill 比較快",
+     "why": "兩種都是十幾個格點，看起來差不多，但等距的有一半擺在沒幾個 weight 的兩端。速度則要矩陣乘法的兩邊都是低 bit 才會變快，查表換回 16 bit 做不到。"
+    }
+   ],
+   "key": [
+    "Weights 大多靠近 0，把格點往 0 集中，浪費的就少。代價是要查表才能算，矩陣乘法還是用 BF16 做，所以這條路只能 weight-only，省的是 bytes（例如 NF4）。"
+   ],
+   "covers": [
+    "k13.1",
+    "k13.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：格點照分佈擺比較準，但要查表換回 16 bit 才能乘，算力沒有省到"
+  },
+  {
+   "id": "k14a",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "GPTQ 每量化完一個 weight，就調整還沒量化的 weight，把剛才少掉或多出的補回來。一層做完，weights 平均比直接四捨五入移動得更多，輸出卻更接近原本。要補得起來，兩個 weight 之間要有什麼關係？",
+   "choices": [
+    {
+     "t": "它們落在同一組，共用同一個 scale",
+     "why": "共用一個 scale，格點的間距相同，四捨五入起來比較整齊。但要抵消的是輸出的誤差，不是 weights 自己的誤差，格點相同幫不上忙。"
+    },
+    {
+     "t": "它們原本的值，大小要很接近",
+     "why": "值接近，只代表兩個 weight 長得像。一個少 0.2、另一個多 0.2，輸出能不能抵消，還要看各自乘上什麼。"
+    },
+    {
+     "t": "它們乘到的輸入，常常一起變大變小",
+     "ok": true
+    }
+   ],
+   "key": [
+    "輸出是 weight 乘以輸入再加起來。兩個輸入一起變大變小，一個 weight 少的，才能靠另一個多的補回來。哪些輸入會這樣，只看 weights 看不出來，要先用真實的文字跑過（calibration）。"
+   ],
+   "covers": [
+    "k14.3",
+    "k14.4"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：GPTQ 靠輸入之間的相關補誤差"
+  },
+  {
+   "id": "k14b",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "量化之前，把某個 channel 的 weights 乘以 2，它們乘到的輸入除以 2，乘積不變。放大之後沒有超過那一組原本的最大值，所以格點的間距也沒變。量化之後，這個 channel 傳到輸出的誤差會怎樣？",
+   "choices": [
+    {
+     "t": "和原本一樣：乘積沒有變，誤差也就沒有變",
+     "why": "沒有量化時，輸出確實一點都不會變。量化之後多了 rounding 誤差，它的大小看的是格點的間距，不會跟著 weights 一起乘以 2。"
+    },
+    {
+     "t": "大約剩一半：rounding 誤差沒有跟著放大",
+     "ok": true
+    },
+    {
+     "t": "大約變兩倍：weights 放大，誤差也跟著放大",
+     "why": "格點的間距也變兩倍時，rounding 誤差才會變兩倍。這裡間距沒有變，放大的只有 weights 自己。"
+    }
+   ],
+   "key": [
+    "間距沒變，rounding 誤差就一樣大；它乘到的輸入小了一半，傳到輸出就剩一半。AWQ 用這個辦法保護輸入大的 channel，不必把它們留在原本的精度。"
+   ],
+   "covers": [
+    "k14.6"
+   ],
+   "closed_ok": "常識或推理：推得出來：間距沒變，rounding 誤差一樣大，乘上減半的輸入就剩一半"
+  },
+  {
+   "id": "k14c",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "一個 4-bit 版本做 calibration 時，用的是兩百段英文新聞。三個團隊都想直接拿來用；要重做一次，得自己準備資料，也要花 GPU 時間。哪一個團隊最值得重做？",
+   "choices": [
+    {
+     "t": "寫程式的團隊，平常送進去的是整個 repo",
+     "ok": true
+    },
+    {
+     "t": "做新聞摘要的團隊，每天要處理上萬篇報導",
+     "why": "量大時，一點點改善都會放大，聽起來最划算。但它送進去的文字和當初用的資料很像，重做之後，結果大概也差不多。"
+    },
+    {
+     "t": "翻譯新聞的團隊，對品質的要求三隊裡最高",
+     "why": "要求高，上線前就要用自己的任務測得更嚴。但當初用的正是新聞，換一批同類的文字重做，能再改善的有限。"
+    }
+   ],
+   "key": [
+    "Calibration 用真實的文字跑過 model，記下每一層收到的輸入，照這些輸入把輸出的誤差壓到最小。實際的用途和那批文字差得越遠，效果越可能打折；重做的代價是一小批資料和 GPU 時間，花在差最遠的團隊最值得。"
+   ],
+   "covers": [
+    "k14.1",
+    "k14.7",
+    "k14.8"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：新聞和程式碼差最遠，A、C 都還是新聞"
+  },
+  {
+   "id": "k14p",
+   "ks": "k14",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一層的 weights 要壓成 4 bit，所有 channel 共用同一個 scale，已經定好、蓋得住最大的 weight，不會再改；每個 channel 各乘上幾千個 weights。檔案只夠讓 1% 的 channel 維持原本的精度。用真實的文字跑過，各 channel 的輸入大小差到 20 倍；各 channel 的 weights 大小差不多。照什麼挑這 1%，這一層的輸出最接近原本？",
+   "choices": [
+    {
+     "t": "挑 weights 最大的 channel",
+     "why": "每個 channel 各用自己的 scale 時，weights 大的那一個，格點的間距也大，誤差跟著大，就該挑它。這裡共用一個 scale，weights 又差不多大，挑出來的和隨便挑差不多。"
+    },
+    {
+     "t": "挑輸入最大的 channel",
+     "ok": true
+    },
+    {
+     "t": "挑量化後移動最多的 channel",
+     "why": "移動最多的，看起來傷得最重；各 channel 的輸入差不多大時，就該這樣挑。這裡共用一個 scale，每個 weight 最多移動半個間距，各 channel 移動的距離差得有限，決定不了輸出會差多少。"
+    }
+   ],
+   "key": [
+    "看輸入大不大。傳到輸出的誤差，是 rounding 誤差乘上輸入。共用一個 scale，各 channel 的 rounding 誤差差不多，輸入卻差到 20 倍。只看 weights 分不出來，要用真實的文字跑過才知道。"
+   ],
+   "covers": [
+    "k14.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推：scale 共用而且固定，每個 weight 的誤差上限都一樣，輸出的誤差是誤差乘上輸入，差別只來自輸入的 20 倍"
+  },
+  {
+   "id": "k14q",
+   "ks": "k14",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一層的 weights 要壓成 4 bit，所有 channel 共用同一個 scale，已經定好、蓋得住最大的 weight，不會再改；每個 channel 各乘上幾千個 weights。檔案只夠讓 1% 的 channel 維持原本的精度。用真實的文字跑過，各 channel 的輸入大小差到 20 倍；各 channel 的 weights 大小也差到 20 倍。照什麼挑這 1%，這一層的輸出最接近原本？",
+   "choices": [
+    {
+     "t": "挑 weights 最大的 channel",
+     "why": "看起來最重要的就是它。每個 channel 各用自己的 scale 時，weights 大的誤差也大，就該挑它。這裡共用一個 scale，每個 weight 的誤差最多都是半個間距，weights 大的沒有比較吃虧。"
+    },
+    {
+     "t": "挑輸入最大的 channel",
+     "ok": true
+    },
+    {
+     "t": "挑量化後移動最多的 channel",
+     "why": "移動最多的，看起來傷得最重；各 channel 的輸入差不多大時，就該這樣挑。這裡共用一個 scale，每個 weight 最多移動半個間距，各 channel 移動的距離差得有限，決定不了輸出會差多少。"
+    }
+   ],
+   "key": [
+    "看輸入大不大。Weights 差到 20 倍，看起來很重要；但共用一個 scale，rounding 誤差最多都是半個間距，不會跟著 weights 變大，所以判斷不變。AWQ 論文試過：保住 weights 大的 channel 幾乎沒有用，保住輸入大的就接近原本。"
+   ],
+   "covers": [
+    "k14.2",
+    "k14.5"
+   ],
+   "same": "換掉的是各 channel 的 weights 差多少。共用一個 scale 時，rounding 誤差不會跟著 weights 變大；傳到輸出時乘上的是輸入，輸入沒有變。",
+   "closed_ok": "常識或推理：從題幹推：scale 已經固定，誤差最多半格，跟 weight 本身多大幾乎無關，所以 weights 差 20 倍不影響，還是看輸入"
+  },
+  {
+   "id": "k16a",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "W4A16 只把 weights 壓成 4 bit；W8A8 把 weights 和 activations 都壓成 8 bit，GPU 也有加速 8-bit 的矩陣乘法。下面三個服務各只能選一種，哪一個最該先試 W8A8？",
+   "choices": [
+    {
+     "t": "單人用的寫作助理，一次要寫三千字",
+     "why": "一次只服務一個人，又要寫很多字，時間花在 decode 每一步讀 weights。要讀的 bytes 越少越快，4 bit 的 weights 比較有利。"
+    },
+    {
+     "t": "用超大 model 的問答，8 bit 裝不下",
+     "why": "先要裝得下，才談得到快不快。8 bit 裝不下時，只能往 4 bit 走。"
+    },
+    {
+     "t": "讀完整份合約，只回答一個「有」或「沒有」",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看時間花在哪裡。讀長文、短回答的時間在 prefill，卡在矩陣乘法，兩邊都是 8 bit 才快得起來。W4A16 的 weights 相乘前要還原成 BF16，只省 bytes，適合裝不下，或 batch 小的 decode。"
+   ],
+   "covers": [
+    "k16.1",
+    "k16.2",
+    "k16.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：讀很多、寫很少，慢在矩陣乘法，W8A8 才幫得上"
+  },
+  {
+   "id": "k16b",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "一個 model 的 weights 換成 INT8（等距的格點），品質幾乎沒掉。接著 activations 也換成 INT8，用同樣簡單的做法，品質就掉了很多。最可能的原因是？",
+   "choices": [
+    {
+     "t": "它的 outlier 更大，又只能在執行時用便宜的方法量化",
+     "ok": true
+    },
+    {
+     "t": "它的數字比 weights 多，四捨五入的次數也跟著變多",
+     "why": "每個 token 都要量化一次，次數確實很多。但誤差的大小看的是格點的間距，不是做了幾次；幾百億個 weights 換成 INT8，一樣撐得住。"
+    },
+    {
+     "t": "它算完就丟，沒有地方存 scale，只能直接四捨五入",
+     "why": "Activations 也有 scale，可以在執行時看當下的最大值現算，或事先估好。真正麻煩的，是這個最大值被什麼撐大。"
+    }
+   ],
+   "key": [
+    "Activations 每個 token 都不一樣，不能離線慢慢處理；它的 outlier 又比 weights 的大，grid 撐得更開。同樣 8 bit，weights 還夠用，activations 用等距的格點時通常要另外處理。"
+   ],
+   "covers": [
+    "k16.4"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：activations 的 outlier 更大，又只能在執行時算"
+  },
+  {
+   "id": "k18a",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "有人要對一個 model 做這種縮放：activations 的某個 channel 除以 s，weights 對應的那一欄乘以 s，輸出不變。這件事在上線前後，各要付出什麼？",
+   "choices": [
+    {
+     "t": "上線前看 weights 就能定 s，上線後不多花時間",
+     "why": "上線後不多花時間是對的。但 s 要看 activations 在每個 channel 平常有多大，weights 裡看不到，要拿真實的文字跑過才知道。"
+    },
+    {
+     "t": "上線前用一小批資料量出 s，上線後不多花時間",
+     "ok": true
+    },
+    {
+     "t": "上線前用一小批資料量出 s，上線後每步多除一次",
+     "why": "前半是對的。除以 s 聽起來要當場做，其實可以事先併進前一層的參數：前一層算出來的結果，就已經除好了。"
+    }
+   ],
+   "key": [
+    "「除以 s」併進前一層的參數，「乘以 s」離線對 weights 做一次，所以執行時不多花。要付的是一小批 calibration data，用來量每個 channel 平常的最大值。"
+   ],
+   "covers": [
+    "k18.4",
+    "k18.5"
+   ],
+   "closed_ok": "常識或推理：推得出來：s 要看 activations 才知道，要用資料量"
+  },
+  {
+   "id": "k18b",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "為了把兩邊都存成 INT8（單邊 127 個格點），有人把 activations 最大的 channel 除以一個倍數，weights 對應的那一欄乘回去。縮放前，這個 channel 是其他的 31 倍，weights 每一欄差不多大；縮放後，兩邊都約是 6 倍。同事說：weights 本來好好的，現在也有 outlier 了，沒有比較好。你怎麼看？",
+   "choices": [
+    {
+     "t": "沒有比較好：weights 新增的誤差，會抵消 activations 的改善",
+     "why": "Weights 確實比原本難量化一點；它只有 4 bit 時，這一點就可能要命。這裡是 8 bit，127 ÷ 6 還有約 21 個格點，收下這一部分還用得起。"
+    },
+    {
+     "t": "有比較好：weights 是事先量化的，多了 outlier 也不影響精度",
+     "why": "事先量化，可以慢慢挑更好的做法，這是真的。但 weights 用的也是等距的格點，outlier 太大一樣會把其他值擠掉，所以只能分一部分過去。"
+    },
+    {
+     "t": "有比較好：6 倍時，兩邊的一般值都還有約 20 個格點可用",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Outlier 沒有消失，是分給兩邊。原本 127 ÷ 31，activations 一般的值只剩約 4 個格點；現在 127 ÷ 6，兩邊都還有約 21 個。搬得過去，是因為 weights 原本沒有突出的欄，用 8 bit 還有餘裕。"
+   ],
+   "covers": [
+    "k18.2",
+    "k18.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：127÷6 約 21，原本 127÷31 只有 4"
+  },
+  {
+   "id": "k18c",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "一個 model 只把 weights 壓成 4 bit，activations 維持 16 bit。量化前，把輸入特別大的 channel 除以 s，weights 對應的那一欄乘以 s。這個縮放在這裡最主要的作用是？",
+   "choices": [
+    {
+     "t": "讓這幾個 channel 傳到輸出的誤差變小",
+     "ok": true
+    },
+    {
+     "t": "讓 activations 的大值變小，比較好量化",
+     "why": "Activations 也要壓成 8 bit 時，這正是目的（SmoothQuant）。這裡 activations 維持 16 bit，沒有要量化。"
+    },
+    {
+     "t": "讓 weights 的每一欄變得差不多一樣大",
+     "why": "輸入大的那幾欄 weights 剛好偏小時，乘完會比較平均。但挑哪一欄、乘多少，看的是輸入有多大，不是 weights 平不平均。"
+    }
+   ],
+   "key": [
+    "同一個等式，解兩個不同的問題。SmoothQuant 要解的是 activations 的 outlier；AWQ 只量化 weights，縮放是為了讓輸入大的 channel 上的誤差變小。"
+   ],
+   "covers": [
+    "k18.7"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：activations 維持 16 bit，不需要縮小它，剩下是讓大輸入的誤差變小"
+  },
+  {
+   "id": "k18p",
+   "ks": "k18",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 model 要用 INT8 跑，格點等距。大部分 token 的 activations，都有一兩個 channel 比其他大約 40 倍，而且每次都是同樣那幾個。現在所有 token 共用一個 scale，一般的值都擠在一起。品質要接近原本，執行時多花的越少越好，選哪一個？",
+   "choices": [
+    {
+     "t": "每個 channel 離線定一個倍數，activations 除、weights 乘",
+     "ok": true
+    },
+    {
+     "t": "執行時看每個 token 的最大值，各自定一個 scale",
+     "why": "沒有大值的 token，格點會變密，品質好一點，多花的也很少。大值只出現在少數幾個 token 時，它最合適。這裡大部分的 token 自己就有一個 40 倍的大值，同一個 token 裡的其他值還是擠在一起。"
+    },
+    {
+     "t": "執行時把特別大的 channel 挑出來，用 16 bit 算",
+     "why": "大值保住了，其他的值也拿回精度，品質沒有問題。事先猜不到大值在哪裡時，它才值得。這裡每個輸入都要檢查、再分兩條路算，多花的時間可以不必付。"
+    }
+   ],
+   "key": [
+    "看 outlier 的位置固不固定。固定，就可以事先量好每個 channel 的倍數，把 outlier 分一部分給 weights。Activations 的一個 channel 只會和 weights 對應的那一欄相乘，所以一邊除、一邊乘，乘積不變，執行時也不多花。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：每次都是同樣幾個 channel，離線定一次就好，執行時不多花"
+  },
+  {
+   "id": "k18q",
+   "ks": "k18",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 model 要用 INT8 跑，格點等距。大部分 token 的 activations，都有一兩個 channel 比其他大約 40 倍，而且每個 token 都是不同的 channel。現在所有 token 共用一個 scale，一般的值都擠在一起。品質要接近原本，執行時多花的越少越好，選哪一個？",
+   "choices": [
+    {
+     "t": "每個 channel 離線定一個倍數，activations 除、weights 乘",
+     "why": "執行時不多花，大值固定在同樣幾個 channel 時最好。這裡事先算好的倍數，對不上下一個 token 的大值，擠在一起的值還是擠在一起。"
+    },
+    {
+     "t": "執行時看每個 token 的最大值，各自定一個 scale",
+     "why": "沒有大值的 token，格點會變密，品質好一點，多花的也很少。大值只出現在少數幾個 token 時，它最合適。這裡大部分的 token 自己就有一個 40 倍的大值，同一個 token 裡的其他值還是擠在一起。"
+    },
+    {
+     "t": "執行時把特別大的 channel 挑出來，用 16 bit 算",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看 outlier 的位置固不固定。每個 token 都換位置，事先算好的倍數就沒有用，只能在執行時才找。多花時間檢查、分兩條路算，換到的是品質。"
+   ],
+   "covers": [
+    "k18.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：channel 每次都不同，離線定不了"
+  },
+  {
+   "id": "k19a",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "Activations 的大值，每個 token 出現在不同的 channel。有一種做法把整個向量乘上一個 rotation，讓每個新的 channel 都是所有舊 channel 加加減減的結果，weights 事先做反向的變換。為什麼大值換了位置，這招還是有效？",
+   "choices": [
+    {
+     "t": "大值不管在哪個位置，混合之後都會攤到每個 channel",
+     "ok": true
+    },
+    {
+     "t": "大值換了位置，rotation 也會跟著換一種混合方式",
+     "why": "每個 token 換一種混法，weights 就要跟著重新變換，執行時付不起。Rotation 是事先選好的，每個 token 都用同一個。"
+    },
+    {
+     "t": "大值混合之後，會集中到固定的一個 channel 上",
+     "why": "集中到固定的 channel，後面確實可以用事先算好的倍數去縮。但混合的方向相反：每個新的 channel 都分到一點，沒有哪一個特別突出。"
+    }
+   ],
+   "key": [
+    "例如 20、1、1、1 混合之後是 11.5、9.5、9.5、9.5，最大的只有其他的 1.2 倍。尖峰原本在哪個 channel 都會攤開，所以 rotation 適用的範圍比 equivalent scaling 大；weights 做了反向的變換，輸出不變。"
+   ],
+   "covers": [
+    "k19.1",
+    "k19.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：每個新 channel 都是全部舊 channel 的混合，大值在哪都會攤開"
+  },
+  {
+   "id": "k19b",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "用 INT8 跑 model，是為了讓矩陣乘法變快，但要先處理 activations 的 outlier。甲：用 rotation 把 outlier 攤平。乙：每次把 outlier 的 channel 挑出來用 16 bit 算，其餘用 INT8 算，再相加。哪一個比較可能讓整體沒有變快，原因是？",
+   "choices": [
+    {
+     "t": "甲：每一次矩陣乘法，執行時都要多做一次變換",
+     "why": "有幾處的變換不能事先乘進 weights，執行時確實要多做。但大部分都能事先做完，剩下的又很便宜，量到的一次矩陣乘法慢不到一成。"
+    },
+    {
+     "t": "乙：16 bit 的 channel，佔掉大部分的運算量",
+     "why": "16 bit 的那幾個 channel 確實算得比較慢；outlier 的 channel 很多時，就會是問題。一般只有少數幾個，運算量很小，慢在別的地方。"
+    },
+    {
+     "t": "乙：每個輸入都要先檢查，再拆成兩條路徑算",
+     "ok": true
+    }
+   ],
+   "key": [
+    "兩種都要在執行時多付一點。Rotation 只有幾處要多做一次便宜的變換（QuaRot 論文）；mixed precision 每個輸入都要檢查、分流，記憶體省了，整體卻不會變快。"
+   ],
+   "covers": [
+    "k19.3",
+    "k19.4"
+   ],
+   "closed_ok": "常識或推理：推得出來：執行時要檢查再拆兩條路徑"
+  },
+  {
+   "id": "k20a",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "一個服務用 INT8 跑，weights 和 activations 都是 8 bit。轉換時做了兩件事：先把 activations 的 outlier 縮放到 weights 那一邊，再除以 scale 存成 INT8。現在要改用 FP8（最大值 448 的浮點格式），這兩件事還要不要做？",
+   "choices": [
+    {
+     "t": "縮放和除以 scale，兩件都可以省掉",
+     "why": "FP8 確實不怕 outlier，前一件是對的。但它的最大值有限，超過 448 的值裝不下，要先縮進範圍。"
+    },
+    {
+     "t": "縮放可以省掉，但是除以 scale 還是要做",
+     "ok": true
+    },
+    {
+     "t": "縮放還是要做，除以 scale 可以省掉",
+     "why": "FP8 的範圍比較大，看起來不必再調整大小，但值還是會超過 448。至於 outlier，float 的格點靠近 0 比較密，不會把小的值擠成同一個。"
+    }
+   ],
+   "key": [
+    "FP8 還是要 scale，但理由不同：只是把值縮進 448 以內，看最大值就能定，activations 的可以在執行時現算。Outlier 不會把小的值擠掉，除完 scale 直接四捨五入就可以；INT8 通常還要加 equivalent scaling、rotation 這類處理。"
+   ],
+   "covers": [
+    "k20.1",
+    "k20.2",
+    "k20.3"
+   ],
+   "closed_ok": "常識或推理：懂浮點數：大小值都有格點，不必先縮放"
+  },
+  {
+   "id": "k20b",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "團隊要把一個服務從 BF16 換成 FP8（weights 和 activations 都換），主要是為了讓 prefill 變快。動手之前，最該先確認哪一件事？",
+   "choices": [
+    {
+     "t": "GPU 的 Tensor Core 有沒有加速 FP8",
+     "ok": true
+    },
+    {
+     "t": "有沒有一批真實的文字可以調整 weights",
+     "why": "壓到 4 bit 時，先用真實的文字調過 weights，品質會好很多。FP8 的格點夠用，不必做這一步。"
+    },
+    {
+     "t": "Outlier 是不是固定在同樣幾個 channel",
+     "why": "要用 equivalent scaling 處理 INT8 的 outlier 時，這是先決條件。FP8 的格點靠近 0 比較密，outlier 在哪個 channel 都沒有關係。"
+    }
+   ],
+   "key": [
+    "GPU 沒有 FP8 的 Tensor Core 也跑得起來，但只少搬 bytes，矩陣乘法不會比 BF16 的版本快，prefill 就沒有變快。"
+   ],
+   "covers": [
+    "k20.1",
+    "k20.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：目的是 prefill 變快，前提是硬體有加速"
+  },
+  {
+   "id": "k22a",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "廠商給一份 4-bit 版本的報告：weights 平均只移動了一點點，每一層的輸出和原版的差距也比上一版小三成。要決定能不能上線，最需要再補哪一種量測？",
+   "choices": [
+    {
+     "t": "拿更多段的文字，確認每一層的輸出差距都一樣小",
+     "why": "要比較兩種量化方法哪一個做得徹底，可以這樣量。但每一層差得少，本來就是這些方法在最小化的目標，再多量幾次，也只說明目標達成了。"
+    },
+    {
+     "t": "拿一段百科的文字，確認整段的 perplexity 沒有變高",
+     "why": "幾分鐘就有結果，候選的版本很多時，先用它刪掉明顯壞掉的。但它看的是下一個 token 猜得準不準，任務做不做得成，還是不知道。"
+    },
+    {
+     "t": "拿真實的任務，量化前後各跑一次，比做對幾成",
+     "ok": true
+    }
+   ],
+   "key": [
+    "量測有四層：weights 移動多少、一層的輸出差多少、perplexity 與 KL divergence、task success，越後面越貴，也越接近真正在意的事。前兩層是量化方法自己在壓低的，不能拿來驗收；perplexity 是快篩；要不要上線，看 task success。"
+   ],
+   "covers": [
+    "k22.1",
+    "k22.2",
+    "k22.3"
+   ],
+   "closed_ok": "常識或推理：量測的常識：weights 和每一層的差距都不等於任務做得好不好"
+  },
+  {
+   "id": "k23a",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "用同一段文字量一個量化版本：perplexity（model 猜下一個 token 有多不準）和原版幾乎一樣，KL divergence（量化前後，下一個 token 的機率分佈差多少）卻明顯大於 0。哪一種情況最說得通？",
+   "choices": [
+    {
+     "t": "大部分的位置都猜得比原版更準，只是幅度很小",
+     "why": "量化之後，少數位置變準是有可能的。但大部分都變準，perplexity 就會跟著降下來，不會維持不變。"
+    },
+    {
+     "t": "有的位置猜得更準，有的猜得更不準，平均後抵消了",
+     "ok": true
+    },
+    {
+     "t": "只有少數幾個位置變得很不準，其他都沒有變",
+     "why": "只有幾個位置出問題時，平均起來確實比較不明顯。但它們都往不準的方向偏，沒有別的位置補回來；KL divergence 都明顯變大了，perplexity 也會跟著升高。"
+    }
+   ],
+   "key": [
+    "Perplexity 看 model 給「實際出現的下一個 token」多高的機率，整段取一個平均，所以會抵消。KL divergence 每個位置的差距都算正的，不會抵消，所以比較敏感。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.2",
+    "k23.3"
+   ],
+   "closed_ok": "常識或推理：從兩個指標的定義推得出來：perplexity 會互相抵消，KL 不會"
+  },
+  {
+   "id": "k23b",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "一個量化版本，每 100 個位置有 8 個，最想輸出的 token 和原版不同。主管看了說：「所以品質掉了 8%。」這個數字實際上說明了什麼？",
+   "choices": [
+    {
+     "t": "8% 的位置答錯了，原版的才是標準答案",
+     "why": "原版是比較的基準，不是標準答案。同一句話可以有好幾種寫法，換掉的 token 也可能一樣對。"
+    },
+    {
+     "t": "影響大於 8%，一個 token 換掉，後面整段都會錯",
+     "why": "前面的 token 換了，後面確實會跟著不同，很長的推理要特別留意。但不同不等於錯，要看最後的答案。"
+    },
+    {
+     "t": "8% 的位置換了 token，對錯還不知道",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這個數字叫 Same top p，只量第一名的 token 和原版相同的比例，這裡是 92%。換掉的 token 不一定是錯的，答案對不對，要拿任務來量才知道。"
+   ],
+   "covers": [
+    "k23.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：和原版不同不等於答錯"
+  },
+  {
+   "id": "k24a",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "一個用中文下指令、會呼叫工具的 agent，打算換成 4-bit 的版本。手上有三份證據，哪一份最能用來決定要不要上線？",
+   "choices": [
+    {
+     "t": "公開的工具呼叫排行榜，這個 4-bit 版本名列前茅",
+     "why": "任務的類型很接近，挑候選時很有參考價值。但排行榜用的是別人的流程和設定，也看不出和你現在用的原版差多少。"
+    },
+    {
+     "t": "自己的任務、同一套流程，換之前換之後各測一次",
+     "ok": true
+    },
+    {
+     "t": "百科文字上的 KL divergence，是同類版本裡最低的",
+     "why": "KL divergence 越低，和原版差得越少，刪掉明顯壞的版本時很好用。但百科文字上的平均，不一定反映中文指令和工具呼叫。"
+    }
+   ],
+   "key": [
+    "要不要上線看 task success：拿自己的任務，用同樣的測試流程和設定，比量化前後各做對幾成。Perplexity 和 KL divergence 是百科文字上的平均，不一定反映 tool calling、很長的推理或中文。"
+   ],
+   "covers": [
+    "k24.1",
+    "k24.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：自己的任務、同一套流程"
+  },
+  {
+   "id": "k24b",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "同一個 model 有六個量化版本，都量了 KL divergence（和原版的機率分佈差多少），從 0.001 到 0.45。完整的任務測試一次要跑一天，這週只排得進三個。KL divergence 該怎麼用？",
+   "choices": [
+    {
+     "t": "選 KL divergence 最小的那個上線，省下任務測試",
+     "why": "它最接近原版，風險確實最低。但 KL divergence 不會告訴你，換掉的是不是你在意的題目，最小的那個也要驗收。"
+    },
+    {
+     "t": "刪掉 KL divergence 最大的三個，剩下的跑任務測試",
+     "ok": true
+    },
+    {
+     "t": "大、中、小各挑一個跑任務測試，再推估另外三個",
+     "why": "要畫出 KL divergence 和分數的關係時，這樣取樣很好。這裡是要挑一個上線，把名額花在最可能壞掉的版本上，太浪費。"
+    }
+   ],
+   "key": [
+    "KL divergence 越大，答案換掉的題目通常越多，所以太大的不必再測。它只負責刪，不負責選：換掉的是不是你在意的題目，要自己的任務才知道。"
+   ],
+   "covers": [
+    "k24.5",
+    "k24.6"
+   ],
+   "closed_ok": "常識或推理：推得出來：KL 只能先篩掉明顯差的，不能代替任務測試"
+  },
+  {
+   "id": "k24c",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "量化前後，同一批 500 題都答對 82%，但有 60 題的答案變了。哪一種情況，最該擋下這次上線？",
+   "choices": [
+    {
+     "t": "60 題的結論和原本相同，換掉的只有用字",
+     "why": "答案變了，看起來很嚇人；下游的程式要求逐字相同時才要擋。這裡對錯都沒有變，使用者拿到的結論一樣。"
+    },
+    {
+     "t": "60 題原本就答錯，現在換成另一種錯答案",
+     "why": "錯成別的樣子，有時會更難察覺，值得抽幾題看看。但這 60 題本來就做不到，使用者沒有少掉原本會的事。"
+    },
+    {
+     "t": "有 30 題由對變錯，另外有 30 題由錯變對",
+     "ok": true
+    }
+   ],
+   "key": [
+    "總分是加總，對變錯和錯變對會互相抵消，所以 82% 沒變，不代表答案沒變（這兩種題合起來叫 flips）。對使用者來說，對變錯的 30 題，就是昨天會的今天不會。"
+   ],
+   "covers": [
+    "k24.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：由對變錯的 30 題是新的失敗，另外 30 題的進步蓋掉了"
+  },
+  {
+   "id": "k24p",
+   "ks": "k24",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "客服 bot 打算從 16 bit 換成 4 bit，費用省一半；換成 8 bit 省四分之一，答案和原版幾乎一樣。照平常的比例抽 5,000 題測 4-bit 版本，由對變錯的有 200 題，都是退款金額算錯。退款的問題佔三成的費用，進來時就分得出來，原版也會繼續開著。不能讓客人拿到錯的金額，又要省最多，選哪一個？",
+   "choices": [
+    {
+     "t": "全部換成 4-bit 的版本",
+     "why": "省得最多，換掉的題都無關緊要時就選它。這裡由對變錯的，正好是不能錯的那一種。"
+    },
+    {
+     "t": "退款的留給原版，其餘換成 4-bit",
+     "ok": true
+    },
+    {
+     "t": "全部換成 8-bit 的版本",
+     "why": "每一題都和原版差不多，最省心。由對變錯的題散在各處、事先分不出來時，它最安全。這裡出錯的題集中在一類，為了它讓另外七成也少省一半，不划算。"
+    }
+   ],
+   "key": [
+    "看換掉的是哪些題。換量化版本要當成換 model：逐題和原版比對，找出不能接受的。這裡不能錯的集中在退款，留給原版，其餘七成照樣省一半，合計省三成五。"
+   ],
+   "covers": [
+    "k24.4"
+   ],
+   "closed_ok": "常識或推理：算得出來：退款留原版、其餘七成省一半，共省 35%，比全 8-bit 的 25% 多，又避開錯的金額"
+  },
+  {
+   "id": "k24q",
+   "ks": "k24",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "客服 bot 打算從 16 bit 換成 4 bit，費用省一半；換成 8 bit 省四分之一，答案和原版幾乎一樣。照平常的比例抽 5,000 題測 4-bit 版本，由對變錯的有 200 題，都是漏了結尾的問候語。退款的問題佔三成的費用，進來時就分得出來，原版也會繼續開著。不能讓客人拿到錯的金額，又要省最多，選哪一個？",
+   "choices": [
+    {
+     "t": "全部換成 4-bit 的版本",
+     "ok": true
+    },
+    {
+     "t": "退款的留給原版，其餘換成 4-bit",
+     "why": "退款多一層保險，合計也還省三成五。退款會算錯時，它最好。這裡退款沒有出錯，三成的流量卻還照原價付。"
+    },
+    {
+     "t": "全部換成 8-bit 的版本",
+     "why": "問候語也保得住，最接近原版。換掉的題不能接受、事先又分不出是哪一類時，選它。這裡漏掉的只是問候語，為了它少省一半，不划算。"
+    }
+   ],
+   "key": [
+    "看換掉的是哪些題。一樣是 200 題由對變錯，這次沒有一題會讓客人拿到錯的金額，就不必為了它們少省錢。總分看不出這個差別，要逐題看。"
+   ],
+   "covers": [
+    "k24.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：5,000 題裡錯的都只是漏了問候語，沒有碰到金額，全部換省一半最多"
+  },
+  {
+   "id": "k26a",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "一個服務的 weights 已經壓成 8 bit，測試時記憶體還剩一半。上線三個月後，同時使用的人變成兩倍，每個人的對話也變成三倍長，記憶體滿了。最可能是哪一項佔掉的？",
+   "choices": [
+    {
+     "t": "KV cache：人數和對話長度變多，它都會跟著變大",
+     "ok": true
+    },
+    {
+     "t": "Weights：每多一個人同時使用，就要多載入一份",
+     "why": "每個人各開一個 model 的程式，才會這樣。Serving 的時候，所有 request 共用同一份 weights。"
+    },
+    {
+     "t": "Weights：執行時要還原成 16 bit，再放進記憶體",
+     "why": "需要還原成 16 bit 才能算的版本，也是算到哪裡才還原到哪裡，不會整份放進記憶體。真的會這樣的話，測試時就已經滿了。"
+    }
+   ],
+   "key": [
+    "Weights 的大小固定；KV cache 每個 request 各一份，每多一個 token 就多存一筆。人數兩倍、對話三倍長，KV cache 約是原本的六倍，context 一長就可能比 weights 還大。"
+   ],
+   "covers": [
+    "k26.1"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：人數和對話長度都會加到 KV cache，weights 不隨人數變"
+  },
+  {
+   "id": "k26b",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "一張 141 GB 的 GPU 上，weights 已經是 8 bit（70 GB），KV cache 用 16 bit 存要 86 GB，放不下。把 KV cache 改成 8 bit 之後放得下了。半年後，每個人的 context 變成三倍長，又放不下。該怎麼理解這件事？",
+   "choices": [
+    {
+     "t": "8 bit 的 KV cache 放久了會累積 scale，越用越大",
+     "why": "Scale 要佔一點空間，分組切得很細時要算進去。但它只跟著 token 數一起變多，不會自己越積越大。"
+    },
+    {
+     "t": "8 bit 只把每個數字減半，token 變多照樣會超過",
+     "ok": true
+    },
+    {
+     "t": "8 bit 只壓得到舊的 token，新的還是用 16 bit 存",
+     "why": "剛打開設定的那一刻，兩種格式可能並存。但之後每個 token 都是寫入時就轉成 8 bit，新的也一樣。"
+    }
+   ],
+   "key": [
+    "KV cache 是四個數相乘：每個 token 幾個數字 × 每個數字幾 bytes × 幾個 request × 每個 request 幾個 token。Quantization 只動得了第二個：86 GB 減半是 43 GB，context 變三倍又成了 129 GB。"
+   ],
+   "covers": [
+    "k26.2",
+    "k26.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：8 bit 是減半一次，token 變三倍就超過"
+  },
+  {
+   "id": "k27a",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "KV cache 存成 FP8 時，事先估一個 scale、直接四捨五入就夠了。同樣的做法搬到 4 bit，品質就掉了很多。差在哪裡，該先怎麼補？",
+   "choices": [
+    {
+     "t": "範圍太小，outlier 超出去被截掉；把 scale 調大一點",
+     "why": "Outlier 真的被截掉、而且很重要時，這樣調是對的。但 scale 調得越大，格點隔得越遠，4 bit 就只有那幾個格點，一般的值會更分不開。"
+    },
+    {
+     "t": "讀寫太頻繁，誤差一步步累積；減少寫入的次數",
+     "why": "反覆量化再還原，誤差確實會累積。但每個 token 的 K、V 只在寫入時量化一次，之後只是重複讀，誤差不會越加越多。"
+    },
+    {
+     "t": "格點太少，outlier 擠掉一般的值；分組各定 scale",
+     "ok": true
+    }
+   ],
+   "key": [
+    "KV cache 存的是 activations，一樣有 outlier。FP8 的格點靠近 0 比較密，所以風險低；4 bit 的格點少，一般的值只剩一兩個格點可用，要分組定 scale，而且 K 和 V 各用各的分法。"
+   ],
+   "covers": [
+    "k27.4",
+    "k27.7"
+   ],
+   "closed_ok": "常識或推理：推得出來：4 bit 格點少，一個共用的 scale 被 outlier 撐開，要分組"
+  },
+  {
+   "id": "k27b",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "團隊把 model 換成 FP8 的版本，weights 佔的記憶體少了一半，KV cache 佔的卻一點都沒少。最可能的原因是？",
+   "choices": [
+    {
+     "t": "KV cache 的格式是另一個設定，還沒有打開",
+     "ok": true
+    },
+    {
+     "t": "KV cache 讀出來乘回 scale，又存成 16 bit",
+     "why": "讀出來確實要乘回 scale 才能用，但那是算的時候才做，算完不會寫回去。存成 FP8 的話，記憶體裡放的就一直是 8 bit。"
+    },
+    {
+     "t": "KV cache 要等記憶體快滿，才開始轉成 FP8",
+     "why": "記憶體快滿時才會做的，是暫停或趕走一部分的 request。KV cache 用什麼格式存，啟動時就決定了，每個 token 寫入時都照它。"
+    }
+   ],
+   "key": [
+    "換 weights 的版本，不會動到 KV cache。KV cache 要另外開（vLLM 是 --kv-cache-dtype fp8），scale 也要另外事先估：K、V 算出來之後除以 scale、轉成 FP8 再寫進去，decode 用的時候乘回來。"
+   ],
+   "covers": [
+    "k27.2",
+    "k27.5"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：weights 和 KV cache 的格式分開設定"
+  },
+  {
+   "id": "k27c",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "把 KV cache 換成 FP8 之後，整台能同時服務的人變多了。同事想在公告寫「每個人的回答也會變快」。寫之前，最該先查什麼？",
+   "choices": [
+    {
+     "t": "GPU 有沒有加速 FP8，矩陣乘法是不是變快了",
+     "why": "Weights 和 activations 都換成 FP8 時，要先查這件事。KV cache 換成 FP8，省的是要搬的 bytes；讀出來會乘回 scale，矩陣乘法不會因此變快。"
+    },
+    {
+     "t": "對話有多長，decode 是不是慢在讀 KV cache",
+     "ok": true
+    },
+    {
+     "t": "尖峰有多少人，每個人分到的時間是不是變多了",
+     "why": "人數決定要不要排隊，影響第一個字多久出來。但同時服務的人變多，每個人分到的時間不會變多，撐不起這句話。"
+    }
+   ],
+   "key": [
+    "KV cache 減半，decode 每一步要讀的也少一半；context 夠長、時間花在讀 KV cache 時，才看得出差別。單一個 request 會不會變快沒有保證，要自己量，品質也要用自己的任務再驗收一次。"
+   ],
+   "covers": [
+    "k27.3",
+    "k27.6"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：KV cache 變小先帶來的是容量，每個人要變快，得看 decode 是不是卡在讀 KV cache，對話夠長才會"
+  },
+  {
+   "id": "k27p",
+   "ks": "k27",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一張 GPU 有 140 GB 記憶體，8 bit 的 weights 佔 60 GB，剩下的 80 GB 放 KV cache。KV cache 用 16 bit 存，每個 request 佔 2 GB。尖峰時位子不夠，新的 request 一直在排隊。只看能同時收幾個 request，哪一個做法增加最多？",
+   "choices": [
+    {
+     "t": "KV cache 改存成 FP8",
+     "ok": true
+    },
+    {
+     "t": "Weights 再壓成 4 bit",
+     "why": "騰出 30 GB，可以多收 15 個。Weights 佔掉大部分的記憶體時，它最有效。這裡 weights 還不到一半，減半騰出的空間有限。"
+    },
+    {
+     "t": "每個 request 的 context 上限砍三成",
+     "why": "每個 request 佔得少，40 個可以變成 57 個左右，也不必擔心量化的品質。大多數對話用不到那麼長時，先做它。這裡增加的還不是最多。"
+    }
+   ],
+   "key": [
+    "看記憶體大半給了誰。KV cache 減半，剩下的空間就放得下兩倍的 token：40 個 request 變成 80 個。KV cache 佔滿記憶體時先開 FP8，還不夠，再試更低的 bit 數，或減少 KV cache 本身。"
+   ],
+   "covers": [
+    "k27.1",
+    "k27.8"
+   ],
+   "closed_ok": "常識或推理：算得出來：40 個變 80 個，weights 4 bit 是 55 個，context 砍三成是 57 個"
+  },
+  {
+   "id": "k27q",
+   "ks": "k27",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一張 GPU 有 140 GB 記憶體，8 bit 的 weights 佔 110 GB，剩下的 30 GB 放 KV cache。KV cache 用 16 bit 存，每個 request 佔 2 GB。尖峰時位子不夠，新的 request 一直在排隊。只看能同時收幾個 request，哪一個做法增加最多？",
+   "choices": [
+    {
+     "t": "KV cache 改存成 FP8",
+     "why": "每個 request 少佔一半，15 個變成 30 個，weights 也不必動。KV cache 佔掉大部分的記憶體時，它最有效。這裡留給 KV cache 的空間本來就小，加倍也只多 15 個。"
+    },
+    {
+     "t": "Weights 再壓成 4 bit",
+     "ok": true
+    },
+    {
+     "t": "每個 request 的 context 上限砍三成",
+     "why": "每個 request 佔得少，15 個可以變成 21 個左右，也不必擔心量化的品質。大多數對話用不到那麼長時，先做它。這裡增加的還不是最多。"
+    }
+   ],
+   "key": [
+    "看記憶體大半給了誰。KV cache 減半，能收的是原本的兩倍，15 個變成 30 個；weights 減半卻騰出 55 GB，15 個變成 42 個左右。KV cache 的空間本來就小時，加倍也有限。"
+   ],
+   "covers": [
+    "k27.1"
+   ],
+   "closed_ok": "常識或推理：算得出來：15 個，weights 4 bit 是 42 個，KV 減半是 30 個，砍三成是 21 個"
+  },
+  {
+   "id": "k29a",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "一個 vLLM 服務卡在 prefill 的矩陣乘法，GPU 有加速 FP8。同一個 model 的下載頁上有三個版本，記憶體都放得下。先試哪一個？",
+   "choices": [
+    {
+     "t": "名字結尾是 AWQ-INT4 的版本",
+     "why": "這是 W4A16：weights 是 4-bit 的整數，activations 沒有動，AWQ 是做 calibration 的方法。8 bit 裝不下時選它；這裡矩陣乘法還是 16 bit 的速度。"
+    },
+    {
+     "t": "名字結尾是 FP8-dynamic 的版本",
+     "ok": true
+    },
+    {
+     "t": "名字結尾是 Q4_K_M.gguf 的版本",
+     "why": "這是給 llama.cpp、Ollama 這類個人電腦工具用的格式，也只壓了 weights。在自己的電腦上跑時選它；這裡幫不到 prefill。"
+    }
+   ],
+   "key": [
+    "名字結尾是 FP8 的是 W8A8，weights 和 activations 都是 FP8，矩陣乘法才會變快；dynamic 指 activations 的 scale 在執行時現算。名字有兩個體系，先看是給哪一類 engine 用的。"
+   ],
+   "covers": [
+    "k29.1",
+    "k29.3",
+    "k29.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：卡在矩陣乘法又有加速 FP8，要選連 activations 也是 FP8 的"
+  },
+  {
+   "id": "k29b",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "一個 70B 的 model，下載頁上有 Q4_K_M 這個型別。你算 70B × 4 ÷ 8 = 35 GB，電腦剛好有 38 GB 的記憶體可以用。下載之前，這個估法最該修正哪裡？",
+   "choices": [
+    {
+     "t": "K_M 代表壓縮過兩次，實際會比 35 GB 小一截",
+     "why": "K 是一族型別的名字，M 是檔位，沒有再壓一次。S、M、L 依序把更多矩陣換成比較高的 bit 數，檔案是變大的。"
+    },
+    {
+     "t": "載入之後要還原成 16 bit，要準備四倍的空間",
+     "why": "要把整份轉回原本的格式存檔時，才需要這麼多。跑的時候 weights 一直是壓過的樣子，算到哪裡才還原到哪裡。"
+    },
+    {
+     "t": "有些矩陣用更高的 bit 數存，平均不只 4 bit",
+     "ok": true
+    }
+   ],
+   "key": [
+    "名字上的 4 不是平均 bit 數。Scale 要另外佔空間，一部分矩陣還用更高的 bit 數，Q4_K_M 平均約 4.9 bit，70B 約 43 GB，38 GB 放不下。W4A16 也一樣，名字上的 4 沒有算進 scale。"
+   ],
+   "covers": [
+    "k29.2"
+   ],
+   "closed_ok": "常識或推理：懂 GGUF 的命名：K_M 是混合 bit 數，平均超過 4"
+  },
+  {
+   "id": "k30a",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "一個 model 的 GGUF 檔有 Q6_K、Q5_K_M、Q4_K_M、Q3_K_M 四個型別，bit 數依序變少，每往下一級，檔案小的量差不多。一級一級往下換，品質會怎麼掉？",
+   "choices": [
+    {
+     "t": "前面幾級幾乎沒掉，越往下的那一級掉得越多",
+     "ok": true
+    },
+    {
+     "t": "每一級掉得差不多，和省下的空間成正比",
+     "why": "省下的空間確實每一級差不多，品質卻不是。格點少到一個程度，一般的值就開始分不開，再少一點都很傷。"
+    },
+    {
+     "t": "第一級掉得最多，後面幾級就都差不多了",
+     "why": "從原版換成壓縮版，感覺上第一步最大。實際上 5 bit 以上和原版幾乎一樣，前面幾級看不出差別。"
+    }
+   ],
+   "key": [
+    "Q5_K_M 以上和原本幾乎一樣，Q4_K_M 開始看得出差距，再往下掉得很快。所以放得下就往上選，Q3_K_M 以下只在真的放不下時才用（llama.cpp 對一個 8B 的 model 量的）。"
+   ],
+   "covers": [
+    "k30.1",
+    "k30.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：bit 越少，誤差每少一位翻倍，越後面掉越多"
+  },
+  {
+   "id": "k30b",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "兩種 4-bit 型別都沒有用真實的文字調過。甲平均 4.6 bit，乙平均 4.9 bit，只差一點，乙和原版的差距卻不到甲的一半。乙最可能做對了什麼？",
+   "choices": [
+    {
+     "t": "多出來的 bit，平均分給每個矩陣的每個 weight",
+     "why": "每個 weight 平均只多 0.3 bit，連一個 bit 都不到，格點沒有變多。所有的矩陣一樣重要時，平均分才合理。"
+    },
+    {
+     "t": "多出來的 bit，集中給對品質影響最大的矩陣",
+     "ok": true
+    },
+    {
+     "t": "多出來的 bit，用來記下哪些 weight 的輸入最大",
+     "why": "知道哪些輸入大，確實能把誤差壓在該壓的地方。但那要先用真實的文字跑過，而且量化時就用掉了，不必存在檔案裡。"
+    }
+   ],
+   "key": [
+    "Q4_K_M 就是這樣：對品質影響最大的那一部分矩陣用 6 bit，其餘用 4 bit。平均只多一點，卻補在最划算的地方。"
+   ],
+   "covers": [
+    "k30.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：沒有用真實文字調過，C 不成立"
+  },
+  {
+   "id": "k31a",
+   "ks": "k31",
+   "kind": "choice",
+   "q": "一個團隊在自己的 GPU server 上先試 FP8 的版本，品質幾乎沒掉，矩陣乘法也變快，就建議全公司「量化版本先選 FP8」。現在有三組想照做，8 bit 的 weights 放進去之後，記憶體都還空著一半。哪一組照做之後，品質和速度這兩樣好處都拿得到？",
+   "choices": [
+    {
+     "t": "用 vLLM，GPU 加速 BF16 和 INT8",
+     "why": "品質一樣幾乎不掉，要搬的 bytes 也少一半。但 GPU 沒有加速 FP8，矩陣乘法照 16 bit 的速度做，速度這一樣就拿不到。"
+    },
+    {
+     "t": "用 Ollama，在公司發的 Mac 上跑",
+     "why": "Ollama 讀的是 GGUF 格式，要從 Q4_K_M 這一類型別裡挑，記憶體放得下就往 bit 數高的走。FP8 的版本是給 vLLM 這類 engine 用的。"
+    },
+    {
+     "t": "用 vLLM，GPU 加速 BF16 和 FP8",
+     "ok": true
+    }
+   ],
+   "key": [
+    "先看 model 在哪裡跑，這決定能用哪一類格式。在 GPU server 上，還要 8 bit 放得下，GPU 也有加速 FP8 的矩陣乘法，「先試 FP8」才成立；換別代的 GPU 要重查一次。"
+   ],
+   "covers": [
+    "k31.1",
+    "k31.6"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：硬體要有 FP8 的矩陣乘法才會變快"
+  },
+  {
+   "id": "k31b",
+   "ks": "k31",
+   "kind": "choice",
+   "q": "一張 GPU 放不下 8 bit 的版本，也沒有預算加 GPU。4-bit 的版本試過兩個，用自己的任務測都不夠好。要留在 4 bit 又把品質補回來，接下來最值得先找什麼？",
+   "choices": [
+    {
+     "t": "提供者訓練時就帶著量化一起訓練的版本",
+     "ok": true
+    },
+    {
+     "t": "別人用更多文字重做過 calibration 的版本",
+     "why": "原本的資料和你的用途差很遠時，換一批資料重做會有幫助。只是把量加多，做的還是同一件事：訓練完才壓，能再補的有限。"
+    },
+    {
+     "t": "每組切得更大、省下 scale 空間的版本",
+     "why": "每組切大，檔案會小一點，記憶體只差一點點放不下時有用。但一個大值會拖累更多 weights，品質是往下掉的。"
+    }
+   ],
+   "key": [
+    "這種版本叫 QAT：訓練時每次計算都先把 weights 量化，讓 model 自己適應低 bit。它要訓練資料和算力，所以是去找 model 的提供者有沒有放出來（例如 Google 的 Gemma 有 QAT 版）。"
+   ],
+   "covers": [
+    "k31.8"
+   ],
+   "closed_ok": "常識或推理：推得出來：4 bit 的兩個版本都不夠好，要換一種方法，QAT 是下一步"
+  },
+  {
+   "id": "k31c",
+   "ks": "k31",
+   "kind": "choice",
+   "q": "8 bit 放不下，決定用 4-bit 的 W4A16。下載頁上有 AWQ 和 GPTQ 兩個版本，沒有人在你的任務上比過，時間也只夠完整測一個。最合理的做法是？",
+   "choices": [
+    {
+     "t": "先挑 AWQ，它保護輸入大的 channel，比較準",
+     "why": "AWQ 確實這樣做，但 GPTQ 讓誤差互相抵消，也有它的道理。光看方法，推不出哪一個在你的任務上比較好。"
+    },
+    {
+     "t": "隨手挑一個來測，過了驗收就用",
+     "ok": true
+    },
+    {
+     "t": "量兩個的 perplexity，低的那個直接上線",
+     "why": "量一次只要幾分鐘，其中一個明顯壞掉時，看得出來。但兩個差不多時，perplexity 低一點不代表你的任務做得好，還是要驗收。"
+    }
+   ],
+   "key": [
+    "沒有依據能在選版本時把 AWQ 和 GPTQ 分出高下。下載頁上有哪一個就先試哪一個，決定能不能用的是自己的任務。"
+   ],
+   "covers": [
+    "k31.7"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：沒有人比過、時間只夠測一個，挑哪個都一樣，過驗收才算"
+  },
+  {
+   "id": "k31p",
+   "ks": "k31",
+   "kind": "choice",
+   "flip": "f7",
+   "q": "用 vLLM 在一張 141 GB、有加速 FP8 的 GPU 上跑 70B 的 model。Prompt 很長。尖峰時，KV cache 用 16 bit 存要 55 GB，也要放得下。第一個字越快越好；一樣快的話，要多做的設定和驗收越少越好。先選哪一個？",
+   "choices": [
+    {
+     "t": "FP8 的版本，KV cache 維持 16 bit",
+     "ok": true
+    },
+    {
+     "t": "W4A16 的版本，KV cache 維持 16 bit",
+     "why": "Weights 只佔約 36 GB，空間最寬裕；8 bit 的 weights 放不下時選它。這裡放得下，換成它，矩陣乘法反而要用 16 bit 算，第一個字比較慢。"
+    },
+    {
+     "t": "FP8 的版本，KV cache 也開成 FP8",
+     "why": "可以再省下 27 GB 左右，第一個字也一樣快。KV cache 快把記憶體佔滿時，就該打開。這裡尖峰也還有空間，卻要多估一個 scale，再驗收一次。"
+    }
+   ],
+   "key": [
+    "看 8 bit 的 weights 加上尖峰的 KV cache 放不放得下。70 GB 加 55 GB 放得下，就先選 FP8：幾乎不掉品質、不需要 calibration，矩陣乘法也變快。只算 weights 不夠，要留空間給 KV cache。"
+   ],
+   "covers": [
+    "k31.2",
+    "k31.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：70＋55＝125 放得下，KV cache 不必改，少一次驗收"
+  },
+  {
+   "id": "k31q",
+   "ks": "k31",
+   "kind": "choice",
+   "flip": "f7",
+   "q": "用 vLLM 在一張 141 GB、有加速 FP8 的 GPU 上跑 70B 的 model。Prompt 很長。尖峰時，KV cache 用 16 bit 存要 95 GB，也要放得下。第一個字越快越好；一樣快的話，要多做的設定和驗收越少越好。先選哪一個？",
+   "choices": [
+    {
+     "t": "FP8 的版本，KV cache 維持 16 bit",
+     "why": "品質幾乎不掉，第一個字也快，設定最少；放得下時先選它。這裡 70 GB 加 95 GB，尖峰就放不下了。"
+    },
+    {
+     "t": "W4A16 的版本，KV cache 維持 16 bit",
+     "why": "約 36 GB 加 95 GB，尖峰放得下。8 bit 的 weights 自己就放不下時，選它。這裡 prompt 很長，矩陣乘法卻要用 16 bit 算，第一個字會慢下來。"
+    },
+    {
+     "t": "FP8 的版本，KV cache 也開成 FP8",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看 8 bit 的 weights 加上尖峰的 KV cache 放不放得下。放不下時，再看是誰佔的：這裡是 KV cache，它是獨立的開關，開成 FP8 剩約 48 GB。Weights 壓成 4 bit 也放得下，但矩陣乘法就不會變快了。"
+   ],
+   "covers": [
+    "k31.3",
+    "k31.4",
+    "k31.5"
+   ],
+   "closed_ok": "常識或推理：算得出來：70＋95 放不下，KV 減半剩 117.5"
+  },
+  {
+   "id": "k32a",
+   "ks": "k32",
+   "kind": "choice",
+   "q": "一篇論文說新的 4-bit 方法「accuracy 無損」。實驗的程式把 weights 量化之後，馬上還原成 16 bit 再跑。你想靠它把 70B 的 model 放進 48 GB 的 GPU。最該先確認什麼？",
+   "choices": [
+    {
+     "t": "論文測的題目，和自己的任務像不像",
+     "why": "真的要上線時一定要問，也要自己驗收。但記憶體裡放的如果還是 16 bit，這張 GPU 連 model 都放不下，還輪不到比品質。"
+    },
+    {
+     "t": "論文量速度時，用的是不是同款 GPU",
+     "why": "比較加速的倍數時要先問這個。這裡的實驗還原成 16 bit 再跑，速度本來就和沒量化一樣，沒有加速的數字可以參考。"
+    },
+    {
+     "t": "有沒有 engine 能直接跑這種格式",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這叫 simulated quantization：量得到 accuracy，記憶體和速度都和沒量化一樣。沒有 engine 能直接跑之前，它只是一個 accuracy 的數字。"
+   ],
+   "covers": [
+    "k32.1",
+    "k32.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：還原成 16 bit 才跑，沒有證明真的能用 4 bit 跑"
+  },
+  {
+   "id": "k32b",
+   "ks": "k32",
+   "kind": "choice",
+   "q": "兩篇論文都說自己是 4-bit，測的是同一批題目。甲的 accuracy 高 1 分，但另外存了一張查表，還把 outlier 留在 16 bit，這些都沒有算進 bit 數；乙全部都算。要比哪個方法好，先做什麼？",
+   "choices": [
+    {
+     "t": "把甲另外存的都算進去，平均 bit 數對齊了再比",
+     "ok": true
+    },
+    {
+     "t": "把甲另外存的都拿掉，兩邊只留 4 bit 的部分再比",
+     "why": "這樣兩邊的 bit 數確實相同，但甲就是靠這些東西補品質，拿掉之後，比的已經不是原本的方法了。"
+    },
+    {
+     "t": "把兩篇都多測幾批題目，確認這 1 分不是運氣",
+     "why": "1 分很小，多測幾題是好習慣。但甲實際用的 bit 比較多，測得再準，比的還是兩個大小不同的 model。"
+    }
+   ],
+   "key": [
+    "各篇論文的 bit 數算法不一致：scale、位移量、查表、留在高精度的 outlier，有的算、有的不算。先換成同樣算法的平均 bit 數（bpw），再比 accuracy。"
+   ],
+   "covers": [
+    "k32.3"
+   ],
+   "closed_ok": "常識或推理：比較方法的常識：要用同樣的平均 bit 數比"
+  },
+  {
+   "id": "k33a",
+   "ks": "k33",
+   "kind": "choice",
+   "q": "一個 BF16 的服務，一步是 100 ms：50 ms 是乘 weights 的矩陣乘法，另外 50 ms 是 GPU 之間的通訊、softmax，和 attention 裡 K、V 的運算。GPU 有加速 FP8。Weights 和 activations 都換成 FP8 之後，一步最可能是多久？",
+   "choices": [
+    {
+     "t": "大約 50 ms：bit 數減半，每個部分都快一倍",
+     "why": "FP8 的算力上限確實是兩倍，但那只管矩陣乘法。整步都是乘 weights 的矩陣乘法時，才會剩一半。"
+    },
+    {
+     "t": "比 75 ms 多一點：還要加上算 scale 的時間",
+     "ok": true
+    },
+    {
+     "t": "比 75 ms 少一點：另外 50 ms 也會跟著縮短",
+     "why": "通訊、softmax 和 K、V 的運算都不乘 weights，bit 數減半幫不到它們。要縮短得用別的辦法，例如減少 GPU 之間要傳的資料。"
+    }
+   ],
+   "key": [
+    "變快的只有乘 weights 的矩陣乘法：50 ÷ 2 + 50 = 75 ms，快約 1.3 倍。量化本身還要算 scale、把 activations 轉成 8 bit，組切得越小、要算的越多，所以實際會再慢一點。"
+   ],
+   "covers": [
+    "k33.1",
+    "k33.2"
+   ],
+   "closed_ok": "常識或推理：算得出來：50 減半是 25，另外 50 不變，加上算 scale 的時間"
+  },
+  {
+   "id": "k33b",
+   "ks": "k33",
+   "kind": "choice",
+   "q": "廠商一次只送一個 request，量到 W4A16 的 decode 比原版快 3 倍。你的服務尖峰同時有 200 個 request，每個的 context 都不長。這個數字該怎麼用？",
+   "choices": [
+    {
+     "t": "照 3 倍估：人再多，每一步少讀的 weights 都一樣",
+     "why": "每一步少讀的 bytes 確實和人數無關。但人多時，一步的時間大半花在矩陣乘法，少讀的那一點就不明顯了。"
+    },
+    {
+     "t": "估得比 3 倍高：人越多，一起省下的時間就越多",
+     "why": "一份 weights 給很多人用，讀的時間平攤之後，佔的比例反而變小。省下的還是同樣那麼多，沒有跟著人數變多。"
+    },
+    {
+     "t": "先不要用：人多時可能沒變快，照自己的負載量一次",
+     "ok": true
+    }
+   ],
+   "key": [
+    "人少時 decode 慢在讀 weights，減少 bytes 很有用。Batch 大到卡在矩陣乘法之後，W4A16 還是用 BF16 算，可能完全沒有變快。要用自己的 batch 大小和 context 長度，比量化前後的 TTFT（第一個 token 多久出來）和 TPOT（之後每個 token 隔多久）。"
+   ],
+   "covers": [
+    "k33.3",
+    "k33.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：人多時每一步讀 weights 的比例變小，也可能卡在運算"
+  },
+  {
+   "id": "k34a",
+   "ks": "k34",
+   "kind": "choice",
+   "q": "兩個團隊要壓同一個 model。甲今天就要一個 8-bit 版本給內部試用，手上沒有資料；乙要壓到 3 bit 放進手機，訓練資料和算力都有，品質不能掉太多。兩隊各該用哪一種做法？",
+   "choices": [
+    {
+     "t": "甲直接四捨五入，乙用一小批文字調整一次",
+     "why": "甲的選擇對。用一小批文字調整（calibration），幾小時就做得完，4 bit 時通常夠用。乙要壓到 3 bit，又有訓練的資源，還可以多救回一些品質。"
+    },
+    {
+     "t": "甲用一小批文字調整一次，乙訓練時就帶著量化",
+     "why": "乙的選擇對。甲要的是 8 bit，格點還夠多；手上沒有資料，今天又要，多做這一步換到的不多。"
+    },
+    {
+     "t": "甲直接四捨五入，乙訓練時就帶著量化",
+     "ok": true
+    }
+   ],
+   "key": [
+    "只看 weights 的 data-free、用一小批文字的 calibration、再加訓練算力的 learning-based、到訓練時就量化的 QAT，要的資料和算力越來越多，換到的是 4 bit 和更低 bit 時的品質。8 bit 又急，選最省事的；bit 數越低，越值得多花。"
+   ],
+   "covers": [
+    "k34.1"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：甲沒有資料只能直接四捨五入，乙要 3 bit 又有訓練資源"
+  }
+ ],
+ "integration": [
+  {
+   "id": "x1",
+   "ks": [
+    "k4",
+    "k10",
+    "k16",
+    "k20"
+   ],
+   "after": "i4",
+   "q": "一個摘要服務每次讀 30K token 的文件，只回兩三句話，使用者抱怨第一個字太慢；沒有人在排隊，時間都花在 prefill。同事把 model 換成 4-bit 的 AWQ 版本（weights 4 bit，activations 還是 16 bit），記憶體省了很多，第一個字卻一樣慢。他打算再找 3-bit 的版本來試。你覺得這個方向對嗎？該換成哪一種版本、動手前先確認什麼？如果換成 INT8 的版本，品質最可能在哪裡出問題，怎麼避開？",
+   "key": [
+    "方向不對：第一個字慢在 prefill，時間花在矩陣乘法。只壓 weights，相乘前要還原成 16 bit，換成 3 bit 也一樣不會變快",
+    "要換成 weights 和 activations 都是 8 bit 的版本（W8A8），矩陣乘法才用得到低 bit 的算力",
+    "先確認 GPU 的 Tensor Core 有加速那一種 8-bit 格式；沒有的話，只會少搬 bytes",
+    "品質的風險在 activations：它的 outlier 比 weights 的大，用等距的 INT8 會把一般的值擠在幾個格點上",
+    "避開的辦法是選 FP8，它的格點靠近 0 比較密；要用 INT8，就得先處理 outlier，例如 equivalent scaling"
+   ]
+  },
+  {
+   "id": "x2",
+   "ks": [
+    "k8",
+    "k12",
+    "k14"
+   ],
+   "after": "i4",
+   "q": "你自己寫工具把 weights 壓成 4 bit，格點等距，每個矩陣共用一個 scale。結果品質很差，檢查發現八成的 weights 都變成 0。甲說：改成每 64 個 weights 一組，各有自己的 scale。乙說：先拿一批真實的文字跑過 model，再決定哪些 weights 的誤差要壓低。為什麼會有這麼多 0？兩個提議各解決什麼問題、各要付什麼代價？能不能一起用？",
+   "key": [
+    "很多 0，是因為矩陣裡有特別大的值，把共用的格點間距撐大，小的值四捨五入就成了 0",
+    "甲讓大值只拖累自己那一組，其他組的小值就保得住",
+    "甲的代價是每組多存一個 scale，檔案變大",
+    "乙解決的是另一件事：同樣大的誤差，乘到大的輸入就傷得比較重，要用真實的文字跑過才看得出是哪些 weights",
+    "乙的代價是要準備一批資料，還要 GPU 時間",
+    "可以一起用：一個讓格點少浪費，一個照輸入的大小決定哪些誤差要壓低"
+   ]
+  },
+  {
+   "id": "x3",
+   "ks": [
+    "k3",
+    "k23",
+    "k24",
+    "k33"
+   ],
+   "after": "i7",
+   "q": "一個客服 bot 換成 4-bit 的版本（只壓 weights）。換之前看的是廠商的報告：在百科文字上，perplexity 只高了一點點；一次只跑一個 request 時，decode 快兩倍多。上線後有兩種抱怨：有些上個月答得好好的問題，現在答錯了；尖峰同時上百人時，字出來的速度和以前一樣。為什麼這份報告看不出這兩件事？換之前該多做哪些測試？",
+   "key": [
+    "Perplexity 是一個平均，有的 token 變準、有的變不準，會互相抵消；百科文字上的平均，也不一定反映客服的任務",
+    "該拿自己的客服題目，用同一套流程和設定，量化前後各跑一次",
+    "不能只比總分，要逐題對照，看由對變錯的是哪些題、能不能接受",
+    "一次一個 request 時，decode 慢在讀 weights，少讀就變快；上百人一起跑時，時間可能花在矩陣乘法，只壓 weights 的版本還是用 16 bit 算，所以沒有變快",
+    "該用尖峰的 batch 大小和 context 長度，比量化前後的 TTFT 和 TPOT"
+   ]
+  },
+  {
+   "id": "x4",
+   "ks": [
+    "k10",
+    "k16",
+    "k26",
+    "k27"
+   ],
+   "after": "i7",
+   "q": "一個服務的 weights、activations 和 KV cache 都已經是 FP8，尖峰時記憶體還是不夠，而且對話還在變長。甲說：KV cache 從 8 bit 改成 4 bit，其他做法照舊。乙說：把 weights 壓成 4 bit，activations 改回 16 bit（W4A16），騰出一半的 weights。兩個提議各會帶來什麼問題？如果對話長度再加倍，哪一個省下的空間會跟著變多，為什麼？",
+   "key": [
+    "甲的問題：KV cache 存的是 activations，有很大的 outlier。FP8 的格點靠近 0 比較密才沒事；4 bit 的格點太少，照舊的做法，一般的值會被擠到只剩一兩個格點",
+    "所以甲不能照舊：要分組定 scale，K 和 V 各用各的分法，品質也要重新驗收",
+    "乙的問題：weights 相乘前要還原成 16 bit，矩陣乘法變慢，prefill 會受影響",
+    "會跟著變多的是甲：KV cache 隨對話長度和人數成長，每個 token 都省一半；weights 的大小固定，乙騰出的空間不會再變多"
+   ]
+  },
+  {
+   "id": "x5",
+   "ks": [
+    "k12",
+    "k24",
+    "k26",
+    "k32"
+   ],
+   "after": "i7",
+   "q": "主管轉來一篇論文：新方法把 70B 的 model 壓到 3 bit，「accuracy 無損」。他算了 70B × 3 ÷ 8 約 26 GB，說下週就能把現在的服務搬到一張 32 GB 的 GPU。答應之前，你會先查哪幾件事？每一件是為了排除什麼？",
+   "key": [
+    "有沒有 engine 能直接跑這個格式：很多論文量化之後馬上還原成 16 bit 再跑，只量得到 accuracy，記憶體和速度都和沒量化一樣",
+    "3 bit 是怎麼算的：每組的 scale、查表、留在高精度的 outlier 有沒有算進去。估大小要用平均 bit 數，不用名字上的 3",
+    "剩下的記憶體夠不夠放 KV cache：它隨 context 長度和同時的 request 數變大，只算 weights 不夠",
+    "「無損」是在哪些題目上量的：要拿自己的任務，比量化前後各做對幾成，再逐題看換掉的是哪些"
+   ]
+  }
+ ]
+}
+</script>
 <script src="app.js?v=20261225g"></script>
 <script src="code.js"></script>
 </body>

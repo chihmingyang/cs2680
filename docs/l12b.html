@@ -1708,6 +1708,3223 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
   </div>
 </main>
 </div>
+<script type="application/json" id="quiz">
+{
+ "version": 1,
+ "note": "題庫：L12B（規則見 guide/QUIZ.md）。",
+ "unit_kinds": [
+  "choice"
+ ],
+ "scope": [
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5",
+  "i6",
+  "i7",
+  "i8"
+ ],
+ "sections": [
+  {
+   "id": "k62",
+   "from": "i1",
+   "title": "一張 GPU 的容量上限：70B 的 weights 佔滿一張 H200，KV cache 沒有空間",
+   "core": false,
+   "points": [
+    {
+     "id": "k62.1",
+     "type": "mechanism",
+     "t": "GPU 的記憶體要同時放兩樣東西：model 的 weights 一份，加上每個 request 各自的 KV cache。",
+     "at": [
+      "#i1 ¶2"
+     ]
+    },
+    {
+     "id": "k62.2",
+     "type": "misconception",
+     "t": "Weights 剛好放得進一張 GPU，不代表這張 GPU 夠用：weights 把記憶體佔滿之後，KV cache 就沒有空間。",
+     "at": [
+      "#i1 ¶2",
+      "#i1 圖1 說明",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k62.3",
+     "type": "claim",
+     "t": "把 weights 平分到幾張 GPU，每張只放其中一份，每張剩下的記憶體就都能放 KV cache。",
+     "at": [
+      "#i1 圖1 說明",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k62.4",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 的 weights 在 BF16 下是 141 GB，一張 H200 的記憶體也是 141 GB；平分到 4 張，每張放 35 GB 的 weights，剩下 106 GB；405B 的 weights 是 810 GB。",
+     "at": [
+      "#i1 ¶2",
+      "#i1 圖1 內容",
+      "#i1 ¶3"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k63",
+   "from": "i1-2",
+   "title": "一張 GPU 的 decode 速度上限：每個 token 至少 29 ms",
+   "core": false,
+   "points": [
+    {
+     "id": "k63.1",
+     "type": "mechanism",
+     "t": "Decode 每產生一個 token 都要把全部的 weights 從 HBM 讀一遍，所以一張 GPU 上每個 token 的時間下限是 weights 的 bytes ÷ HBM 的頻寬。",
+     "at": [
+      "#i1 ¶4",
+      "#i1 表1 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k63.2",
+     "type": "misconception",
+     "t": "換一張算力更強的 GPU 不會讓 decode 的時間下限變短，因為時間花在讀 weights，不在運算。",
+     "at": [
+      "#i1 ¶4",
+      "#i1 ¶5"
+     ]
+    },
+    {
+     "id": "k63.3",
+     "type": "claim",
+     "t": "要讓 decode 每個 token 的時間下限有機會往下降，得讓多張 GPU 各讀一部分的 weights、同時讀，或是讓 weights 讀一遍就產生好幾個 token。",
+     "at": [
+      "#i1 ¶5"
+     ]
+    },
+    {
+     "id": "k63.4",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 在一張 H200 上，141 GB ÷ 4.8 TB/s ≈ 29 ms，等於一個 request 每秒最多約 34 個 token。",
+     "at": [
+      "#i1 表1 列1 ‹Llama 3.1 70B、一張 H200›",
+      "#i1 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k64",
+   "from": "i1-3",
+   "title": "Parallelism 的五種切法：切 request、矩陣、層、expert、token",
+   "core": true,
+   "points": [
+    {
+     "id": "k64.1",
+     "type": "claim",
+     "t": "Parallelism 的五種切法差在切的是什麼：data parallelism 切 request、tensor parallelism 切每一層的矩陣、pipeline parallelism 切層、expert parallelism 切 MoE 的 expert、context parallelism 切一個 prompt 的 token。",
+     "at": [
+      "#i1 ¶6",
+      "#i1 圖2 內容"
+     ]
+    },
+    {
+     "id": "k64.2",
+     "type": "mechanism",
+     "t": "Data parallelism 的每張 GPU 各做各的 request，所以不用傳資料；其餘四種把同一次運算拆到幾張 GPU 上，中間的結果就要在 GPU 之間傳。",
+     "at": [
+      "#i1 圖2 說明",
+      "#i1 ¶8"
+     ]
+    },
+    {
+     "id": "k64.3",
+     "type": "mechanism",
+     "t": "Tensor parallelism 的每張 GPU 放每一層的 1/G，所以每一層都要傳資料；pipeline parallelism 的每張 GPU 放連續的幾層，所以只在相鄰兩段的交界傳。",
+     "at": [
+      "#i1 圖2 內容",
+      "#i1 表2 列2 ‹每張 GPU 放什麼›",
+      "#i1 表2 列3 ‹每張 GPU 放什麼›"
+     ]
+    },
+    {
+     "id": "k64.4",
+     "type": "misconception",
+     "t": "Context parallelism 切的不是一批 request，而是同一個 prompt 的 token：後面的 token 要讀前面 token 的 K、V，那些在別張 GPU 上，所以不像 data parallelism 那樣可以不通訊。",
+     "at": [
+      "#i1 圖2 內容",
+      "#i1 圖2 滑桿"
+     ]
+    },
+    {
+     "id": "k64.5",
+     "type": "claim",
+     "t": "比較各種切法用同一把尺：每產生一個 token，每張 GPU 要送出多少 bytes、分成幾次送。",
+     "at": [
+      "#i1 ¶8"
+     ]
+    },
+    {
+     "id": "k64.6",
+     "type": "condition",
+     "t": "只看通訊量還不能判斷一種切法可不可行，要再對上 GPU 之間那條線的頻寬，才知道它在這組硬體上跑不跑得動。",
+     "at": [
+      "#i1 ¶8"
+     ]
+    },
+    {
+     "id": "k64.7",
+     "type": "claim",
+     "t": "五種切法各對得上一個常見的系統設計：DP 像 stateless service 開幾個 replica、TP 像 scatter-gather、PP 像 pipeline 的 stage、EP 像依 key 做 sharding、context parallelism 像把大檔切成 chunk 分給幾個 worker。",
+     "at": [
+      "#i1 ¶7",
+      "#i1 表2 列1 ‹像哪一種你用過的設計›",
+      "#i1 表2 列2 ‹像哪一種你用過的設計›",
+      "#i1 表2 列3 ‹像哪一種你用過的設計›",
+      "#i1 表2 列4 ‹像哪一種你用過的設計›",
+      "#i1 表2 列5 ‹像哪一種你用過的設計›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k65",
+   "from": "i1-4",
+   "title": "Data parallelism：每張 GPU 一份完整的 model，GPU 之間不通訊",
+   "core": false,
+   "points": [
+    {
+     "id": "k65.1",
+     "type": "mechanism",
+     "t": "Data parallelism 的每個 replica 都有完整的 model、自己的 scheduler 和自己的 KV cache，彼此不交換資料，所以 throughput 約隨 replica 的數目成倍增加。",
+     "at": [
+      "#i1 ¶9"
+     ]
+    },
+    {
+     "id": "k65.2",
+     "type": "limit",
+     "t": "Data parallelism 解決不了「放不下」：每個 replica 都要放得下整個 model 加 KV cache。",
+     "at": [
+      "#i1 ¶10"
+     ]
+    },
+    {
+     "id": "k65.3",
+     "type": "misconception",
+     "t": "多開 replica 不會讓單一 request 的每個 token 變得比一個 replica 的下限更快：一個 request 從頭到尾只在一個 replica 上跑，少掉的只是 request 互相拖慢的時間。",
+     "at": [
+      "#i1 ¶11"
+     ]
+    },
+    {
+     "id": "k65.4",
+     "type": "limit",
+     "t": "KV cache 留在各自的 replica，對話的下一輪如果分到另一個 replica，本來可以重用的那一段就要重算。",
+     "at": [
+      "#i1 ¶12"
+     ]
+    },
+    {
+     "id": "k65.5",
+     "type": "limit",
+     "t": "每個 replica 都要放一份 weights，GPU 的張數固定時，多分出一個 replica，能放 KV cache 的空間就少掉一份 weights 的大小。",
+     "at": [
+      "#i1 ¶13"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k66",
+   "from": "i2",
+   "title": "FFN 的切法：兩個大矩陣各切成 G 份，每張 GPU 各算各的，最後加總一次",
+   "core": false,
+   "points": [
+    {
+     "id": "k66.1",
+     "type": "mechanism",
+     "t": "FFN 能切開，是因為中間值彼此互不相干：每一個都只由輸入算出來，也各自對輸出加上一份貢獻，所以可以分成 G 組，每張 GPU 只放兩個矩陣裡和自己那一組有關的 1/G。",
+     "at": [
+      "#i2 ¶3"
+     ]
+    },
+    {
+     "id": "k66.2",
+     "type": "claim",
+     "t": "FFN 切給 G 張 GPU 之後，兩次矩陣運算都在自己的 GPU 上算完，每張手上只是部分和；只有最後把 G 張的部分和逐項相加這一步要通訊。",
+     "at": [
+      "#i2 ¶4",
+      "#i2 圖1 說明",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k66.3",
+     "type": "condition",
+     "t": "FFN 只通訊一次的前提是第一個矩陣依欄切、第二個依列切：第一個若改成依列切，每個中間值都只算出一部分，而 activation 不是線性的，過 activation 之前就得多一次跨 GPU 的加總。",
+     "at": [
+      "#i2 註 n-colrow ¶4",
+      "#i2 註 n-colrow ¶5"
+     ]
+    },
+    {
+     "id": "k66.4",
+     "type": "evidence",
+     "t": "Tensor parallelism 的切法出自 NVIDIA 2019 年的 Megatron-LM 論文，依欄切叫 column-parallel、依列切叫 row-parallel；Llama 3.1 70B 的 FFN 輸入是 8,192 個數字，中間值有 28,672 個。",
+     "at": [
+      "#i2 ¶1",
+      "#i2 註 n-colrow ¶1",
+      "#i2 註 n-colrow ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k67",
+   "from": "i2-2",
+   "title": "All-reduce：把每張 GPU 的部分和加總，每張都拿到完整的結果",
+   "core": false,
+   "points": [
+    {
+     "id": "k67.1",
+     "type": "claim",
+     "t": "All-reduce 是一種由一組 GPU 一起完成的通訊：每張 GPU 各有一塊同樣大小的資料，逐項加總，結果每張都留完整的一份。",
+     "at": [
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k67.2",
+     "type": "misconception",
+     "t": "All-reduce 不是像 scatter-gather 那樣合併完就結束：加總的結果要回到每一張 GPU，因為下一層每張都要用完整的輸入。",
+     "at": [
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k67.3",
+     "type": "mechanism",
+     "t": "All-reduce 把要加總的資料 M 切成 G 段、分兩趟送，每一趟每張 GPU 送出 G − 1 段，所以合計送出的比一份 M 還多，4 張 GPU 時是 1.5 份。",
+     "at": [
+      "#i2 ¶6",
+      "#i2 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k68",
+   "from": "i2-3",
+   "title": "Attention 的切法：每張 GPU 拿 1/G 的 head，KV cache 跟著切",
+   "core": false,
+   "points": [
+    {
+     "id": "k68.1",
+     "type": "mechanism",
+     "t": "Attention 的 head 之間互不相干，算到最後才合起來，所以切法和 FFN 相同：每張 GPU 拿 1/G 的 head 各自算完，最後做一次 all-reduce。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    },
+    {
+     "id": "k68.2",
+     "type": "claim",
+     "t": "KV cache 照 head 存，會跟著 head 分到各張 GPU，所以 TP 同時把 weights 和 KV cache 都分成 G 份，這是它能解決「放不下」的原因。",
+     "at": [
+      "#i2 ¶9"
+     ]
+    },
+    {
+     "id": "k68.3",
+     "type": "limit",
+     "t": "用 grouped-query attention 的 model，K、V 的組數比 GPU 還少時不夠分，幾張 GPU 會存到重複的一份 KV cache。",
+     "at": [
+      "#i2 ¶9"
+     ]
+    },
+    {
+     "id": "k68.4",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 的 grouped-query attention 有 8 組 K、V。",
+     "at": [
+      "#i2 ¶9"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k69",
+   "from": "i2-4",
+   "title": "TP 的通訊量：每層 2 次 all-reduce，每個 token 每張 GPU 送出 3.9 MB",
+   "core": true,
+   "points": [
+    {
+     "id": "k69.1",
+     "type": "mechanism",
+     "t": "一層有 attention 和 FFN 兩個子層，各在結尾做一次 all-reduce，所以 TP 跑一步的 all-reduce 次數是 2 × 層數。",
+     "at": [
+      "#i2 ¶10",
+      "#i2 表1 列3 ‹式子›"
+     ]
+    },
+    {
+     "id": "k69.2",
+     "type": "mechanism",
+     "t": "TP 一步裡每張 GPU 送出的量是次數 × 每次送出的量；每次送出的量是 2 × (G − 1) ÷ G × M，M 是 token 數 × hidden size × 每個數字的 bytes。",
+     "at": [
+      "#i2 表1 列1 ‹式子›",
+      "#i2 表1 列2 ‹式子›",
+      "#i2 表1 列4 ‹式子›"
+     ]
+    },
+    {
+     "id": "k69.3",
+     "type": "misconception",
+     "t": "一步裡的 token 變多，all-reduce 的次數不會跟著變多：次數只由層數決定。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    },
+    {
+     "id": "k69.4",
+     "type": "claim",
+     "t": "TP 每次 all-reduce 的量跟著一步裡的 token 數成正比，所以 batch 大的 decode 和長 prompt 的 prefill，一步要傳的量是單一 token 的很多倍。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    },
+    {
+     "id": "k69.5",
+     "type": "condition",
+     "t": "每張 GPU 送出 3.9 MB 是一步只有一個 token 時的量；decode 的一步替 batch 裡每個 request 各產生一個 token，prefill 的一步算完整段 prompt，要乘上那一步的 token 數。",
+     "at": [
+      "#i2 ¶10",
+      "#i2 ¶11"
+     ]
+    },
+    {
+     "id": "k69.6",
+     "type": "limit",
+     "t": "TP 的通訊量本身看不出算多還是算少，要對上線的頻寬才能判斷。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    },
+    {
+     "id": "k69.7",
+     "type": "evidence",
+     "t": "Llama 3.1 70B、4 張 GPU、一步只有一個 token 時，M 是 1 × 8,192 × 2 = 16,384 bytes（約 16 KB），一次 all-reduce 每張送出 24,576 bytes，一步 2 × 80 = 160 次，合計約 3.9 MB；batch 64 個 request 的 decode 是 64 倍，prefill 一段 32K token 的 prompt 是三萬多倍。",
+     "at": [
+      "#i2 表1 列1 ‹Llama 3.1 70B、4 張 GPU、 / 一步只有一個 token›",
+      "#i2 表1 列2 ‹Llama 3.1 70B、4 張 GPU、 / 一步只有一個 token›",
+      "#i2 表1 列3 ‹Llama 3.1 70B、4 張 GPU、 / 一步只有一個 token›",
+      "#i2 表1 列4 ‹Llama 3.1 70B、4 張 GPU、 / 一步只有一個 token›",
+      "#i2 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k70",
+   "from": "i3",
+   "title": "PP 的通訊量：一個 token 過一次 stage 交界只送 16 KB",
+   "core": false,
+   "points": [
+    {
+     "id": "k70.1",
+     "type": "mechanism",
+     "t": "Pipeline parallelism 把 model 切成幾段連續的層（stage），一張 GPU 負責一段；同一段裡的層之間不必通訊，只在 stage 的交界由一張 GPU 把 token 算到一半的 vector 送給下一張。",
+     "at": [
+      "#i3 ¶1",
+      "#i3 ¶2",
+      "#i3 圖1 說明",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k70.2",
+     "type": "claim",
+     "t": "PP 每個 token 的通訊比 TP 少很多，量和次數都是：TP 每一層都要做 all-reduce，PP 只在 stage 的交界各送一個 vector。",
+     "at": [
+      "#i3 ¶3"
+     ]
+    },
+    {
+     "id": "k70.3",
+     "type": "claim",
+     "t": "PP 的 KV cache 也自然分開：每張 GPU 只存自己那幾層的 K、V。",
+     "at": [
+      "#i3 ¶3"
+     ]
+    },
+    {
+     "id": "k70.4",
+     "type": "evidence",
+     "t": "80 層分給 4 張 GPU，每張 20 層、35 GB 的 weights；PP 每個 token 過一次交界送 16 KB、一步 3 次，TP 是 3.9 MB、160 次，每張 GPU 送出的量差 240 倍。做法出自 Google 2018 年的 GPipe，原本是為訓練設計的。",
+     "at": [
+      "#i3 ¶1",
+      "#i3 ¶3",
+      "#i3 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k71",
+   "from": "i3-2",
+   "title": "PP 的 bubble：stage 沒有東西可算時的閒置",
+   "core": true,
+   "points": [
+    {
+     "id": "k71.1",
+     "type": "mechanism",
+     "t": "PP 的 bubble 是 stage 沒有東西可算時的閒置：一批 request 任何時刻只在一個 stage 上，它在這個 stage 算的時候，其他 stage 都空著。",
+     "at": [
+      "#i3 ¶4",
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k71.2",
+     "type": "claim",
+     "t": "減少 bubble 的對策是把一批 request 拆成幾個 micro-batch 依序送進去，讓每個 stage 手上都有一批可算。",
+     "at": [
+      "#i3 ¶4"
+     ]
+    },
+    {
+     "id": "k71.3",
+     "type": "mechanism",
+     "t": "一輪工作從頭開始、做完就停時，後面的 stage 要等第一批走到，前面的 stage 最後沒有新的批可算，閒置的比例是 (G − 1) ÷ (m + G − 1)，G 是 stage 數、m 是 micro-batch 數。",
+     "at": [
+      "#i3 ¶5",
+      "#i3 表1 列1 ‹式子›",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k71.4",
+     "type": "condition",
+     "t": "Bubble 的比例式只適用於從頭開始、做完就停的情況；serving 時新的 request 一直進來，不能直接套。",
+     "at": [
+      "#i3 ¶5",
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k71.5",
+     "type": "limit",
+     "t": "PP 做 decode 時，一批 request 要走完最後一個 stage 才能回到 stage 0 算下一個 token，因為下一個 token 要用到上一個 token 的輸出。",
+     "at": [
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k71.6",
+     "type": "condition",
+     "t": "PP 用在 serving 時，同時在線上的 request 至少要分成和 stage 一樣多批輪流進，每個 stage 才都有事做；request 少的時候，GPU 大半在閒置。",
+     "at": [
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k71.7",
+     "type": "limit",
+     "t": "Micro-batch 的批數夠了，PP 還是會有 bubble，因為各批的時間不一樣長，例如其中一批夾著很長的 prefill。",
+     "at": [
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k71.8",
+     "type": "evidence",
+     "t": "4 個 micro-batch 走過 4 個 stage 時，28 格裡 12 格閒置，3 ÷ 7 ≈ 43%；serving 時 request 至少要分成 G 批，是本文的推論。",
+     "at": [
+      "#i3 圖2 內容",
+      "#i3 表1 列1 ‹4 個 stage›",
+      "#i3 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k72",
+   "from": "i3-3",
+   "title": "PP 對每個 token 的時間：沒有變短，每一層仍然依序走完",
+   "core": false,
+   "points": [
+    {
+     "id": "k72.1",
+     "type": "misconception",
+     "t": "把層分給幾張 GPU，decode 每個 token 的時間不會變短：stage 一個接一個，每一層的 weights 還是要依序讀一遍，還要再加上交界的傳輸。",
+     "at": [
+      "#i3 ¶7",
+      "#i3 圖3 說明",
+      "#i3 圖3 內容"
+     ]
+    },
+    {
+     "id": "k72.2",
+     "type": "claim",
+     "t": "PP 換到的是容量（放得下更大的 model、更多的 KV cache），以及各 stage 同時算不同批時的 throughput。",
+     "at": [
+      "#i3 ¶8"
+     ]
+    },
+    {
+     "id": "k72.3",
+     "type": "mechanism",
+     "t": "TP 是並聯，每一層由 G 張同時算、每張只讀 1/G 的 weights，原理上每個 token 的時間能縮短，代價是層層通訊；PP 是串聯，通訊量小得多，但每個 token 的時間不變。",
+     "at": [
+      "#i3 ¶9"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k73",
+   "from": "i4",
+   "title": "Expert parallelism（EP）：expert 分到各張 GPU，token 送過去算完再送回來",
+   "core": false,
+   "points": [
+    {
+     "id": "k73.1",
+     "type": "evidence",
+     "t": "TP 和 PP 對任何 model 都能用；expert parallelism 要 model 是 MoE 才用得上，context parallelism 要 prompt 很長才用得上。",
+     "at": [
+      "#i4 ¶1"
+     ]
+    },
+    {
+     "id": "k73.2",
+     "type": "mechanism",
+     "t": "MoE 的 weights 大部分是 expert，所以 expert parallelism 只把 expert 分開放到各張 GPU；attention、router 這些 expert 以外的部分，每張 GPU 仍然都有一份。",
+     "at": [
+      "#i4 ¶3"
+     ]
+    },
+    {
+     "id": "k73.3",
+     "type": "mechanism",
+     "t": "Expert parallelism 的 token 留在服務它那個 request 的 GPU 上，算到 MoE 層時送到 router 挑中的 expert 所在的 GPU（dispatch），算完再送回原本的 GPU 加權相加（combine）。",
+     "at": [
+      "#i4 ¶3",
+      "#i4 ¶4",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k73.4",
+     "type": "mechanism",
+     "t": "Dispatch 和 combine 用的 collective 是 all-to-all：每張 GPU 同時有資料要送給其他每一張，送給誰、送多少由資料的內容決定。",
+     "at": [
+      "#i4 ¶4",
+      "#i4 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k74",
+   "from": "i4-2",
+   "title": "EP 的兩個代價：all-to-all 的通訊量與 expert 負載不均",
+   "core": true,
+   "points": [
+    {
+     "id": "k74.1",
+     "type": "mechanism",
+     "t": "Expert parallelism 和 TP 一樣每一層都要通訊：每個 MoE 層做 2 次 all-to-all，一去一回，每次送的是 token 的 vector，要用幾個 expert 就送幾份，剛好在自己這張 GPU 上的 expert 不必送。",
+     "at": [
+      "#i4 ¶5"
+     ]
+    },
+    {
+     "id": "k74.2",
+     "type": "claim",
+     "t": "TP 的每張 GPU 都要替每個 token 送資料；EP 的 token 分散在各張 GPU 上，每張只分攤一部分，GPU 越多，每張分攤得越少。",
+     "at": [
+      "#i4 ¶5"
+     ]
+    },
+    {
+     "id": "k74.3",
+     "type": "condition",
+     "t": "「EP 每張 GPU 送出的量是 TP 的四分之一」只在特定條件下成立：層數與 hidden size 相同、4 張 GPU、每個 token 用 2 個 expert。",
+     "at": [
+      "#i4 ¶5",
+      "#i4 表1 列2 ‹切法›",
+      "#i4 表1 列2 ‹每個 token、 / 每次每張 GPU 送出›"
+     ]
+    },
+    {
+     "id": "k74.4",
+     "type": "misconception",
+     "t": "Expert 平均分到各張 GPU，不代表負載就平均：router 看內容挑 expert，熱門 expert 所在的 GPU 會收到比較多 token；把矩陣平均切開的 TP 沒有這個問題。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k74.5",
+     "type": "limit",
+     "t": "EP 的負載不均會變成空等：每一個 MoE 層都要等收到最多 token、最慢的那張 GPU 算完，其他張才能往下。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k74.6",
+     "type": "claim",
+     "t": "付出通訊量和負載不均這兩個代價，EP 換到的第一件事是放得下一張 GPU 裝不下的大 MoE。",
+     "at": [
+      "#i4 ¶7"
+     ]
+    },
+    {
+     "id": "k74.7",
+     "type": "mechanism",
+     "t": "EP 換到的第二件事是每個 expert 一次算的 token 變多：每個 expert 只放一份，各張 GPU 的 token 都送來一起算，每個 token 分攤到的讀 weights 時間就變少。",
+     "at": [
+      "#i4 ¶7"
+     ]
+    },
+    {
+     "id": "k74.8",
+     "type": "evidence",
+     "t": "每個 token、每次每張 GPU 送出的量，4 張 GPU 的 TP 是 1.5 份 vector，EP 是 2 份 × 3/4 ÷ 4 張 = 0.375 份 vector；EP 那一列是假設的 MoE。",
+     "at": [
+      "#i4 表1 列1 ‹每個 token、 / 每次每張 GPU 送出›",
+      "#i4 表1 列2 ‹切法›",
+      "#i4 表1 列2 ‹每個 token、 / 每次每張 GPU 送出›"
+     ]
+    },
+    {
+     "id": "k74.9",
+     "type": "evidence",
+     "t": "DeepSeek-V3 每個數字用 1 byte 存，weights 約 671 GB，將近一張 H200 的 5 倍；DeepSeek 公開的推論系統說明把負載不均列成要另外處理的問題，目標是壓低收到最多 token 的那張 GPU 的量。",
+     "at": [
+      "#i4 ¶6",
+      "#i4 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k75",
+   "from": "i4-3",
+   "title": "Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈",
+   "core": false,
+   "points": [
+    {
+     "id": "k75.1",
+     "type": "mechanism",
+     "t": "Prompt 很長時要切 token，是因為 prefill 的運算量和 KV cache 都跟著 prompt 的長度成長，attention 的運算量更是隨長度的平方成長。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k75.2",
+     "type": "mechanism",
+     "t": "Context parallelism 讓每張 GPU 算一段 token 的 K、V，但每個 token 要讀前面所有 token 的 K、V；ring attention 讓 GPU 排成一圈，一邊用手上那一塊 K、V 算，一邊把它傳給下一張，直到每張都讀過每一塊。",
+     "at": [
+      "#i4 ¶9",
+      "#i4 圖2 說明",
+      "#i4 圖2 內容",
+      "#i4 註 n-ring ¶1"
+     ]
+    },
+    {
+     "id": "k75.3",
+     "type": "limit",
+     "t": "Context parallelism 切 token 的做法只用在 prefill：decode 一步只有一個新 token，沒有序列可以切。",
+     "at": [
+      "#i4 ¶10"
+     ]
+    },
+    {
+     "id": "k75.4",
+     "type": "limit",
+     "t": "用 context parallelism 的系統，進入 decode 就把平行度縮回少數幾張 GPU；decode 時如果還要切，切得開的是存著的 K、V，換到的是放得下更多 KV cache。",
+     "at": [
+      "#i4 註 n-ring ¶2"
+     ]
+    },
+    {
+     "id": "k75.5",
+     "type": "evidence",
+     "t": "128K token 的 prompt，70B 的 KV cache 有 43 GB；分給 4 張 GPU，每張 32K 個 token，傳 3 輪之後每張都讀過全部。",
+     "at": [
+      "#i4 ¶8",
+      "#i4 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k56",
+   "from": "i5",
+   "title": "Scale-up 與 scale-out：機內走 NVLink，跨機走 RDMA",
+   "core": false,
+   "points": [
+    {
+     "id": "k56.1",
+     "type": "claim",
+     "t": "幾種切法的通訊量差距主要來自通訊的次數：TP 和 EP 每一層都要通訊，PP 只在 stage 的交界才送。",
+     "at": [
+      "#i5 ¶2",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k56.2",
+     "type": "claim",
+     "t": "GPU 之間用 NVLink 相連的範圍叫 scale-up；出了這個範圍，要經過網卡、用 RDMA 傳，叫 scale-out。",
+     "at": [
+      "#i5 ¶3"
+     ]
+    },
+    {
+     "id": "k56.3",
+     "type": "misconception",
+     "t": "Scale-up 的範圍不一定只有一台 8 張 GPU 的 server：有的機型把一整櫃的 GPU 放在同一個 NVLink 網域裡，但出了那一櫃，走網卡的頻寬還是一樣低。",
+     "at": [
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k56.4",
+     "type": "evidence",
+     "t": "HGX H200 一台 8 張 GPU，NVLink 每張兩個方向合計 900 GB/s，每張另有 400 Gb/s（每秒 50 GB）的網卡；GB200 NVL72 一櫃 72 張在同一個 NVLink 網域，每張兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張一樣是 50 GB/s。",
+     "at": [
+      "#i5 圖2 說明",
+      "#i5 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k58",
+   "from": "i5-2",
+   "title": "三種線路的頻寬：NVLink、PCIe、InfiniBand",
+   "core": false,
+   "points": [
+    {
+     "id": "k58.1",
+     "type": "claim",
+     "t": "離 GPU 越遠的線，頻寬越低，搬同一份 KV cache 越慢：依序是 GPU 自己的 HBM、NVLink、PCIe、跨 server 的網卡；prefill 和 decode 放在不同機器時，整份 KV cache 就要經過網卡搬過去。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 ¶5",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k58.2",
+     "type": "limit",
+     "t": "同一台 server 裡的 GPU 之間不一定快：沒有 NVLink 的 GPU 要走 PCIe，頻寬和跨機的網卡差不多低。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k58.3",
+     "type": "misconception",
+     "t": "NVLink 規格上寫的頻寬是兩個方向合計，不能直接拿來算搬運時間：KV cache 只往一個方向搬，要用每個方向的頻寬，也就是一半來算。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 ¶5"
+     ]
+    },
+    {
+     "id": "k58.4",
+     "type": "evidence",
+     "t": "每張 GPU 的頻寬：HBM3e 4,800 GB/s，NVLink 4 每個方向 450 GB/s，PCIe 5.0 約 64 GB/s，400 Gb/s 的網卡 50 GB/s，約是 NVLink 的九分之一。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k76",
+   "from": "i5-3",
+   "title": "傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲",
+   "core": true,
+   "points": [
+    {
+     "id": "k76.1",
+     "type": "mechanism",
+     "t": "GPU 之間的傳輸時間有兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲。",
+     "at": [
+      "#i5 ¶6",
+      "#i5 表1 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k76.2",
+     "type": "mechanism",
+     "t": "固定延遲來自發起一次傳輸、等參與的每張 GPU 到齊，每做一次 collective 都要付一次，和資料多大無關。",
+     "at": [
+      "#i5 ¶6"
+     ]
+    },
+    {
+     "id": "k76.3",
+     "type": "condition",
+     "t": "TP 做 decode 時，傳資料的時間能不能忽略，要看一步裡有幾個 token、走哪條線：只有一個 request 時走哪條都可以忽略，request 多又走 InfiniBand 時，光傳資料就佔到讀 weights 時間的大半。",
+     "at": [
+      "#i5 ¶7",
+      "#i5 ¶8",
+      "#i5 表2 列1",
+      "#i5 表2 列2"
+     ]
+    },
+    {
+     "id": "k76.4",
+     "type": "claim",
+     "t": "Prefill 讀一遍 weights 就替整段 prompt 算，時間主要花在運算，所以傳輸要和運算比：長 prompt 用 TP 走 InfiniBand，光傳資料就比運算還久，走 NVLink 則比運算短得多。",
+     "at": [
+      "#i5 ¶9",
+      "#i5 圖4 內容"
+     ]
+    },
+    {
+     "id": "k76.5",
+     "type": "claim",
+     "t": "常見的規則是 TP 放在同一台 server 的 NVLink 裡，要跨機器就用 PP，因為 PP 在 stage 交界送的量少到走網卡也幾乎不花時間。",
+     "at": [
+      "#i5 ¶10",
+      "#i5 圖4 內容"
+     ]
+    },
+    {
+     "id": "k76.6",
+     "type": "misconception",
+     "t": "EP 每張 GPU 送的量比 TP 少，不代表它適合跨機：它送的量還是遠多於 PP，原則上一樣該留在 NVLink 裡。",
+     "at": [
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k76.7",
+     "type": "evidence",
+     "t": "EP 留在 NVLink 裡有例外：大的 MoE 一台放不下時，也有跨機的做法。",
+     "at": [
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k76.8",
+     "type": "limit",
+     "t": "固定延遲那一項合計有多大，規格表上查不到，要用量測倒推。",
+     "at": [
+      "#i5 ¶11"
+     ]
+    },
+    {
+     "id": "k76.9",
+     "type": "evidence",
+     "t": "4 張 H200 做 TP，decode 一步傳資料的時間，1 個 request 時走 NVLink 0.009 ms、走 InfiniBand 0.079 ms，64 個 request 時是 0.56 ms 與 5.0 ms，同一步讀 weights 至少 7.3 ms。",
+     "at": [
+      "#i5 表2 列1",
+      "#i5 表2 列2"
+     ]
+    },
+    {
+     "id": "k76.10",
+     "type": "evidence",
+     "t": "一段 32K token 的 prompt 在 4 張 GPU 上做 prefill，運算至少 1.5 秒；TP 每張送出 129 GB，走 NVLink 0.29 秒、走 InfiniBand 2.6 秒；PP 一個交界送出 0.54 GB，走 NVLink 1.2 毫秒、走 InfiniBand 11 毫秒。EP 每張送的量是 TP 的四分之一、PP 的 60 倍。",
+     "at": [
+      "#i5 圖4 說明",
+      "#i5 圖4 內容",
+      "#i5 ¶10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k77",
+   "from": "i5-4",
+   "title": "TP 對 decode 的實測：沒有照張數變快，有一份量測還變慢",
+   "core": false,
+   "points": [
+    {
+     "id": "k77.1",
+     "type": "misconception",
+     "t": "TP 讓每張 GPU 只讀 1/G 的 weights，不代表 decode 每個 token 的時間就變成 1/G：實測沒有照張數變快，一張就放得下的 model 切給更多張，還可能變慢。",
+     "at": [
+      "#i5 ¶12",
+      "#i5 圖5 內容"
+     ]
+    },
+    {
+     "id": "k77.2",
+     "type": "mechanism",
+     "t": "一次只跑一個 request 時要傳的資料很少，TP 的 decode 卻沒有變快，是因為每次 collective 的固定延遲在一個 token 裡每一次加起來，抵掉了省下的讀取時間。",
+     "at": [
+      "#i5 ¶13"
+     ]
+    },
+    {
+     "id": "k77.3",
+     "type": "mechanism",
+     "t": "TP 對 prefill 比對 decode 有利：prefill 一步要算整段 prompt，每張 GPU 的運算很重，每一層通訊的固定延遲攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。",
+     "at": [
+      "#i5 ¶14"
+     ]
+    },
+    {
+     "id": "k77.4",
+     "type": "claim",
+     "t": "TP 換到的是「放得下」和 prefill 的速度。",
+     "at": [
+      "#i5 ¶15"
+     ]
+    },
+    {
+     "id": "k77.5",
+     "type": "condition",
+     "t": "TP 會不會讓 decode 變快，要看 GPU 之間的通訊夠不夠快，所以不要預設，要在自己的硬體上量。",
+     "at": [
+      "#i5 ¶15"
+     ]
+    },
+    {
+     "id": "k77.6",
+     "type": "evidence",
+     "t": "Wang 等 2025 年的量測用 A100 和 vLLM，同一個 32B 的 model 一次只跑一個 request：decode 每個 token 在 1 張、2 張、4 張 GPU 上是 45.1、48.7、53.9 毫秒，2 張慢 8%、4 張慢 20%，4 張那一組有一段走 PCIe，decode 有六成以上是通訊；prompt 長時切成 2 張，prefill 的時間縮到一半左右，4 張比 1 張快、比 2 張慢。",
+     "at": [
+      "#i5 ¶12",
+      "#i5 ¶13",
+      "#i5 ¶14",
+      "#i5 圖5 說明",
+      "#i5 圖5 內容"
+     ]
+    },
+    {
+     "id": "k77.7",
+     "type": "evidence",
+     "t": "Databricks 2023 年的量測也用 A100，從 2 張加到 4 張，decode 每個 token 的時間少了 12% 到 33%，沒有減半；把 decode 變慢歸因於固定延遲是本文的推論，TP 換到什麼是本文的判斷。",
+     "at": [
+      "#i5 ¶13",
+      "#i5 ¶15"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k78",
+   "from": "i6",
+   "title": "選擇的順序：一張放得下用 DP，一台放得下用 TP，一台放不下才跨機用 PP",
+   "core": true,
+   "points": [
+    {
+     "id": "k78.1",
+     "type": "claim",
+     "t": "Model 加上需要的 KV cache 放得進一張 GPU 時就不切，用 data parallelism，多的 GPU 拿去開 replica。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 說明",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k78.2",
+     "type": "claim",
+     "t": "一張 GPU 放不下、一台有 NVLink 的 server 放得下時，在機內用 tensor parallelism，GPU 有剩再多開 replica。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k78.3",
+     "type": "claim",
+     "t": "一台 server 也放不下時，才跨機：機內用 tensor parallelism，跨機用 pipeline parallelism。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k78.4",
+     "type": "mechanism",
+     "t": "放不下時選哪種切法，看那個範圍裡的線撐不撐得住：機內有 NVLink，所以用 TP；跨機的網卡慢，所以用每個 token 只送一個 vector 的 PP。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 說明",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k78.5",
+     "type": "condition",
+     "t": "判斷「放得下」要把 KV cache 算進去：weights 一份，加上同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小。",
+     "at": [
+      "#i6 ¶3",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k78.6",
+     "type": "limit",
+     "t": "「機內用 TP」以有 NVLink 為前提；沒有 NVLink 的機型，機內也建議用 PP。",
+     "at": [
+      "#i6 ¶2"
+     ]
+    },
+    {
+     "id": "k78.7",
+     "type": "condition",
+     "t": "另外兩種切法是在特定情況才加上去的：model 是 MoE 時，MoE 層改用 expert parallelism；prompt 很長、prefill 太慢時，prefill 加 context parallelism。",
+     "at": [
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k78.8",
+     "type": "evidence",
+     "t": "這個選擇的順序是本文的整理，vLLM 文件給的順序也一樣；沒有 NVLink 時機內也用 PP，是 vLLM 文件的建議。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k79",
+   "from": "i6-2",
+   "title": "TP4 與 DP2 × TP2 的取捨：4 張 H200 跑 70B",
+   "core": false,
+   "points": [
+    {
+     "id": "k79.1",
+     "type": "mechanism",
+     "t": "同樣 4 張 GPU，合跑一份（TP4）和兩張一組跑兩個 replica（DP2 × TP2）差在 weights 放幾份：多放一份 weights，能放 KV cache 的空間就少那麼多，剩下的還要由兩個 replica 各分一半。",
+     "at": [
+      "#i6 ¶4",
+      "#i6 表1 列1 ‹Weights 放幾份›",
+      "#i6 表1 列2 ‹Weights 放幾份›",
+      "#i6 表1 列2 ‹剩給 KV cache 的空間›"
+     ]
+    },
+    {
+     "id": "k79.2",
+     "type": "claim",
+     "t": "Context 長的 workload（agent、長文件）先不夠的是 KV cache 的空間，所以選全部 GPU 合跑一份的 TP4。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k79.3",
+     "type": "claim",
+     "t": "Context 短時 KV cache 的空間本來就夠，選 DP2 × TP2：每次 all-reduce 要同步的 GPU 比較少，兩個 replica 也互不影響，一個出問題另一個還在。",
+     "at": [
+      "#i6 ¶5",
+      "#i6 表1 列2 ‹一次 all-reduce / 要同步幾張 GPU›"
+     ]
+    },
+    {
+     "id": "k79.4",
+     "type": "limit",
+     "t": "TP4 和 DP2 × TP2 的 throughput 與每個 token 的時間差多少，要用自己的 workload 量，因為現有兩份量測的方向就相反。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k79.5",
+     "type": "evidence",
+     "t": "4 張 H200 跑 70B：TP4 放 1 份 weights 141 GB，剩 423 GB 給 KV cache，約 129 萬個 token；DP2 × TP2 放 2 份 282 GB，剩下合計 282 GB，約 86 萬個 token；TP4 的 KV cache 空間是 1.5 倍。依 context 長度來選是本文的判斷。",
+     "at": [
+      "#i6 表1 列1 ‹Weights 放幾份›",
+      "#i6 表1 列1 ‹剩給 KV cache 的空間›",
+      "#i6 表1 列2 ‹Weights 放幾份›",
+      "#i6 表1 列2 ‹剩給 KV cache 的空間›",
+      "#i6 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k80",
+   "from": "i6-3",
+   "title": "第二台 server 的配法：每台放得下整個 model 就用 DP，放不下才用 PP 跨機",
+   "core": false,
+   "points": [
+    {
+     "id": "k80.1",
+     "type": "claim",
+     "t": "每台 server 都放得下整個 model 時，第二台用 data parallelism，每台一個 TP 的 replica：server 之間不通訊，throughput 加倍，一台出問題另一台照常服務。",
+     "at": [
+      "#i6 ¶6",
+      "#i6 ¶7",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k80.2",
+     "type": "claim",
+     "t": "一台放不下、兩台合起來才放得下的 model，用機內 TP、跨機 PP，跨 server 的那條線每個 token 只傳一個 vector。",
+     "at": [
+      "#i6 ¶8",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k80.3",
+     "type": "limit",
+     "t": "用 PP 把一份 model 跨到兩台，代價是會有 bubble，而且每個 token 不會變快。",
+     "at": [
+      "#i6 ¶8"
+     ]
+    },
+    {
+     "id": "k80.4",
+     "type": "misconception",
+     "t": "把兩台的 8 張 GPU 用 TP 合成一份，不能預設會更快：TP 在同一台裡做 decode 都沒有照張數變快，跨機後每層的 2 次 all-reduce 還要走比 NVLink 慢的網卡。",
+     "at": [
+      "#i6 ¶9",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k80.5",
+     "type": "evidence",
+     "t": "405B 的 weights 是 810 GB，一台 4 張 H200 合計 564 GB 放不下，兩台合計 1,128 GB 才放得下。",
+     "at": [
+      "#i6 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k81",
+   "from": "i6-4",
+   "title": "vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size",
+   "core": false,
+   "points": [
+    {
+     "id": "k81.1",
+     "type": "claim",
+     "t": "在 vLLM 裡，TP 切幾份和 PP 切幾段各是一個啟動參數，可以一起用；要跨機時，先把兩台組成一個 cluster，再到其中一台下啟動指令。",
+     "at": [
+      "#i6 ¶10",
+      "#i6 code1 內容"
+     ]
+    },
+    {
+     "id": "k81.2",
+     "type": "misconception",
+     "t": "Data parallelism 不必在 engine 裡設定參數：各起一個 vLLM、各用自己的 GPU，前面放 load balancer 就是了。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k81.3",
+     "type": "claim",
+     "t": "vLLM 啟動的 log 會印出 engine 實際留給 KV cache 的量，可以拿來和自己估算的 KV cache 空間對照。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k81.4",
+     "type": "evidence",
+     "t": "依 vLLM v0.34.0 的文件（2026-12 查），參數是 --tensor-parallel-size 與 --pipeline-parallel-size，跨機用 Ray，加 --distributed-executor-backend ray；log 的那一行叫 GPU KV cache size。多張 GPU 的指令本文沒有實際跑過。",
+     "at": [
+      "#i6 ¶10",
+      "#i6 code1 說明",
+      "#i6 code1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k59",
+   "from": "i7",
+   "title": "硬體故障：GPU 越多，中斷越頻繁",
+   "core": false,
+   "points": [
+    {
+     "id": "k59.1",
+     "type": "mechanism",
+     "t": "GPU 越多，中斷越頻繁：N 張一起用，平均每 MTBF ÷ N 就壞一張。",
+     "at": [
+      "#i7 ¶2"
+     ]
+    },
+    {
+     "id": "k59.2",
+     "type": "claim",
+     "t": "故障率和機房的電不是寫程式能改的，所以要在買硬體、放工作之前就算進去。",
+     "at": [
+      "#i7 ¶1"
+     ]
+    },
+    {
+     "id": "k59.3",
+     "type": "claim",
+     "t": "GPU 會壞這件事，訓練和 serving 的應對不同：訓練靠 checkpoint 和自動重啟從最近的存檔接著做，serving 要讓 request 能在 GPU 壞掉時搬到別處。",
+     "at": [
+      "#i7 ¶3"
+     ]
+    },
+    {
+     "id": "k59.4",
+     "type": "evidence",
+     "t": "Llama 3 的論文：最多 16K 張 H100 預訓練 405B 的 model，54 天裡有 419 次非預期的中斷，平均約 3.1 小時一次，約 78% 確認或疑似是硬體問題。",
+     "at": [
+      "#i7 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k60",
+   "from": "i7-2",
+   "title": "每櫃的電力與散熱：決定自建機房能裝哪一代 GPU",
+   "core": false,
+   "points": [
+    {
+     "id": "k60.1",
+     "type": "claim",
+     "t": "自建機房的團隊能裝哪一代 GPU，常常先由每櫃的電力和散熱決定，再由預算決定。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k60.2",
+     "type": "limit",
+     "t": "GPU 越密，一櫃的功率越高；高密度的整櫃機型遠超過一般機房一櫃的供電，得改電力、改液冷，這是以月或年計的工程。",
+     "at": [
+      "#i7 ¶4",
+      "#i7 註 n-limits ¶3",
+      "#i7 註 n-limits 圖2 內容"
+     ]
+    },
+    {
+     "id": "k60.3",
+     "type": "evidence",
+     "t": "一個叢集、一代 GPU 的故障原因排名，不能直接套到別的硬體，換一批硬體排名可能不同。",
+     "at": [
+      "#i7 註 n-limits ¶1"
+     ]
+    },
+    {
+     "id": "k60.4",
+     "type": "evidence",
+     "t": "一般機房一櫃只供得起十幾 kW，裝 72 張 B200 的 NVL72 一櫃要 120 kW，約 8 倍，而且必須液冷；HGX B200 的機櫃是 60 kW，一般機櫃的 15 kW 是第三方整理的上限。電力先於預算是本文的判斷。",
+     "at": [
+      "#i7 ¶4",
+      "#i7 註 n-limits 圖2 說明",
+      "#i7 註 n-limits 圖2 內容"
+     ]
+    },
+    {
+     "id": "k60.5",
+     "type": "evidence",
+     "t": "Llama 3 那 419 次中斷，和 GPU 有關的原因合計 58.7%，HBM 的故障 17.2%，比網路交換器與線材的 8.4% 還多；Meta 仍維持 90% 以上的有效訓練時間。",
+     "at": [
+      "#i7 註 n-limits ¶1",
+      "#i7 註 n-limits ¶2",
+      "#i7 註 n-limits 圖1 說明",
+      "#i7 註 n-limits 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k82",
+   "from": "i8",
+   "title": "查閱：All-reduce 的兩趟、五種 collective、名稱與出處",
+   "core": false,
+   "points": [
+    {
+     "id": "k82.1",
+     "type": "mechanism",
+     "t": "All-reduce 等於 reduce-scatter 接 all-gather：第一趟每張 GPU 只加總自己負責的那一段，第二趟再把加總好的各段分給每一張，所以每張最後都有完整的結果。",
+     "at": [
+      "#i8 註 n-allreduce ¶1",
+      "#i8 註 n-allreduce 圖1 內容",
+      "#i8 註 n-collective 表1 列5 ‹做什麼›"
+     ]
+    },
+    {
+     "id": "k82.2",
+     "type": "evidence",
+     "t": "Sequence parallelism 這個名字指兩件不同的事：一是把一個 prompt 的 token 切給多張 GPU（context parallelism），二是 TP 在訓練時為了省記憶體、把 all-reduce 拆開的變形。",
+     "at": [
+      "#i8 註 n-names 表1 列1 ‹是什麼›"
+     ]
+    },
+    {
+     "id": "k82.3",
+     "type": "evidence",
+     "t": "4 張 GPU 時每張送出的量：all-gather 與 reduce-scatter 各 0.75 M，all-reduce 1.5 M，all-to-all 在每個 token 用 2 個 expert 時是 0.375 M，PP 的 send/recv 送 M；broadcast 是每張收到 M。",
+     "at": [
+      "#i8 註 n-collective ¶1",
+      "#i8 註 n-collective 表1 列1 ‹G = 4 時 / 的通訊量›",
+      "#i8 註 n-collective 表1 列2 ‹G = 4 時 / 的通訊量›",
+      "#i8 註 n-collective 表1 列3 ‹G = 4 時 / 的通訊量›",
+      "#i8 註 n-collective 表1 列4 ‹G = 4 時 / 的通訊量›",
+      "#i8 註 n-collective 表1 列5 ‹G = 4 時 / 的通訊量›",
+      "#i8 註 n-collective 表1 列6 ‹G = 4 時 / 的通訊量›"
+     ]
+    }
+   ]
+  }
+ ],
+ "unit": [
+  {
+   "id": "k62a",
+   "ks": "k62",
+   "kind": "choice",
+   "q": "一張 GPU 的記憶體是 80 GB，一個 model 的 weights 是 76 GB。服務起得來，但同時只接得了兩個 request，第三個就要排隊。把同一份 weights 平分到 2 張一樣的 GPU 上，能同時接的 request 大約會變成幾倍？",
+   "choices": [
+    {
+     "t": "約兩倍：GPU 多一張，記憶體和算力都跟著加倍",
+     "why": "記憶體的總量是兩倍，但 weights 只要放一份。只有一張時，放完 weights 只剩 4 GB 給每個 request 的 KV cache；兩張合起來剩 160 − 76 = 84 GB，差了二十倍。"
+    },
+    {
+     "t": "約二十倍：weights 只放一份，多的都給 KV cache",
+     "ok": true
+    },
+    {
+     "t": "差不多：weights 一樣大，每個 request 也一樣大",
+     "why": "Weights 的總量確實沒有變，但現在分散到兩張：每張只放 38 GB，各空出 42 GB 可以放 KV cache。只有一張時，總共只空出 4 GB。"
+    }
+   ],
+   "key": [
+    "GPU 的記憶體要放一份 weights，加上每個 request 自己的 KV cache。Weights 幾乎佔滿一張時，服務起得來，也接不了幾個 request；平分到兩張，剩下的空間從 4 GB 變成 84 GB。Llama 3.1 70B 也是這樣：141 GB 的 weights 佔滿一張 H200，平分到 4 張，每張就空出 106 GB。"
+   ],
+   "covers": [
+    "k62.1",
+    "k62.2",
+    "k62.3"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：剩 4 GB 變成 160−76=84 GB，約 21 倍"
+  },
+  {
+   "id": "k63a",
+   "ks": "k63",
+   "kind": "choice",
+   "q": "一張 GPU 上只有一個 request 在 decode，每個 token 的時間已經貼著這張 GPU 的下限。下面三個改動，哪一個最不可能讓這個下限變短？",
+   "choices": [
+    {
+     "t": "把 weights 平分到兩張 GPU，兩張同時各讀一半",
+     "why": "這個改動有機會縮短下限：每張要讀的 weights 少一半，而且兩張同時讀。實際降多少，還要看 GPU 之間的通訊花多久。"
+    },
+    {
+     "t": "換成算力兩倍、HBM 頻寬相同的 GPU",
+     "ok": true
+    },
+    {
+     "t": "讓 weights 讀一遍，就產生同一個 request 的好幾個 token",
+     "why": "這個改動有機會縮短下限：讀一遍 weights 的時間，由好幾個 token 分攤。Speculative decoding 走的就是這個方向。"
+    }
+   ],
+   "key": [
+    "Decode 每產生一個 token，都要把全部的 weights 從 HBM 讀一遍，所以下限是 weights 的大小 ÷ HBM 的頻寬。時間花在讀，不在運算，算力再強也一樣。Llama 3.1 70B 在一張 H200 上是 141 GB ÷ 4.8 TB/s ≈ 29 ms。"
+   ],
+   "covers": [
+    "k63.1",
+    "k63.2",
+    "k63.3"
+   ],
+   "closed_ok": "常識或推理：懂領域：decode 下限是讀 weights 的時間，卡頻寬不卡算力"
+  },
+  {
+   "id": "k64a",
+   "ks": "k64",
+   "kind": "choice",
+   "q": "一個搜尋服務把索引切成 4 個 shard：每個 query 都打到 4 個 shard，各算一部分，再合併成結果。照同樣的分法讓 4 張 GPU 合跑一個 model，每張 GPU 該放什麼？",
+   "choices": [
+    {
+     "t": "一份完整的 model，各接各的 request",
+     "why": "這是開 replica 的分法：每個 request 只由一張 GPU 處理，不用合併。搜尋服務的每個 query 都用到全部的 shard，對應的是每一步計算都由四張各做一部分。"
+    },
+    {
+     "t": "每一層矩陣的四分之一，各算一部分",
+     "ok": true
+    },
+    {
+     "t": "連續的四分之一的層，做完交給下一張",
+     "why": "這是 pipeline 的分法：前一段做完，才輪到下一段。搜尋服務的 4 個 shard 是同時各算一部分，沒有先後。"
+    }
+   ],
+   "key": [
+    "切的是什麼，決定每張 GPU 放什麼。Scatter-gather 對應 tensor parallelism：每一層的矩陣切成四份，各算部分結果再合併。開 replica 對應 data parallelism，一段做完交給下一段對應 pipeline parallelism，依 key 送到負責的 shard 對應 expert parallelism，把大檔切成 chunk 對應 context parallelism。"
+   ],
+   "covers": [
+    "k64.1",
+    "k64.7"
+   ],
+   "closed_ok": "常識或推理：題幹說每個 query 打到全部 shard、各算一部分，對應的就是切矩陣"
+  },
+  {
+   "id": "k64b",
+   "ks": "k64",
+   "kind": "choice",
+   "q": "要把一個 128K token 的 prompt 切成 4 段，分給 4 張 GPU 同時算，每張都有完整的 weights。同事說：這就像把 4 個 request 分給 4 張 GPU，彼此不用傳資料。這兩件事最大的差別在哪？",
+   "choices": [
+    {
+     "t": "後面幾段的 token 要讀前面的 K、V",
+     "ok": true
+    },
+    {
+     "t": "每一層的矩陣被切開，算完要把四張的結果加總",
+     "why": "矩陣被切開時才要這樣加總。這裡每張都有完整的 weights，矩陣沒有動，切的是 token。要傳的是 token 之間互相要用的東西。"
+    },
+    {
+     "t": "四段都算完之後，還要合併成一份完整的回覆",
+     "why": "回覆是 prompt 讀完之後，一個 token 接一個 token 產生的，不是四段各寫一份再合併。要傳資料的時間點更早：四段還在算 prompt 的時候就要傳。"
+    }
+   ],
+   "key": [
+    "4 個 request 互不相干，所以分給 4 張 GPU 不用傳資料。同一個 prompt 的 token 不是這樣：後面的 token 要讀前面 token 的 K、V，那些在別張 GPU 上。只要把同一次運算拆到幾張 GPU，中間的結果就要在 GPU 之間傳。"
+   ],
+   "covers": [
+    "k64.2",
+    "k64.4"
+   ],
+   "closed_ok": "常識或推理：attention 要讀前面 token 的 K、V"
+  },
+  {
+   "id": "k64p",
+   "ks": "k64",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 model 的 weights 有 120 GB，一張 80 GB 的 GPU 放不下，你有 2 張。整份 weights 從 GPU 的記憶體讀一遍要 30 ms。每個 token，切矩陣每張要傳約 3 MB，切層只要傳 16 KB。兩張 GPU 在同一台 server，之間的線每秒送 400 GB。只有一個人在用，只算讀 weights 和傳資料，哪一個做法每個 token 最快？",
+   "choices": [
+    {
+     "t": "切每一層的矩陣，兩張一起算每一層",
+     "ok": true
+    },
+    {
+     "t": "切層，一張放前半的層、一張放後半",
+     "why": "只傳 16 KB，線再慢也不怕；兩張之間的線很慢時，它才是最好的。但前半算完才輪到後半，讀 weights 加起來還是 30 ms。這條線送 3 MB 不到 0.01 ms，在傳輸上省不到什麼。"
+    },
+    {
+     "t": "只用一張，放不下的層留在主機的記憶體",
+     "why": "兩張 GPU 之間不用傳資料；手上只有一張 GPU 時，它是最直接的做法。但每產生一個 token，都要把放不下的 40 GB 從主機再搬一次，要半秒以上。"
+    }
+   ],
+   "key": [
+    "看 GPU 之間的線送得動多少。這條線送 3 MB 不到 0.01 ms，所以選兩張同時讀的切法：每張只讀一半，15 ms 就讀完，比一前一後讀的 30 ms 快一倍。"
+   ],
+   "covers": [
+    "k64.3",
+    "k64.5",
+    "k64.6"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：切矩陣 15 ms 加極少的傳輸，切層要輪流讀 30 ms"
+  },
+  {
+   "id": "k64q",
+   "ks": "k64",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 model 的 weights 有 120 GB，一張 80 GB 的 GPU 放不下，你有 2 張。整份 weights 從 GPU 的記憶體讀一遍要 30 ms。每個 token，切矩陣每張要傳約 3 MB，切層只要傳 16 KB。兩張 GPU 分在兩台電腦，之間的線每秒送 0.1 GB。只有一個人在用，只算讀 weights 和傳資料，哪一個做法每個 token 最快？",
+   "choices": [
+    {
+     "t": "切每一層的矩陣，兩張一起算每一層",
+     "why": "兩張同時讀，讀 weights 只要 15 ms；兩張之間的線夠快時，它最快。這裡 3 MB 走每秒 0.1 GB 的線要 30 ms，比省下來的 15 ms 還多。"
+    },
+    {
+     "t": "切層，一張放前半的層、一張放後半",
+     "ok": true
+    },
+    {
+     "t": "只用一張，放不下的層留在主機的記憶體",
+     "why": "兩張 GPU 之間不用傳資料，線多慢都沒關係；手上只有一張 GPU 時，它是最直接的做法。但每產生一個 token，都要把放不下的 40 GB 從主機再搬一次，要半秒以上。"
+    }
+   ],
+   "key": [
+    "看 GPU 之間的線送得動多少。同樣的 3 MB，在每秒 0.1 GB 的線上要 30 ms，加上讀 weights 共 45 ms；只在一個交界送 16 KB，總共約 30 ms。每個 token 要送多少 bytes、分幾次送，要對上線的頻寬，才知道哪種切法跑得動。"
+   ],
+   "covers": [
+    "k64.3",
+    "k64.5",
+    "k64.6"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：切矩陣 15+30=45 ms，切層 30 ms 出頭"
+  },
+  {
+   "id": "k65a",
+   "ks": "k65",
+   "kind": "choice",
+   "q": "一個服務只有 1 個 replica。半夜只有一個人在用時，每個 token 要 30 ms；尖峰時 request 會排隊。改成 4 個一樣的 replica，前面放 load balancer。這兩種時段各會怎麼變？",
+   "choices": [
+    {
+     "t": "尖峰能接的量約四倍，半夜每個 token 縮到約 8 ms",
+     "why": "尖峰那一半說對了。但半夜那個人的 request 從頭到尾只在一個 replica 上跑，另外三個幫不上忙，每個 token 最快還是約 30 ms。"
+    },
+    {
+     "t": "尖峰能接的量約四倍，半夜每個 token 還是約 30 ms",
+     "ok": true
+    },
+    {
+     "t": "尖峰能接的量只多一些，半夜每個 token 縮到約 8 ms",
+     "why": "這是把四個 replica 想成合力算同一個 request。它們各有完整的 model、各接各的 request，彼此不用同步，所以尖峰能接的量約四倍；單一 request 只用到其中一個，不會變快。"
+    }
+   ],
+   "key": [
+    "每個 replica 有完整的 model、自己的 scheduler 和 KV cache，彼此不交換資料，所以 throughput 約隨 replica 的數目成倍增加。單一 request 最快也就是一個 replica 的速度；replica 多了，少掉的只是 request 互相拖慢的時間。"
+   ],
+   "covers": [
+    "k65.1",
+    "k65.3"
+   ],
+   "closed_ok": "常識或推理：replica 只加總吞吐量，單一 request 還是一張在跑"
+  },
+  {
+   "id": "k65b",
+   "ks": "k65",
+   "kind": "choice",
+   "q": "一個多輪對話的服務，從 1 個 replica 加到 4 個，load balancer 照順序輪流分 request。加完之後使用的人沒有變多，但從每段對話的第二輪起，等第一個字的時間都變長了，第一輪則和以前一樣。最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "四個 replica 各排各的，batch 湊不滿",
+     "why": "這會讓每個 replica 的效率變低，但第一輪也會一起受影響。這裡只有第二輪以後變慢，要找的是前一輪留下來、這一輪卻用不到的東西。"
+    },
+    {
+     "t": "四個 replica 要先同步彼此的 KV cache",
+     "why": "Replica 之間不交換資料，沒有同步這一步。問題就出在沒有同步：前一輪算過的東西，別的 replica 拿不到。"
+    },
+    {
+     "t": "前幾輪的 KV cache 留在別的 replica 上",
+     "ok": true
+    }
+   ],
+   "key": [
+    "KV cache 留在各自的 replica。下一輪的 prompt，開頭就是前一輪的全部內容，分到同一個 replica 就能直接重用；輪流分的話，多半會分到沒有那一份的 replica，整段要重算。"
+   ],
+   "covers": [
+    "k65.4"
+   ],
+   "closed_ok": "常識或推理：輪流分會把同一段對話送到別的 replica，prefix cache 接不上"
+  },
+  {
+   "id": "k65c",
+   "ks": "k65",
+   "kind": "choice",
+   "q": "一個 model 的 weights 有 100 GB。你有 8 張 80 GB 的 GPU，現在每 4 張合跑一份，共 2 個 replica。有人想把 replica 開到最多。最多能開幾個，代價是什麼？",
+   "choices": [
+    {
+     "t": "4 個，能放 KV cache 的總空間會變少",
+     "ok": true
+    },
+    {
+     "t": "4 個，replica 之間每一步要多同步一次",
+     "why": "個數對了：100 GB 至少要兩張才放得下。但 replica 之間不交換資料，沒有同步的代價。代價在記憶體：多了兩個 replica，就多放兩份 weights。"
+    },
+    {
+     "t": "8 個，能放 KV cache 的總空間會變少",
+     "why": "代價說對了，個數不對：每個 replica 都要放得下整個 model，100 GB 放不進一張 80 GB 的 GPU，所以開不到 8 個。"
+    }
+   ],
+   "key": [
+    "每個 replica 都要放得下整個 model 加 KV cache，所以一個 replica 至少兩張，最多 4 個。GPU 的張數固定，每多一個 replica 就多放一份 weights：2 個時剩 640 − 200 = 440 GB 給 KV cache，4 個時只剩 640 − 400 = 240 GB。"
+   ],
+   "covers": [
+    "k65.2",
+    "k65.5"
+   ],
+   "closed_ok": "常識或推理：100 GB 至少要兩張，8 張最多 4 份"
+  },
+  {
+   "id": "k66a",
+   "ks": "k66",
+   "kind": "choice",
+   "q": "FFN 是前後相接的兩個大矩陣：輸入乘第一個矩陣，得到一長排中間值；中間值再乘第二個，得到輸出。把中間值分成 4 組，4 張 GPU 各放兩個矩陣裡和自己那一組有關的部分。從輸入算到輸出，GPU 之間哪裡要傳資料？",
+   "choices": [
+    {
+     "t": "只在中間：乘第二個矩陣之前，要先湊齊中間值",
+     "why": "第二個矩陣的每個輸出，確實用到全部的中間值。但每個中間值對輸出的貢獻是各自加上去的，所以每張可以先拿自己那組往下算，不必先湊齊。"
+    },
+    {
+     "t": "只在最後：每張手上是一份部分和，要加總起來",
+     "ok": true
+    },
+    {
+     "t": "中間和最後：兩個矩陣各自乘完，都要合併一次",
+     "why": "最後那一次說對了。中間不用：每個中間值只由輸入算出來，每張手上又都有完整的輸入，所以自己那一組乘完就是完整的。"
+    }
+   ],
+   "key": [
+    "中間值彼此互不相干：每一個都只由輸入算出來，也各自對輸出加上一份貢獻。所以兩次矩陣運算都能在自己的 GPU 上算完，每張手上是一份部分和，最後把四份逐項相加才是輸出，只有這一步要通訊。"
+   ],
+   "covers": [
+    "k66.1",
+    "k66.2"
+   ],
+   "closed_ok": "常識或推理：矩陣乘法拆解：每組中間值自己就完整，只有輸出是部分和"
+  },
+  {
+   "id": "k66b",
+   "ks": "k66",
+   "kind": "choice",
+   "q": "有人自己寫程式，把 FFN 的第一個矩陣切給 4 張 GPU，切法是每張只乘四分之一的輸入，所以每張算出的每個中間值都不完整。他讓各張直接拿這些不完整的中間值過 activation，等到最後才把四張的結果加總，想省一次通訊。會怎樣？",
+   "choices": [
+    {
+     "t": "輸出會算錯：先過 activation 再相加，結果不同",
+     "ok": true
+    },
+    {
+     "t": "輸出是對的，但最後要加總的資料會變成原本的四倍",
+     "why": "最後要加總的資料還是和輸出一樣大。問題在更前面：activation 不是線性的，四個不完整的值各自過完再相加，不等於先加總再過。"
+    },
+    {
+     "t": "輸出是對的，但每張 GPU 的運算量會變成原本的四倍",
+     "why": "這樣切，每張在第一個矩陣要算的量還是四分之一。問題在 activation 不是線性的，四個不完整的值各自過完再相加，不等於先加總再過。"
+    }
+   ],
+   "key": [
+    "中間值要完整，才能過 activation。照這個方向切，過 activation 之前就得先跨 GPU 加總一次，每個 FFN 多一次通訊。改成每張 GPU 用完整的輸入、只算其中一組中間值，就只剩最後那一次加總。"
+   ],
+   "covers": [
+    "k66.3"
+   ],
+   "closed_ok": "常識或推理：activation 是非線性，先過再加不等於先加再過"
+  },
+  {
+   "id": "k67a",
+   "ks": "k67",
+   "kind": "choice",
+   "q": "用 tensor parallelism（每一層的矩陣切給每張 GPU）時，每一層算完，4 張 GPU 各有一份部分和。有人照搜尋服務的做法，把四份都送到 GPU 0 加總，就當作這一層做完了。還少了哪一步？",
+   "choices": [
+    {
+     "t": "把總和切成四段，下一層每張只用其中一段",
+     "why": "切開的是矩陣和中間值，不是每一層的輸入。下一層的每張 GPU，都要拿完整的輸入去乘自己那一份矩陣。"
+    },
+    {
+     "t": "把總和除以四，四張的部分和才不會重複算",
+     "why": "四份部分和各是不同中間值的貢獻，沒有重複，直接相加就是輸出。算平均值時才要除以張數，這裡要的是總和。"
+    },
+    {
+     "t": "把總和送回每一張，下一層的每張都要用到它",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這個動作叫 all-reduce：每張 GPU 各有一塊同樣大小的資料，逐項加總，結果每張都留一份。Scatter-gather 合併完，答案就回給使用者；這裡合併的結果是下一層的輸入，每張都要有完整的一份。"
+   ],
+   "covers": [
+    "k67.1",
+    "k67.2"
+   ],
+   "closed_ok": "常識或推理：下一層每張都要完整的輸入，所以要 all-reduce 不是 reduce"
+  },
+  {
+   "id": "k67b",
+   "ks": "k67",
+   "kind": "choice",
+   "q": "4 張 GPU 各有一份 16 KB 的部分和，要做 all-reduce：逐項加總，結果每張都留一份。有人估算：每張把自己那份送出去一次就好，所以每張送出 16 KB。實際上每張送出約 24 KB，為什麼比較多？",
+   "choices": [
+    {
+     "t": "加總好的各段，還要再送一趟給其他張",
+     "ok": true
+    },
+    {
+     "t": "同一份部分和，要重複送給另外三張 GPU",
+     "why": "那樣每張要送出 3 × 16 = 48 KB。實際的做法是切成四段，一段由一張負責加總，所以每一段只要送給一張，不必送三次。"
+    },
+    {
+     "t": "別張送過來的資料，也算進送出的量裡",
+     "why": "收進來的要另外算：每張收到的也約 24 KB。這裡的 24 KB，每一個 byte 都是送出去的。"
+    }
+   ],
+   "key": [
+    "All-reduce 把資料切成 4 段，分兩趟送。第一趟，每張把不歸自己負責的 3 段送給負責加總的 GPU；第二趟，每張把加總好的那一段送給其他 3 張。每趟 12 KB，合計 24 KB，是一份資料的 1.5 倍。"
+   ],
+   "covers": [
+    "k67.3"
+   ],
+   "closed_ok": "常識或推理：2×3/4×16=24，分兩趟：先加總各段再分送"
+  },
+  {
+   "id": "k68a",
+   "ks": "k68",
+   "kind": "choice",
+   "q": "4 張 GPU 用 tensor parallelism（切每一層的矩陣）合跑一個 model，全部 request 的 KV cache 合計 160 GB。這個 model 用 grouped-query attention：好幾個 head 共用一組 K、V，每一層只有 2 組。每張 GPU 大約要放多少 KV cache？",
+   "choices": [
+    {
+     "t": "40 GB：head 分成四份，KV cache 也跟著分成四份",
+     "why": "KV cache 確實跟著 head 分；K、V 的組數不少於 GPU 的張數時，每張就是四分之一。這裡只有 2 組，分不成四份。"
+    },
+    {
+     "t": "80 GB：head 分成四份，但 2 組 K、V 只分得成兩份",
+     "ok": true
+    },
+    {
+     "t": "160 GB：切開的是 weights，KV cache 每張都要全部",
+     "why": "切開的不只是 weights。KV cache 照 head 存，head 分到哪一張，那一張就只存自己用得到的 K、V。"
+    }
+   ],
+   "key": [
+    "Attention 的 head 互不相干，所以每張 GPU 拿 1/G 的 head 各自算完，最後做一次 all-reduce；KV cache 也跟著 head 分，這是 tensor parallelism 能解決「放不下」的原因。例外是 K、V 的組數比 GPU 少，有幾張會存到重複的一份。Llama 3.1 70B 有 8 組，切給 4 張還分得開。"
+   ],
+   "covers": [
+    "k68.1",
+    "k68.2",
+    "k68.3"
+   ],
+   "num_choices_ok": "每個錯的數字各對應一種算錯：40 GB 是忘了組數不夠分，160 GB 是以為 KV cache 不跟著切",
+   "closed_ok": "常識或推理：2 組 K、V 分給 4 張，每組要放兩份，160/2=80"
+  },
+  {
+   "id": "k69a",
+   "ks": "k69",
+   "kind": "choice",
+   "q": "4 張 GPU 用 tensor parallelism（每一層的矩陣切給每張 GPU）合跑一個 model。跑一步，就是把每一層從頭到尾算一遍，中間要做很多次 all-reduce。下面哪一個改變，會讓一步的 all-reduce 次數變多？",
+   "choices": [
+    {
+     "t": "換成層數多一倍的 model",
+     "ok": true
+    },
+    {
+     "t": "Batch 從 1 個 request 加到 64 個",
+     "why": "一步裡的 token 變成 64 倍，每次要加總的資料也跟著變成 64 倍，但還是一次加總完，次數不變。"
+    },
+    {
+     "t": "合跑的 GPU 從 4 張加到 8 張",
+     "why": "參與的 GPU 變多，每一次要送的對象變多，但還是同一次 all-reduce，次數不變。"
+    }
+   ],
+   "key": [
+    "一層有 attention 和 FFN 兩個子層，各在結尾做一次 all-reduce，所以次數是 2 × 層數，80 層就是 160 次。一步裡有幾個 token，影響的是每次的資料多大，不是次數。"
+   ],
+   "covers": [
+    "k69.1",
+    "k69.3"
+   ],
+   "closed_ok": "常識或推理：all-reduce 每層固定幾次，只跟層數走"
+  },
+  {
+   "id": "k69b",
+   "ks": "k69",
+   "kind": "choice",
+   "q": "Tensor parallelism 的一次 all-reduce，每張 GPU 要送出 2 × (G − 1) ÷ G × M。G 是 GPU 的張數，M 是要加總的資料大小。同一個 model 從切成 4 張改成切成 8 張，每張放的 weights 少一半。每張送出的量會怎麼變？",
+   "choices": [
+    {
+     "t": "也少一半，工作平分給兩倍的 GPU",
+     "why": "Weights 會平分，M 不會：每張手上的部分和都和完整的輸出一樣大。代進式子，是從 1.5 份 M 變成 1.75 份。"
+    },
+    {
+     "t": "多一倍，要送的對象是原本的兩倍",
+     "why": "對象變多了，但 M 也切得更細，每個對象分到的那一段更小。代進式子，是從 1.5 份 M 變成 1.75 份。"
+    },
+    {
+     "t": "多一點，再多張也不超過 2 份 M",
+     "ok": true
+    }
+   ],
+   "key": [
+    "從 1.5 份 M 變成 1.75 份。M 是 token 數 × hidden size × 每個數字的 bytes，和張數無關。所以張數越多，每張要讀的 weights 越少，每張要傳的量卻沒有跟著變少。"
+   ],
+   "covers": [
+    "k69.2"
+   ],
+   "closed_ok": "常識或推理：題幹的公式直接算：1.5M 變 1.75M，上限 2M"
+  },
+  {
+   "id": "k69p",
+   "ks": "k69",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "4 張 GPU 用 tensor parallelism（切每一層的矩陣）合跑一個 model：每算一個 token，每張 GPU 要送出約 4 MB。Decode 的一步，傳資料最多只能花 3 ms（只算資料量 ÷ 頻寬）。這個服務固定只有 1 個人在用。GPU 之間有三種線可以選，越快的越貴。來得及的裡面，哪一種最便宜？",
+   "choices": [
+    {
+     "t": "每個方向每秒 10 GB 的乙太網路",
+     "ok": true
+    },
+    {
+     "t": "每個方向每秒 60 GB 的 PCIe",
+     "why": "也來得及，而且比最快的線便宜；同時有十幾到四十幾個人在用時，它才是來得及的裡面最便宜的。這裡一步只送 4 MB，更便宜的線 0.4 ms 就送完了。"
+    },
+    {
+     "t": "每個方向每秒 450 GB 的 NVLink",
+     "why": "它最快，傳輸的時間幾乎看不見；同時在用的人很多時，只有它來得及。這裡一步只送 4 MB，三種線都在 3 ms 內送得完，多付的錢換不到什麼。"
+    }
+   ],
+   "key": [
+    "看一步裡有幾個 token。一個人用，decode 的一步只有 1 個 token，每張送 4 MB，每秒 10 GB 的線也只要 0.4 ms。4 MB 聽起來很多，要對上線的頻寬才知道算多還是少。"
+   ],
+   "covers": [
+    "k69.4",
+    "k69.5",
+    "k69.6"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：4 MB/10 GB/s=0.4 ms，最便宜的就夠"
+  },
+  {
+   "id": "k69q",
+   "ks": "k69",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "4 張 GPU 用 tensor parallelism（切每一層的矩陣）合跑一個 model：每算一個 token，每張 GPU 要送出約 4 MB。Decode 的一步，傳資料最多只能花 3 ms（只算資料量 ÷ 頻寬）。這個服務固定有 64 個人同時在用。GPU 之間有三種線可以選，越快的越貴。來得及的裡面，哪一種最便宜？",
+   "choices": [
+    {
+     "t": "每個方向每秒 10 GB 的乙太網路",
+     "why": "只有一個人用時，它 0.4 ms 就送完，最划算。這裡一步有 64 個 token，每張要送約 256 MB，它要 26 ms，遠遠超過 3 ms。"
+    },
+    {
+     "t": "每個方向每秒 60 GB 的 PCIe",
+     "why": "同時在用的人在四十幾個以下時，它來得及，也比最快的線便宜。這裡一步有 64 個 token，每張要送約 256 MB，它要 4.3 ms，還是超過 3 ms。"
+    },
+    {
+     "t": "每個方向每秒 450 GB 的 NVLink",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看一步裡有幾個 token。Decode 的一步替 batch 裡每個 request 各產生一個 token，64 個人就是 64 倍，每張要送約 256 MB，只有 NVLink 在 3 ms 內送得完（約 0.6 ms）。Prefill 一步算完整段 prompt，倍數更大：32K token 就是三萬多倍。"
+   ],
+   "covers": [
+    "k69.4",
+    "k69.5",
+    "k69.6"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：256 MB/60 GB/s 約 4.3 ms 超過，只剩 NVLink"
+  },
+  {
+   "id": "k70a",
+   "ks": "k70",
+   "kind": "choice",
+   "q": "一個 80 層的 model 分給 4 張 GPU 合跑。現在每一層的矩陣都切成四份，每一層都要把四張的結果加總。改成每張 GPU 放連續的 20 層，每個 token 在 GPU 之間傳的資料會怎麼變？",
+   "choices": [
+    {
+     "t": "少一些：每一層算完還是要傳，只是不必再加總",
+     "why": "同一段的 20 層都在同一張 GPU 上，層與層之間不用傳。只有走到段與段的交界，才要送給下一張。"
+    },
+    {
+     "t": "少很多：只剩三個交界，各傳一個算到一半的 vector",
+     "ok": true
+    },
+    {
+     "t": "變多：走到下一段時，前面各層的 K、V 也要送過去",
+     "why": "每張 GPU 只算自己那幾層，也只用得到自己那幾層的 K、V，所以 K、V 留在原地，不必送。過交界時送的東西小得多。"
+    }
+   ],
+   "key": [
+    "同一段的層都在同一張 GPU 上，只有交界要把 token 算到一半的 vector 交給下一張：一次 16 KB，一步 3 次。切矩陣時每張 GPU 要送 3.9 MB、分 160 次，差 240 倍。KV cache 也自然分開，每張只存自己那幾層的 K、V。"
+   ],
+   "covers": [
+    "k70.1",
+    "k70.2",
+    "k70.3"
+   ],
+   "closed_ok": "常識或推理：切層只有三個交界要傳 hidden vector"
+  },
+  {
+   "id": "k71a",
+   "ks": "k71",
+   "kind": "choice",
+   "q": "一個 model 切成連續的 4 段，分給 4 張 GPU，夜裡處理一批文件，做完就停。現在把文件分成 4 小批依序送進去，四張 GPU 的時間合計有約 43% 閒著。文件不變，改成分成 28 小批，閒置的比例會怎麼變？",
+   "choices": [
+    {
+     "t": "不變：第一批走到最後一段之前，後面照樣要空等",
+     "why": "開頭和結尾的空等確實還在。但小批變多之後，中間有很長一段時間四張都在忙，空等佔的比例就不一樣了。"
+    },
+    {
+     "t": "變大：交接的次數變多，每次交接都多一段空等",
+     "why": "交接只是把一個 vector 交給下一段，接著馬上有下一批可以算。小批越多，每一段手上越常有事做。"
+    },
+    {
+     "t": "變小：空等只在頭尾，中間四張都在忙的時間變長了",
+     "ok": true
+    }
+   ],
+   "key": [
+    "閒置集中在開頭（後面的段在等第一批走到）和結尾（前面的段沒有新的批可以算）。從頭開始、做完就停時，比例是 (段數 − 1) ÷ (小批數 + 段數 − 1)：4 批是 3 ÷ 7 ≈ 43%，28 批是 3 ÷ 31 ≈ 10%。"
+   ],
+   "covers": [
+    "k71.2",
+    "k71.3"
+   ],
+   "closed_ok": "常識或推理：pipeline 的空等在頭尾：3/7=43% 變成 3/31"
+  },
+  {
+   "id": "k71b",
+   "ks": "k71",
+   "kind": "choice",
+   "q": "一個 model 切成連續的 4 段，分給 4 張 GPU。夜裡處理大量文件時，四張幾乎沒有閒著。拿同一套去做聊天服務，半夜同時只有兩個人在線上，四張 GPU 卻常常閒著。最主要的差別在哪？",
+   "choices": [
+    {
+     "t": "每個人的下一個 token，都要等上一個走完四段",
+     "ok": true
+    },
+    {
+     "t": "聊天的 prompt 比較短，時間都花在段與段的交接",
+     "why": "交接只送一個 vector，時間很短，prompt 短的時候也一樣。就算交接完全不花時間，這四張還是會閒著。"
+    },
+    {
+     "t": "聊天的回覆比較長，KV cache 佔滿了四張 GPU",
+     "why": "只有兩個人在用，KV cache 佔不了多少。真的佔滿時，看到的會是新的 request 在排隊，不是 GPU 閒著。"
+    }
+   ],
+   "key": [
+    "處理文件時，可以一批接一批送進去。Decode 多一個限制：下一個 token 要用到上一個 token 的輸出，所以一個人的 request 不能同時填滿四段，兩個人最多讓兩張有事做。「從頭開始、做完就停」算出來的閒置比例，也就不能直接套到一直開著的服務。"
+   ],
+   "covers": [
+    "k71.4",
+    "k71.5"
+   ],
+   "closed_ok": "常識或推理：同一個人的下一個 token 要等上一個出來，人少填不滿四段"
+  },
+  {
+   "id": "k71p",
+   "ks": "k71",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一個 model 切成連續的 4 段，分給 GPU 0 到 GPU 3，request 一批一批依序走過四段。上線之後，GPU 常常閒著。監控畫面上，從早到晚都差不多只有一張在忙，從 GPU 0 輪到 GPU 3，再回到 GPU 0。先查哪裡，最可能找到原因？",
+   "choices": [
+    {
+     "t": "同時在線上的 request 分成了幾批",
+     "ok": true
+    },
+    {
+     "t": "各批裡有沒有夾著特別長的 prompt",
+     "why": "夾了長 prompt 的那一批走得特別慢，前後的 GPU 都要空等；空檔只是偶爾出現時，先查它。這裡從早到晚都是這樣，不是某一批特別久造成的。"
+    },
+    {
+     "t": "四段各自分到的層數是不是一樣多",
+     "why": "層數分得不平均時，工作最多的那張會一直忙，其他張等它；老是同一張最忙時，先查這裡。這裡是四張輪流忙，每一張都有很長的空檔。"
+    }
+   ],
+   "key": [
+    "看閒置是一直都有，還是偶爾出現。一批 request 同一時間只在一段上，所以一直只有一張在忙，就是線上的 request 只湊成了一批。至少要分成 4 批輪流進，四張才都有事做；request 本來就少的話，GPU 大半會閒著。"
+   ],
+   "covers": [
+    "k71.1",
+    "k71.6"
+   ],
+   "closed_ok": "常識或推理：一直只有一張在忙、輪著走，表示只有一批在跑"
+  },
+  {
+   "id": "k71q",
+   "ks": "k71",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一個 model 切成連續的 4 段，分給 GPU 0 到 GPU 3，request 一批一批依序走過四段。上線之後，GPU 常常閒著。監控畫面上，平常四張都在忙；每隔十幾秒，會有一陣子只剩一張在忙，從 GPU 0 輪到 GPU 3，然後又恢復。先查哪裡，最可能找到原因？",
+   "choices": [
+    {
+     "t": "同時在線上的 request 分成了幾批",
+     "why": "批數比段數少，就一定有 GPU 沒事做；從早到晚都只有一張在忙時，先查它。這裡平常四張都在忙，表示批數是夠的。"
+    },
+    {
+     "t": "各批裡有沒有夾著特別長的 prompt",
+     "ok": true
+    },
+    {
+     "t": "四段各自分到的層數是不是一樣多",
+     "why": "層數分得不平均時，工作最多的那張會一直忙，其他張等它；老是同一張最忙時，先查這裡。這裡平常四張都忙，空檔又是輪流出現，不像是某一段特別重。"
+    }
+   ],
+   "key": [
+    "看閒置是一直都有，還是偶爾出現。平常四張都忙，表示批數夠了；偶爾才空一陣子，是因為各批的時間不一樣長：夾著很長 prefill 的那一批走到哪一段，其他段就先做完手上的，然後空等。"
+   ],
+   "covers": [
+    "k71.1",
+    "k71.7"
+   ],
+   "closed_ok": "常識或推理：用刪去法：偶發才出現，層數和批數都是固定的，只有長 prompt 會時有時無"
+  },
+  {
+   "id": "k72a",
+   "ks": "k72",
+   "kind": "choice",
+   "q": "一個 model 分給 4 張 GPU，有兩種切法，每張都只放四分之一的 weights。只有一個人在用，先不管通訊的時間。把每一層的矩陣切成四份，每個 token 有機會變快；切成連續的 4 段，卻和只用一張 GPU 時一樣久。差在哪？",
+   "choices": [
+    {
+     "t": "切成四段時，每張 GPU 要讀的 weights 比較多",
+     "why": "兩種切法，每張都只讀四分之一的 weights。讀的量一樣，差別在讀的時間點。"
+    },
+    {
+     "t": "切成四段時，四張是輪流讀，不是同時讀",
+     "ok": true
+    },
+    {
+     "t": "切成四段時，每個 token 都要和別人的一起算",
+     "why": "只有一個人在用，沒有別人的 token 要一起算。而且一起算的 token 變多，也不會改變讀 weights 要多久。"
+    }
+   ],
+   "key": [
+    "切矩陣是並聯：每一層由四張同時算，各讀四分之一的 weights，代價是每一層都要通訊。切成連續的段是串聯：第一段讀完才輪到第二段，每一層的 weights 還是都要依序讀一遍，加起來仍然是 29 ms，還要加上 3 次傳輸。"
+   ],
+   "covers": [
+    "k72.1",
+    "k72.3"
+   ],
+   "closed_ok": "常識或推理：切層是輪流讀，總時間等於讀完整份"
+  },
+  {
+   "id": "k72b",
+   "ks": "k72",
+   "kind": "choice",
+   "q": "一個 model 用一張 GPU 跑得動，但 KV cache 的空間很緊，尖峰時常常排隊。團隊把 model 切成連續的 4 段，分給 4 張 GPU。這樣換到的是什麼？",
+   "choices": [
+    {
+     "t": "KV cache 的空間變大，壞一張時其他三張照常服務",
+     "why": "前半對了。但每張只有自己那幾層，少一張就少一段，整個 model 都跑不動。要做到一個壞了、其他還在，得每張各放一份完整的 model。"
+    },
+    {
+     "t": "四張之間不必傳資料，壞一張時其他三張照常服務",
+     "why": "這說的是開四個 replica：每張各放一份完整的 model。切成四段之後，每個 token 都要依序經過四張，交界要傳資料，少一張就少一段。"
+    },
+    {
+     "t": "KV cache 的空間變大，尖峰時四段同時算不同的批",
+     "ok": true
+    }
+   ],
+   "key": [
+    "切成連續的段，換到的是容量（放得下更大的 model、更多的 KV cache），以及各段同時算不同批時的 throughput。換不到的是單一 request 的速度。"
+   ],
+   "covers": [
+    "k72.2"
+   ],
+   "closed_ok": "常識或推理：切層多了 KV 空間和 pipeline 並行"
+  },
+  {
+   "id": "k73a",
+   "ks": "k73",
+   "kind": "choice",
+   "q": "一個 MoE model 的 expert 分開放在 4 張 GPU 上。某個 request 由 GPU 0 服務，算到某一層時，router 替它的一個 token 挑中了放在 GPU 3 的 expert。接下來怎麼做？",
+   "choices": [
+    {
+     "t": "把那個 expert 的 weights 搬到 GPU 0，算完就丟掉",
+     "why": "搬 weights 也算得出來，但一個 expert 比一個 token 的 vector 大得多，每個 token 都搬一次，線撐不住。"
+    },
+    {
+     "t": "把這個 token 的 vector 送到 GPU 3，在那裡算完再送回來",
+     "ok": true
+    },
+    {
+     "t": "把整個 request 移到 GPU 3，之後的層都在那裡算",
+     "why": "Request 的 KV cache 在 GPU 0 上，移過去很貴；而且下一層挑中的 expert，多半又在別張 GPU 上。"
+    }
+   ],
+   "key": [
+    "Token 留在服務它那個 request 的 GPU 上，只有算到 MoE 層時，才把 vector 送到放著 expert 的 GPU，這一步叫 dispatch；算完送回原本的 GPU 加權相加，叫 combine。"
+   ],
+   "covers": [
+    "k73.3"
+   ],
+   "closed_ok": "常識或推理：懂領域：送 vector 比搬 weights 便宜"
+  },
+  {
+   "id": "k73b",
+   "ks": "k73",
+   "kind": "choice",
+   "q": "一個 MoE model 的 expert 合計 400 GB，其餘的部分（attention、router 等）合計 40 GB。用 4 張 GPU 做 expert parallelism，每張大約要放多少 weights？",
+   "choices": [
+    {
+     "t": "110 GB：整個 model 平均分成四份",
+     "why": "這是把每一層的矩陣都切成四份時的算法。Expert parallelism 只把 expert 分開放，attention 和 router 每張都要用，所以每張都有一份。"
+    },
+    {
+     "t": "410 GB：其餘的平分，expert 每張一份",
+     "why": "剛好反過來。佔最多的是 expert，分開放才省得到空間；每張都要有一份的是 attention 和 router。"
+    },
+    {
+     "t": "140 GB：expert 平均分，其餘的每張一份",
+     "ok": true
+    }
+   ],
+   "key": [
+    "MoE 的 weights 大部分是 expert，所以把 expert 分開放：400 ÷ 4 = 100 GB。Attention、router 這些 expert 以外的部分，每張 GPU 都有一份，再加 40 GB。"
+   ],
+   "covers": [
+    "k73.2"
+   ],
+   "num_choices_ok": "每個錯的數字各對應一種算錯：110 GB 是把整個 model 平分，410 GB 是把該分的和該複製的弄反",
+   "closed_ok": "常識或推理：題幹直接算：400/4+40=140"
+  },
+  {
+   "id": "k73c",
+   "ks": "k73",
+   "kind": "choice",
+   "q": "用 expert parallelism 時，token 送去 expert、算完再送回來，兩步都是 all-to-all：每張 GPU 同時有資料要送給其他每一張。要替這些傳輸預留頻寬，哪一件事最難在上線前算準？",
+   "choices": [
+    {
+     "t": "每兩張 GPU 之間要送多少",
+     "ok": true
+    },
+    {
+     "t": "每個 token 的 vector 有多大",
+     "why": "這由 model 的 hidden size 和數字格式決定，上線前就知道。"
+    },
+    {
+     "t": "每個 MoE 層要傳幾次資料",
+     "why": "一去一回，次數由做法決定，上線前就知道。"
+    }
+   ],
+   "key": [
+    "送給誰、送多少，由 router 替每個 token 挑了哪些 expert 決定，也就是看資料的內容。這和 MapReduce 的 shuffle，或依 key 把訊息送到負責的 partition 一樣，不看實際的 request 估不準。"
+   ],
+   "covers": [
+    "k73.4"
+   ],
+   "closed_ok": "常識或推理：router 的選擇看流量，上線前不知道"
+  },
+  {
+   "id": "k74a",
+   "ks": "k74",
+   "kind": "choice",
+   "q": "4 張 GPU 跑一個 MoE model，每個 token 用 2 個 expert。量到 expert parallelism 每張 GPU 送出的資料，是改切每一層的矩陣時的四分之一。現在要換成每個 token 用 8 個 expert 的 MoE，層數和 hidden size 都不變。這個「四分之一」還能沿用嗎？",
+   "choices": [
+    {
+     "t": "可以：expert 平均放在四張上，每張分攤的比例不變",
+     "why": "分攤的比例沒變，但要送的份數變了：每個 token 用幾個 expert，vector 就要送幾份。份數變成四倍，每張送的量也變成四倍。"
+    },
+    {
+     "t": "不行：每個 token 要多送好幾份，兩種切法會差不多",
+     "ok": true
+    },
+    {
+     "t": "可以：用得越多，越常剛好在自己這張，不必多送",
+     "why": "每個 expert 剛好在自己這張的機會一直是四分之一，不會因為用得多就變高。要送出去的份數，卻是原本的四倍。"
+    }
+   ],
+   "key": [
+    "每個 MoE 層有 2 次 all-to-all，每次每個 token 送出「用到的 expert 數 × 不在自己這張的比例」份 vector，由 4 張分攤。用 2 個 expert 是 2 × 3/4 ÷ 4 = 0.375 份，tensor parallelism 是 1.5 份；用 8 個就變成 1.5 份，一樣多。四分之一只在那一組條件下成立。"
+   ],
+   "covers": [
+    "k74.1",
+    "k74.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推：expert parallelism 送的量跟每個 token 用幾個 expert 成正比，2 變 8 是四倍，四分之一剛好變成差不多"
+  },
+  {
+   "id": "k74b",
+   "ks": "k74",
+   "kind": "choice",
+   "q": "從 4 張 GPU 加到 8 張，model 的大小不變。用 tensor parallelism（切每一層的矩陣）時，每算一個 token，每張 GPU 送出的量沒有變少；用 expert parallelism 時，每張送出的量卻少了四成。差在哪？",
+   "choices": [
+    {
+     "t": "Expert 分得更散，挑中的多半剛好在自己這張上",
+     "why": "正好相反：GPU 越多，挑中的 expert 越不容易剛好在自己這張。4 張時約四分之一，8 張時約八分之一。"
+    },
+    {
+     "t": "每張放的 expert 變少，一個 token 用到的也變少",
+     "why": "一個 token 用幾個 expert 由 model 決定，不會因為 GPU 變多就變少。"
+    },
+    {
+     "t": "一個 token 只由它所在的那張送，不是每張都要送",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Tensor parallelism 的每張 GPU 都參與每個 token 的計算，所以每張都要替每個 token 送資料。Expert parallelism 的 token 分散在各張 GPU 上，每張只送自己那些 token 的，GPU 越多分攤得越少：每個 token 用 2 個 expert 時，從 0.375 份 vector 變成約 0.22 份。"
+   ],
+   "covers": [
+    "k74.2"
+   ],
+   "closed_ok": "常識或推理：切矩陣每張都要參加，expert 只有 token 所在的那張送"
+  },
+  {
+   "id": "k74c",
+   "ks": "k74",
+   "kind": "choice",
+   "q": "一個 MoE model 的 weights 有 600 GB，一張 GPU 的記憶體是 141 GB。團隊用 expert parallelism 把 expert 分到 8 張 GPU 上，結果 MoE 的每一層都要在 GPU 之間傳資料。付出這個代價，換到的是什麼？",
+   "choices": [
+    {
+     "t": "放得下，而且每個 expert 一次湊到更多 token",
+     "ok": true
+    },
+    {
+     "t": "放得下，而且每張 GPU 分到的工作都一樣多",
+     "why": "前半對了。每張放的 expert 可以一樣多，但送到每個 expert 的 token 不會一樣多，工作就不會平均。"
+    },
+    {
+     "t": "計算變少，而且每個 expert 一次湊到更多 token",
+     "why": "後半對了。但每個 token 用幾個 expert 由 model 決定，總計算量不會因為分開放就變少。"
+    }
+   ],
+   "key": [
+    "第一是放得下：600 GB 一張裝不下，分開放才裝得下。第二是每個 expert 只放一份，各張 GPU 的 token 都送來一起算，讀一次 expert 的 weights 由更多 token 分攤，每個 token 分到的時間就變少。"
+   ],
+   "covers": [
+    "k74.6",
+    "k74.7"
+   ],
+   "closed_ok": "常識或推理：600 GB 一張放不下"
+  },
+  {
+   "id": "k74p",
+   "ks": "k74",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 MoE model 的 expert 分到 4 張 GPU，每張放一樣多個，記憶體還有空位。量一個 MoE 層的時間，共 10 ms：傳資料 2 ms；接著計算，有一張要 8 ms，其他三張各 2 ms。四張都算完，才能進下一層。哪一個改法能讓這一層縮短最多？",
+   "choices": [
+    {
+     "t": "把熱門的 expert 多放幾份到別張",
+     "ok": true
+    },
+    {
+     "t": "把 GPU 之間的線換成頻寬兩倍的",
+     "why": "傳資料的時間會少一半；一層的時間大半花在傳資料時，它最有效。這裡傳資料只有 2 ms，最多省 1 ms。"
+    },
+    {
+     "t": "把四張 GPU 換成算得快兩成的",
+     "why": "每張都會快一點，最慢的那張也是；四張的工作差不多、時間又都花在計算時，它最有效。這裡最慢的那張從 8 ms 降到 6.7 ms，其他三張還是在等它。"
+    }
+   ],
+   "key": [
+    "看這一層在等什麼。Expert 每張放一樣多個，但 router 看內容挑，熱門的 expert 所在的那張收到最多 token，其他三張算完就在空等。把它的工作分出去，計算的部分可以從 8 ms 降到約 5 ms，分得越平均越低。"
+   ],
+   "covers": [
+    "k74.4",
+    "k74.5"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：最慢那張 8 ms 是不均造成，攤開約剩 3.5 ms"
+  },
+  {
+   "id": "k74q",
+   "ks": "k74",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 MoE model 的 expert 分到 4 張 GPU，每張放一樣多個，記憶體還有空位。量一個 MoE 層的時間，共 10 ms：傳資料 8 ms；接著計算，有一張要 2 ms，其他三張各 1.5 ms。四張都算完，才能進下一層。哪一個改法能讓這一層縮短最多？",
+   "choices": [
+    {
+     "t": "把熱門的 expert 多放幾份到別張",
+     "why": "最慢的那張會少收一些 token，三張等一張的時間變短；一張特別慢、其他都在等它時，它最有效。這裡四張只差 0.5 ms，分得再平均也省不到這麼多。"
+    },
+    {
+     "t": "把 GPU 之間的線換成頻寬兩倍的",
+     "ok": true
+    },
+    {
+     "t": "把四張 GPU 換成算得快兩成的",
+     "why": "計算會快一點；四張的工作差不多、時間又都花在計算時，它最有效。這裡計算只有 2 ms，快兩成只省下約 0.3 ms。"
+    }
+   ],
+   "key": [
+    "看這一層在等什麼。四張算的時間差不多，10 ms 裡有 8 ms 在等 token 的 vector 送過去、再送回來。線的頻寬加倍，這一段從 8 ms 降到約 4 ms。"
+   ],
+   "covers": [
+    "k74.4",
+    "k74.5"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：傳輸佔 8 ms，頻寬兩倍省 4 ms"
+  },
+  {
+   "id": "k75a",
+   "ks": "k75",
+   "kind": "choice",
+   "q": "一個長 prompt 的 token 平分給 4 張 GPU，每張算出自己那一段的 K、V。每個 token 還要讀前面所有 token 的 K、V，其中一部分在別張 GPU 上。要算得對，又不想讓 GPU 停下來等傳輸，該怎麼安排？",
+   "choices": [
+    {
+     "t": "每張先收齊另外三段的 K、V，再開始算 attention",
+     "why": "結果會是對的，但收齊之前 GPU 都在等，而且每張都要有空間放下全部的 K、V。"
+    },
+    {
+     "t": "每張只用自己那段的 K、V 算，最後再把輸出加總",
+     "why": "這樣不用等，但結果是錯的：後面的 token 沒有讀到前面的 K、V，最後加總也補不回來。"
+    },
+    {
+     "t": "每張一邊算手上那塊 K、V，一邊把它傳給下一張",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這個做法叫 ring attention：GPU 排成一圈，每一輪一邊用手上的那一塊 K、V 算 attention，一邊把它傳給下一張。4 張 GPU 傳 3 輪之後，每一塊都經過了每一張，傳輸又和計算重疊。"
+   ],
+   "covers": [
+    "k75.2"
+   ],
+   "closed_ok": "常識或推理：懂 ring attention：邊算邊傳，傳輸藏在計算後面"
+  },
+  {
+   "id": "k75b",
+   "ks": "k75",
+   "kind": "choice",
+   "q": "一個服務的 prompt 常常超過 100K token，等第一個字太久，所以改成把 prompt 的 token 平分給 4 張 GPU，各算一段。第一個字出來之後，接下來要逐個 token 產生回覆，這 4 張 GPU 怎麼安排比較好？",
+   "choices": [
+    {
+     "t": "照樣分給四張，每張各寫回覆的其中一段",
+     "why": "回覆是一個 token 接一個 token 產生的，後面的要等前面的出來才算得下去，沒有「其中一段」可以先分出去寫。"
+    },
+    {
+     "t": "縮回少數幾張，其他的去算別的長 prompt",
+     "ok": true
+    },
+    {
+     "t": "照樣分給四張，一個 token 由四張一起算",
+     "why": "要讓四張合算一個 token，得改成切每一層的矩陣，那是另一種切法。把一串 token 分給幾張，要一步有很多個 token 才分得開。"
+    }
+   ],
+   "key": [
+    "這種切法切的是一串 token，只用在 prefill；decode 的一步只有一個新 token，沒有東西可以切。所以系統會讓平行度跟著階段變，進入 decode 就縮回少數幾張。Decode 時還要切的話，切得開的是存著的 K、V，換到的是放得下更多 KV cache。"
+   ],
+   "covers": [
+    "k75.3",
+    "k75.4"
+   ],
+   "closed_ok": "常識或推理：decode 一次一個 token，沒有長序列可切，多張只多通訊"
+  },
+  {
+   "id": "k75c",
+   "ks": "k75",
+   "kind": "choice",
+   "q": "一個服務的 prompt 從平均 32K token 變成 128K token，GPU 和 model 都不變。Prefill 要花的時間，大約會變成原本的幾倍？",
+   "choices": [
+    {
+     "t": "不到四倍：prompt 越長，讀一次 weights 越划算",
+     "why": "讀 weights 的時間確實攤得更薄，但 prefill 的時間主要花在運算，不在讀 weights。運算至少會跟著 token 數變成四倍。"
+    },
+    {
+     "t": "約四倍：token 變成四倍，每個 token 的運算固定",
+     "why": "FFN 的運算是這樣沒錯。Attention 不是：每個 token 要讀前面所有的 token，總共多四倍的 token，每個要讀的也多四倍。"
+    },
+    {
+     "t": "超過四倍：attention 的運算隨長度的平方成長",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Prefill 的運算量和 KV cache 都跟著 prompt 的長度成長，attention 的運算量更是隨長度的平方成長。128K token 的 prompt，70B 的 KV cache 就有 43 GB。這就是 prompt 很長時，要把 token 切給幾張 GPU 一起算的原因。"
+   ],
+   "covers": [
+    "k75.1"
+   ],
+   "closed_ok": "常識或推理：attention 是平方項"
+  },
+  {
+   "id": "k56a",
+   "ks": "k56",
+   "kind": "choice",
+   "q": "一個工作要 16 張 GPU 頻繁交換資料。甲：放在兩台 server，每台 8 張，機內的 GPU 用 NVLink 相連。乙：放在一整櫃裡，櫃內 72 張 GPU 都在同一個 NVLink 網域。這兩種放法，16 張 GPU 之間各走哪種線？",
+   "choices": [
+    {
+     "t": "甲和乙都要經過網卡：超過 8 張，就得走 RDMA",
+     "why": "NVLink 連得到幾張，看機型，不是固定 8 張：乙的 72 張都在同一個 NVLink 網域裡，16 張之間不必經過網卡。要經過網卡的只有甲的兩台之間。"
+    },
+    {
+     "t": "甲跨 server 的部分要經過網卡；乙全部走 NVLink",
+     "ok": true
+    },
+    {
+     "t": "甲跨 server 的部分多過一層 NVLink；乙只有一層",
+     "why": "甲的 NVLink 只連同一台裡的 8 張，不跨 server。兩台之間要經過網卡，用 RDMA，每個方向的頻寬只有 NVLink 的九分之一左右。"
+    }
+   ],
+   "key": [
+    "用 NVLink 相連的範圍叫 scale-up；出了這個範圍要經過網卡、用 RDMA（網卡直接讀寫對方機器的記憶體），叫 scale-out。範圍多大看機型：HGX H200 一台 8 張，GB200 NVL72 一整櫃 72 張。但出了那一櫃，每張走網卡的頻寬一樣只有 50 GB/s。"
+   ],
+   "covers": [
+    "k56.2",
+    "k56.3"
+   ],
+   "closed_ok": "常識或推理：題幹已經寫每台 8 張機內用 NVLink，跨 server 自然走網卡"
+  },
+  {
+   "id": "k56c",
+   "ks": "k56",
+   "kind": "choice",
+   "q": "有三種切法，都用 4 張 GPU 合跑一個 model。換成層數多一倍、hidden size 一樣的 model，哪一種切法每個 token 要在 GPU 之間傳的資料不會跟著變多？",
+   "choices": [
+    {
+     "t": "切層：每張 GPU 放連續的幾層",
+     "ok": true
+    },
+    {
+     "t": "切矩陣：每一層由四張一起算",
+     "why": "每一層的結尾都要把四張的結果加總，層數多一倍，加總的次數就多一倍，要傳的資料也跟著多一倍。"
+    },
+    {
+     "t": "切 expert：每張放幾個 expert",
+     "why": "每一個 MoE 層都要把 token 送去 expert、再送回來，層數多一倍，來回的次數就多一倍。"
+    }
+   ],
+   "key": [
+    "幾種切法的通訊量，差距主要來自次數。切矩陣和切 expert，每一層都要通訊；切層只在段與段的交界送一次，切成 4 段就是 3 次，和 model 有幾層無關。"
+   ],
+   "covers": [
+    "k56.1"
+   ],
+   "closed_ok": "常識或推理：切層的交界數只看幾張 GPU，不看層數"
+  },
+  {
+   "id": "k58a",
+   "ks": "k58",
+   "kind": "choice",
+   "q": "有 9 GB 的 KV cache，要從做 prefill 的 GPU 搬到做 decode 的 GPU。原本兩張在同一台 server，走 NVLink，規格表寫每張 900 GB/s；現在做 decode 的移到另一台 server，走每個方向 50 GB/s 的網卡。搬一次的時間大約會變成幾倍？",
+   "choices": [
+    {
+     "t": "約九倍：搬運只走一個方向，NVLink 要用 450 GB/s 來算",
+     "ok": true
+    },
+    {
+     "t": "約十八倍：NVLink 照規格表，要用每張的 900 GB/s 來算",
+     "why": "900 GB/s 是兩個方向合計。KV cache 只往一個方向搬，要用每個方向的 450 GB/s 算：NVLink 要 20 ms，網卡要 180 ms。"
+    },
+    {
+     "t": "差不多：兩種線都不經過 CPU，由 GPU 直接搬到另一張",
+     "why": "不經過 CPU，省掉的是中間多複製一次。搬多久還是看資料量除以頻寬，網卡的頻寬比 NVLink 低得多：9 GB 走 NVLink 要 20 ms，走網卡要 180 ms。"
+    }
+   ],
+   "key": [
+    "搬運時間是資料量除以那條線的頻寬。NVLink 標的 900 GB/s 是兩個方向合計，單向是 450 GB/s：9 ÷ 450 = 20 ms；走網卡是 9 ÷ 50 = 180 ms。離 GPU 越遠的線頻寬越低，prefill 和 decode 放在不同機器，整份 KV cache 就要走最慢的那一條。"
+   ],
+   "covers": [
+    "k58.1",
+    "k58.3"
+   ],
+   "num_choices_ok": "每個錯的倍數各對應一種算錯：十八倍是用了兩個方向合計的頻寬，差不多是以為不經過 CPU 就一樣快",
+   "closed_ok": "常識或推理：規格表的 900 是兩個方向合計，單向 450/50=9"
+  },
+  {
+   "id": "k58c",
+   "ks": "k58",
+   "kind": "choice",
+   "q": "一組 GPU 每一步都要互傳大量資料，現在分在兩台 server，走每個方向 50 GB/s 的網卡。團隊打算把它們搬進同一台 server，那台的 GPU 之間沒有 NVLink。傳輸會快多少？",
+   "choices": [
+    {
+     "t": "快約九倍：同一台裡的線，比跨機的網卡快一個等級",
+     "why": "這是有 NVLink 時的差距：每個方向 450 GB/s 對 50 GB/s。沒有 NVLink 的 GPU 之間要走 PCIe，每個方向約 64 GB/s。"
+    },
+    {
+     "t": "快不了多少：同一台裡的這條線，和網卡差不多慢",
+     "ok": true
+    },
+    {
+     "t": "反而會變慢：同一台裡的這條線，要和 CPU 一起用",
+     "why": "PCIe 確實也是 CPU 和 GPU 之間的路，但每個方向約 64 GB/s，還是比網卡的 50 GB/s 高一點。"
+    }
+   ],
+   "key": [
+    "放在同一台，不等於走 NVLink。沒有 NVLink 的 GPU 之間要走 PCIe，約 64 GB/s，和 400 Gb/s 的網卡（50 GB/s）差不多。要頻繁交換資料的工作，先看機型的 GPU 之間有沒有 NVLink。"
+   ],
+   "covers": [
+    "k58.2"
+   ],
+   "closed_ok": "常識或推理：沒有 NVLink 就走 PCIe，和 50 GB/s 差不多"
+  },
+  {
+   "id": "k76a",
+   "ks": "k76",
+   "kind": "choice",
+   "q": "4 張 GPU 分在不同的 server，用 tensor parallelism（切每一層的矩陣）合跑一個 model，每一層都要跨機通訊。上線前只有一個人試用，問幾句短的，GPU 之間傳資料的時間小到可以忽略。正式上線後，傳資料最可能在哪種情況拖慢服務？",
+   "choices": [
+    {
+     "t": "只有一個人在用，要它寫很長的回覆",
+     "why": "回覆越長，步數越多，但每一步還是只有一個 token。每一步傳的量和試用時一樣，佔的比例也不會變高。"
+    },
+    {
+     "t": "服務剛啟動，weights 還在讀進 GPU",
+     "why": "啟動時每張各讀自己那一份 weights，還沒有開始算 token，不會有每一層的跨機通訊。"
+    },
+    {
+     "t": "很多人同時在用，或有人貼進長文件",
+     "ok": true
+    }
+   ],
+   "key": [
+    "要傳的量跟著一步裡的 token 數走。以 4 張 H200 跑 70B 來算：1 個 request 的 decode，跨機傳資料約 0.08 ms，讀 weights 至少 7.3 ms；64 個 request 時傳資料變成 5 ms，是讀 weights 的七成。32K token 的 prefill 更明顯：運算 1.5 秒，跨機傳資料 2.6 秒；走 NVLink 只要 0.29 秒。"
+   ],
+   "covers": [
+    "k76.3",
+    "k76.4"
+   ],
+   "closed_ok": "常識或推理：傳的量和一步的 token 數成正比，人多或 prompt 長才放大"
+  },
+  {
+   "id": "k76b",
+   "ks": "k76",
+   "kind": "choice",
+   "q": "一個很大的 MoE model 要分到兩台 server，機內的 GPU 用 NVLink 相連，兩台之間走網卡，頻寬約是 NVLink 的九分之一。兩台之間可以切每一層的矩陣、切 expert，或切層（一台放一半的層）。同事說：切 expert 時，每張 GPU 送的只有切矩陣的四分之一，選它就好。比較好的回應是哪一個？",
+   "choices": [
+    {
+     "t": "可以，要傳的只剩四分之一，慢的線就跟得上",
+     "why": "比切矩陣少沒錯，但線慢了約九倍，只少到四分之一還補不回來，而且每一個 MoE 層都要傳。"
+    },
+    {
+     "t": "先考慮切層，跨機要傳的還會再少幾十倍",
+     "ok": true
+    },
+    {
+     "t": "可以，跨機傳的只有熱門的那幾個 expert",
+     "why": "挑中的 expert 在哪一台，token 就要送到哪一台，不分熱門不熱門。平均有一半的 expert 在另一台上。"
+    }
+   ],
+   "key": [
+    "切 expert 每張送的量是切矩陣的四分之一，卻還是切層的 60 倍。所以常見的規則是：切矩陣、切 expert 留在 NVLink 裡，跨機切層。切層只在交界送一個 vector，32K token 的 prefill 走網卡，一個交界也只要約 11 ms。"
+   ],
+   "covers": [
+    "k76.5",
+    "k76.6"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：切層只在交界處傳一次 hidden state，切 expert 每一層都要傳"
+  },
+  {
+   "id": "k76c",
+   "ks": "k76",
+   "kind": "choice",
+   "q": "想在買硬體之前，估算 tensor parallelism 每一步要花多少時間通訊。要傳的資料量、通訊的次數、線的頻寬都有了，還缺每次通訊的固定延遲。這個數字從哪裡來比較可靠？",
+   "choices": [
+    {
+     "t": "借一台同型的機器，量一次小的 all-reduce",
+     "ok": true
+    },
+    {
+     "t": "從線的頻寬換算，頻寬越高的線，延遲就越低",
+     "why": "頻寬決定資料送多快。固定延遲來自發起傳輸、等參與的每張 GPU 到齊，和資料多大無關，換頻寬更高的線也不一定變短。"
+    },
+    {
+     "t": "從 GPU 的算力換算，算得越快的，延遲越低",
+     "why": "算力決定矩陣運算要多久。固定延遲來自發起傳輸、等參與的每張 GPU 到齊，從算力推不出來。"
+    }
+   ],
+   "key": [
+    "固定延遲來自發起一次傳輸、等參與的每張 GPU 到齊，每做一次 collective 都要付一次，和資料多大無關。它不在規格表上，只能用量測倒推；資料很小時，量到的時間幾乎就是它。"
+   ],
+   "covers": [
+    "k76.2",
+    "k76.8"
+   ],
+   "closed_ok": "常識或推理：延遲要用同型機器量，頻寬和算力換算不出延遲"
+  },
+  {
+   "id": "k76p",
+   "ks": "k76",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "4 張 GPU 合跑一個 model，每一層的矩陣都切成四份。每一步要做 160 次 all-reduce，每次有約 20 µs 的固定延遲；每算一個 token，每張送出約 4 MB，線每秒送 50 GB。只有一個人在用，想縮短的是產生回覆時的每一步（一步 1 個 token）。只看 GPU 之間的傳輸時間，哪一個改法省最多？",
+   "choices": [
+    {
+     "t": "換一條頻寬兩倍的線",
+     "why": "送資料的時間會少一半；一步裡有很多 token 時，它省最多。這裡一步只送 4 MB，0.08 ms 就送完，減半只省 0.04 ms。"
+    },
+    {
+     "t": "換一套固定延遲減半的通訊軟體",
+     "ok": true
+    },
+    {
+     "t": "換一個層數少兩成的 model",
+     "why": "次數和資料量都少兩成，兩部分的時間都跟著少；線和軟體都很難再換時，就輪到它。這裡 3.3 ms 大約省 0.7 ms，還有更集中的地方可以省。"
+    }
+   ],
+   "key": [
+    "看一步裡有幾個 token。傳輸時間是資料量 ÷ 頻寬，加上次數 × 每次的固定延遲。一步只有 1 個 token 時，送資料只要 0.08 ms，160 次的固定延遲合計 3.2 ms，所以先壓低固定延遲。"
+   ],
+   "covers": [
+    "k76.1",
+    "k76.2"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：延遲 160×20 µs=3.2 ms，資料只有 0.08 ms，延遲減半省 1.6 ms"
+  },
+  {
+   "id": "k76q",
+   "ks": "k76",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "4 張 GPU 合跑一個 model，每一層的矩陣都切成四份。每一步要做 160 次 all-reduce，每次有約 20 µs 的固定延遲；每算一個 token，每張送出約 4 MB，線每秒送 50 GB。只有一個人在用，想縮短的是讀 prompt 的那一步（一步 8K 個 token）。只看 GPU 之間的傳輸時間，哪一個改法省最多？",
+   "choices": [
+    {
+     "t": "換一條頻寬兩倍的線",
+     "ok": true
+    },
+    {
+     "t": "換一套固定延遲減半的通訊軟體",
+     "why": "160 次的固定延遲會少一半；一步只有一個 token 時，它省最多。這裡固定延遲合計只有 3.2 ms，送資料卻要約 0.66 秒。"
+    },
+    {
+     "t": "換一個層數少兩成的 model",
+     "why": "次數和資料量都少兩成，兩部分的時間都跟著少；線和軟體都很難再換時，就輪到它。這裡 0.66 秒大約省 0.13 秒，還有更集中的地方可以省。"
+    }
+   ],
+   "key": [
+    "看一步裡有幾個 token。次數還是 160 次，固定延遲一樣是 3.2 ms；資料量卻變成八千多倍，每張要送約 33 GB，每秒 50 GB 的線要約 0.66 秒。這時頻寬加倍，才省得到一半。"
+   ],
+   "covers": [
+    "k76.1",
+    "k76.2"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：8K×4 MB/50 GB/s 約 640 ms，遠大於延遲"
+  },
+  {
+   "id": "k77a",
+   "ks": "k77",
+   "kind": "choice",
+   "q": "一個 model 一張 GPU 就放得下，只有一個人在用。用 tensor parallelism 把每一層的矩陣切給 2 張之後，長 prompt 的第一個字快了近一半，之後的每個 token 卻比只用一張時還慢一點。哪一個解釋同時說得通？",
+   "choices": [
+    {
+     "t": "每次通訊都有固定延遲，只有運算重的 prefill 攤得掉",
+     "ok": true
+    },
+    {
+     "t": "Prefill 要傳的資料很少，decode 每個 token 都要傳",
+     "why": "正好相反：prefill 一步要傳整段 prompt 的 token，資料多得多；一個人的 decode，一步只傳一個 token 的量，送資料幾乎不花時間。"
+    },
+    {
+     "t": "只有 prefill 切得開，decode 每張還是讀全部 weights",
+     "why": "Decode 時，每張也只讀自己那一半的 weights。省下的讀取時間是真的，只是被別的時間抵掉了。"
+    }
+   ],
+   "key": [
+    "切開之後每張少讀一半 weights，但一個 token 裡有上百次通訊，每次的固定延遲加起來，抵掉了省下的時間。Prefill 一步要算整段 prompt，運算很重，同樣的延遲攤得掉。所以 tensor parallelism 有把握換到的是「放得下」和 prefill 的速度。Wang 等 2025 年的量測裡，decode 每個 token 切成 2 張慢 8%，切成 4 張慢 20%。"
+   ],
+   "covers": [
+    "k77.1",
+    "k77.2",
+    "k77.3",
+    "k77.4"
+   ],
+   "closed_ok": "常識或推理：固定延遲對運算短的 decode 佔比大"
+  },
+  {
+   "id": "k77b",
+   "ks": "k77",
+   "kind": "choice",
+   "q": "一份量測說：把每一層的矩陣切給 4 張 GPU 合跑（tensor parallelism），decode 每個 token 比只用一張還慢。量測用的是舊一代的 GPU，四張之間有一段走 PCIe。你要買的 4 張是新一代，彼此都用 NVLink 相連。這個結果能直接套用嗎？",
+   "choices": [
+    {
+     "t": "能：每一層都要通訊，換了線，decode 照樣會變慢",
+     "why": "每一層都要通訊沒錯，但每次花多久，要看線和硬體。另一份量測從 2 張加到 4 張，decode 就有變快。"
+    },
+    {
+     "t": "不能：全部走 NVLink，每個 token 會照張數變快",
+     "why": "通訊快一點，變快的機會確實大一點。但照張數縮短只是下限的算法：有變快的那份量測，張數加倍，每個 token 的時間也只少了 12% 到 33%。"
+    },
+    {
+     "t": "不能：通訊的快慢不同，會不會變快要自己量過",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Decode 會不會變快，看省下的讀取時間和多出來的通訊時間哪個多，通訊的快慢又跟著線和硬體變。所以兩個方向都不要預設，在自己的硬體上量。變慢的是 Wang 等 2025 年的量測，變快的是 Databricks 2023 年的，兩份都用 A100。"
+   ],
+   "covers": [
+    "k77.5"
+   ],
+   "closed_ok": "常識或推理：線不同，延遲比重會變，方向說不準"
+  },
+  {
+   "id": "k78a",
+   "ks": "k78",
+   "kind": "choice",
+   "q": "你有兩台 server，之間走網卡；每台有 2 張 80 GB 的 GPU，之間有 NVLink。一個 model 的 weights 是 65 GB，KV cache 每個 token 0.1 MB。尖峰要同時服務 100 個 request，每個 8K token。放得下的配法裡，哪一種花在通訊的時間最少？",
+   "choices": [
+    {
+     "t": "四張 GPU 各放一份完整的 model，各接四分之一的 request",
+     "why": "只算 weights 才放得下。KV cache 合計要 100 × 8,000 × 0.1 MB ≈ 80 GB，四份各 20 GB，加上 65 GB 的 weights，每張要 85 GB，超過 80 GB。"
+    },
+    {
+     "t": "每台跑一份，機內兩張切每一層的矩陣，各接一半的 request",
+     "ok": true
+    },
+    {
+     "t": "兩台合跑一份，機內切每一層的矩陣，兩台之間各放一半的層",
+     "why": "這樣也放得下，但每台自己就放得下一份：weights 65 GB 加上一半的 KV cache 40 GB，共 105 GB，一台有 160 GB。不必讓資料走跨機的慢線，兩台也不必互相等。"
+    }
+   ],
+   "key": [
+    "「放得下」要把 KV cache 算進去：weights 一份，加上同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小。一張放不下、一台放得下，機內又有 NVLink，就在機內用 tensor parallelism；還有剩的 GPU，再多開 replica。"
+   ],
+   "covers": [
+    "k78.2",
+    "k78.5"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：B 要 65+20=85 GB 放不下"
+  },
+  {
+   "id": "k78b",
+   "ks": "k78",
+   "kind": "choice",
+   "q": "一個 model 加上 KV cache，要 8 張 GPU 才放得下。你有兩台 server，各 4 張：機內的 GPU 之間沒有 NVLink，只能走 PCIe；兩台之間走網卡。兩種線的頻寬差不多，都比 NVLink 低得多。可以切每一層的矩陣，也可以切層（每張放連續的幾層）。怎麼切，花在傳輸的時間最少？",
+   "choices": [
+    {
+     "t": "機內切每層的矩陣，兩台之間切層",
+     "why": "機內有 NVLink 時，這是標準的切法。這裡機內只有 PCIe，和網卡差不多慢，每一層的兩次加總都要在這條線上等。"
+    },
+    {
+     "t": "機內切層，兩台之間切每層的矩陣",
+     "why": "機內切層選對了。但切矩陣時每一層都要加總，放到兩台之間，每一層都要等網卡。"
+    },
+    {
+     "t": "機內切層，兩台之間也接著切層",
+     "ok": true
+    }
+   ],
+   "key": [
+    "選切法，看那個範圍裡的線撐不撐得住。一台放不下時，標準的配法是機內用 tensor parallelism、跨機用 pipeline parallelism：機內有 NVLink，撐得住每一層的加總；跨機的網卡慢，每個 token 只送一個 vector。機內沒有 NVLink 時，同樣的理由，機內也改用 pipeline parallelism。"
+   ],
+   "covers": [
+    "k78.3",
+    "k78.4",
+    "k78.6"
+   ],
+   "closed_ok": "常識或推理：沒有快的線，兩層都用傳最少的切層"
+  },
+  {
+   "id": "k78c",
+   "ks": "k78",
+   "kind": "choice",
+   "q": "甲、乙兩個服務都在同一台 server 裡，4 張 GPU 合跑，切的是每一層的矩陣。甲要換成 MoE model；乙的 model 不變，但 prompt 變成常有十幾萬 token，一個人用也要等一分鐘才看到第一個字。兩邊各該調整什麼？",
+   "choices": [
+    {
+     "t": "甲的 MoE 層改切 expert，乙再多開幾個 replica 來接",
+     "why": "甲說對了。乙的問題是單一個 prompt 就要算這麼久，多開 replica 只能少排隊，一個 prompt 還是由同一組 GPU 算。"
+    },
+    {
+     "t": "甲的 MoE 層改切 expert，乙在 prefill 加切 token",
+     "ok": true
+    },
+    {
+     "t": "甲再多切成連續的幾段，乙再多開幾個 replica 來接",
+     "why": "切成連續的段也放得下 MoE，但 expert 不會湊到比較多 token 一起算。乙的問題是單一個 prompt 就要算這麼久，多開 replica 只能少排隊。"
+    }
+   ],
+   "key": [
+    "另外兩種切法只在特定情況加上去：model 是 MoE 時，MoE 層改用 expert parallelism；prompt 很長、prefill 太慢時，prefill 加上 context parallelism，把 token 分給幾張 GPU 一起算。"
+   ],
+   "covers": [
+    "k78.7"
+   ],
+   "closed_ok": "常識或推理：MoE 切 expert，長 prompt 切 token"
+  },
+  {
+   "id": "k78p",
+   "ks": "k78",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一個服務替文章分類：文章有長有短，讀完只回一個詞，時間幾乎都花在讀文章的運算。Weights 加上尖峰要用的 KV cache 共 50 GB，一張 GPU 有 80 GB。一台 server 有 4 張 GPU，之間用 NVLink 相連。尖峰時文章會排隊，單篇的速度大家都滿意。要讓這 4 張一小時分類最多篇，怎麼配？",
+   "choices": [
+    {
+     "t": "每張各放一份 model，分著接文章",
+     "ok": true
+    },
+    {
+     "t": "四張合跑一份，每層的矩陣切成四份",
+     "why": "四張一起算一篇，單篇會更快，weights 也只放一份；一張放不下、機內又有 NVLink 時，選它。這裡一張就放得下，四張合跑，每一層都要停下來加總，運算的時間被通訊吃掉一部分。"
+    },
+    {
+     "t": "四張合跑一份，每張放連續的幾層",
+     "why": "每個 token 只在交界傳一個 vector，幾乎不花時間在通訊；一張放不下、線又慢時，選它。這裡一張就放得下，接成一串之後，文章長短不一，各段會互相等。"
+    }
+   ],
+   "key": [
+    "先問一張放不放得下。Weights 加 KV cache 放得進一張，就不切：每張各放一份，彼此不用傳資料，也不用互相等，4 張能做的量就約是一張的 4 倍。"
+   ],
+   "covers": [
+    "k78.1",
+    "k78.4"
+   ],
+   "closed_ok": "常識或推理：放得下就各跑一份，沒有通訊，總量最多"
+  },
+  {
+   "id": "k78q",
+   "ks": "k78",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一個服務替文章分類：文章有長有短，讀完只回一個詞，時間幾乎都花在讀文章的運算。Weights 加上尖峰要用的 KV cache 共 50 GB，一張 GPU 有 80 GB。一台 server 有 4 張 GPU，之間沒有 NVLink，只能走 PCIe。尖峰時文章會排隊，單篇的速度大家都滿意。要讓這 4 張一小時分類最多篇，怎麼配？",
+   "choices": [
+    {
+     "t": "每張各放一份 model，分著接文章",
+     "ok": true
+    },
+    {
+     "t": "四張合跑一份，每層的矩陣切成四份",
+     "why": "四張一起算一篇，單篇有機會更快，weights 也只放一份；一張放不下、機內又有 NVLink 時，選它。這裡一張就放得下，每一層的加總還要走比較慢的 PCIe。"
+    },
+    {
+     "t": "四張合跑一份，每張放連續的幾層",
+     "why": "每個 token 只在交界傳一個 vector，線慢也不怕；一張放不下、線又慢時，選它。這裡一張就放得下，接成一串之後，文章長短不一，各段會互相等。"
+    }
+   ],
+   "key": [
+    "先問一張放不放得下。GPU 之間的線快或慢，只影響要在 GPU 之間通訊的切法；一張放得下時，每張各放一份，彼此不傳資料，沒有 NVLink 也一樣是它做得最多。放不下的時候，才輪到看線來選切法。"
+   ],
+   "covers": [
+    "k78.1",
+    "k78.4"
+   ],
+   "same": "GPU 之間的線快慢，只影響要通訊的切法；一張放得下、每張各放一份時，GPU 之間不傳資料，換成 PCIe 也不影響",
+   "closed_ok": "常識或推理：一張放得下，各跑一份不必通訊，線的快慢不影響"
+  },
+  {
+   "id": "k79a",
+   "ks": "k79",
+   "kind": "choice",
+   "q": "4 張 GPU 跑一個 agent 服務，現在兩張一組，共 2 個 replica。每個 request 的 context 常常超過 100K token，KV cache 的空間一滿，新的 request 就要排隊。改成 4 張合跑一份，能放 KV cache 的空間會怎麼變？",
+   "choices": [
+    {
+     "t": "不變：GPU 還是四張，記憶體的總量沒有變",
+     "why": "總量沒變，但要放的 weights 變了：兩個 replica 各放一份，合跑只放一份。"
+    },
+    {
+     "t": "變小：四張要互相同步，每張得多留一塊",
+     "why": "通訊要用的緩衝空間很小。佔最多位置的是 weights，要看 weights 總共放了幾份。"
+    },
+    {
+     "t": "變大：weights 少放一份，空間也不必對分",
+     "ok": true
+    }
+   ],
+   "key": [
+    "多一個 replica，就多放一份 weights，剩下的空間還要由兩個 replica 各分一半。以 4 張 H200 跑 70B 來算，合跑一份能放約 129 萬個 token 的 KV cache，兩個 replica 合計約 86 萬個，差 1.5 倍。Context 長時，先不夠的是 KV cache 的空間，所以選 4 張合跑一份。"
+   ],
+   "covers": [
+    "k79.1",
+    "k79.2"
+   ],
+   "closed_ok": "常識或推理：4 張合跑只放一份 weights，省下的給 KV，而且不必分成兩份"
+  },
+  {
+   "id": "k79b",
+   "ks": "k79",
+   "kind": "choice",
+   "q": "4 張 GPU 跑一個短問答服務，KV cache 的空間用不到三成。團隊考慮從 4 張合跑一份，改成兩張一組、跑 2 個 replica。下面哪一個好處，不用實測就能確定？",
+   "choices": [
+    {
+     "t": "加總時只要同步兩張 GPU，每個 token 會更快",
+     "why": "要同步的 GPU 確實變少，但每張要讀的 weights 也多了一倍。兩份公開的量測方向相反，每個 token 會變快還是變慢，要用自己的 workload 量。"
+    },
+    {
+     "t": "其中一組 GPU 出問題時，另一組還能繼續服務",
+     "ok": true
+    },
+    {
+     "t": "兩個 replica 各接各的，一天能做完的會更多",
+     "why": "各接各的，確實少了一些同步。但每張要讀的 weights 也多了一倍，throughput 是多是少、差多少，要用自己的 workload 量。"
+    }
+   ],
+   "key": [
+    "Context 短的時候，KV cache 的空間本來就夠，多放一份 weights 不礙事，所以選兩個 replica：每次加總要同步的 GPU 比較少，兩組也互不影響，一個出問題另一個還在。至於 throughput 和每個 token 的時間差多少，要自己量。"
+   ],
+   "covers": [
+    "k79.3",
+    "k79.4"
+   ],
+   "closed_ok": "常識或推理：故障隔離是結構決定的"
+  },
+  {
+   "id": "k80a",
+   "ks": "k80",
+   "kind": "choice",
+   "q": "一個 model 在一台 4 張 GPU 的 server 上放得下，每一層的矩陣切給 4 張合跑。第二台一樣的 server 到貨，兩台之間走網卡。同事提議 8 張合成一份、矩陣改切成 8 份，說每個 token 會更快。比較好的做法是哪一個？",
+   "choices": [
+    {
+     "t": "照做：每張讀的 weights 少一半，每個 token 快一倍",
+     "why": "下限的算法是這樣，實際上抵不過通訊：同一台裡從 1 張加到 4 張，都有量測變慢；跨機之後，每一層的兩次加總還要走慢約九倍的網卡。"
+    },
+    {
+     "t": "兩台各跑一份：接得下的量加倍，壞一台還有另一台",
+     "ok": true
+    },
+    {
+     "t": "一台放一半的層：跨機傳得少，每個 token 也更快",
+     "why": "跨機傳得少說對了。但前半的層算完才輪到後半，每個 token 不會變快。一台放不下這個 model 時，才需要這樣切。"
+    }
+   ],
+   "key": [
+    "一台放得下整個 model，就每台各跑一份：server 之間不通訊，throughput 加倍，一台出問題另一台照常服務。把 8 張用 tensor parallelism 合成一份，不能預設會更快：在同一台裡，decode 都沒有照張數變快，跨機之後每一層的 all-reduce 還要走網卡。"
+   ],
+   "covers": [
+    "k80.1",
+    "k80.4"
+   ],
+   "closed_ok": "常識或推理：放得下就不必跨網卡切矩陣，兩份還多了備援"
+  },
+  {
+   "id": "k80b",
+   "ks": "k80",
+   "kind": "choice",
+   "q": "一個 model 大到一台 4 張 GPU 的 server 放不下，兩台合起來才放得下。機內的 GPU 用 NVLink 相連，每一層的矩陣切給 4 張；兩台之間走網卡，可以切層（一台放一半的層），也可以繼續切矩陣。兩台之間該怎麼切，又該預期什麼？",
+   "choices": [
+    {
+     "t": "切層；每個 token 會快約一倍，人少時兩台都在忙",
+     "why": "切層選對了。但前半的層算完才輪到後半，多一台不會讓每個 token 變快；人少的時候，其中一台常常沒有東西可算。"
+    },
+    {
+     "t": "切矩陣；每個 token 不會變快，人少時有一台會閒著",
+     "why": "矩陣切成 8 份，每一層的兩次加總都要走網卡，比 NVLink 慢約九倍，確實不能預設會變快。但每一層都由兩台一起算，不會有一台閒著；要傳的量也比切層多得多。"
+    },
+    {
+     "t": "切層；每個 token 不會變快，人少時有一台會閒著",
+     "ok": true
+    }
+   ],
+   "key": [
+    "跨 server 的那條線慢，所以兩台之間用 pipeline parallelism，每個 token 只傳一個 vector。代價有兩個：一批 request 同一時間只在一段上，批數不夠就有 GPU 閒著；每一層還是要依序走完，每個 token 不會變快。例如 405B 的 weights 有 810 GB，兩台 8 張 H200 合計 1,128 GB 才放得下。"
+   ],
+   "covers": [
+    "k80.2",
+    "k80.3"
+   ],
+   "closed_ok": "常識或推理：跨機切層傳得少"
+  },
+  {
+   "id": "k81a",
+   "ks": "k81",
+   "kind": "choice",
+   "q": "用 vLLM 服務一個 model，一台 4 張 GPU 的 server 就放得下。現在有兩台，想要兩台各跑一份，每份由 4 張 GPU 合跑，前面放 load balancer。該怎麼啟動？",
+   "choices": [
+    {
+     "t": "兩台各起一個 vLLM，都把 tensor-parallel-size 設成 4",
+     "ok": true
+    },
+    {
+     "t": "起一個跨兩台的 vLLM，把 tensor-parallel-size 設成 8",
+     "why": "這是 8 張合跑一份，每一層都要跨機加總，兩台會綁在一起。要各跑一份，兩台之間不需要組成 cluster。"
+    },
+    {
+     "t": "起一個跨兩台的 vLLM，另外把 pipeline-parallel-size 設成 2",
+     "why": "這是一份 model 切成兩段、跨兩台；一台放不下時才這樣設，而且要先把兩台組成一個 cluster。這裡一台就放得下。"
+    }
+   ],
+   "key": [
+    "Data parallelism 不需要 engine 的參數：各起一個 vLLM、各用自己的 GPU，前面放 load balancer 就好。Tensor parallelism 切幾份、pipeline parallelism 切幾段，各是一個啟動參數，可以一起用；要跨機時，先把兩台組成一個 cluster，再到其中一台下指令。"
+   ],
+   "covers": [
+    "k81.1",
+    "k81.2"
+   ],
+   "closed_ok": "常識或推理：懂 vLLM：每份 4 張就設 4，兩份各起一個"
+  },
+  {
+   "id": "k81b",
+   "ks": "k81",
+   "kind": "choice",
+   "q": "你估算過 4 張 GPU 放完 weights 之後，還能留多少空間給 KV cache。用 vLLM 把服務跑起來之後，想知道估得準不準，最直接的是看哪裡？",
+   "choices": [
+    {
+     "t": "GPU 監控工具上，每張 GPU 已經用掉的記憶體",
+     "why": "它只告訴你總共用了多少，分不出 weights、KV cache 和其他用途各佔多少。"
+    },
+    {
+     "t": "啟動的 log 裡，engine 印出的 KV cache 大小",
+     "ok": true
+    },
+    {
+     "t": "壓力測試時，同時送到第幾個 request 才開始排隊",
+     "why": "排隊也可能是別的上限造成的，例如 engine 設定的同時處理上限；換算回空間，還要知道每個 request 多長。"
+    }
+   ],
+   "key": [
+    "vLLM 啟動的 log 有一行 GPU KV cache size，是 engine 實際留給 KV cache 的量，可以直接和自己估的空間對照。"
+   ],
+   "covers": [
+    "k81.3"
+   ],
+   "closed_ok": "常識或推理：懂 vLLM：啟動時會印 KV cache 大小"
+  },
+  {
+   "id": "k59a",
+   "ks": "k59",
+   "kind": "choice",
+   "q": "你要用上萬張 GPU 跑幾個星期的訓練，之後同一批機器拿來做 serving。規劃的時候，GPU 壞掉造成的中斷該怎麼看？",
+   "choices": [
+    {
+     "t": "幾小時就一次：訓練靠存檔和自動重啟，serving 要搬得走 request",
+     "ok": true
+    },
+    {
+     "t": "幾星期才一次：訓練壞了再由人手動重跑，serving 請使用者重送",
+     "why": "GPU 越多，壞得越頻繁：N 張一起用，平均每 MTBF ÷ N 就壞一張（MTBF 是一張平均多久壞一次）。上萬張時是幾小時一次，靠人手動處理跟不上。"
+    },
+    {
+     "t": "幾小時就一次：訓練靠存檔和自動重啟，serving 很短所以不受影響",
+     "why": "頻率和訓練的部分說對了。但 serving 是一直開著的，同樣的頻率一樣會碰到；那張 GPU 上正在跑的 request 沒有地方去，就會失敗。"
+    }
+   ],
+   "key": [
+    "GPU 越多，中斷越頻繁：平均每 MTBF ÷ N 就壞一張。最多 16K 張 H100 預訓練 Llama 3 405B，54 天裡有 419 次非預期的中斷，平均約 3.1 小時一次。訓練靠 checkpoint（定期存檔，壞了從最近的存檔重來）和自動重啟接著做；serving 要讓 request 能在 GPU 壞掉時搬到別處。"
+   ],
+   "covers": [
+    "k59.1",
+    "k59.3"
+   ],
+   "closed_ok": "常識或推理：懂領域：上萬張的故障是幾小時一次"
+  },
+  {
+   "id": "k59b",
+   "ks": "k59",
+   "kind": "choice",
+   "q": "一個團隊要從 8 張 GPU 擴到上千張。他們打算先把硬體買進來，故障和機房供電的問題等上線之後再處理，就像之前服務太慢時，改程式就改好了。這個計畫最大的問題在哪？",
+   "choices": [
+    {
+     "t": "程式還沒有調到最快，現在擴張只會放大浪費",
+     "why": "先調程式確實能少買幾張。但就算程式調到最快，多久壞一張、機房供得起多少電，也不會因此改變。"
+    },
+    {
+     "t": "故障率和供電改程式動不了，下單之前就要先算",
+     "ok": true
+    },
+    {
+     "t": "故障和供電歸機房管，要等他們先提出方案",
+     "why": "機房的人確實要一起談，但故障率決定服務要留多少餘裕，供電決定買得了哪一種機型，這兩件都是買硬體的人下單前要算的。"
+    }
+   ],
+   "key": [
+    "故障率和機房的電都不是寫程式能改的。程式可以在 GPU 壞掉之後接著做，但改不了多久壞一次，也變不出電。所以要在買硬體、放工作之前就算進去。"
+   ],
+   "covers": [
+    "k59.2"
+   ],
+   "closed_ok": "常識或推理：題幹對照「改程式就改好」，答案就是改程式動不了的那些"
+  },
+  {
+   "id": "k60a",
+   "ks": "k60",
+   "kind": "choice",
+   "q": "公司自己的機房現在放的是幾年前的 GPU，用氣冷。預算已經批准，要換成新一代、一櫃塞進 72 張 GPU 的機型。下單之前，最該先確認哪一件事？",
+   "choices": [
+    {
+     "t": "交期：新機型要排多久，舊的機器什麼時候退場",
+     "why": "交期會影響時程，機房確定裝得下之後就輪到它。但貨到了裝不下，排得再準也沒有用；改電力和散熱的工程要以月或年計，排程要先看它。"
+    },
+    {
+     "t": "軟體：現有的 serving engine，支不支援新一代 GPU",
+     "why": "這件事也要確認，但不支援時，可以升級或換一個 engine。機房供不起電、散不掉熱，不是換軟體能解決的。"
+    },
+    {
+     "t": "機房：每一櫃供得起多少電，又散得掉多少熱",
+     "ok": true
+    }
+   ],
+   "key": [
+    "GPU 越密，一櫃的功率越高。一般機房一櫃只供得起十幾 kW，裝 72 張 B200 的 NVL72 一櫃要 120 kW，約 8 倍，得改電力、改液冷，這是以月或年計的工程。自建機房的團隊能裝哪一代 GPU，常常先由電力和散熱決定，再由預算決定。"
+   ],
+   "covers": [
+    "k60.1",
+    "k60.2"
+   ],
+   "closed_ok": "常識或推理：一櫃 72 張的功率和水冷是機房先天條件，題幹又特別寫「用氣冷」"
+  },
+  {
+   "id": "k82a",
+   "ks": "k82",
+   "kind": "choice",
+   "q": "All-reduce 是把 4 張 GPU 手上的部分和逐項加總，結果每張都留一份。它分兩趟送。如果只做完第一趟就停下來，每張 GPU 手上會有什麼？",
+   "choices": [
+    {
+     "t": "完整的總和，只是還沒有核對過",
+     "why": "第一趟之後，還沒有哪一張拿得到完整的總和。每一段由一張負責加總，四段分散在四張 GPU 上。"
+    },
+    {
+     "t": "總和的其中一段，而且已經加總好",
+     "ok": true
+    },
+    {
+     "t": "自己的部分和，還沒有加總過",
+     "why": "第一趟就在加總：每張把不歸自己負責的幾段送出去，也收到別張送來的、歸自己負責的那一段。"
+    }
+   ],
+   "key": [
+    "第一趟叫 reduce-scatter：每一段由一張 GPU 負責加總，做完之後，每張有一段加總好的結果。第二趟叫 all-gather：每張把自己那一段送給其他每一張，大家才都有完整的總和。兩趟接起來就是 all-reduce。"
+   ],
+   "covers": [
+    "k82.1"
+   ],
+   "closed_ok": "常識或推理：懂 reduce-scatter 加 all-gather：第一趟之後各有一段完整總和"
+  }
+ ],
+ "integration": [
+  {
+   "id": "x1",
+   "ks": [
+    "k69",
+    "k70",
+    "k71",
+    "k72"
+   ],
+   "after": "i4",
+   "q": "一個 80 層的 model 一張 GPU 放不下，你有 4 張，可以把每一層的矩陣切成四份，也可以每張放連續的 20 層。有兩個服務要用它。甲：只有一個研究員在用，他嫌回覆的每個 token 出來得太慢，4 張 GPU 之間的線很快。乙：同時有上百人在用，4 張 GPU 之間的線很慢，在意的是一小時能服務多少人。兩個服務各選哪一種切法？各自為什麼不選另一種？",
+   "key": [
+    "甲選切矩陣：每一層由四張同時算，各讀四分之一的 weights，每個 token 的時間才有機會縮短",
+    "甲不選切層：四段是一段接一段算，每一層的 weights 還是要依序讀一遍，每個 token 不會變快；只有一個 request 時，同一時間也只有一張 GPU 在忙",
+    "乙選切層：只在三個交界各送一個 vector，要傳的量和次數都少得多，線慢也撐得住",
+    "乙不選切矩陣：每層要做 2 次 all-reduce，每次的量又跟著一步裡的 token 數成長，上百人同時用時，慢的線會變成瓶頸",
+    "乙的人夠多，request 分得成至少 4 批輪流進，每一段都有事做，切層的閒置才不嚴重"
+   ]
+  },
+  {
+   "id": "x2",
+   "ks": [
+    "k65",
+    "k73",
+    "k74"
+   ],
+   "after": "i4",
+   "q": "一個團隊用 4 張 GPU 服務一個小 model，每張各放一份，前面放 load balancer。現在要換成一個大的 MoE model，weights 是一張 GPU 記憶體的三倍。有人說：照舊每張放一份就好；另一個人說：把 expert 平均分到 4 張，每張放一樣多個，四張的工作就會一樣多。兩個說法各錯在哪？把 expert 分到 4 張之後，GPU 之間多了哪些以前沒有的等待，又換到什麼？",
+   "key": [
+    "每張各放一份行不通：每個 replica 都要放得下整個 model 加 KV cache，這個 model 一張放不下",
+    "Expert 放得平均，不代表工作平均：router 看內容挑 expert，熱門的 expert 所在的那張 GPU 會收到比較多 token",
+    "以前 replica 之間不交換資料、互不影響；現在每個 MoE 層都要等 token 送去 expert 再送回來",
+    "每個 MoE 層還要等收到最多 token 的那張 GPU 算完，其他張在空等",
+    "換到的是放得下，以及每個 expert 湊到四張 GPU 的 token 一起算，讀 weights 的時間分攤得更薄"
+   ]
+  },
+  {
+   "id": "x7",
+   "ks": [
+    "k58",
+    "k69",
+    "k76",
+    "k80",
+    "k59"
+   ],
+   "after": "i7",
+   "q": "Model 大到一張 GPU 放不下，但 8 張放得下。你有兩台 server，各 8 張 GPU，機內用 NVLink 相連，兩台之間走網卡。服務的 prompt 很長，同時在用的人也多。有人提議把每一層的矩陣切給 16 張 GPU 一起算，橫跨兩台。你會怎麼看這個切法？兩台該怎麼用？哪一天 model 大到一台也放不下，兩台之間又該怎麼切？GPU 變多，壞掉的次數也會變多，正在跑的 request 要先替它們設計什麼？",
+   "key": [
+    "跨機走網卡，每個方向的頻寬只剩 NVLink 的九分之一左右",
+    "切矩陣時每一層要做 2 次 all-reduce，量又跟著一步裡的 token 數成長；prompt 長、人又多時，走網卡光傳資料就可能比運算還久，所以這種切法留在同一台的 NVLink 裡",
+    "一台 8 張就放得下，所以兩台各跑一份：server 之間不用通訊，能服務的量約加倍",
+    "一台放不下時，機內照樣切矩陣，兩台之間改成切層，每個 token 跨機只送一個 vector",
+    "GPU 越多，中斷越頻繁；要先設計好 GPU 壞掉時，request 能搬到別處"
+   ]
+  },
+  {
+   "id": "x3",
+   "ks": [
+    "k63",
+    "k69",
+    "k76",
+    "k77"
+   ],
+   "after": "i7",
+   "q": "一個 80 層的 model，一張 GPU 放得下，只有一個人在用，decode 每個 token 要 45 ms。團隊把每一層的矩陣切給 4 張 GPU，預期降到約 11 ms，實測卻是 50 ms。廠商建議把 GPU 之間的線換成頻寬兩倍的。預期的 11 ms 是怎麼來的？最可能是什麼時間把它抵掉了？換線對這個服務有沒有用？什麼樣的服務換線才有用？",
+   "key": [
+    "11 ms 是 45 ÷ 4：decode 的時間下限是讀 weights 的時間，四張同時各讀四分之一，下限就變成四分之一",
+    "抵掉它的最可能是通訊的固定延遲：80 層要做 160 次 all-reduce，每次都要發起傳輸、等四張到齊，和資料多大無關，一個 token 裡加起來就很多",
+    "換線幾乎沒有用：頻寬只縮短「資料量 ÷ 頻寬」那一項，一步只有一個 token 時，要送的資料很少，這一項本來就可以忽略",
+    "一步裡 token 很多的服務，換線才有用：很多人同時 decode，或 prompt 很長的 prefill，要送的資料跟著 token 數變多，頻寬那一項才會變成大宗"
+   ]
+  },
+  {
+   "id": "x4",
+   "ks": [
+    "k78",
+    "k56",
+    "k80",
+    "k60"
+   ],
+   "after": "i7",
+   "q": "你們要在自己的機房放一個很大的 model，weights 加上尖峰的 KV cache 要 16 張 GPU 才放得下。方案甲：兩台 server，各 8 張，機內是 NVLink，兩台之間走網卡。方案乙：一整櫃 72 張 GPU，都在同一個 NVLink 網域。兩個方案下，這 16 張 GPU 各該怎麼切？甲要付出什麼代價？選乙的話，下單之前要先確認什麼？如果尖峰的人數多一倍，「16 張」這個數字為什麼要重算？",
+   "key": [
+    "甲：機內切每一層的矩陣，兩台之間切層，因為跨機的網卡慢，每個 token 只送得起一個 vector",
+    "甲的代價：request 的批數不夠時有 GPU 閒著，而且每個 token 不會因為多一台就變快",
+    "乙：16 張都在同一個 NVLink 網域裡，不必經過網卡，所以可以都用切矩陣，不必為了跨機改成切層",
+    "乙下單前要先確認機房每櫃供得起多少電、散得掉多少熱：整櫃 72 張的機型要一百多 kW，一般機房一櫃只有十幾 kW，改電力和液冷要以月或年計",
+    "「放得下」包含 KV cache：同時服務的 request 數 × context 長度 × 每個 token 的 KV cache 大小；人數加倍，這一塊就加倍"
+   ]
+  }
+ ],
+ "moved_from": "l10b"
+}
+</script>
 <script src="app.js?v=20261225g"></script>
 <script src="code.js"></script>
 <script src="calc3d.js"></script>

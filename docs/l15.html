@@ -1297,6 +1297,3333 @@ Content-Type: application/json
   </div>
 </main>
 </div>
+<script type="application/json" id="quiz">
+{
+ "version": 1,
+ "note": "題庫：L15（規則見 guide/QUIZ.md）。",
+ "unit_kinds": [
+  "choice"
+ ],
+ "scope": [
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5",
+  "i6",
+  "i7",
+  "i8"
+ ],
+ "sections": [
+  {
+   "id": "k2",
+   "from": "i1",
+   "title": "Chat serving 的假設：context 短、下一個 request 隔很久、request 獨立、工作都在 model 裡",
+   "core": true,
+   "points": [
+    {
+     "id": "k2.1",
+     "type": "claim",
+     "t": "Serving 層的預設（送到最閒的 replica、LRU、先到先算、不管 sandbox）都建立在聊天流量的四個性質上，agent 把四個都換掉，所以這些預設會失準。",
+     "at": [
+      "#i1 ¶6"
+     ]
+    },
+    {
+     "id": "k2.2",
+     "type": "evidence",
+     "t": "Serving 層有三個零件：replica 跑 model，router 決定每個 request 送到哪一台 replica，sandbox 是跑 tool 的環境。",
+     "at": [
+      "#i1 ¶1"
+     ]
+    },
+    {
+     "id": "k2.3",
+     "type": "mechanism",
+     "t": "Agent 每個 turn 重送整份 context，而這個 session 的 KV cache 只在上次跑的那台 replica 上，所以送到 load 最低的另一台就要整份重算。",
+     "at": [
+      "#i1 表1 列1 ‹Agent 的實際›",
+      "#i1 表1 列1 ‹聊天時代的預設，換成 agent 哪裡不對›"
+     ]
+    },
+    {
+     "id": "k2.4",
+     "type": "claim",
+     "t": "Agent 送來的 token 大部分是先前的 request 算過的（主要是同一個 session 前面的 turn，其次是別的 session 共用的開頭），所以 engine 留不住 KV cache 時，它做的 prefill 大多是重做。",
+     "at": [
+      "#i1 ¶7"
+     ]
+    },
+    {
+     "id": "k2.5",
+     "type": "misconception",
+     "t": "聊天的下一個 request 可能很久才來、也可能不來，但 agent 只隔一個 tool pause 就一定會回來，所以「最久沒用的 KV cache 最不需要留」在 agent 上不成立。",
+     "at": [
+      "#i1 表1 列2 ‹聊天的假設›",
+      "#i1 表1 列2 ‹Agent 的實際›",
+      "#i1 表1 列2 ‹聊天時代的預設，換成 agent 哪裡不對›"
+     ]
+    },
+    {
+     "id": "k2.6",
+     "type": "limit",
+     "t": "Request 來多少收多少的預設撐不住 agent 流量：等 tool 的 session 也還在場，同時在場的 session 一多，KV cache 就互相擠掉。",
+     "at": [
+      "#i1 表1 列2 ‹聊天時代的預設，換成 agent 哪裡不對›"
+     ]
+    },
+    {
+     "id": "k2.7",
+     "type": "misconception",
+     "t": "Agent 的 request 不是各自獨立、先做誰都一樣：同一個 session 的 call 一個等一個，一個 call 慢，整個 session 就慢。",
+     "at": [
+      "#i1 表1 列3 ‹聊天的假設›",
+      "#i1 表1 列3 ‹Agent 的實際›",
+      "#i1 表1 列3 ‹聊天時代的預設，換成 agent 哪裡不對›"
+     ]
+    },
+    {
+     "id": "k2.8",
+     "type": "claim",
+     "t": "Agent 的工作不全在 model 裡：tool 在 GPU 以外的 sandbox 跑，檔案和 process 要留到 session 結束，所以 serving 層多了一個 sandbox 怎麼供應的決定。",
+     "at": [
+      "#i1 表1 列4 ‹Agent 的實際›",
+      "#i1 表1 列4 ‹聊天時代的預設，換成 agent 哪裡不對›"
+     ]
+    },
+    {
+     "id": "k2.9",
+     "type": "evidence",
+     "t": "一份線上流量的分析顯示，agent 送來的 token 有超過 80% 是先前的 request 算過的，其中約三分之二來自同一個 session，其餘是別的 session 算過的同一段開頭。",
+     "at": [
+      "#i1 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k3",
+   "from": "i1-2",
+   "title": "一個 agent turn 的四個 serving 決定：routing、scheduling、prefix cache、sandbox",
+   "core": false,
+   "points": [
+    {
+     "id": "k3.1",
+     "type": "mechanism",
+     "t": "Agent 每發出一個 call，serving 層依序做四個決定：送到哪一台 replica（routing）、這台先跑哪個 call（scheduling）、哪些 KV cache 留在 GPU（prefix cache）、tool 在哪裡跑（sandbox）。",
+     "at": [
+      "#i1 ¶8",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k3.2",
+     "type": "claim",
+     "t": "Agent 和聊天不同的地方是，tool result 一回來同一個 session 馬上再走一次這四個決定，所以上一個 turn 的決定會影響下一個 turn。",
+     "at": [
+      "#i1 圖1 說明",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k3.3",
+     "type": "evidence",
+     "t": "後面各章的算例共用 Inference Basics 的同一種 replica 設定（同一個開源 model、同一種 GPU）。",
+     "at": [
+      "#i1 ¶9"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k5",
+   "from": "i2",
+   "title": "TTFT 的組成：queue 加上沒命中的 prefill",
+   "core": false,
+   "points": [
+    {
+     "id": "k5.1",
+     "type": "mechanism",
+     "t": "一個 request 在某台 replica 上的 TTFT，等於它在那裡排隊的時間，加上那台沒有命中的 token 的 prefill 時間。",
+     "at": [
+      "#i2 表1 列1 ‹要算什麼›",
+      "#i2 表1 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k5.2",
+     "type": "misconception",
+     "t": "閒著的 replica 不一定比較快出第一個 token：只要忙的那台有 KV cache，而且 queue 短於「整段 prefill 減去只算新 token 的 prefill」，等它反而比較快。",
+     "at": [
+      "#i2 表1 列2 ‹要算什麼›",
+      "#i2 表1 列2 ‹式子›",
+      "#i2 圖1 內容",
+      "#i2 ¶2"
+     ]
+    },
+    {
+     "id": "k5.3",
+     "type": "mechanism",
+     "t": "Context 越長，整段重算越貴，所以有 KV cache 的那台值得等的 queue 上限越高。",
+     "at": [
+      "#i2 ¶3"
+     ]
+    },
+    {
+     "id": "k5.4",
+     "type": "condition",
+     "t": "只看 load、選最閒的 replica，只在 context 很短、重算幾乎不花時間的聊天流量才對；換成 context 很長的 agent 就失準。",
+     "at": [
+      "#i2 ¶3"
+     ]
+    },
+    {
+     "id": "k5.5",
+     "type": "misconception",
+     "t": "Prefill 的時間不照 token 數等比例：越後面的 token 要讀的 KV cache 越多，所以同樣多的 token 接在長 context 後面比較貴。",
+     "at": [
+      "#i2 ¶2"
+     ]
+    },
+    {
+     "id": "k5.6",
+     "type": "evidence",
+     "t": "本文的算例比較同一個 request 送到兩台 replica 的 TTFT；queue 的時間是假設的，prefill 假設 GPU 的算力全部用上，所以是下限。",
+     "at": [
+      "#i2 圖1 說明",
+      "#i2 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k6",
+   "from": "i2-2",
+   "title": "Cache affinity 與 load balance：只顧一邊的代價",
+   "core": true,
+   "points": [
+    {
+     "id": "k6.1",
+     "type": "claim",
+     "t": "Cache affinity 與 load balance 會互相拉扯，只顧一邊都要付代價，所以 router 要把「有沒有 KV cache」和「忙不忙」放進同一個比較。",
+     "at": [
+      "#i2 ¶4",
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k6.2",
+     "type": "mechanism",
+     "t": "Cache affinity 是把 context 開頭相同的 request 固定送到同一台 replica，讓那台已經算好的 KV cache 用得上。",
+     "at": [
+      "#i2 ¶4"
+     ]
+    },
+    {
+     "id": "k6.3",
+     "type": "misconception",
+     "t": "Cache affinity 認的是 context 的開頭，不像 web 的 sticky session 認使用者，所以不同 session 的 request 只要開頭相同，也會被送到同一台。",
+     "at": [
+      "#i2 ¶4",
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k6.4",
+     "type": "limit",
+     "t": "只顧 affinity 時，熱門的 context 開頭會讓 request 都擠到同一台 replica，那台變成 hotspot，queue 越排越長。",
+     "at": [
+      "#i2 ¶5",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k6.5",
+     "type": "limit",
+     "t": "只顧 load 時，開頭相同的 request 散到每一台，每台都要重算一次同樣的 prefill，還各存一份重複的 KV cache，浪費最稀缺的 GPU 記憶體。",
+     "at": [
+      "#i2 ¶5",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k6.6",
+     "type": "mechanism",
+     "t": "相同的 context 開頭有兩種來源：一個 session 自己累積的 context，以及同一個 agent 產品裡每個 session 都一樣的 system prompt 與 tool 定義；後者的 request 特別多。",
+     "at": [
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k6.7",
+     "type": "evidence",
+     "t": "圖用同一批 request 對照 route by prefix 與 route by load，示範前者擠出 hotspot、後者每台重算同一段開頭。",
+     "at": [
+      "#i2 圖2 說明",
+      "#i2 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k7",
+   "from": "i2-3",
+   "title": "Cache 與 load 合成一個分數：加權相加要調 weight",
+   "core": false,
+   "points": [
+    {
+     "id": "k7.1",
+     "type": "mechanism",
+     "t": "加權相加的 router 替每台 replica 各算 cache 分數和 load 分數，乘上 weight 加總後選最高的；weight 訂的是換算率，也就是多命中多少 context 抵得過多排多久的隊。",
+     "at": [
+      "#i2 ¶6",
+      "#i2 ¶7"
+     ]
+    },
+    {
+     "id": "k7.2",
+     "type": "limit",
+     "t": "一組 weight 不能一直用：省下的 prefill 時間跟 model、GPU、context 長度有關，多排的時間跟排隊的 request 長短有關，所以換 model、換 GPU 或流量從聊天變成 agent 都要重調。",
+     "at": [
+      "#i2 ¶7"
+     ]
+    },
+    {
+     "id": "k7.3",
+     "type": "claim",
+     "t": "調 weight 是維運 router 的人的責任，流量的組成一變，就要拿每台 replica 的 prefix cache hit rate 與 queue 時間回頭檢查。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    },
+    {
+     "id": "k7.4",
+     "type": "evidence",
+     "t": "Kubernetes 上的 llm-d router 在設定檔裡寫這兩個 weight，文件給正式環境的建議值是 prefix-cache-scorer 3、queue-scorer 2（2026-12 查詢）。",
+     "at": [
+      "#i2 註 n-router-yaml code1 說明",
+      "#i2 註 n-router-yaml code1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k8",
+   "from": "i2-4",
+   "title": "Routing 的單位：request 或 session",
+   "core": false,
+   "points": [
+    {
+     "id": "k8.1",
+     "type": "limit",
+     "t": "以 request 為單位 routing 不必知道 session，代價是同一個 session 的 turn 可能落在不同 replica：每換一台就重算一次，舊的那台還留著一份用不到的 KV cache。",
+     "at": [
+      "#i2 表2 列1 ‹Router 怎麼決定›",
+      "#i2 表2 列1 ‹換到什麼›",
+      "#i2 表2 列1 ‹代價›"
+     ]
+    },
+    {
+     "id": "k8.2",
+     "type": "mechanism",
+     "t": "以 session 為單位 routing 時，第一個 turn 還沒有自己的 KV cache，送到最閒的 replica 攤平 load；之後的 turn 送回上一個 turn 跑的那台，命中 KV cache。",
+     "at": [
+      "#i2 表2 列2 ‹Router 怎麼決定›",
+      "#i2 表2 列2 ‹換到什麼›"
+     ]
+    },
+    {
+     "id": "k8.3",
+     "type": "limit",
+     "t": "以 session 為單位時，原本那台 replica 變忙，session 就得搬家，搬過去要重算整份 context，或另外架一層各台都讀得到的 KV cache 儲存。",
+     "at": [
+      "#i2 表2 列2 ‹代價›"
+     ]
+    },
+    {
+     "id": "k8.4",
+     "type": "condition",
+     "t": "Session 該不該搬家看 SLO：留在上次那台不會超過延遲上限就留著，會超過才搬到別台。",
+     "at": [
+      "#i2 ¶10",
+      "#i2 圖3 內容"
+     ]
+    },
+    {
+     "id": "k8.5",
+     "type": "misconception",
+     "t": "Router 以 session 為單位不一定要 request 帶 session ID，也不必替每個 session 記一筆：沒帶 ID 時，找 KV cache 和這個 request 重疊最多的那台就是了。",
+     "at": [
+      "#i2 ¶10",
+      "#i2 圖3 內容"
+     ]
+    },
+    {
+     "id": "k8.6",
+     "type": "claim",
+     "t": "服務 agent 的 router 至少要做到三件事：看得到 context 的開頭或 session、上次那台太忙時能搬到別台、每台的 prefix cache hit rate 和 queue 時間都有量。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k10",
+   "from": "i3",
+   "title": "Session 與 call：engine 缺 session ID、依賴關係、tool pause 的預告",
+   "core": false,
+   "points": [
+    {
+     "id": "k10.1",
+     "type": "claim",
+     "t": "一個 session 的 call 有先後、有平行、中間夾著 tool，但到了 engine 只是一個個沒有關聯的 request，所以排隊的順序和 KV cache 的去留都只能用猜的。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 ¶3",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k10.2",
+     "type": "mechanism",
+     "t": "Program-aware scheduling 把排程的單位從單一 request 換成整個 session，也就是把一個 session 看成一支 program。",
+     "at": [
+      "#i3 ¶1"
+     ]
+    },
+    {
+     "id": "k10.3",
+     "type": "limit",
+     "t": "Engine 看不到 call 之間的依賴時，後一個 call 要用的輸出得先回到 harness，再由 harness 發出下一個 call，重新排一次隊。",
+     "at": [
+      "#i3 表1 列2 ‹Engine 不知道的事›",
+      "#i3 表1 列2 ‹浪費在哪裡›"
+     ]
+    },
+    {
+     "id": "k10.4",
+     "type": "limit",
+     "t": "Engine 分不出一個 call 做完之後是 tool pause 還是 session 結束時，等 tool 的 KV cache 不是白佔著 GPU，就是回來時要重算。",
+     "at": [
+      "#i3 表1 列3 ‹Engine 不知道的事›",
+      "#i3 表1 列3 ‹浪費在哪裡›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k11",
+   "from": "i3-2",
+   "title": "Head-of-line blocking：短 session 的每個 call 都排在長 session 後面",
+   "core": true,
+   "points": [
+    {
+     "id": "k11.1",
+     "type": "claim",
+     "t": "照到達順序排（FCFS）時，短 session 每發一個 call 都重新排到長 session 的 call 後面，所以它自己的工作很少，也要等很久才做完。",
+     "at": [
+      "#i3 ¶4",
+      "#i3 圖2 內容",
+      "#i3 圖2 滑桿"
+     ]
+    },
+    {
+     "id": "k11.2",
+     "type": "misconception",
+     "t": "「先做短的 request」救不了短 session：它的每個 call 和長 session 的 call 一樣長，只看單一 request 分不出誰該先。",
+     "at": [
+      "#i3 ¶5"
+     ]
+    },
+    {
+     "id": "k11.3",
+     "type": "mechanism",
+     "t": "把計量的單位從 call 換成 session，累計一個 session 所有 call 用掉的 GPU 時間，用得最少的先跑，新來的、短的 session 就自然排到前面。",
+     "at": [
+      "#i3 ¶6",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k11.4",
+     "type": "mechanism",
+     "t": "「用得最少的先跑」只看已經用掉多少，不需要預測 session 還有幾個 turn；agent 要跑幾個 turn 事先不知道，所以這個排法適合 agent。",
+     "at": [
+      "#i3 ¶6"
+     ]
+    },
+    {
+     "id": "k11.5",
+     "type": "limit",
+     "t": "「用得最少的先跑」的代價是長 session 一直讓路，它的 call 會變慢。",
+     "at": [
+      "#i3 ¶7",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k11.6",
+     "type": "condition",
+     "t": "新的短 session 不斷進來時長 session 可能餓死，所以要加保底規則，例如等待時間相對於已用掉的 GPU 時間超過某個比例，就提到最前面。",
+     "at": [
+      "#i3 ¶7"
+     ]
+    },
+    {
+     "id": "k11.7",
+     "type": "condition",
+     "t": "要依 session 的用量排程，engine 得先知道每個 request 屬於哪個 session。",
+     "at": [
+      "#i3 ¶7"
+     ]
+    },
+    {
+     "id": "k11.8",
+     "type": "evidence",
+     "t": "圖用長短不同的幾個 session 示範兩種排法的先後，並簡化成一次只跑一個 call；實際一批跑好幾個，排在批外的一樣在等。",
+     "at": [
+      "#i3 圖2 說明",
+      "#i3 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k12",
+   "from": "i3-3",
+   "title": "Session 資訊的來源：從流量推斷，或由 harness 宣告",
+   "core": false,
+   "points": [
+    {
+     "id": "k12.1",
+     "type": "mechanism",
+     "t": "Session 資訊從流量推斷時，harness 只要讓每個 call 帶 session ID，serving 層就能自己累計用量，讓用得少的 session 先跑，並把 call 送回有它 KV cache 的 replica。",
+     "at": [
+      "#i3 表2 列1 ‹Serving 層知道什麼›",
+      "#i3 表2 列1 ‹能做的事›",
+      "#i3 表2 列1 ‹代價›"
+     ]
+    },
+    {
+     "id": "k12.2",
+     "type": "limit",
+     "t": "從流量推斷只知道已經發生的事，看不到 call 之間的依賴，也不知道 session 還剩幾個 call。",
+     "at": [
+      "#i3 ¶8",
+      "#i3 表2 列1 ‹代價›",
+      "#i3 表2 列2 ‹Serving 層知道什麼›"
+     ]
+    },
+    {
+     "id": "k12.3",
+     "type": "mechanism",
+     "t": "由 harness 宣告依賴和剩下幾個 call 時，有依賴的 call 可以在 serving 層內接著跑、不回 harness，最接近完成的 session 也可以先跑。",
+     "at": [
+      "#i3 表2 列2 ‹Serving 層知道什麼›",
+      "#i3 表2 列2 ‹能做的事›"
+     ]
+    },
+    {
+     "id": "k12.4",
+     "type": "condition",
+     "t": "由 harness 宣告的前提是 harness 改用新的 API，或 session 的流程固定到事先畫得出來。",
+     "at": [
+      "#i3 表2 列2 ‹代價›"
+     ]
+    },
+    {
+     "id": "k12.5",
+     "type": "claim",
+     "t": "最便宜的第一步是讓同一個 session 的每個 request 都帶同一個 session ID，因為 router 和 scheduler 都用得上它。",
+     "at": [
+      "#i3 ¶9",
+      "#i3 code1 內容"
+     ]
+    },
+    {
+     "id": "k12.6",
+     "type": "evidence",
+     "t": "vLLM production-stack 0.1.6 的 SessionRouter 照 request header 裡的 session ID 把 request 送到固定的 replica；header 的名稱依 router 而定。",
+     "at": [
+      "#i3 code1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k14",
+   "from": "i4",
+   "title": "Tool pause 的 KV cache：LRU 把確定會回來的 session 排到最舊",
+   "core": false,
+   "points": [
+    {
+     "id": "k14.1",
+     "type": "claim",
+     "t": "大家都還在跑、GPU 記憶體又滿的時候，LRU 常常先丟正在等 tool 的 session 的 KV cache，而那個 session 馬上就回來，整份 context 要重新 prefill。",
+     "at": [
+      "#i4 ¶3",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k14.2",
+     "type": "condition",
+     "t": "LRU 賭的是最近用過的很快會再用；這在聊天大致成立，因為剛得到回答的人可能馬上追問，很久沒動的多半已經離開。",
+     "at": [
+      "#i4 ¶2"
+     ]
+    },
+    {
+     "id": "k14.3",
+     "type": "misconception",
+     "t": "KV cache 最久沒用不代表它的 session 不會回來：LRU 只看多久沒用，離開的聊天使用者和正在等 tool 的 agent 在它眼裡沒有差別。",
+     "at": [
+      "#i4 ¶3",
+      "#i4 圖1 說明"
+     ]
+    },
+    {
+     "id": "k14.4",
+     "type": "limit",
+     "t": "Request 跑完後留著 KV cache，下一個 turn 就只算新的 token；但 GPU 記憶體扣掉 weights 之後只放得下少數幾個長 context 的 session，不能全部都留。",
+     "at": [
+      "#i4 ¶1"
+     ]
+    },
+    {
+     "id": "k14.5",
+     "type": "evidence",
+     "t": "vLLM 與 SGLang 這類 engine 預設用 LRU 決定 GPU 記憶體滿了先丟哪一份 KV cache。",
+     "at": [
+      "#i4 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k15",
+   "from": "i4-2",
+   "title": "Keep、swap、discard：佔著的記憶體，對上搬運或重算的時間",
+   "core": true,
+   "points": [
+    {
+     "id": "k15.1",
+     "type": "mechanism",
+     "t": "等 tool 的 KV cache 有三種處理，付的東西不同：keep 一直佔著 GPU 記憶體，swap 付搬到 CPU 記憶體再搬回來的兩趟時間，discard 釋放記憶體但回來時要重新 prefill。",
+     "at": [
+      "#i4 ¶4",
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k15.2",
+     "type": "claim",
+     "t": "在 keep、swap、discard 之間選，要看兩件事：這塊 GPU 記憶體現在有沒有別的 request 在等，以及這次 pause 有多長。",
+     "at": [
+      "#i4 ¶5",
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k15.3",
+     "type": "condition",
+     "t": "沒有別的 request 在等這塊 GPU 記憶體時就 keep，因為閒置的記憶體沒有人要，留著沒有成本。",
+     "at": [
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k15.4",
+     "type": "condition",
+     "t": "有別的 request 在等記憶體、但 pause 只有一兩秒時仍然 keep，因為搬出搬回就佔掉 pause 的一大段。",
+     "at": [
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k15.5",
+     "type": "condition",
+     "t": "有別的 request 在等記憶體、pause 又有好幾秒到幾分鐘時用 swap：空出來的時間夠別人用，兩趟搬運也藏得進 pause，回來時不用多等。",
+     "at": [
+      "#i4 圖3 內容",
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k15.6",
+     "type": "limit",
+     "t": "Swap 要另外付一份 CPU 記憶體，那裡也放不下時只能 discard。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k15.7",
+     "type": "condition",
+     "t": "有別的 request 在等記憶體、pause 又久到 session 多半不回來時才 discard，因為留著的 KV cache 多半用不到。",
+     "at": [
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k15.8",
+     "type": "misconception",
+     "t": "Discard 不能當成預設：engine 不替下一個 request 保留 KV cache 的話，tool 的結果回來時會當成全新的 request，每次都把整份 context 重算。",
+     "at": [
+      "#i4 ¶7"
+     ]
+    },
+    {
+     "id": "k15.9",
+     "type": "evidence",
+     "t": "Production trace 裡，等 tool 的中位數是 1.2 秒；agent 做完一段、等使用者下一句指示的中位數是 172 秒。",
+     "at": [
+      "#i4 圖3 說明"
+     ]
+    },
+    {
+     "id": "k15.10",
+     "type": "evidence",
+     "t": "本文把三種做法各換算成一個量：keep 用每個 token 的 KV cache 乘 token 數，swap 用 KV cache 大小除以 GPU 接到 CPU 的 PCIe 頻寬，discard 用整份 context 的 prefill 時間。",
+     "at": [
+      "#i4 註 n-kds-calc 表1 列1 ‹式子›",
+      "#i4 註 n-kds-calc 表1 列2 ‹式子›",
+      "#i4 註 n-kds-calc 表1 列3 ‹式子›",
+      "#i4 註 n-kds-calc ¶1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k16",
+   "from": "i4-3",
+   "title": "Pause 長度的預測：用同一種 tool 過去的時間訂 TTL",
+   "core": false,
+   "points": [
+    {
+     "id": "k16.1",
+     "type": "mechanism",
+     "t": "Tool 開始跑的時候還不知道會跑多久，能用的線索是 tool 的種類，因為不同種 tool 的時間差很多。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k16.2",
+     "type": "misconception",
+     "t": "不能拿同一種 tool 的平均時間當作這次 pause 的預估，因為同一種 tool 的時間也不固定，偶爾會拖得特別久。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k16.3",
+     "type": "mechanism",
+     "t": "替等 tool 的 KV cache 訂一個 TTL：期限內 keep，過了還沒回來就改成 swap 或 discard；過去多半要跑很久的 tool，一開始就 swap。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k16.4",
+     "type": "limit",
+     "t": "TTL 訂得越長，tool 在期限內回來的機會越大，但 GPU 記憶體也佔得越久，別的 request 要多排越久。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k16.5",
+     "type": "evidence",
+     "t": "要對等 tool 的 KV cache 做特別處理，engine 得先分得出「等 tool 的 session」與「結束的 session」；分不出來就只能用 LRU 一視同仁。",
+     "at": [
+      "#i4 ¶9"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k18",
+   "from": "i5",
+   "title": "Admission control：少收幾個 session，throughput 反而高",
+   "core": true,
+   "points": [
+    {
+     "id": "k18.1",
+     "type": "claim",
+     "t": "同時跑的 session 多到 GPU 記憶體放不下它們的 context 時，再多收 session，整台 replica 的 throughput 反而下降，少收幾個反而高。",
+     "at": [
+      "#i5 ¶2",
+      "#i5 ¶3"
+     ]
+    },
+    {
+     "id": "k18.2",
+     "type": "mechanism",
+     "t": "Session 收太多會 thrashing：每個 session 回來都發現自己的 KV cache 有一部分被丟了，GPU 的時間就花在重算剛丟掉的東西。",
+     "at": [
+      "#i5 ¶2",
+      "#i5 ¶3"
+     ]
+    },
+    {
+     "id": "k18.3",
+     "type": "misconception",
+     "t": "換更聰明的 eviction 解決不了 session 收太多的問題，因為 eviction 只是在決定誰來重算。",
+     "at": [
+      "#i5 ¶2"
+     ]
+    },
+    {
+     "id": "k18.4",
+     "type": "claim",
+     "t": "Thrashing 的解法是 admission control，也就是管制同時收進來的 session 數，和作業系統記憶體不夠時少跑幾個 process 是同一個道理。",
+     "at": [
+      "#i5 ¶3"
+     ]
+    },
+    {
+     "id": "k18.5",
+     "type": "mechanism",
+     "t": "離線批次的 context 一直在長，事先算不準該同時跑幾個 session，可以用回饋調：KV cache 的記憶體還用得不多就加，用得多而且 hit rate 又低才減半。",
+     "at": [
+      "#i5 註 n-admission-offline ¶1",
+      "#i5 註 n-admission-offline 表1 列2 ‹Session 的 admission control›",
+      "#i5 註 n-admission-offline 表1 列3 ‹Session 的 admission control›"
+     ]
+    },
+    {
+     "id": "k18.6",
+     "type": "limit",
+     "t": "用回饋調 session 數要等 hit rate 掉了才會縮小，這在離線時還來得及，因為任務都在自己手上，先不放新的，在場的做完就空出來。",
+     "at": [
+      "#i5 註 n-admission-offline ¶2"
+     ]
+    },
+    {
+     "id": "k18.7",
+     "type": "evidence",
+     "t": "一份量測裡，同時跑 15 個 session 時 prefix cache hit rate 是 98.85%、每個 session 輸出 30.08 tok/s；跑 20 個時是 16.78% 與 16.96 tok/s。",
+     "at": [
+      "#i5 表1 列1 ‹同時在跑的 session›",
+      "#i5 表1 列1 ‹Prefix cache hit rate›",
+      "#i5 表1 列1 ‹每個 session 的輸出速度›",
+      "#i5 表1 列2 ‹同時在跑的 session›",
+      "#i5 表1 列2 ‹Prefix cache hit rate›",
+      "#i5 表1 列2 ‹每個 session 的輸出速度›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k19",
+   "from": "i5-4",
+   "title": "Metastability：surge 過後 load 降回來了，服務卻回不來",
+   "core": false,
+   "points": [
+    {
+     "id": "k19.1",
+     "type": "misconception",
+     "t": "Surge 過後流量降回原本撐得住的水準，服務不一定會自己恢復（metastable failure）：拖住系統的是 surge 留下來、還沒做完的 session，把它們清掉才會恢復。",
+     "at": [
+      "#i5 ¶4"
+     ]
+    },
+    {
+     "id": "k19.2",
+     "type": "mechanism",
+     "t": "壞狀態靠一個迴路自己維持：working set 超過 cache 容量太多，cache miss 變多要重新 prefill，call 變慢，session 做不完、留得更久，working set 又更大。",
+     "at": [
+      "#i5 圖1 內容",
+      "#i5 ¶5"
+     ]
+    },
+    {
+     "id": "k19.3",
+     "type": "mechanism",
+     "t": "Working set 剛超過 cache 容量時，LRU 先丟久久才回來的少數 session，hit rate 只慢慢降；再往上，一般的 session 還沒回來 KV cache 就被丟，hit rate 一口氣掉下去（cache cliff）。",
+     "at": [
+      "#i5 ¶6",
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k19.4",
+     "type": "limit",
+     "t": "Cache cliff 出現在 cache 容量的幾倍，是某一份部署量到的位置，換一個部署會不同，要自己量。",
+     "at": [
+      "#i5 ¶6",
+      "#i5 圖1 說明"
+     ]
+    },
+    {
+     "id": "k19.5",
+     "type": "claim",
+     "t": "收 session 的上限要訂在 working set 不超過 cache 容量；從容量到 cliff 之間的餘地，留給 context 會長到多少估不準的部分。",
+     "at": [
+      "#i5 ¶7",
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k19.6",
+     "type": "misconception",
+     "t": "不能等到 cliff 才開始擋新的 session：過了 cliff，做完離開的 session 比平常進來的還少，連平常的流量也得擋掉一部分，所以 hit rate 剛開始往下走就要先停收。",
+     "at": [
+      "#i5 ¶7",
+      "#i5 ¶15"
+     ]
+    },
+    {
+     "id": "k19.7",
+     "type": "condition",
+     "t": "算收不收得下一個 session，要用同類 session 的紀錄估它的 context 最長會到多少，不能用現在的長度，因為 context 每個 turn 都在長，現在放得下不代表之後放得下。",
+     "at": [
+      "#i5 ¶9",
+      "#i5 ¶13"
+     ]
+    },
+    {
+     "id": "k19.8",
+     "type": "mechanism",
+     "t": "已經收進來的 session 要大致先到的先跑完、順位定了就不變，因為 session 結束才釋出記憶體，大家輪流各跑一點，就誰都不結束、沒有位置收新的。",
+     "at": [
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k19.9",
+     "type": "condition",
+     "t": "「用掉 GPU 時間最少的 session 先跑」適合記憶體還有餘裕的時候；working set 接近 cache 容量時，要改成先到的先跑完。",
+     "at": [
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k19.10",
+     "type": "claim",
+     "t": "放不下的 session 要在 router 前面排隊，一個 call 都不送進 engine，隊伍一直消不掉才拒收；收進來慢慢跑，它的 context 就算進 working set，把系統推向 cliff。",
+     "at": [
+      "#i5 ¶11",
+      "#i5 ¶14"
+     ]
+    },
+    {
+     "id": "k19.11",
+     "type": "misconception",
+     "t": "收 session 的上限不能看 GPU 使用率，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的；要用 KV cache 的記憶體預算除以每個 session 的最大 context 來算。",
+     "at": [
+      "#i5 ¶13"
+     ]
+    },
+    {
+     "id": "k19.12",
+     "type": "condition",
+     "t": "On-prem 的 GPU 張數固定，流量超過容量時不能臨時加機器，所以只能少收幾個 session。",
+     "at": [
+      "#i5 ¶12"
+     ]
+    },
+    {
+     "id": "k19.13",
+     "type": "evidence",
+     "t": "BASIN 在 SGLang 上量到：流量加倍 10 分鐘後，接下來一個小時的 goodput 比沒有 surge 時少約 88%；hit rate 在 working set 剛超過容量 1 倍時是 0.95，接近 2 倍時是 0.80，2 倍左右掉到約 0.3。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k20",
+   "from": "i5-1",
+   "title": "Eviction：LRU 是好的基礎，丟的時候從每個閒置 session 的尾端各丟一點",
+   "core": false,
+   "points": [
+    {
+     "id": "k20.1",
+     "type": "claim",
+     "t": "LRU 是 eviction 的好基礎：還在跑的 session 隔一小段時間就回來，最久沒用的多半已經結束，而比它精巧的 policy 在真實流量上也和它差不多，雖然離事後才算得出來的最佳解都還有距離。",
+     "at": [
+      "#i5 ¶17"
+     ]
+    },
+    {
+     "id": "k20.2",
+     "type": "limit",
+     "t": "LRU 會把只來一次的 request 留最久，因為剛進來的看起來最新；這種 request 多到快把 cache 灌滿時，才值得改成新進來的先丟、再用到一次才留久一點。",
+     "at": [
+      "#i5 註 n-lru-blind ¶1"
+     ]
+    },
+    {
+     "id": "k20.3",
+     "type": "evidence",
+     "t": "LRU 看不到重算成本不相等：context 裡越後面的 token 重算越貴，所以一樣久沒用時該先丟 context 短的；很長的 context 夠多時這件事才有差。",
+     "at": [
+      "#i5 註 n-lru-blind ¶2"
+     ]
+    },
+    {
+     "id": "k20.4",
+     "type": "mechanism",
+     "t": "Agent 的每個 call 都用到整份 context，所以一個閒置 session 的 block 全部一樣舊，LRU 要空間時會把它整份清掉，回來時整份重算。",
+     "at": [
+      "#i5 ¶18",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k20.5",
+     "type": "claim",
+     "t": "輪流從每個閒置 session 各丟一個 block，每個 session 回來時大半仍然命中、只重算一小段，而且不需要預測誰會先回來。",
+     "at": [
+      "#i5 ¶19",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k20.6",
+     "type": "condition",
+     "t": "輪流丟的前提是 harness 在 session 結束時通知 engine，讓結束的先整份丟掉；不然結束的 session 也會各留下一大半。",
+     "at": [
+      "#i5 ¶19"
+     ]
+    },
+    {
+     "id": "k20.7",
+     "type": "condition",
+     "t": "要從 context 的尾端丟，因為 prefix cache 只認開頭，剩下的必須仍是一段完整的開頭才比對得到。",
+     "at": [
+      "#i5 ¶19"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k22",
+   "from": "i6",
+   "title": "Sandbox 的三個性質：stateful、mostly idle、bursty",
+   "core": false,
+   "points": [
+    {
+     "id": "k22.1",
+     "type": "condition",
+     "t": "Sandbox 不能用完就丟（stateful），因為 agent 改過的檔案、裝好的套件、啟動的服務都要留到下一個 tool call。",
+     "at": [
+      "#i6 ¶3"
+     ]
+    },
+    {
+     "id": "k22.2",
+     "type": "mechanism",
+     "t": "Sandbox 大部分時間閒著（mostly idle）：記憶體整個 session 都佔著，但只有跑 tool 時真的在用，其餘時間在等 model 輸出或等使用者。",
+     "at": [
+      "#i6 ¶4",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k22.3",
+     "type": "mechanism",
+     "t": "Sandbox 的需求會突然衝高（bursty）：一次 build 讓單一 sandbox 的記憶體用量暴增，一次交進來大量任務則要同時開大量 sandbox。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k22.4",
+     "type": "claim",
+     "t": "閒置的 sandbox 和等 tool 的 KV cache 是同一題，只是資源換成 CPU 伺服器的記憶體：要佔著不用，還是放掉、回來再付一次代價。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k23",
+   "from": "i6-2",
+   "title": "Sandbox 的供應（provisioning）：reserve、on demand、oversubscribe 各自的代價",
+   "core": true,
+   "points": [
+    {
+     "id": "k23.1",
+     "type": "claim",
+     "t": "供應 sandbox 的三種做法各有代價：reserve 浪費閒置的記憶體，on demand 讓每個 turn 多等開機，oversubscribe 冒記憶體不夠的風險。",
+     "at": [
+      "#i6 ¶7",
+      "#i6 表1 列1 ‹代價›",
+      "#i6 表1 列2 ‹代價›",
+      "#i6 表1 列3 ‹代價›"
+     ]
+    },
+    {
+     "id": "k23.2",
+     "type": "limit",
+     "t": "Reserve 讓 sandbox 一直開著、照最高用量配記憶體，所以記憶體大半時間閒置，一台伺服器放不了幾個 session。",
+     "at": [
+      "#i6 表1 列1 ‹做法›",
+      "#i6 表1 列1 ‹代價›"
+     ]
+    },
+    {
+     "id": "k23.3",
+     "type": "limit",
+     "t": "On demand 等 tool call 來了才開 sandbox、跑完就關，所以每個 turn 都要多等一次 cold start。",
+     "at": [
+      "#i6 表1 列2 ‹做法›",
+      "#i6 表1 列2 ‹代價›"
+     ]
+    },
+    {
+     "id": "k23.4",
+     "type": "limit",
+     "t": "On demand 只留得住磁碟上的檔案，留不住 process，所以啟動過的服務下次要重開。",
+     "at": [
+      "#i6 表1 列2 ‹做法›",
+      "#i6 表1 列2 ‹代價›"
+     ]
+    },
+    {
+     "id": "k23.5",
+     "type": "limit",
+     "t": "Oversubscribe 收的 session 照最高用量加起來超過實體記憶體，幾個 sandbox 同時衝到最高時，kernel 會殺掉 process，任務要重來。",
+     "at": [
+      "#i6 表1 列3 ‹做法›",
+      "#i6 表1 列3 ‹代價›"
+     ]
+    },
+    {
+     "id": "k23.6",
+     "type": "mechanism",
+     "t": "補救要對準各自的代價：reserve 和 oversubscribe 靠把閒置 sandbox 的記憶體讓出來，on demand 靠提早開或從 snapshot 開。",
+     "at": [
+      "#i6 表1 列1 ‹怎麼補›",
+      "#i6 表1 列2 ‹怎麼補›",
+      "#i6 表1 列3 ‹怎麼補›"
+     ]
+    },
+    {
+     "id": "k23.7",
+     "type": "mechanism",
+     "t": "Warm pool 預先開好一池通用的 sandbox 給 session 領，是拿記憶體換開機時間：領的時候不用等，但還沒人領的 sandbox 也佔著記憶體。",
+     "at": [
+      "#i6 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k24",
+   "from": "i6-3",
+   "title": "Sandbox 的 cold start：提早開（prewarm），或從 snapshot 開",
+   "core": false,
+   "points": [
+    {
+     "id": "k24.1",
+     "type": "mechanism",
+     "t": "Prewarm 靠的是 model 的輸出一個 token 一個 token 串流：serving 層一看出 model 要呼叫 tool 就先開 sandbox，讓開機和還沒輸出完的那一段重疊。",
+     "at": [
+      "#i6 ¶10",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k24.2",
+     "type": "limit",
+     "t": "Prewarm 是提早下注，model 最後沒有呼叫 tool，sandbox 就白開了，所以要訂一個最多先開幾個的預算。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k24.3",
+     "type": "mechanism",
+     "t": "Snapshot 把「套件已經載入記憶體」的那一刻存下來，之後複製一份就能用，跳過拉 image、裝套件和 import。",
+     "at": [
+      "#i6 ¶11",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k24.4",
+     "type": "claim",
+     "t": "Prewarm 是把開機提早，snapshot 是把開機本身縮短，兩者處理的地方不同，所以可以一起用。",
+     "at": [
+      "#i6 ¶9",
+      "#i6 ¶11",
+      "#i6 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k25",
+   "from": "i6-4",
+   "title": "Sandbox 的閒置記憶體：釋放後重建，或搬到慢的 tier",
+   "core": false,
+   "points": [
+    {
+     "id": "k25.1",
+     "type": "claim",
+     "t": "Reserve 和 oversubscribe 都需要把閒置的記憶體真的讓出來，做法有兩個方向：釋放 sandbox 再重建（對應 discard），或把記憶體搬到比較慢的 tier（對應 swap）。",
+     "at": [
+      "#i6 ¶12"
+     ]
+    },
+    {
+     "id": "k25.2",
+     "type": "limit",
+     "t": "釋放 sandbox 再重建時，磁碟上的工作目錄還在，但 process 沒了，所以還開著開發伺服器或互動式 shell 的 sandbox 不能放。",
+     "at": [
+      "#i6 ¶13"
+     ]
+    },
+    {
+     "id": "k25.3",
+     "type": "mechanism",
+     "t": "Agent 的狀態能告訴你 sandbox 會閒多久（等 model 輸出短，等使用者長），這是作業系統的 swap 沒有的資訊。",
+     "at": [
+      "#i6 ¶14"
+     ]
+    },
+    {
+     "id": "k25.4",
+     "type": "mechanism",
+     "t": "選 tier 的規則是：在「搬出去再搬回來的時間短於預期閒置時間」的幾個 tier 裡，選最慢的那一個。",
+     "at": [
+      "#i6 ¶14"
+     ]
+    },
+    {
+     "id": "k25.5",
+     "type": "condition",
+     "t": "把 sandbox 的記憶體搬到慢的 tier 後，要在預期的下一個 tool call 之前就提早開始搬回來。",
+     "at": [
+      "#i6 ¶14"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k26",
+   "from": "i6-5",
+   "title": "Sandbox 的狀態：undo、checkpoint、fork 都只記變動",
+   "core": false,
+   "points": [
+    {
+     "id": "k26.1",
+     "type": "mechanism",
+     "t": "Sandbox 的狀態管理對應三種需要：undo 撤銷 agent 刪改的資料，checkpoint 讓機器壞了能從最近的狀態接著跑，fork 讓同一個任務同時試很多種做法。",
+     "at": [
+      "#i6 ¶15"
+     ]
+    },
+    {
+     "id": "k26.2",
+     "type": "claim",
+     "t": "Undo、checkpoint、fork 都只記變動、不複製整份狀態，沒改過的部分沿用原本那一份。",
+     "at": [
+      "#i6 ¶15",
+      "#i6 註 n-sandbox-state 圖1 說明",
+      "#i6 註 n-sandbox-state 圖1 內容"
+     ]
+    },
+    {
+     "id": "k26.3",
+     "type": "claim",
+     "t": "服務企業內部的 agent 時先做 undo 與 checkpoint，因為它們關係到資料會不會丟、任務能不能接著跑。",
+     "at": [
+      "#i6 ¶16"
+     ]
+    },
+    {
+     "id": "k26.4",
+     "type": "limit",
+     "t": "Undo 只能撤銷寫入，已經被讀走的密碼收不回來，那一種要靠存取權限事前擋。",
+     "at": [
+      "#i6 註 n-sandbox-state ¶1"
+     ]
+    },
+    {
+     "id": "k26.5",
+     "type": "misconception",
+     "t": "Checkpoint 不必每個 turn 都存，因為多數 turn 只是讀檔、搜尋，沒有留下需要復原的狀態。",
+     "at": [
+      "#i6 註 n-sandbox-state ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k27",
+   "from": "i7",
+   "title": "Harness 傳給 serving 的訊號：session ID、在等什麼、跑哪一種 tool",
+   "core": false,
+   "points": [
+    {
+     "id": "k27.1",
+     "type": "claim",
+     "t": "有三件事 serving 層不必猜，harness 手上就有：request 屬於哪個 session、現在在等什麼、跑的是哪一種 tool。",
+     "at": [
+      "#i7 ¶1"
+     ]
+    },
+    {
+     "id": "k27.2",
+     "type": "mechanism",
+     "t": "Session ID 讓三個決定用得上：routing 送回上一個 turn 跑的那台，scheduling 累計 session 的用量，admission control 以 session 為單位收。",
+     "at": [
+      "#i7 表1 列1 ‹Harness 知道的事›",
+      "#i7 表1 列1 ‹用得上它的決定›"
+     ]
+    },
+    {
+     "id": "k27.3",
+     "type": "mechanism",
+     "t": "知道 session 在等 model、等 tool 還是等使用者，prefix cache 就不會把等 tool 的當成結束的丟掉，sandbox 也能估會閒多久、決定記憶體搬到哪個 tier；再知道是哪一種 tool，就能訂 TTL。",
+     "at": [
+      "#i7 表1 列2 ‹Harness 知道的事›",
+      "#i7 表1 列2 ‹用得上它的決定›",
+      "#i7 表1 列3 ‹Harness 知道的事›",
+      "#i7 表1 列3 ‹用得上它的決定›"
+     ]
+    },
+    {
+     "id": "k27.4",
+     "type": "condition",
+     "t": "Harness 和 serving 都在自己手上的團隊，不必等標準出來，可以先讓 harness 把 session ID 傳給 serving 層。",
+     "at": [
+      "#i7 ¶2"
+     ]
+    },
+    {
+     "id": "k27.5",
+     "type": "evidence",
+     "t": "把這三件事從 harness 傳給 serving 層的訊號目前沒有標準；先傳 session ID 是本文的判斷。",
+     "at": [
+      "#i7 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k28",
+   "from": "i8",
+   "title": "查閱：agent 層與 serving 層的對照、四個決定各一張系統表",
+   "core": false,
+   "points": [
+    {
+     "id": "k28.1",
+     "type": "claim",
+     "t": "Agent 層和 serving 層在各自回答同一組問題（memory 放不下丟什麼、怎麼重用、誰先跑、等待怎麼藏、先量什麼），所以在一層學會的問法，換一層多半還能用。",
+     "at": [
+      "#i8 ¶1",
+      "#i8 ¶2",
+      "#i8 圖1 內容"
+     ]
+    },
+    {
+     "id": "k28.2",
+     "type": "mechanism",
+     "t": "放不下時兩層丟的和賠的不同：compaction 丟 context 裡的文字，賠 model 不再記得的細節；eviction 丟 KV cache，賠重算的時間。",
+     "at": [
+      "#i8 ¶2",
+      "#i8 圖1 內容"
+     ]
+    },
+    {
+     "id": "k28.3",
+     "type": "evidence",
+     "t": "四張系統表依 routing、scheduling、prefix cache、sandbox 列出各系統的做法與出處，出處是 arXiv 或會議論文。",
+     "at": [
+      "#i8 註 i8-1 ¶1",
+      "#i8 註 i8-2 ¶1",
+      "#i8 註 i8-3 ¶1",
+      "#i8 註 i8-4 ¶1"
+     ]
+    },
+    {
+     "id": "k28.4",
+     "type": "evidence",
+     "t": "When Fancy Eviction Fails 重播 production trace 比較 14 種 eviction policy，結論是保留 LRU，再看流量補一次性的 request、重算成本、一次丟多大一塊三樣。",
+     "at": [
+      "#i8 註 i8-3 表1 列4 ‹做法›"
+     ]
+    }
+   ]
+  }
+ ],
+ "unit": [
+  {
+   "id": "k2a",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "一套 serving 系統原本給聊天用：request 送到最閒的 replica，先到先算，GPU 記憶體滿了先丟最久沒用的 KV cache。公司想把三個新服務放上去，設定都不改。哪一個最不容易出問題？",
+   "choices": [
+    {
+     "t": "客訴信分類：一封信送一個 request，信和信之間沒有關係",
+     "ok": true
+    },
+    {
+     "t": "合約問答：每隔幾秒追問一句，每次都附上同一份長合約",
+     "why": "每次重送的合約大部分是上一次才算過的，KV cache 只在上次跑的那台 replica 上。送到最閒的另一台，整份合約就要重算。每份合約只問一次時，它才適合這套設定。"
+    },
+    {
+     "t": "改程式：每改一次就跑五分鐘測試，跑完接著改同一批檔案",
+     "why": "等測試的五分鐘裡，它的 KV cache 成了最久沒用的，會先被丟，但測試跑完一定馬上回來。改過的檔案也要有地方留到下一步，這套設定沒有準備。只問一句、不跑程式的服務，才放得上去。"
+    }
+   ],
+   "key": [
+    "聊天的預設靠四件事成立：context 短、同一個來源的下一個 request 隔很久、request 各自獨立、工作都在 model 裡。Agent 把四件都換掉，預設才會失準；一封信一個 request 的分類，四件都還成立。"
+   ],
+   "covers": [
+    "k2.1",
+    "k2.5",
+    "k2.8"
+   ],
+   "closed_ok": "常識或推理：懂領域：沒有重複前綴、信跟信獨立，三條預設（最閒、FIFO、LRU）都不會害到它"
+  },
+  {
+   "id": "k2b",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "一台 replica 的 GPU 記憶體放得下 8 個 session 的 KV cache。在場的 agent session 從 5 個加到 15 個，其中多半在等 tool；每個 turn 新增的內容都很短。這台 replica 要做的 prefill 會怎麼變？",
+   "choices": [
+    {
+     "t": "大約三倍：每個 session 新增的內容一樣短，工作量跟著 session 數變多",
+     "why": "這是 KV cache 都留得住時的算法。15 個 session 的 KV cache 放不下，被擠掉的 session 下一個 turn 重送整份 context，舊的部分也要重算，不只算新增的那一點。"
+    },
+    {
+     "t": "遠超過三倍：KV cache 放不下、互相擠掉，重送的舊內容也要重算",
+     "ok": true
+    },
+    {
+     "t": "不到三倍：等 tool 的 session 沒有在算，不會影響到別人",
+     "why": "等 tool 的 session 沒有用到算力，但它的 KV cache 還佔著 GPU 記憶體。在場的 session 一多，記憶體放不下，就互相擠掉。"
+    }
+   ],
+   "key": [
+    "Agent 每個 turn 重送整份 context，大部分是先前算過的。KV cache 留得住，只算新增的一點；留不住，prefill 大多是重做。等 tool 的 session 也算在場，照樣佔記憶體，所以來多少收多少的預設撐不住。"
+   ],
+   "covers": [
+    "k2.4",
+    "k2.6"
+   ],
+   "closed_ok": "常識或推理：題幹給了 8 放得下、15 在場，超過容量就互相擠掉，舊內容要整份重算"
+  },
+  {
+   "id": "k2c",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "一個 agent 任務要呼叫 model 30 次，每次都要用到前一次的結果。Serving 系統變忙之後，每個 request 平均多排 2 秒，聊天的使用者幾乎沒感覺。這個 agent 任務會慢多少？",
+   "choices": [
+    {
+     "t": "大約 2 秒：30 個 request 一起在隊伍裡，等的是同一段時間",
+     "why": "30 個 request 能同時送出去時才是這樣，例如 30 個互不相關的分類。這裡後一次要用前一次的結果，沒辦法一起排。"
+    },
+    {
+     "t": "幾乎不變：多排的 2 秒，剛好藏進等 tool 跑完的空檔",
+     "why": "Tool 跑完、結果拿到手，下一個 request 才送得出去，排隊是從那之後才開始算。兩段時間是接著的，不會重疊。"
+    },
+    {
+     "t": "大約 1 分鐘：後一次要等前一次做完才送出去，每次都再多排 2 秒",
+     "ok": true
+    }
+   ],
+   "key": [
+    "聊天的 request 各自獨立，慢一個就是慢一個。同一個 session 的 call 一個等一個，每個多等 2 秒，30 個加起來就是 60 秒。"
+   ],
+   "covers": [
+    "k2.7"
+   ],
+   "closed_ok": "常識或推理：序列依賴，30 × 2 秒 = 60 秒，直接算得出來"
+  },
+  {
+   "id": "k2p",
+   "ks": "k2",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 coding agent 服務有很多台 replica，router 把每個 request 送到最閒的那台。一個 turn 送出約 60K token，其中 10K 是 system prompt 與 tool 定義，這個 turn 新增的只有 500。紀錄顯示，prompt 的 token 平均只有三成命中 KV cache；同一個 session 相鄰的兩個 turn，有七成不在同一台跑。先改哪一個，prefill 的工作量少最多？",
+   "choices": [
+    {
+     "t": "Router 優先送回這個 session 上次跑的那台 replica",
+     "ok": true
+    },
+    {
+     "t": "Tool 結果放進 context 之前，先截短成原本的一半",
+     "why": "每個 turn 都少送一截，context 也長得比較慢；context 快要塞滿時，它最值得先做。但剩下的三萬多 token 還是前面算過的內容，換一台 replica 就又整份重算。"
+    },
+    {
+     "t": "System prompt 與 tool 定義，精簡成原本的一半",
+     "why": "每個 turn 少送 5K，而且只要改一次；開頭特別長、對話很短的服務，它最有效。這裡開頭只佔六分之一，其餘 50K 換了 replica 還是要重算。"
+    }
+   ],
+   "key": [
+    "看重算的是舊內容還是新內容。60K 裡有 59.5K 是前面的 turn 算過的，KV cache 只在上次跑的那台 replica 上。送回去，就只剩新增的 500 要算；另外兩個做法，最多省下四成左右。"
+   ],
+   "covers": [
+    "k2.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：60K 只有三成命中，每個 turn 重算約 42K"
+  },
+  {
+   "id": "k2q",
+   "ks": "k2",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 coding agent 服務有很多台 replica，router 把每個 request 送到最閒的那台。一個 turn 送出約 60K token，其中 10K 是 system prompt 與 tool 定義，這個 turn 新增的有 5K。紀錄顯示，prompt 的 token 平均只有三成命中 KV cache；同一個 session 相鄰的兩個 turn，有七成不在同一台跑。先改哪一個，prefill 的工作量少最多？",
+   "choices": [
+    {
+     "t": "Router 優先送回這個 session 上次跑的那台 replica",
+     "ok": true
+    },
+    {
+     "t": "Tool 結果放進 context 之前，先截短成原本的一半",
+     "why": "每個 turn 都少送一截，context 也長得比較慢；context 快要塞滿時，它最值得先做。新增的 5K 看起來很多，但重算的大宗是前面那 55K，截短之後還是有三萬多要重算。"
+    },
+    {
+     "t": "System prompt 與 tool 定義，精簡成原本的一半",
+     "why": "每個 turn 少送 5K，而且只要改一次；開頭特別長、對話很短的服務，它最有效。這裡開頭只佔六分之一，其餘 50K 換了 replica 還是要重算。"
+    }
+   ],
+   "key": [
+    "看重算的是舊內容還是新內容。新增的內容變成十倍，不影響這個判斷：60K 裡還是有 55K 是前面算過的，送回上次那台就不用重算，只剩新增的 5K。"
+   ],
+   "covers": [
+    "k2.3"
+   ],
+   "same": "新增的內容從 500 變成 5K，不影響判斷：60K 裡絕大部分還是前面的 turn 算過、換了 replica 才要重算的。",
+   "closed_ok": "常識或推理：算得出來：新增 5K 也遠小於重算的約 42K，送回同一台還是省最多"
+  },
+  {
+   "id": "k3a",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "一個 agent session 前 4 個 turn 都很順，第 5 個 turn 等第一個字等了特別久。當時沒有人在排隊，context 也只比上一個 turn 多一點。先查哪裡，最可能找到原因？",
+   "choices": [
+    {
+     "t": "第 5 個 turn 要求的 tool，它的 sandbox 開機花了多久",
+     "why": "Tool 排在 model 輸出之後，這個 turn 的第一個字早就出來了。Sandbox 開得慢，拖到的是第 6 個 turn 什麼時候開始。"
+    },
+    {
+     "t": "第 4 個 turn 跑完之後，它的 KV cache 有沒有留在 GPU 上",
+     "ok": true
+    },
+    {
+     "t": "第 5 個 turn 的回答有多長，model 一秒能輸出幾個 token",
+     "why": "回答的長度和輸出速度，影響的是第一個字之後多久寫完。抱怨的是整段回答太慢時，才先查這裡。"
+    }
+   ],
+   "key": [
+    "一個 turn 依序是送到哪台 replica、這台先跑哪個 call、哪些 KV cache 留著、tool 在哪裡跑，做完馬上再來一輪。上一個 turn 決定不留 KV cache，或下一個 turn 被送到別台，代價都出現在下一個 turn 的第一個字。"
+   ],
+   "covers": [
+    "k3.1",
+    "k3.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推：沒人排隊、context 也沒變長，第一個字還是慢，只剩整份重算"
+  },
+  {
+   "id": "k5a",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "Router 要送一個 agent 的 request。Context 共 40K token，其中 20K 是 tool 剛回傳的新內容。甲台有前面 20K 的 KV cache，但要排隊；乙台沒有 KV cache，但閒著。甲台的隊伍要多短，送甲台才會先出第一個字？",
+   "choices": [
+    {
+     "t": "短於乙台算 40K 的時間；甲台有 KV cache，排到就能馬上輸出",
+     "why": "甲台只有前 20K 的 KV cache，新的 20K 一樣要做 prefill 才能輸出。新增的內容很短時，這樣估差不多；這裡新內容佔了一半，會多估兩秒左右。"
+    },
+    {
+     "t": "短於乙台算 40K 的時間，減去甲台算新的 20K 的時間",
+     "ok": true
+    },
+    {
+     "t": "短於乙台算新的 20K 的時間；前面的 20K 兩台都不必再算",
+     "why": "KV cache 只在跑過前面幾個 turn 的那一台上。乙台沒有，40K 要從頭算起。"
+    }
+   ],
+   "key": [
+    "TTFT 是排隊的時間，加上這一台沒命中的 token 的 prefill 時間。甲台是「排隊＋算新的 20K」，乙台是「算 40K」，兩邊相等就是值得等的上限。閒著的那台不一定比較快。"
+   ],
+   "covers": [
+    "k5.1",
+    "k5.2"
+   ],
+   "closed_ok": "常識或推理：列不等式：排隊 + 算 20K < 算 40K，移項就是 C"
+  },
+  {
+   "id": "k5b",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "聊天和 agent 共用一個 router。聊天的 context 只有幾百 token，agent 的從 5K 一路長到 100K。Router 要訂一個上限：有 KV cache 的那台 replica，最多排多久還值得等。兩種流量該怎麼訂？",
+   "choices": [
+    {
+     "t": "聊天和 agent 訂成一樣；值不值得等，看隊伍長短就夠了",
+     "why": "隊伍長短只是一半，另一半是換一台要重算多少。Context 幾百 token，重算幾乎不花時間；context 100K，重算要好幾秒。兩種流量的 context 差不多長時，才能共用一個上限。"
+    },
+    {
+     "t": "聊天訂得高；agent 訂得低，context 越長越收緊",
+     "why": "Context 越長的 request 確實越重，但換一台要重算的也越多。收緊上限，等於把重算最貴的 request 送去重算。"
+    },
+    {
+     "t": "聊天訂在接近零；agent 訂得高，context 越長再越放寬",
+     "ok": true
+    }
+   ],
+   "key": [
+    "值得等的上限，是整段重算比只算新內容多花的時間。Context 越長，這個差距越大。聊天的 context 短，上限接近零，選最閒的就對；只看 load 的 router 換成 agent 才失準，就是這個原因。"
+   ],
+   "covers": [
+    "k5.3",
+    "k5.4"
+   ],
+   "closed_ok": "常識或推理：能省的重算時間跟命中的長度成正比，聊天只有幾百 token，不值得等"
+  },
+  {
+   "id": "k5c",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "你替 router 寫一個估 TTFT 的式子，prefill 用「沒命中的 token 數 × 固定秒數」來估。兩個 request 各有 2K token 沒命中，一個接在 5K 的 context 後面，一個接在 100K 後面。這個式子會怎樣？",
+   "choices": [
+    {
+     "t": "低估接在 100K 後面的：新的 token 要讀的 KV cache 比較多",
+     "ok": true
+    },
+    {
+     "t": "高估接在 100K 後面的：命中的部分越多，新的 token 算得越快",
+     "why": "命中省掉的是前面那 100K 的計算，新的 2K 沒有因此變快。它們還要讀前面全部的 KV cache，前面越長，讀的越多。"
+    },
+    {
+     "t": "兩個都估得準：要算的 token 一樣多，命中的部分不花時間",
+     "why": "命中的部分不必重算，但新的 token 算的時候要讀它。要讀的 KV cache 差了二十倍，時間就不會一樣。"
+    }
+   ],
+   "key": [
+    "Prefill 的時間不照 token 數等比例。越後面的 token 要讀的 KV cache 越多，同樣 2K，接在長 context 後面比較貴。"
+   ],
+   "covers": [
+    "k5.5"
+   ],
+   "closed_ok": "常識或推理：懂 attention：新的 token 要對前面全部的 K、V 做 attention，前面越長越慢"
+  },
+  {
+   "id": "k6a",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "你們的 agent 產品，每個 session 的開頭都是同一段 30K token 的 system prompt 與 tool 定義。Router 原本把同一個使用者固定送到同一台 replica，現在改成 context 開頭相同的固定送到同一台。上線後最該盯著什麼？",
+   "choices": [
+    {
+     "t": "同一個使用者的 session 被拆到好幾台，重算的次數",
+     "why": "同一個使用者的 session 開頭也相同，照新規則一樣會送到同一台。每個使用者的開頭都不一樣、又常常改動時，才要擔心這個。"
+    },
+    {
+     "t": "每台 replica 都存一份同樣的開頭，佔掉的記憶體",
+     "why": "這是只看 load、把 request 分散到各台時的代價。新規則把開頭相同的都送到同一台，重複存的反而少了。"
+    },
+    {
+     "t": "不同使用者的 request 擠到同一台，排隊的時間",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Cache affinity 認的是 context 的開頭，不是使用者。同一個產品的 session 開頭都一樣，會全部送到同一台，那一台變成 hotspot，隊伍越排越長。"
+   ],
+   "covers": [
+    "k6.3",
+    "k6.4",
+    "k6.6"
+   ],
+   "closed_ok": "常識或推理：所有 session 開頭都一樣，照開頭固定送就全擠到同一台"
+  },
+  {
+   "id": "k6b",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "你拿同一批流量試了兩條 routing 規則：「開頭相同的 request 送同一台 replica」和「送最閒的一台」，兩條的 TTFT 都不理想。GPU 不能再加。下一步改成哪一種最合理？",
+   "choices": [
+    {
+     "t": "把 replica 分兩半，一半照開頭送，另一半送最閒的",
+     "why": "兩種流量性質差很多時，例如一半聊天、一半 agent，分開是合理的。這裡是同一批流量，分到哪一半都還是只顧一邊，兩種代價各付一半。"
+    },
+    {
+     "t": "每個 request 都把各台要排多久、要重算多少，加起來比",
+     "ok": true
+    },
+    {
+     "t": "看時段切換：流量大的時候送最閒的，流量小的時候照開頭送",
+     "why": "流量大時改看 load，隊伍會比較平均。但流量大的時候重算也最貴，只看 load，各台又都在重算同樣的開頭。"
+    }
+   ],
+   "key": [
+    "只看開頭，熱門的開頭擠在一台；只看 load，每一台都重算一次同樣的開頭。兩種代價都是時間，所以放進同一個比較，每個 request 比一次。"
+   ],
+   "covers": [
+    "k6.1"
+   ],
+   "closed_ok": "常識或推理：懂領域：兩邊各只看一項，合理的是把排隊時間和重算時間換成同一個單位相加"
+  },
+  {
+   "id": "k6p",
+   "ks": "k6",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "八台 replica 回答 60 份長文件的問題，每個 request 最前面是整份文件。一台的 GPU 記憶體放得下 10 份文件的 KV cache。Router 送最閒的那台，很少命中：TTFT 平均 5 秒，4 秒在 prefill，1 秒在排隊。每份文件平均被問 15 次，沒有哪一份特別熱門。先改哪一個，TTFT 降最多？",
+   "choices": [
+    {
+     "t": "開頭相同的 request 固定送到同一台 replica",
+     "ok": true
+    },
+    {
+     "t": "再加兩台 replica，照舊送到最閒的那台",
+     "why": "隊伍會變短；時間大多花在排隊時，它最直接。這裡排隊只佔 1 秒，加了機器之後，同一份文件的問題還是散在各台，每一台各算一次。"
+    },
+    {
+     "t": "只挑相關的段落送，每個 request 少四成內容",
+     "why": "每次都少算一截，4 秒的 prefill 省下將近一半；同一份內容不會再送來時，它最好。這裡同一份文件還會再來十幾次，剩下的六成還是每次都要重算。"
+    }
+   ],
+   "key": [
+    "看同樣的開頭之後還會不會再送來。一份文件問 15 次，固定送同一台就只有第一次要整份算。60 份分到八台，一台不到 8 份，記憶體放得下；沒有特別熱門的文件，也不會擠成 hotspot。"
+   ],
+   "covers": [
+    "k6.2",
+    "k6.5"
+   ],
+   "closed_ok": "常識或推理：60 份分 8 台每台 7.5 份，放得下 10 份，每份問 15 次，命中率可以很高"
+  },
+  {
+   "id": "k6q",
+   "ks": "k6",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "八台 replica 回答 60 份長文件的問題，每個 request 最前面是整份文件。一台的 GPU 記憶體放得下 10 份文件的 KV cache。Router 送最閒的那台，很少命中：TTFT 平均 5 秒，4 秒在 prefill，1 秒在排隊。每份文件平均只被問 1.2 次，沒有哪一份特別熱門。先改哪一個，TTFT 降最多？",
+   "choices": [
+    {
+     "t": "開頭相同的 request 固定送到同一台 replica",
+     "why": "同一份文件再來時就能命中；一份文件會連續問很多次時，它省最多。這裡大多數文件只來一次，第一次本來就要整份算，六個 request 大約只有一個省得到。"
+    },
+    {
+     "t": "再加兩台 replica，照舊送到最閒的那台",
+     "why": "隊伍會變短；時間大多花在排隊時，它最直接。這裡排隊總共只有 1 秒，4 秒的 prefill 沒有因此變少。"
+    },
+    {
+     "t": "只挑相關的段落送，每個 request 少四成內容",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看同樣的開頭之後還會不會再送來。Cache affinity 省的是「再算一次同樣的開頭」；文件大多只來一次，沒有東西可以重用，只能讓每個 request 要算的變少。"
+   ],
+   "covers": [
+    "k6.2"
+   ],
+   "closed_ok": "常識或推理：每份只問 1.2 次，幾乎沒有可以重用的，只能減少要算的內容"
+  },
+  {
+   "id": "k7a",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "Router 替每台 replica 算總分：cache 分數 × 3 加 load 分數 × 2，選最高的，TTFT 一直不錯。現在 GPU 換成 prefill 快一倍的型號，輸出速度沒變；排隊的時間主要花在等前面的 request 輸出。Weight 該怎麼動？",
+   "choices": [
+    {
+     "t": "兩個都不動：分數的算法沒有變，原本的比例就還成立",
+     "why": "分數的算法沒變，但一分 cache 換到的時間變了。多命中一段省下的 prefill 時間只剩一半，多排一個 request 要等的時間沒變，換算率就不再對。只加同型號的機器時，才可以不動。"
+    },
+    {
+     "t": "Cache 的調低：少命中一段，要補算的時間變短了",
+     "ok": true
+    },
+    {
+     "t": "Cache 的調高：新的 GPU 比較貴，更不該花在重算上",
+     "why": "方向反了。新 GPU 補算同一段比以前快，為了命中去多排隊，換到的時間變少。Model 換大、或 context 變長時，重算變貴，才要調高。"
+    }
+   ],
+   "key": [
+    "Weight 訂的是換算率：多命中多少 context，抵得過多排多久的隊。省下的 prefill 時間跟 model、GPU、context 長度有關，換了其中一樣就要重調。"
+   ],
+   "covers": [
+    "k7.1",
+    "k7.2"
+   ],
+   "closed_ok": "常識或推理：命中的價值是省下的 prefill 時間，prefill 快一倍價值就減半"
+  },
+  {
+   "id": "k7b",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "Router 把 cache 分數和 load 分數各乘上一個 weight 再相加。這組 weight 是聊天流量時調好的，這個月 agent 的流量從一成變成七成，設定沒有人動過。要判斷它還合不合用，先看每台 replica 的哪兩個數字？",
+   "choices": [
+    {
+     "t": "GPU 的使用率，和 KV cache 佔掉多少 GPU 記憶體",
+     "why": "兩個都可能是滿的，但看不出為什麼：GPU 忙著重算和忙著做新工作，使用率一樣高。要估一台能同時服務幾個人時，記憶體用量才是先看的數字。"
+    },
+    {
+     "t": "每秒輸出的 token 數，和 request 的平均長度",
+     "why": "它們說得出流量變了、整體變慢了，說不出是哪一邊的 weight 太輕。要報告整個服務的產量時，才先看這兩個。"
+    },
+    {
+     "t": "Prefix cache hit rate，和 request 排隊的時間",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Hit rate 掉了，是 cache 的 weight 太輕；某幾台隊伍特別長，是 load 的 weight 太輕。流量的組成一變，就拿這兩個數字回頭檢查，這是維運 router 的人的責任。"
+   ],
+   "covers": [
+    "k7.3"
+   ],
+   "closed_ok": "常識或推理：兩個 weight 對應 cache 和 load，要看的就是命中率和排隊時間"
+  },
+  {
+   "id": "k8a",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "早上九點，500 個 agent session 幾乎同時開始，每個都要跑 40 個 turn。Router 想讓各台 replica 差不多忙，又不想多做 prefill。怎麼分散這些 session 最划算？",
+   "choices": [
+    {
+     "t": "每個 turn 都重新挑當下最閒的那台，讓各台隨時一樣忙",
+     "why": "各台會最平均；context 只有幾百 token 時，這樣就好。這裡每換一台都要重算整份 context，舊的那台還留著一份用不到的 KV cache。"
+    },
+    {
+     "t": "第一個 turn 送到最閒的那台，之後的 turn 都送回同一台",
+     "ok": true
+    },
+    {
+     "t": "前 20 個 turn 用一台，後 20 個 turn 換到較閒的那台",
+     "why": "只換一次，重算的次數不多，但換的時候 context 已經很長，正是重算最貴的時候。原本那台真的太忙時，才值得這樣搬。"
+    }
+   ],
+   "key": [
+    "第一個 turn 還沒有自己的 KV cache，送到哪台都一樣要算，用它來攤平 load 最便宜。之後的 turn 送回上一個 turn 跑的那台，只要那台還在就命中。"
+   ],
+   "covers": [
+    "k8.1",
+    "k8.2"
+   ],
+   "closed_ok": "常識或推理：懂領域：session affinity 加上第一次按負載分"
+  },
+  {
+   "id": "k8b",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "你們承諾的 TTFT 上限是 5 秒。一個 session 的 context 有 60K token，上次跑的 replica 變忙了，這個 turn 留在那裡，估計 3 秒出第一個字；另一台閒著，但沒有它的 KV cache。Router 該怎麼做，為什麼？",
+   "choices": [
+    {
+     "t": "留在上次那台：中途換 replica，model 會接不上前面的對話",
+     "why": "留下是對的，理由不對。每個 request 都帶著整份 context，換到哪一台都接得上，只是要整份重算。以為不能換，那台真的太忙時就會一直卡著。"
+    },
+    {
+     "t": "搬到閒的那台：各台忙的程度拉平，別的 session 也會變快",
+     "why": "隊伍會短一點，但這個 session 要在新的那台重算 60K，多出來的 prefill 也佔住 GPU。Session 的第一個 turn 還沒有 KV cache，用它來拉平才便宜。"
+    },
+    {
+     "t": "留在上次那台：估計還在上限以內，搬走就要重算 60K",
+     "ok": true
+    }
+   ],
+   "key": [
+    "該不該搬，看留下來會不會超過承諾的延遲上限。不會就留著；會，才搬。搬過去要重算整份 context，60K 光是 prefill 就超過 6 秒；常常要搬的話，另外架一層各台都讀得到的 KV cache 儲存。"
+   ],
+   "covers": [
+    "k8.3",
+    "k8.4"
+   ],
+   "closed_ok": "常識或推理：3 秒 < 5 秒上限，搬走要重算 60K"
+  },
+  {
+   "id": "k8c",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "Harness 是外部廠商的，request 裡沒有 session ID，也改不了。你希望同一個 session 的 turn 盡量命中 KV cache，TTFT 也守得住上限。選哪一種 router？",
+   "choices": [
+    {
+     "t": "送到 KV cache 和 request 開頭重疊最多的那台，太忙就換台",
+     "ok": true
+    },
+    {
+     "t": "送到 KV cache 和 request 開頭重疊最多的那台，再忙也不換",
+     "why": "找得到上次那台，命中率也最高；流量很平穩時沒有問題。但那台一忙起來，session 只能一直排隊，TTFT 的上限就守不住。"
+    },
+    {
+     "t": "照使用者的 IP 位址固定送到同一台，太忙就先退回 request",
+     "why": "不必看 context，做起來最簡單。但一間公司的人常常共用一個 IP，會全部擠到同一台；退回之後 harness 再送，還是同一台。"
+    }
+   ],
+   "key": [
+    "以 session 為單位，不一定要有 session ID，也不必替每個 session 記一筆：KV cache 重疊最多的那台，多半就是上次那台。服務 agent 的 router 至少要看得到 context 的開頭或 session，太忙時能搬，每台的 hit rate 和排隊時間都要量。"
+   ],
+   "covers": [
+    "k8.5",
+    "k8.6"
+   ],
+   "closed_ok": "常識或推理：要同時命中又守住 TTFT，A 再忙也不換守不住"
+  },
+  {
+   "id": "k10a",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "Engine 的規則是每個 request 跑完，KV cache 都再留 60 秒。紀錄顯示，已經結束的 session 也白佔 60 秒；tool 跑了 90 秒的 session，回來時 KV cache 卻已經清掉了。先改什麼？",
+   "choices": [
+    {
+     "t": "把 60 秒加長到兩分鐘，讓跑長 tool 的 session 趕得上",
+     "why": "長 tool 的 session 會變快；記憶體很空時可以這樣做。但結束的 session 也跟著白佔兩分鐘，另一半的浪費更嚴重。"
+    },
+    {
+     "t": "把 60 秒縮短成 20 秒，讓結束的 session 早點讓出記憶體",
+     "why": "記憶體會早一點空出來；流量幾乎都是一問一答時，這樣最好。但跑 30 秒 tool 的 session 也會開始重算。"
+    },
+    {
+     "t": "讓 engine 知道這個 session 是在等 tool，還是結束了",
+     "ok": true
+    }
+   ],
+   "key": [
+    "在 engine 眼裡，兩種都只是「一個 request 跑完了」，KV cache 的去留只能用猜的。猜一個固定秒數，不是白佔著記憶體，就是回來時重算；要送進來的是「後面還有沒有下一個 call」。"
+   ],
+   "covers": [
+    "k10.1",
+    "k10.4"
+   ],
+   "closed_ok": "常識或推理：兩個現象方向相反，調長調短都只顧到一邊，缺的是資訊"
+  },
+  {
+   "id": "k10b",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "一個 session 有五個接連的 call，後一個要用前一個的輸出，中間不跑 tool。GPU 很忙，隊伍很長。現在 engine 改成以整個 session 為單位排程，也知道這五個 call 誰等誰。最可能省下哪一段時間？",
+   "choices": [
+    {
+     "t": "每個 call 讀進新內容、做 prefill 的時間",
+     "why": "新內容還是要算，知道誰等誰不會讓它變少。KV cache 常常被丟掉、舊內容一直重算時，才從 prefill 省。"
+    },
+    {
+     "t": "輸出先回到 harness，下一個 call 再重新排隊的時間",
+     "ok": true
+    },
+    {
+     "t": "每個 call 把 token 一個一個輸出的時間",
+     "why": "輸出的長度和速度都沒有變。嫌輸出慢，要換的是 model、GPU 或 decode 的做法，不是排程。"
+    }
+   ],
+   "key": [
+    "Engine 看不到依賴時，前一個 call 的輸出要先回 harness，再發下一個 call，重新排一次隊，五個 call 就排五次。把一個 session 看成一支 program 來排，後面的 call 可以接著跑。"
+   ],
+   "covers": [
+    "k10.2",
+    "k10.3"
+   ],
+   "closed_ok": "常識或推理：知道依賴之後能省的是 call 之間重新排隊"
+  },
+  {
+   "id": "k11a",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "一個小任務只有 3 個 call，每個跑 4 秒，中間各跑一次 1 秒的 tool，自己單獨跑 14 秒就做完。Replica 照先到先算，隊伍裡一直有十幾個別的 session 的 call。實際花了好幾分鐘，最主要的原因是什麼？",
+   "choices": [
+    {
+     "t": "第一個 call 排了很久的隊，輪到之後，後兩個就接著跑完",
+     "why": "Engine 只看到一個個 request，不會替這個任務留位子。三個 call 合成一個 request 送進來時，才只排一次隊。"
+    },
+    {
+     "t": "三個 call 各排一次隊，每次都從最後面開始等",
+     "ok": true
+    },
+    {
+     "t": "兩次 tool 佔住位子，engine 要等它們跑完才換下一個",
+     "why": "Tool 在 GPU 以外的地方跑，engine 這時早就去跑別人的 call 了。兩次 tool 總共也只有 2 秒。"
+    }
+   ],
+   "key": [
+    "照到達順序排時，session 每發一個 call 都重新排到最後面，等前面別的 session 的 call。自己的工作很少，也要等很久，這就是 head-of-line blocking。"
+   ],
+   "covers": [
+    "k11.1"
+   ],
+   "closed_ok": "常識或推理：FIFO 以 call 為單位，每個 call 回來都從隊尾開始排"
+  },
+  {
+   "id": "k11b",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "Engine 想讓短的 session 先跑，做法是比一比誰到目前為止用掉的 GPU 時間最少。要做到這件事，engine 至少還要多知道什麼？",
+   "choices": [
+    {
+     "t": "每個 session 後面還剩下幾個 turn",
+     "why": "知道還剩幾個，可以讓最接近做完的先跑，那是另一種排法。這裡比的是已經用掉多少，新來的自然排在前面，不必預測還剩多少。"
+    },
+    {
+     "t": "每個 request 是屬於哪個 session",
+     "ok": true
+    },
+    {
+     "t": "每個 request 大約會輸出多少 token",
+     "why": "知道輸出多長，可以讓短的 request 先跑。這裡比的是整個 session 加起來用掉多少，用掉的時間跑完就量得到。"
+    }
+   ],
+   "key": [
+    "要累計一個 session 所有 call 用掉的時間，就得知道每個 request 屬於誰。這個排法只看過去，不必預測還有幾個 turn；agent 要跑幾個 turn 事先不知道，所以適合用它。"
+   ],
+   "covers": [
+    "k11.3",
+    "k11.4",
+    "k11.7"
+   ],
+   "closed_ok": "常識或推理：要按 session 累計用量就得知道 request 屬於哪個 session"
+  },
+  {
+   "id": "k11c",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "你打算上線「用掉 GPU 時間最少的 session 先跑」。平常一直有新的小任務進來，也有要跑好幾個小時的大任務。上線前最該先補哪一條規則？",
+   "choices": [
+    {
+     "t": "等得太久的 session 提到最前面，門檻照它用掉的時間訂",
+     "ok": true
+    },
+    {
+     "t": "小任務最多先跑兩個 call，之後就排到大任務的後面",
+     "why": "大任務會早一點輪到，但小任務又回到每個 call 都要等大任務的老樣子，這個排法就白改了。"
+    },
+    {
+     "t": "大任務一次只准有一個 call 在排隊，做完再送下一個",
+     "why": "大任務同時發很多個 call、把隊伍塞滿時，這條有用。這裡的問題相反：大任務用掉的時間最多，新的小任務一直進來，它一個 call 也輪不到。"
+    }
+   ],
+   "key": [
+    "代價是長的 session 一直讓路。新的短 session 不斷進來時，它可能餓死，所以要有保底：等待時間相對於已用掉的 GPU 時間，超過某個比例就提到最前面。"
+   ],
+   "covers": [
+    "k11.5",
+    "k11.6"
+   ],
+   "closed_ok": "常識或推理：懂排程：least attained service 會讓長任務餓死，標準補法是 aging"
+  },
+  {
+   "id": "k11p",
+   "ks": "k11",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一台 replica 一直有 call 在排隊，照先到先算，使用者抱怨小任務也要等很久。一個 call 會跑多久，看 prompt 估得出來，開始跑就不會中斷；一個任務有幾個 call，事先不知道。紀錄顯示，每個 call 都跑 3 到 5 秒，小任務有 2 個 call，大任務有 60 個。改成哪一種排法，小任務最快做完？",
+   "choices": [
+    {
+     "t": "用掉 GPU 時間最少的 session 先跑",
+     "ok": true
+    },
+    {
+     "t": "估計跑得最短的 call 先跑",
+     "why": "短的 call 不會卡在長的後面；call 的長短差很多時，它最快。這裡大小任務的 call 差不多長，排出來和先到先算幾乎一樣。"
+    },
+    {
+     "t": "剛從 tool 回來的 session 先跑",
+     "why": "第二個 call 不用重新排，KV cache 也多半還在；最怕重算時，它最好。但大任務每次跑完 tool 也會插到前面，剛進來的小任務反而更晚輪到。"
+    }
+   ],
+   "key": [
+    "看大小差在哪一層。這裡差在一個任務有幾個 call，單看一個 call 分不出誰該先；把每個 session 用掉的時間加起來比，剛進來的小任務就排在最前面。"
+   ],
+   "covers": [
+    "k11.2",
+    "k11.3"
+   ],
+   "closed_ok": "常識或推理：每個 call 一樣長，只有累計用量分得出大小任務"
+  },
+  {
+   "id": "k11q",
+   "ks": "k11",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一台 replica 一直有 call 在排隊，照先到先算，使用者抱怨小任務也要等很久。一個 call 會跑多久，看 prompt 估得出來，開始跑就不會中斷；一個任務有幾個 call，事先不知道。紀錄顯示，每個任務都有 2 個 call，小任務的 call 跑 3 到 5 秒，大任務的跑 2 分鐘。改成哪一種排法，小任務最快做完？",
+   "choices": [
+    {
+     "t": "用掉 GPU 時間最少的 session 先跑",
+     "why": "大任務跑過一個 call 之後就會讓路；大小差在 call 的個數時，它最好。但大任務剛進來時用掉的時間也是零，和小任務分不出先後，小任務還是會卡在 2 分鐘的 call 後面。"
+    },
+    {
+     "t": "估計跑得最短的 call 先跑",
+     "ok": true
+    },
+    {
+     "t": "剛從 tool 回來的 session 先跑",
+     "why": "小任務的第二個 call 不用重新排，KV cache 也多半還在；最怕重算時，它最好。但第一個 call 還是照到達順序，前面可能有好幾個 2 分鐘的 call。"
+    }
+   ],
+   "key": [
+    "看大小差在哪一層。這裡差在單一 call 的長度，而且事先估得出來，比 call 的長短，第一個 call 就分得出誰該先；累計 session 的用量，要等大任務跑完一個 call 才看得出來。"
+   ],
+   "covers": [
+    "k11.2"
+   ],
+   "closed_ok": "常識或推理：call 數一樣、長度不同且估得出來，直接挑短的 call"
+  },
+  {
+   "id": "k12a",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "你們的 serving 層只多做了一件事：認得每個 request 帶的 session ID，自己累計每個 session 用掉多少 GPU 時間。下面哪個需求，靠這樣還做不到？",
+   "choices": [
+    {
+     "t": "用掉 GPU 時間最少的 session 先跑，小任務不用等太久",
+     "why": "有了 session ID，把每個 call 用掉的時間加起來就能比，這是已經發生的事，看流量就知道。"
+    },
+    {
+     "t": "下一個 call 送回有它 KV cache 的 replica，少重算一次",
+     "why": "有了 session ID，router 就能照 ID 找到上一個 call 跑在哪一台，不需要 harness 再多說什麼。"
+    },
+    {
+     "t": "最接近做完的 session 先跑，早一點把位子空出來",
+     "ok": true
+    }
+   ],
+   "key": [
+    "從流量推斷，只知道過去：這個 session 用了多少、上次跑在哪一台。還剩幾個 call、哪個 call 在等哪個，是還沒發生的事，要 harness 自己宣告。"
+   ],
+   "covers": [
+    "k12.1",
+    "k12.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推：session ID 加累計時間知道的是過去用了多少，不知道還剩多少"
+  },
+  {
+   "id": "k12b",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "你們的產品是修 bug 的 agent，下一步要看測試結果才決定。Harness 和 serving 都能改，但人力只夠先做一件。先做哪一件最划算？",
+   "choices": [
+    {
+     "t": "Harness 事先宣告 call 的依賴，有依賴的 call 就接著跑",
+     "why": "省得掉每個 call 回 harness 再重新排隊的時間；流程固定、事先畫得出來的產品，例如每次都走同樣四步的報表，它最好。這個 agent 的下一步要看結果才知道，宣告不出來。"
+    },
+    {
+     "t": "Harness 讓同一個 session 的 request 帶同一個 ID",
+     "ok": true
+    },
+    {
+     "t": "Harness 事先宣告還剩幾個 call，快做完的就先跑",
+     "why": "快做完的先跑，位子早一點空出來；步數固定的產品適合這樣做。修 bug 要跑幾步事先不知道，報出來的數字只能亂猜。"
+    }
+   ],
+   "key": [
+    "帶一個 ID，harness 幾乎不用改，router 和 scheduler 都用得上。宣告依賴或剩餘的 call 能做的更多，但 harness 要換新的 API，或流程要固定到事先畫得出來。"
+   ],
+   "covers": [
+    "k12.3",
+    "k12.4",
+    "k12.5"
+   ],
+   "closed_ok": "常識或推理：題幹說下一步看測試結果才決定，依賴和剩下幾個 call 都宣告不出來，只剩 ID"
+  },
+  {
+   "id": "k14a",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "一台 replica 的 GPU 記憶體放得下 10 個 session 的 KV cache，現在有 14 個 agent session 都在跑。Tool 一兩秒就回來時，下一個 turn 很快；tool 跑了半分鐘，下一個 turn 就要好幾秒才出第一個字，跟 tool 回傳的長短無關。最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "它的 KV cache 變成最久沒用的，等 tool 時被丟掉了",
+     "ok": true
+    },
+    {
+     "t": "它回來時要從隊伍的最後面排起，前面多了很多 request",
+     "why": "隊伍很長時，每個 turn 回來都要排。但 tool 一兩秒就回來的也要從最後面排起，那些 turn 卻很快，所以差別不在隊伍。"
+    },
+    {
+     "t": "它的 tool 還佔著 GPU 記憶體，model 要等記憶體空出來",
+     "why": "Tool 在 GPU 以外的 sandbox 裡跑，用的是一般伺服器的 CPU 和記憶體，不會跟 model 搶 GPU。"
+    }
+   ],
+   "key": [
+    "放不下 14 份，engine 就要丟。最常見的規則是 LRU，只看多久沒用，不看會不會回來：等 tool 等越久，在它眼裡越舊，越容易先被丟，偏偏馬上又要用到，整份 context 只好重算。"
+   ],
+   "covers": [
+    "k14.1",
+    "k14.3",
+    "k14.4"
+   ],
+   "closed_ok": "常識或推理：14 個 session 搶 10 個位子，tool 越久越容易變成 LRU 被丟"
+  },
+  {
+   "id": "k14b",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "GPU 記憶體滿了，就先丟最久沒用的 KV cache，這條規則叫 LRU。下面哪一種流量，最適合照舊用它？",
+   "choices": [
+    {
+     "t": "修程式的 agent：每改一次就跑幾分鐘的測試，跑完接著再改",
+     "why": "測試一跑幾分鐘，它的 KV cache 就成了最久沒用的，但測試跑完一定馬上回來。Tool 都很快、間隔只有一兩秒時，LRU 比較不會丟錯。"
+    },
+    {
+     "t": "客服聊天：會追問的多半馬上就問，安靜下來的多半已經離開",
+     "ok": true
+    },
+    {
+     "t": "定時報表：每小時整點跑一次，每次都從同一份 context 開始",
+     "why": "兩次之間隔了一小時，LRU 早就把它當成不會再用的丟掉，整點又要整份重算。知道它什麼時候回來，就不該只看多久沒用。"
+    }
+   ],
+   "key": [
+    "LRU 賭的是最近用過的很快會再用，很久沒動的不會再來。聊天的使用者大致是這樣；等 tool 的 agent 不是。"
+   ],
+   "covers": [
+    "k14.2"
+   ],
+   "closed_ok": "常識或推理：LRU 的假設是最近用過的最可能再用，安靜的不會回來"
+  },
+  {
+   "id": "k15a",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "GPU 記憶體滿了，別的 request 在等空位。你訂了一條規則：session 一去跑 tool，就把它的 KV cache 搬到 CPU 記憶體，回來前再搬回 GPU，一趟 0.2 秒。這個 agent 的 tool 幾乎都是讀檔，1 秒左右就跑完。結果搬運一直很忙，排隊的 request 卻沒有變快。最主要的原因是什麼？",
+   "choices": [
+    {
+     "t": "扣掉搬出和搬回，空檔只剩半秒多，別人幾乎用不上",
+     "ok": true
+    },
+    {
+     "t": "KV cache 搬走之後，回來時還是要把整份 context 重算",
+     "why": "那是直接釋放才要付的代價。搬到 CPU 記憶體的那一份是完整的，搬回來就能接著用，付的只有兩趟搬運的時間。"
+    },
+    {
+     "t": "KV cache 放在 CPU 記憶體，model 讀起來慢了很多",
+     "why": "Model 不會直接去讀 CPU 記憶體裡的那一份。回來前已經搬回 GPU，之後輸出的速度和原本一樣。"
+    }
+   ],
+   "key": [
+    "三種處理付的東西不同：留著佔 GPU 記憶體，搬走付兩趟搬運的時間，釋放付整份重算的時間。Tool 只跑一兩秒時，搬運就佔掉一大段，就算有人在等，也留著就好。"
+   ],
+   "covers": [
+    "k15.1",
+    "k15.4"
+   ],
+   "closed_ok": "常識或推理：1 秒扣掉來回 0.4 秒剩 0.6 秒，題幹的數字直接推得出來"
+  },
+  {
+   "id": "k15b",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "GPU 和 CPU 的記憶體都滿了，還有 request 在等。得從閒著的 session 裡挑一個，直接釋放它的 KV cache。先挑哪一個？",
+   "choices": [
+    {
+     "t": "剛開始跑一整套測試，估計五分鐘後才會回來的",
+     "why": "它暫時用不到，看起來最適合讓位。但五分鐘後一定回來，那時整份 context 都要重算。CPU 記憶體有空位時，它最適合先搬走。"
+    },
+    {
+     "t": "三小時前就回答完，使用者之後都沒有再說話的",
+     "ok": true
+    },
+    {
+     "t": "一分鐘前才回答完，使用者還在讀的",
+     "why": "使用者看完多半會接著說下一句，通常幾分鐘內。釋放了，下一句就要整份重算。"
+    }
+   ],
+   "key": [
+    "釋放只該用在多半不會回來的 session，留著也用不到。原本該搬到 CPU 記憶體的，那裡放不下時也只能釋放，所以更要先挑不會回來的。"
+   ],
+   "covers": [
+    "k15.6",
+    "k15.7"
+   ],
+   "closed_ok": "常識或推理：常識：最不可能回來的先丟"
+  },
+  {
+   "id": "k15c",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "一個 engine 設成 request 跑完就釋放 KV cache，服務聊天時沒有人抱怨。現在拿它跑 agent，一個 session 有 40 個 turn，context 會長到 80K token。會付出什麼代價？",
+   "choices": [
+    {
+     "t": "只有 tool 跑太久的那幾次，回來時才要重算整份 context",
+     "why": "記憶體滿了才丟的 engine 是這樣。這裡是一跑完就釋放，tool 跑得再快，回來時也已經沒有了。"
+    },
+    {
+     "t": "只有 session 的第一個 turn 比較慢，之後的就都能命中",
+     "why": "第一個 turn 本來就沒有 KV cache 可用。之後能不能命中，要看上一個 turn 的有沒有留下來，而這個 engine 每次都不留。"
+    },
+    {
+     "t": "每次 tool 的結果回來，都要把整份 context 重算一遍",
+     "ok": true
+    }
+   ],
+   "key": [
+    "不留 KV cache 的 engine，把 tool 的結果當成全新的 request，等於每次都 discard。40 個 turn 就重算 40 次，而且 context 越來越長，一次比一次貴。"
+   ],
+   "covers": [
+    "k15.8"
+   ],
+   "closed_ok": "常識或推理：每個 turn 是一個 request，跑完就釋放，所以每個 turn 都重算"
+  },
+  {
+   "id": "k15p",
+   "ks": "k15",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 agent session 的 KV cache 佔 13 GB，它剛開始跑一個 40 秒的測試，跑完馬上回來。KV cache 搬到 CPU 記憶體或搬回來，一趟各 0.2 秒，那裡還有空位；整份重算要 3.9 秒。這時 GPU 記憶體已經滿了，有幾個 request 在等空位。這份 KV cache 怎麼處理最划算？",
+   "choices": [
+    {
+     "t": "留在 GPU 上，等它回來接著用",
+     "why": "回來時馬上能接著跑；pause 只有一兩秒，或沒有人在等記憶體時，它最好。這裡 13 GB 要白佔 40 秒，等空位的 request 就跟著多等。"
+    },
+    {
+     "t": "搬到 CPU 記憶體，回來前再搬回 GPU",
+     "ok": true
+    },
+    {
+     "t": "直接釋放，回來時整份重新 prefill",
+     "why": "40 秒都空得出來，也不佔 CPU 記憶體；這個 session 多半不會回來時，它最好。這裡它馬上就回來，要多等 3.9 秒，GPU 也多做一次白工。"
+    }
+   ],
+   "key": [
+    "先看有沒有別人在等這塊 GPU 記憶體，再看 pause 多長。有人在等，40 秒也夠長：兩趟搬運共 0.4 秒，藏在 pause 裡，別人用得到將近 40 秒，它回來時也不用等。"
+   ],
+   "covers": [
+    "k15.2",
+    "k15.5"
+   ],
+   "closed_ok": "常識或推理：有人在等空位，40 秒遠大於搬運 0.4 秒，搬運又比重算 3.9 秒便宜"
+  },
+  {
+   "id": "k15q",
+   "ks": "k15",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "一個 agent session 的 KV cache 佔 13 GB，它剛開始跑一個 40 秒的測試，跑完馬上回來。KV cache 搬到 CPU 記憶體或搬回來，一趟各 0.2 秒，那裡還有空位；整份重算要 3.9 秒。這時 GPU 記憶體還空著一半，接下來一分鐘也沒有新的 request 要進來。這份 KV cache 怎麼處理最划算？",
+   "choices": [
+    {
+     "t": "留在 GPU 上，等它回來接著用",
+     "ok": true
+    },
+    {
+     "t": "搬到 CPU 記憶體，回來前再搬回 GPU",
+     "why": "回來時一樣不用等，GPU 也空出 13 GB；有別的 request 在等空位時，它最好。這裡空出來的沒有人要，白搬兩趟，還多佔 13 GB 的 CPU 記憶體。"
+    },
+    {
+     "t": "直接釋放，回來時整份重新 prefill",
+     "why": "不用搬，也不佔任何記憶體；記憶體不夠、這個 session 又多半不會回來時，它最好。這裡空出來的沒有人要，回來時卻要多等 3.9 秒。"
+    }
+   ],
+   "key": [
+    "先看有沒有別人在等這塊 GPU 記憶體。沒有人要，留著就沒有成本，pause 是 1 秒還是 40 秒都一樣，不必先算搬運和重算的時間。"
+   ],
+   "covers": [
+    "k15.2",
+    "k15.3"
+   ],
+   "closed_ok": "常識或推理：記憶體空一半又沒有人要用，留著沒有代價"
+  },
+  {
+   "id": "k16a",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "有別的 request 在等 GPU 記憶體。你要替等網頁搜尋的 KV cache 訂一個保留期限：期限內留在 GPU，過了就搬走。過去 100 次搜尋，九成在 2 秒內回來，有幾次拖到 3 分鐘，平均 12 秒。期限訂在哪裡最合理？",
+   "choices": [
+    {
+     "t": "訂在 2 秒出頭：大多數等得到，拖很久的過期就搬走",
+     "ok": true
+    },
+    {
+     "t": "訂在 12 秒：平均值最能代表一次搜尋通常要跑多久",
+     "why": "平均 12 秒，是被那幾次 3 分鐘拉高的，大多數搜尋 2 秒就回來。訂 12 秒，等得到的次數幾乎沒有變多，拖很久的那幾次卻各多佔 10 秒。每次時間都差不多時，才能用平均。"
+    },
+    {
+     "t": "訂在 3 分鐘：每一次都等得到，回來時都不用多花時間",
+     "why": "為了那幾次，每次拖很久的都讓 GPU 記憶體白佔 3 分鐘，別的 request 就多排這麼久。沒有別人在等記憶體時，留多久才沒有關係。"
+    }
+   ],
+   "key": [
+    "期限越長，在期限內回來的機會越大，但這塊記憶體也佔得越久。看過去每一次的時間，不看平均：同一種 tool 偶爾會拖得特別久，平均被那幾次拉高。"
+   ],
+   "covers": [
+    "k16.2",
+    "k16.4"
+   ],
+   "closed_ok": "常識或推理：分布長尾，九成 2 秒內回來，期限訂在大多數回來之後"
+  },
+  {
+   "id": "k16b",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "Tool 剛開始跑，engine 不知道這一次會跑多久，又有別的 request 在等 GPU 記憶體。過去的紀錄是：讀檔幾十毫秒，網頁搜尋多半 2 秒，整套測試 5 分鐘。等這三種 tool 的 KV cache，怎麼處理最合理？",
+   "choices": [
+    {
+     "t": "三種都先留在 GPU 同樣久，過了期限還沒回來再搬走",
+     "why": "規則簡單，分不出 tool 的種類時只能這樣。但整套測試幾乎不可能在期限內回來，每次都先白佔一段。"
+    },
+    {
+     "t": "讀檔和搜尋先留一段期限，整套測試一開始就搬走",
+     "ok": true
+    },
+    {
+     "t": "三種都一開始就搬到 CPU 記憶體，快回來時再搬回 GPU",
+     "why": "整套測試這樣做是對的。但讀檔幾十毫秒就回來，搬一趟的時間比它還長，只是白搬。"
+    }
+   ],
+   "key": [
+    "這一次要多久不知道，但知道是哪一種 tool，而不同種 tool 的時間差很多。很快的先留一段期限，過期再搬；過去多半要幾分鐘的，一開始就搬走。"
+   ],
+   "covers": [
+    "k16.1",
+    "k16.3"
+   ],
+   "closed_ok": "常識或推理：三種 tool 時間差很多，已知很久的一開始就搬，短的先等"
+  },
+  {
+   "id": "k18a",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "一台 replica 同時跑 15 個 agent session，每秒總共輸出約 450 個 token。為了拉高產量，加到 20 個 session，每秒總共的輸出反而掉到約 340 個，GPU 使用率還是滿的。哪個解釋最說得通？",
+   "choices": [
+    {
+     "t": "GPU 平分給更多 session，每個 session 分到的就變少",
+     "why": "平分會讓每個 session 變慢，但加起來應該差不多，甚至更多。這裡是總共的輸出少了四分之一，表示 GPU 把時間花在別的事上。"
+    },
+    {
+     "t": "多出來的 session 都在等 tool，佔了名額卻沒有輸出",
+     "why": "等 tool 的 session 沒有輸出，但原本那 15 個應該還維持約 450 個。這裡連總數都掉了，表示原本的 session 也被拖慢。"
+    },
+    {
+     "t": "放不下的 KV cache 互相擠掉，GPU 忙著重算剛丟掉的內容",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Session 多到 GPU 記憶體放不下它們的 context 時，每個 session 回來都發現自己的 KV cache 少了一部分，GPU 的時間花在重算，總產量反而下降。這叫 thrashing；那一份量測裡，hit rate 從 98.85% 掉到 16.78%。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.2"
+   ],
+   "closed_ok": "常識或推理：GPU 滿載但總輸出下降，代表在做重複的工作"
+  },
+  {
+   "id": "k18b",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "過夜要跑完 500 個 agent 任務。每個 context 都一直在長，事先算不準能同時跑幾個，所以你用回饋來調：看 KV cache 的記憶體用量和 hit rate，決定加、維持或減半。現在記憶體用了九成五，hit rate 還有 97%。這一步該怎麼做？",
+   "choices": [
+    {
+     "t": "維持現在的數量：記憶體快滿了，但幾乎沒有在重算",
+     "ok": true
+    },
+    {
+     "t": "減掉一半：記憶體快滿了，再不減就會開始互相擠掉",
+     "why": "記憶體快滿，也可能只是用得剛好。Hit rate 還有 97%，表示 KV cache 都還留得住，這時減半會白白少跑一半。等 hit rate 也低了，才減半。"
+    },
+    {
+     "t": "再多放幾個：hit rate 還這麼高，表示還有空間可以用",
+     "why": "Hit rate 高，只說明現在的還放得下。記憶體只剩半成，再放就會開始擠掉別人。記憶體還用得不多時，才該再加。"
+    }
+   ],
+   "key": [
+    "兩個訊號要一起看。記憶體還用得不多就加；用得多、hit rate 又低，兩個都成立才減半。做法借自 TCP 的 congestion control：慢慢加，出問題才大幅縮小。"
+   ],
+   "covers": [
+    "k18.5"
+   ],
+   "closed_ok": "常識或推理：懂 AIMD 式的 admission control：用量高但 hit rate 也高就維持"
+  },
+  {
+   "id": "k18c",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "用回饋調整同時跑幾個 session，要等情況變差了才會收手。用在過夜的批次任務，就算 hit rate 已經往下掉才停手，之後也還能讓它回升。這靠的是哪個條件？",
+   "choices": [
+    {
+     "t": "過夜時沒有別的服務在用，GPU 記憶體本來就比較空",
+     "why": "夜裡比較空，只是晚一點才會滿。500 個任務放得太多，一樣會滿，滿了之後能不能退回來，靠的不是時段。"
+    },
+    {
+     "t": "要不要放新的任務，是由自己決定的",
+     "ok": true
+    },
+    {
+     "t": "沒有人在線上等結果，重算多花的時間不會影響進度",
+     "why": "沒有人在等，慢一點確實比較不痛。但一直重算，整批任務早上可能跑不完；要緊的是停手之後情況會不會好轉。"
+    }
+   ],
+   "key": [
+    "任務都在自己手上，先不放新的，在場的做完，位置就空出來。線上服務的 session 由使用者送進來，自己停不下來，就不能等情況變差才處理。"
+   ],
+   "covers": [
+    "k18.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推：現在明講是讓 hit rate 回升，那就要能讓在場的 session 變少，靠的是自己決定放不放新任務"
+  },
+  {
+   "id": "k18p",
+   "ks": "k18",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一台 replica 的 GPU 記憶體放得下 10 個 session 的 KV cache，滿了就丟最久沒用的。只要有 8 個 session 在跑，GPU 就一直有事做；其中總有幾個在等 tool，一等好幾分鐘。最近 hit rate 只剩三成，每秒總共輸出的 token 少了四分之一。還在跑的 session 有 20 個，記憶體裡沒有已經結束的。先改哪一個，最能讓每秒的輸出回升？",
+   "choices": [
+    {
+     "t": "把同時在跑的 session 減成一半，其餘先排隊",
+     "ok": true
+    },
+    {
+     "t": "改丟 KV cache 的規則，先丟最晚或不會回來的",
+     "why": "丟得準一點，馬上要回來的比較不會被丟；佔位子的多半不會再回來時，它最好。這裡 20 個都還會回來，位子只有 10 個，丟誰都有人要重算。"
+    },
+    {
+     "t": "把每個 session 的 context 壓短兩成",
+     "why": "每個都少佔一點，被擠掉的也少一點；只超過一兩成時，這樣可能就夠了。這裡壓短之後還是相當於 16 個，離 10 個還很遠。"
+    }
+   ],
+   "key": [
+    "看放不下的是誰。還在跑的加起來就超過記憶體，丟 KV cache 的規則再聰明，也只是決定誰來重算；少收幾個（admission control），大家的 KV cache 才留得住。"
+   ],
+   "covers": [
+    "k18.3",
+    "k18.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：20 個都還在跑，只放得下 10 個，怎麼丟都會丟到還要用的"
+  },
+  {
+   "id": "k18q",
+   "ks": "k18",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一台 replica 的 GPU 記憶體放得下 10 個 session 的 KV cache，滿了就丟最久沒用的。只要有 8 個 session 在跑，GPU 就一直有事做；其中總有幾個在等 tool，一等好幾分鐘。最近 hit rate 只剩三成，每秒總共輸出的 token 少了四分之一。還在跑的 session 有 8 個，記憶體有一半以上是已經結束的。先改哪一個，最能讓每秒的輸出回升？",
+   "choices": [
+    {
+     "t": "把同時在跑的 session 減成一半，其餘先排隊",
+     "why": "留給每個 session 的空間會更寬；還在跑的加起來就放不下時，它最好。這裡在跑的 8 個本來就放得下，減成 4 個，GPU 要做的事少了，結束的那些還是佔著位子。"
+    },
+    {
+     "t": "改丟 KV cache 的規則，先丟最晚或不會回來的",
+     "ok": true
+    },
+    {
+     "t": "把每個 session 的 context 壓短兩成",
+     "why": "每個少佔兩成，記憶體晚一點才會滿；在跑的只超過一點點時，它有用。這裡空出來的位子，很快又會被剛結束的 session 佔住。"
+    }
+   ],
+   "key": [
+    "看放不下的是誰。在跑的 8 個放得下，位子是被不會再回來的佔走的：剛結束的看起來最新，等 tool 的看起來最舊，就先被丟。改成先丟結束的，在跑的就都留得住。"
+   ],
+   "covers": [
+    "k18.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推：在跑的 8 個本來放得下，一半以上的位子被已經結束的佔著，先丟不會回來的就好"
+  },
+  {
+   "id": "k19a",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "服務跑在公司自己的機房，GPU 已經全部用上。中午流量加倍了 10 分鐘，之後回到平常；一小時後，TTFT 還是很差，做完的任務很少。先做哪一件，最能讓服務恢復？",
+   "choices": [
+    {
+     "t": "再等一段時間，流量已經回到平常，積著的工作會慢慢消化",
+     "why": "流量短暫超過、KV cache 都還放得下時，等一下就好了。這裡留下的 session 讓大家一直重算，做完的比進來的少，等再久也消不掉。"
+    },
+    {
+     "t": "把中午留下、還沒做完的 session 停掉，晚一點再放回來",
+     "ok": true
+    },
+    {
+     "t": "臨時加開幾台 replica，把放不下的 KV cache 分過去",
+     "why": "在雲端租得到機器時，這樣能讓大家的 context 重新放得下。機房的 GPU 張數固定，又已經全部用上，沒有機器可以加，只能讓在場的 session 變少。"
+    }
+   ],
+   "key": [
+    "拖住系統的是流量高峰留下來、還沒做完的 session：context 加起來放不下，一直重算，每個 call 變慢，session 留得更久，在場的又更多。這個迴路在流量降回來之後會自己維持，要清掉那些 session 才會斷。"
+   ],
+   "covers": [
+    "k19.1",
+    "k19.2",
+    "k19.12"
+   ],
+   "closed_ok": "常識或推理：懂 metastable failure：一小時了還沒恢復，等不會好"
+  },
+  {
+   "id": "k19b",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "一份報告說：在場 session 的 context 加起來，到 GPU 放得下的兩倍左右，hit rate 才會垮掉。你們現在是 1.6 倍，hit rate 從 95% 降到 85%。同事說離垮掉還遠，可以再多收一些 session。你怎麼回？",
+   "choices": [
+    {
+     "t": "可以收：離兩倍還有一段，hit rate 又降得慢，看到不對再停",
+     "why": "兩倍是別人的部署量到的，你們的位置可能更早。現在降得慢，是因為先被丟的是久久才回來一次的少數 session；再收下去，一般的 session 還沒回來就被丟，會突然掉下去，等看到就晚了。"
+    },
+    {
+     "t": "先不要收：85% 表示已經垮掉了，要先把在場的 session 停掉",
+     "why": "先不收是對的，但現在還沒有垮。85% 還在慢慢降的那一段，擋住新的就來得及；真的垮掉時會突然掉一大截，那時才要停掉在場的。"
+    },
+    {
+     "t": "先不要收：會垮在幾倍要自己量，而且是一口氣掉下去",
+     "ok": true
+    }
+   ],
+   "key": [
+    "剛超過容量時，只有久久才回來的少數 session 會 miss；再往上，KV cache 從用過到被丟的時間短到一般的 session 都趕不回來，hit rate 就突然掉下去。兩倍是那一份部署量到的位置。"
+   ],
+   "covers": [
+    "k19.3",
+    "k19.4"
+   ],
+   "closed_ok": "常識或推理：別人的門檻不能直接套，快取崩掉是非線性的"
+  },
+  {
+   "id": "k19c",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "你們在自己的機器上量過：在場 session 的 context 加起來到 GPU 容量的兩倍，hit rate 就會垮掉。收 session 的上限該訂在哪裡？",
+   "choices": [
+    {
+     "t": "容量的 1 倍：剛好放滿，再上去的空間，留給長度估錯的時候",
+     "ok": true
+    },
+    {
+     "t": "容量的 1.8 倍：機器用得比較滿，離垮掉也還有一段",
+     "why": "每個 session 的 context 會長到多少只能估，估少了一兩成就越過兩倍。在 1 倍以上，也已經有 session 開始重算了。"
+    },
+    {
+     "t": "先不訂數字：盯著 hit rate，等它垮掉再停止收新的 session",
+     "why": "越過那一點之後，每分鐘做完的比平常進來的還少，只停收新的不夠，要連平常的流量也擋掉一部分。Hit rate 一開始往下走就停收，才來得及。"
+    }
+   ],
+   "key": [
+    "上限訂在剛好放得下的位置。從這裡到垮掉之間的餘地不是拿來用的，是留給 context 長度估不準的部分。"
+   ],
+   "covers": [
+    "k19.5",
+    "k19.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推：session 的 context 會一直變長，1.8 倍離懸崖太近，等垮掉再停就太晚"
+  },
+  {
+   "id": "k19d",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "一台 replica 的 GPU 記憶體放得下 40 萬 token 的 KV cache。在場 session 的 context 現在平均 20K，做到最後大約會長到 80K。GPU 使用率是七成。同時最多該收幾個 session？",
+   "choices": [
+    {
+     "t": "20 個：照現在的平均長度算，之後長了再調整",
+     "why": "Context 每個 turn 都在長，收的時候放得下，之後不一定。20 個都長到 80K，就需要四倍的記憶體，到時候大家的 KV cache 會互相擠掉。"
+    },
+    {
+     "t": "5 個：照每個 session 最後會長到的長度算",
+     "ok": true
+    },
+    {
+     "t": "先不設限：GPU 使用率離滿載還有三成",
+     "why": "使用率說的是 GPU 忙不忙，不是放不放得下。KV cache 互相擠掉時，GPU 忙著重算，使用率一樣是滿的，所以高低都不能拿來訂上限。"
+    }
+   ],
+   "key": [
+    "上限用記憶體算：放得下的 token 數，除以每個 session 會長到的最大 context，40 萬 ÷ 80K = 5 個。最大 context 用同類 session 過去的紀錄來估。"
+   ],
+   "covers": [
+    "k19.7",
+    "k19.11"
+   ],
+   "num_choices_ok": "每個錯的數字對應一種算錯的方式：20 個是拿現在的長度算，不設限是拿 GPU 使用率當依據。",
+   "closed_ok": "常識或推理：40 萬 ÷ 8 萬 = 5，session 會長到 80K，題幹直接給了"
+  },
+  {
+   "id": "k19e",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "在場 session 的 context 加起來，已經接近 GPU 記憶體的容量，這時又來了幾個新的 session。怎麼安排，記憶體最快空得出來，在場的又不會互相擠掉？",
+   "choices": [
+    {
+     "t": "新的在 router 前面排隊，在場的由用掉 GPU 時間最少的先跑",
+     "why": "擋住新的是對的。但在場的輪流跑，大家的 context 一起變長，誰都不結束，記憶體就空不出來。記憶體還有餘裕時，用得最少的先跑才適合。"
+    },
+    {
+     "t": "新的收進來慢慢跑，在場的照先來後到，一個一個跑完",
+     "why": "在場的這樣排是對的。但新的一收進來，context 就佔記憶體，再慢也會把總量推過容量。記憶體還有餘裕時，才能先收進來。"
+    },
+    {
+     "t": "新的在 router 前面排隊，在場的照先來後到，一個一個跑完",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Session 結束才會釋出記憶體，所以在場的大致先到的先跑完，順位定了就不變。放不下的在 router 前面排隊，一個 call 都不送進 engine；隊伍一直消不掉，才拒收。"
+   ],
+   "covers": [
+    "k19.8",
+    "k19.9",
+    "k19.10"
+   ],
+   "closed_ok": "常識或推理：從題幹推：要空出記憶體就要讓在場的盡快跑完，新的不能再進來"
+  },
+  {
+   "id": "k20a",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "Engine 把 KV cache 切成固定大小的 block。現在要空出 40 個 block，四個閒置的 agent session 各佔 40 個，不知道誰會先回來。怎麼丟，才能不管誰先回來，都只要重算一小段？",
+   "choices": [
+    {
+     "t": "從每個 session 的開頭各丟 10 個 block",
+     "why": "四個 session 分攤，每個只少四分之一，看起來一樣公平。但 prefix cache 是從開頭比對的，開頭不見了，後面留著的 30 個也用不上。"
+    },
+    {
+     "t": "把最久沒用的那個 session 的 40 個 block 丟掉",
+     "why": "其他三個都完整；確定那個 session 已經結束時，這樣最好。這裡它也可能是下一個回來的，那就要整份重算。"
+    },
+    {
+     "t": "從每個 session 的尾端各丟 10 個 block",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Agent 每個 call 都用到整份 context，一個閒置 session 的 block 全部一樣舊，LRU 會把它整份清掉。改成輪流從尾端各丟一點，留下的仍是完整的開頭，每個 session 回來時大半還命中，也不必猜誰先回來。"
+   ],
+   "covers": [
+    "k20.4",
+    "k20.5",
+    "k20.7"
+   ],
+   "closed_ok": "常識或推理：懂 prefix cache：開頭丟了後面全部作廢，從尾端丟只要補一小段"
+  },
+  {
+   "id": "k20b",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "GPU 記憶體滿了就要丟掉一些 KV cache，但 harness 不會告訴 engine 哪些 session 已經結束。下面三種丟法，哪一種會讓結束的 session 一直佔著最多記憶體？",
+   "choices": [
+    {
+     "t": "最久沒用的 session，先把它整份丟掉",
+     "why": "結束的 session 不會再用到，遲早變成最久沒用的，就整份清掉了。這種丟法怕的是另一件事：等 tool 等得久的也會被整份丟掉。"
+    },
+    {
+     "t": "所有閒置的 session，輪流各丟一個 block",
+     "ok": true
+    },
+    {
+     "t": "閒置超過一分鐘的 session，就整份丟掉",
+     "why": "結束的 session 過了一分鐘就清掉，佔不久。這種丟法怕的是 tool 跑超過一分鐘的 session，回來時要整份重算。"
+    }
+   ],
+   "key": [
+    "輪流丟，不必預測誰先回來，但結束的和閒置的被一樣對待，結束的也會各留下一大半。要用它，harness 得在 session 結束時通知 engine，讓結束的先整份丟掉。"
+   ],
+   "covers": [
+    "k20.6"
+   ],
+   "closed_ok": "常識或推理：輪流各丟一個，結束的和活著的丟得一樣慢"
+  },
+  {
+   "id": "k20c",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "GPU 記憶體滿了，現在的規則是最久沒用的 KV cache 先丟（LRU）。有人提議改成：新進來的先丟，同一份 KV cache 再被用到一次，才留久一點。哪個團隊最值得改？",
+   "choices": [
+    {
+     "t": "流量全是 agent，每個 session 隔幾秒就帶著 tool 結果回來的",
+     "why": "還在跑的 session 隔一小段時間就回來，LRU 本來就猜得準。改了之後，剛開始的 session 第一次等 tool 時，反而最先被丟。"
+    },
+    {
+     "t": "大量只問一次的分類 request，和 agent 共用 GPU 的",
+     "ok": true
+    },
+    {
+     "t": "流量全是聊天，使用者看完回答多半馬上追問，問完就離開的",
+     "why": "最近用過的很快會再用，很久沒動的多半走了，這正是 LRU 賭對的流量，換了規則多半差不多。"
+    }
+   ],
+   "key": [
+    "LRU 是好的基礎：最久沒用的多半已經結束，比它精巧的規則在真實流量上也和它差不多。例外是只來一次的 request 多到快把 cache 灌滿：它們剛進來，看起來最新，留得最久，卻不會再用到。"
+   ],
+   "covers": [
+    "k20.1",
+    "k20.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：只用一次的內容會把 LRU 洗掉，改成再用到才留久，正好防這種流量"
+  },
+  {
+   "id": "k22a",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "同事說：「等 tool 的 KV cache 可以丟掉再重算，閒著的 sandbox 也一樣，不用時就刪掉，下次給一個全新的就好。」這個類比漏掉了什麼？",
+   "choices": [
+    {
+     "t": "KV cache 丟了，對話就接不上；sandbox 換新的只是多等一下",
+     "why": "剛好相反。KV cache 是從 context 算出來的，丟了只是多花時間重算，對話還在。Sandbox 裡改過的東西，換一個新的就沒有了。"
+    },
+    {
+     "t": "兩個都能再生，只是 sandbox 重新開機，比重算 KV cache 更久",
+     "why": "差別不只在快慢。如果 agent 每一步都不留下任何東西，換新的 sandbox 才真的只是多等開機。"
+    },
+    {
+     "t": "KV cache 能從 context 重算，agent 改過的檔案算不回來",
+     "ok": true
+    }
+   ],
+   "key": [
+    "兩者是同一題：佔著不用，還是放掉、回來再付一次代價。但 sandbox 是 stateful：改過的檔案、裝好的套件、啟動的服務，都要留到下一個 tool call，要放掉，得先把該留的存在別的地方。"
+   ],
+   "covers": [
+    "k22.1",
+    "k22.4"
+   ],
+   "closed_ok": "常識或推理：KV cache 是推導出來的狀態，sandbox 的檔案不是"
+  },
+  {
+   "id": "k22b",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "一台 64 GB 的伺服器，每個 sandbox 配 8 GB，放 8 個 session。監控顯示，每個 sandbox 平均只用到 1 GB。同事說那就照平均算，放 60 個。這個算法漏了什麼？",
+   "choices": [
+    {
+     "t": "Tool 跑的時間很短，平均會被那幾次拉高，其實還能再放更多",
+     "why": "平均確實混了忙和閒兩種時候。但要放得下的是同一個時間點的總量，不是平時的用量；忙的時候碰在一起，60 個就放不下了。"
+    },
+    {
+     "t": "一次 build 會讓用量突然衝高，幾個 sandbox 碰在一起就超過了",
+     "ok": true
+    },
+    {
+     "t": "沒在跑 tool 的 sandbox 會自動關掉，實際佔的比平均還少",
+     "why": "Sandbox 的記憶體整個 session 都佔著，等 model 輸出、等使用者的時候也一樣。有另外做「閒置就釋放」時，才會變少。"
+    }
+   ],
+   "key": [
+    "Sandbox 大半時間閒著，所以平均很低；但用量是突然衝高的，一次 build 就可能衝到上限。照平均放，賭的是大家不會同時衝高。"
+   ],
+   "covers": [
+    "k22.2",
+    "k22.3"
+   ],
+   "closed_ok": "常識或推理：平均遮住了尖峰，build 時記憶體衝高是常識"
+  },
+  {
+   "id": "k23a",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "你們的 sandbox 是 tool call 來了才開，跑完就關，檔案存在磁碟上。伺服器的記憶體很夠用，但使用者嫌每一步都要多等幾秒。先補哪一個？",
+   "choices": [
+    {
+     "t": "把閒置 sandbox 的記憶體讓出來，分給別的 session 用",
+     "why": "一直開著、記憶體不夠分的團隊，該先補這個。這裡 sandbox 跑完就關了，沒有閒置的記憶體，要補的是等開機的時間。"
+    },
+    {
+     "t": "從預先存好的快照開，或在 tool call 來之前就先開",
+     "ok": true
+    },
+    {
+     "t": "一台伺服器少收幾個 session，每個都照最高用量配記憶體",
+     "why": "一台收太多、記憶體偶爾不夠時，這樣最穩。這裡記憶體本來就夠，少收幾個，每一步還是要等開機。"
+    }
+   ],
+   "key": [
+    "補救要對準各自的代價。跑完就關，付的是每一步的開機時間，要讓開機提早或變短；一直開著或超收，付的是閒置的記憶體，要把它讓出來。"
+   ],
+   "covers": [
+    "k23.3",
+    "k23.6"
+   ],
+   "closed_ok": "常識或推理：嫌的是每一步的開機時間，只有 C 在處理開機"
+  },
+  {
+   "id": "k23b",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "為了省伺服器，你讓每一台多收了一倍的 session。平常都沒事，但偶爾會有幾個任務跑到一半，tool 的 process 突然不見，只好整個重來。程式沒有改過。先查那個時間點的什麼？",
+   "choices": [
+    {
+     "t": "那台伺服器的記憶體，是不是被幾個 sandbox 同時用滿",
+     "ok": true
+    },
+    {
+     "t": "那幾個任務的 tool call，是不是都超過了時間上限",
+     "why": "Tool 跑太久被中斷，也會看到 process 不見。但那會跟著特定的慢 tool 出現，和多收一倍的 session 沒有關係；沒有多收時，才先查它。"
+    },
+    {
+     "t": "那幾個任務的 KV cache，是不是剛好被 engine 丟掉",
+     "why": "KV cache 被丟，只會讓下一個 turn 慢幾秒，model 照樣接著跑。它在 GPU 上，sandbox 裡的 process 不受影響。"
+    }
+   ],
+   "key": [
+    "多收，是賭這些 sandbox 不會同時衝到最高用量。賭輸的時候，加起來超過實體記憶體，作業系統的 kernel 就殺掉 process（OOM kill），任務要重來。"
+   ],
+   "covers": [
+    "k23.5"
+   ],
+   "closed_ok": "常識或推理：process 突然不見就是 OOM kill，而且題幹先講了超賣"
+  },
+  {
+   "id": "k23c",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "你想預先開好一池通用的 sandbox，session 要用時就領一個。決定池子要開多大，是拿哪兩件事互相換？",
+   "choices": [
+    {
+     "t": "沒人領的佔多少記憶體，和同時衝高時任務重來的機會",
+     "why": "任務重來，是一台收太多 session 的代價。池子開大，不會讓已經領走的 sandbox 少用一點記憶體。"
+    },
+    {
+     "t": "每個 sandbox 裡留下多少檔案，和下次重開要補多久",
+     "why": "池子裡的是還沒有人用過的通用 sandbox，裡面沒有要留的檔案。考慮用完要不要關掉時，才比這兩件事。"
+    },
+    {
+     "t": "沒人領的佔多少記憶體，和領的時候省下的開機時間",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Warm pool 介於一直開著和要用才開之間，拿記憶體換開機時間：領的時候不用等，但還沒人領的也佔著記憶體。"
+   ],
+   "covers": [
+    "k23.7"
+   ],
+   "closed_ok": "常識或推理：池子大小就是閒置的記憶體換開機時間，從題幹推得出來"
+  },
+  {
+   "id": "k23p",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一台伺服器有 160 GB 記憶體。一個 sandbox 閒著時佔 2 GB，跑 tool 時最高 8 GB，同一時間約一成的 session 在跑 tool。Tool call 之間，要留下來的只有改過的檔案。每次多等 2 秒開機、偶爾被系統殺掉重跑一次，都可以接受。要讓一台放最多 session，選哪一種？",
+   "choices": [
+    {
+     "t": "整個 session 都開著，照最高用量配記憶體",
+     "why": "不用等開機，也不怕記憶體突然不夠；任務被殺掉一次就損失很大時，它最穩。這裡每個都要配 8 GB，一台只放得下 20 個，大半的記憶體閒著。"
+    },
+    {
+     "t": "Tool call 來了才開，跑完就關，檔案存磁碟",
+     "ok": true
+    },
+    {
+     "t": "整個 session 都開著，賭不會同時衝高，多收幾倍",
+     "why": "收得下的變成兩倍多，也不用等開機；有服務要一直開著時，它最好。這裡沒有東西要靠記憶體留住，每個閒著的卻還是佔 2 GB，五十個左右就快滿了。"
+    }
+   ],
+   "key": [
+    "看 tool call 之間有沒有 process 要留。只留檔案的話，存在磁碟上就好，閒著的 session 不佔記憶體，只有正在跑的一成要算，一台放得下一百多個；代價是每次多等 2 秒開機。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.2"
+   ],
+   "closed_ok": "常識或推理：算得出來：平均一個 session 0.8 GB，比一直開著的 2 GB 以上少"
+  },
+  {
+   "id": "k23q",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一台伺服器有 160 GB 記憶體。一個 sandbox 閒著時佔 2 GB，跑 tool 時最高 8 GB，同一時間約一成的 session 在跑 tool。Tool call 之間，有一個啟動要 3 分鐘的資料庫，每次都要用到。每次多等 2 秒開機、偶爾被系統殺掉重跑一次，都可以接受。要讓一台放最多 session，選哪一種？",
+   "choices": [
+    {
+     "t": "整個 session 都開著，照最高用量配記憶體",
+     "why": "不用等開機，也不怕記憶體突然不夠；任務被殺掉一次就損失很大時，它最穩。這裡每個都要配 8 GB，一台只放得下 20 個，大半的記憶體閒著。"
+    },
+    {
+     "t": "Tool call 來了才開，跑完就關，檔案存磁碟",
+     "why": "閒著的 session 不佔記憶體，tool call 之間只要留檔案時，它放得最多。這裡一關掉，資料庫就停了，每個 tool call 都要先等 3 分鐘重新啟動。"
+    },
+    {
+     "t": "整個 session 都開著，賭不會同時衝高，多收幾倍",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看 tool call 之間有沒有 process 要留。磁碟留得住檔案，留不住執行中的資料庫，所以 sandbox 要一直開著。閒著時只佔 2 GB，大約放得下五十個，代價是偶爾同時衝高，有人被殺掉重跑。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.4"
+   ],
+   "closed_ok": "常識或推理：資料庫要 3 分鐘啟動，不能關"
+  },
+  {
+   "id": "k24a",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "Serving 層一看出 model 好像要呼叫 tool，就先開一個 sandbox。上線之後等待變短了，但尖峰時，伺服器上多了一堆開好卻沒有人用的 sandbox。這個做法要保留，該補什麼？",
+   "choices": [
+    {
+     "t": "改成 session 一開始就開好，一直留到結束",
+     "why": "等待會更短，但每個 session 從頭到尾都佔著一個，閒著的只會更多。記憶體很夠、又有服務要一直開著時，才這樣做。"
+    },
+    {
+     "t": "先開的 sandbox 都少配一點記憶體，要用時再加",
+     "why": "每個佔得少一點，但開好沒人用的數量沒有減少，尖峰時照樣一直堆上去。Sandbox 平常用不到配給它的量時，這樣才有用。"
+    },
+    {
+     "t": "訂一個上限，最多同時先開幾個",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Prewarm 是提早下注：model 最後沒有呼叫 tool，那個 sandbox 就白開了。所以要有一個預算，限制最多先開幾個。"
+   ],
+   "covers": [
+    "k24.2"
+   ],
+   "closed_ok": "常識或推理：投機先開但保留做法，補的是上限"
+  },
+  {
+   "id": "k24b",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "開一個 sandbox 要 8 秒，都花在裝套件和 import。你已經做到邊讀 model 的輸出邊判斷，一看出要呼叫 tool 就先開；但 model 整段輸出只有 2 秒，看出來時只剩 1 秒。接下來做什麼，等待縮短最多？",
+   "choices": [
+    {
+     "t": "把套件載入好的那一刻存成快照，之後從快照複製",
+     "ok": true
+    },
+    {
+     "t": "再早一點判斷，model 輸出第一個字時就先開",
+     "why": "可以再藏掉 1 秒。Model 的輸出很長、開機又只比它久一點時，這樣就夠了。這裡整段輸出才 2 秒，再早也還要等 6 秒。"
+    },
+    {
+     "t": "一次多開幾個 sandbox，哪一個先開好就用哪一個",
+     "why": "開機的時間忽長忽短時，這樣能避開最慢的那幾次。這裡每個都要裝同樣的套件，最快的也差不多 8 秒。"
+    }
+   ],
+   "key": [
+    "提早開，是把開機藏在 model 輸出的那段時間裡，能藏的就只有那麼長。快照處理的是開機本身：套件已經在記憶體裡，複製一份就跳過安裝和 import。兩個處理的地方不同，可以一起用。"
+   ],
+   "covers": [
+    "k24.1",
+    "k24.3",
+    "k24.4"
+   ],
+   "closed_ok": "常識或推理：8 秒裡最多只能藏 2 秒，要縮短開機本身"
+  },
+  {
+   "id": "k25a",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "伺服器的記憶體不夠了，要先放掉一個閒置的 sandbox，只留磁碟上的工作目錄，之後再重建。三個 session 都在等使用者，放掉哪一個最安全？",
+   "choices": [
+    {
+     "t": "開著開發伺服器，使用者正在看網頁的",
+     "why": "檔案都還在，但開發伺服器是執行中的 process，放掉就停了，使用者的網頁會連不上。"
+    },
+    {
+     "t": "改了幾十個檔案，測試已經跑完了的",
+     "ok": true
+    },
+    {
+     "t": "停在互動式 shell，除錯做到一半的",
+     "why": "檔案都還在，但 shell 裡設好的變數、停住的程式都是執行中的狀態，重建之後接不回來。"
+    }
+   ],
+   "key": [
+    "放掉再重建，磁碟上的檔案還在，執行中的 process 沒了。所以看的不是改了多少檔案，是有沒有 process 要留。"
+   ],
+   "covers": [
+    "k25.2"
+   ],
+   "closed_ok": "常識或推理：只有它的狀態全在磁碟上，另外兩個有活著的 process"
+  },
+  {
+   "id": "k25b",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "一個 session 在等使用者回覆，照過去的紀錄大約要 10 分鐘。它的 sandbox 記憶體可以搬到三種地方，越慢的越便宜。不能讓 agent 回來時多等，又要最省錢，搬到哪裡？",
+   "choices": [
+    {
+     "t": "遠端儲存：搬出去再搬回來要 15 分鐘，最便宜",
+     "why": "最便宜，但來回的時間比預期的閒置還長，使用者回來時還沒搬完。要閒上好幾個小時的 session，才適合放這裡。"
+    },
+    {
+     "t": "壓縮後放在記憶體：來回不到 1 秒，最貴",
+     "why": "一定來得及，但 10 分鐘的閒置用不到這麼快的地方。只是在等 model 輸出、閒幾秒鐘時，才放這裡。"
+    },
+    {
+     "t": "本機的 SSD：搬出去再搬回來要 5 秒，便宜一些",
+     "ok": true
+    }
+   ],
+   "key": [
+    "在來回的時間短於預期閒置時間的地方裡，選最慢的那一個。會閒多久，看 session 在等什麼：等 model 輸出是幾秒，等使用者是幾分鐘以上。"
+   ],
+   "covers": [
+    "k25.3",
+    "k25.4"
+   ],
+   "closed_ok": "常識或推理：10 分鐘內來回得了的裡面最便宜的"
+  },
+  {
+   "id": "k25c",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "你們把閒置 sandbox 的記憶體搬到 SSD，要用時再搬回來，一台伺服器放得下兩倍的 session。但使用者每次一回話，第一個 tool call 都要多等 5 秒。從使用者回話到 tool call，model 通常要輸出十幾秒。先改什麼？",
+   "choices": [
+    {
+     "t": "使用者一回話，就開始搬回來",
+     "ok": true
+    },
+    {
+     "t": "改成放掉整個 sandbox，要用時再重建",
+     "why": "記憶體空得最乾淨，要閒上很久時可以這樣做。但重建也要時間，使用者回話之後，第一個 tool call 一樣要等。"
+    },
+    {
+     "t": "改搬到更快、更貴的儲存",
+     "why": "5 秒會縮短，但多花了錢。從回話到 tool call 之間有十幾秒可以用，不必加錢也藏得掉這 5 秒。閒置只有幾秒時，才該換快的。"
+    }
+   ],
+   "key": [
+    "搬到慢的地方，要在預期的下一個 tool call 之前就提早搬回來。閒置記憶體的兩個方向，和 KV cache 的 discard、swap 是同一組選擇：放掉再重建，或搬到慢的地方再搬回來。"
+   ],
+   "covers": [
+    "k25.1",
+    "k25.5"
+   ],
+   "closed_ok": "常識或推理：model 輸出十幾秒，5 秒的搬回可以藏在裡面，題幹數字直接給了"
+  },
+  {
+   "id": "k26a",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "公司內部的 agent 會直接改正式的報表，一個任務常常要跑三小時。Sandbox 的狀態管理，人力只夠先做兩項。先做哪兩項？",
+   "choices": [
+    {
+     "t": "能從最近的存檔接著跑，和能分岔成幾份同時試不同做法",
+     "why": "接著跑是要的。分岔試做法能提高做對的機會，做錯了可以挑別份時很有用；但這裡改的是正式報表，改錯了要先收得回來。"
+    },
+    {
+     "t": "能撤銷它改過的檔案，和能從最近的存檔接著跑",
+     "ok": true
+    },
+    {
+     "t": "能撤銷它改過的檔案，和能分岔成幾份同時試不同做法",
+     "why": "撤銷是要的。但任務跑三小時，機器在第二個小時壞掉就要從頭來，這比同時試幾種做法急。"
+    }
+   ],
+   "key": [
+    "三種需要是：undo 撤銷 agent 刪改的資料，checkpoint 讓機器壞了能接著跑，fork 同時試很多種做法。前兩種關係到資料會不會丟、任務能不能接著跑，先做。"
+   ],
+   "covers": [
+    "k26.1",
+    "k26.3"
+   ],
+   "closed_ok": "常識或推理：直接改正式報表對到撤銷，跑三小時對到存檔接著跑，分岔沒有對應的需求"
+  },
+  {
+   "id": "k26b",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "你們讓 agent 的寫入都先進一個暫存層，使用者同意之後才寫進真正的檔案，不同意就整層丟掉。同事說，這樣就不用再管 agent 讀得到哪些檔案了。你怎麼回？",
+   "choices": [
+    {
+     "t": "還是要管：密碼被讀走就收不回來，撤銷管得到的只有寫入",
+     "ok": true
+    },
+    {
+     "t": "還是要管：暫存層只攔得到新檔案，改舊檔案會直接生效",
+     "why": "要管是對的，理由不對。新增和修改都先進暫存層，不同意就一起丟掉。攔不到的不是哪一種寫入，是讀取。"
+    },
+    {
+     "t": "可以不管：寫入都還沒生效，它讀到的東西也改變不了什麼",
+     "why": "檔案確實還沒有被改。但讀到的密碼可以直接拿去用，不必先寫進檔案。Sandbox 裡沒有機密、也連不到外面時，才比較不用擔心。"
+    }
+   ],
+   "key": [
+    "暫存層讓寫入可以撤銷，管不到讀取。讀走的密碼收不回來，那一種要靠存取權限事前擋。"
+   ],
+   "covers": [
+    "k26.4"
+   ],
+   "closed_ok": "常識或推理：懂資安：讀取造成的外洩無法撤銷"
+  },
+  {
+   "id": "k26c",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "一個任務有 100 個 turn，大多數只是讀檔和搜尋。現在每個 turn 都把整份 sandbox 複製存檔，一次 2 秒。要省時間，機器壞掉時又不想重做太多，怎麼改最好？",
+   "choices": [
+    {
+     "t": "每 20 個 turn 存一次檔，每次還是複製整份 sandbox",
+     "why": "存檔的時間少了九成多，做法也最簡單。但壞掉時最多要重做 20 個 turn；重做很便宜時，才可以這樣。"
+    },
+    {
+     "t": "每個 turn 都存檔，但改成只存對話和 tool 的結果",
+     "why": "存得很快，對話也接得上。但 sandbox 裡改過的檔案不在裡面，機器壞了，就回不到當時的狀態。"
+    },
+    {
+     "t": "有改動的 turn 才存檔，只存和上次存檔不同的部分",
+     "ok": true
+    }
+   ],
+   "key": [
+    "多數 turn 沒有留下需要復原的狀態，不必存。要存的時候只記變動，沒改過的沿用上一份；undo 和 fork 也是同一個省法。"
+   ],
+   "covers": [
+    "k26.2",
+    "k26.5"
+   ],
+   "closed_ok": "常識或推理：大多數 turn 沒有改動，增量存檔又快又不多丟"
+  },
+  {
+   "id": "k27a",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "伺服器要替一個閒置的 sandbox 決定：記憶體搬到快一點的地方，還是慢一點、便宜一點的地方。Harness 手上有下面三樣資訊，哪一樣對這個決定最有用？",
+   "choices": [
+    {
+     "t": "這個 request 屬於哪一個 session",
+     "why": "有了它，routing 能送回同一台 replica，排程能累計用量。但知道是誰，還是不知道這個 sandbox 會閒多久。"
+    },
+    {
+     "t": "上一次跑的是哪一種 tool",
+     "why": "它最適合用來訂 KV cache 的保留期限：同一種 tool 過去跑多久，查得到。Sandbox 閒著的時候 tool 已經跑完了，要看的是接下來在等誰。"
+    },
+    {
+     "t": "現在是在等 model，還是在等使用者",
+     "ok": true
+    }
+   ],
+   "key": [
+    "搬到哪裡，看會閒多久：等 model 是幾秒，等使用者是幾分鐘以上。這三樣資訊 harness 本來就有，serving 層不必猜；同一個訊號也讓 engine 不會把等 tool 的 session 當成結束的丟掉。"
+   ],
+   "covers": [
+    "k27.1",
+    "k27.3"
+   ],
+   "closed_ok": "常識或推理：搬到哪一層看的是會閒多久，等 model 是幾秒、等使用者是幾分鐘"
+  },
+  {
+   "id": "k27b",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "Harness 和 serving 都是你們自己的團隊在維護。Session 的資訊要怎麼從 harness 傳過去，業界還沒有標準。這一季該怎麼做？",
+   "choices": [
+    {
+     "t": "先等標準：現在自己訂的欄位，標準出來之後還要再改一次",
+     "why": "Harness 是別的公司做的、改一次很貴時，等標準有道理。這裡兩邊都在自己手上，一個欄位改起來很便宜，等的這段時間卻一直在浪費。"
+    },
+    {
+     "t": "先傳 session ID：routing、排程、收幾個 session 都用得上",
+     "ok": true
+    },
+    {
+     "t": "先傳 tool 的種類：KV cache 該留多久，就能訂得比較準",
+     "why": "訂得準保留期限，等 tool 的 session 就少重算一些。但只有這一個決定用得上，而且 request 送到別台 replica 時，留著也沒有用。"
+    }
+   ],
+   "key": [
+    "Session ID 一個欄位，三個決定都用得上：routing 送回上一個 turn 跑的那台，scheduling 累計用量，admission control 以 session 為單位收。兩邊都在自己手上，就不必等標準。"
+   ],
+   "covers": [
+    "k27.2",
+    "k27.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：兩邊都是自己的團隊，沒必要等標準"
+  },
+  {
+   "id": "k28a",
+   "ks": "k28",
+   "kind": "choice",
+   "q": "Context window 放不下時，agent 會把舊的對話壓縮掉，賠上的是 model 不再記得的細節。拿同一個問題「放不下時丟什麼、賠什麼」去問 GPU 記憶體，答案是什麼？",
+   "choices": [
+    {
+     "t": "丟對話最前面的內容，賠上的是 model 忘掉的指示",
+     "why": "這是 context window 滿了的情形。GPU 記憶體裡丟掉的是算好的中間結果，對話的文字還在，下一個 request 會整份重送，model 沒有忘掉東西。"
+    },
+    {
+     "t": "丟算好的 KV cache，賠上的是之後重算的時間",
+     "ok": true
+    },
+    {
+     "t": "丟排在最後的 request，賠上的是使用者要再送一次",
+     "why": "這是收太多 session 時，在門口把人擋下來的代價。Request 收進來之後，記憶體滿了，engine 丟的是別的東西。"
+    }
+   ],
+   "key": [
+    "兩層問的是同一個問題，答案不同：壓縮對話丟的是文字，賠的是細節；eviction 丟的是 KV cache，賠的是時間。在一層學會的問法，換一層多半還能用。"
+   ],
+   "covers": [
+    "k28.1",
+    "k28.2"
+   ],
+   "closed_ok": "常識或推理：整份題目都在講 KV cache 丟了要重算，前面任何一題都講出了答案"
+  }
+ ],
+ "integration": [
+  {
+   "id": "x1",
+   "ks": [
+    "k8",
+    "k14",
+    "k15"
+   ],
+   "after": "i4",
+   "q": "Router 剛改成把同一個 session 的 request 送回上次跑的那台 replica。Tool 很快的 turn，TTFT 明顯變短；但 agent 跑完兩分鐘的測試回來，還是要等將近 4 秒才出第一個字，那時沒有人在排隊。GPU 記憶體一直是滿的，常有 request 在等空位。同事說新規則沒有用，想改回送到最閒的那台。你同意嗎？你會先確認什麼、再改哪裡？",
+   "key": [
+    "不同意改回去：送到最閒的那台，換一台就要重算整份 context，連現在已經變快的那些 turn 也會變慢",
+    "送回同一台只是必要條件，KV cache 要還在那一台才會命中；先確認這些 turn 是不是真的落在同一台，以及命中了多少",
+    "最可能的原因是等測試的兩分鐘裡，它的 KV cache 變成最久沒用的，記憶體一滿就先被丟；LRU 不知道它馬上會回來",
+    "該改的是等 tool 時怎麼處理 KV cache：有別的 request 在等記憶體、pause 又有兩分鐘，就先搬到 CPU 記憶體，回來前再搬回 GPU"
+   ]
+  },
+  {
+   "id": "x2",
+   "ks": [
+    "k11",
+    "k12",
+    "k16"
+   ],
+   "after": "i4",
+   "q": "你們自己架 engine 服務 coding agent，收到兩種抱怨：只有兩三步的小任務也要等很久；網頁搜尋回來之後，常常要重算整份 context。Harness 團隊說：「我們讓每個 request 帶 session ID，兩個問題應該就都解決了吧？」對哪一個說對了，為什麼？另一個還缺什麼資訊，拿到之後怎麼用？",
+   "key": [
+    "小任務的問題解得掉：有了 session ID，serving 層就能累計每個 session 用掉的 GPU 時間，讓用得最少的先跑，剛進來的小任務自然排在前面",
+    "這個排法只看已經用掉多少，不必知道每個 session 還剩幾個 call，所以從流量累計就夠了",
+    "重算的問題只靠 session ID 不夠：engine 還要分得出這個 session 是在等 tool，還是已經結束",
+    "再知道是哪一種 tool，就能拿這種 tool 過去每一次的時間訂保留期限：期限內留在 GPU，過了還沒回來再搬走或釋放"
+   ]
+  },
+  {
+   "id": "x3",
+   "ks": [
+    "k5",
+    "k6",
+    "k7"
+   ],
+   "after": "i4",
+   "q": "聊天和 coding agent 共用八台 replica。Router 把「KV cache 命中多少」和「隊伍多短」各乘一個 weight 相加，weight 是只有聊天時調的，幾乎只看隊伍。Agent 上線後，聊天沒有變慢，agent 的 TTFT 卻很差。有人提議把命中的 weight 拉到最高。為什麼同一組 weight 對聊天沒問題，對 agent 不行？拉到最高會出什麼新問題？你會怎麼調？",
+   "key": [
+    "聊天的 context 短，換一台重算幾乎不花時間，選隊伍最短的就對；agent 的 context 很長，換一台要整份重算，等有 KV cache 的那台往往比較快",
+    "Weight 是換算率：多命中一段省下的 prefill 時間，抵得過多排多久的隊；流量的組成變了，原本的換算率就不對",
+    "拉到最高等於只看命中：每個 agent session 的開頭都是同一段 system prompt 與 tool 定義，request 會擠到同一台，那一台的隊伍越來越長",
+    "把命中的 weight 往上調，但不拉到底；調的時候看每台 replica 的 prefix cache hit rate 和排隊時間，兩個一起看"
+   ]
+  },
+  {
+   "id": "x4",
+   "ks": [
+    "k11",
+    "k18",
+    "k19"
+   ],
+   "after": "i7",
+   "q": "公司機房裡的 agent 服務，平常讓用掉 GPU 時間最少的 session 先跑，大家都滿意。週一早上流量加倍 20 分鐘，之後恢復平常，但整個下午都沒有好轉，GPU 使用率一直是滿的。甲說：「GPU 都在工作，等它消化完就好。」乙說：「把丟 KV cache 的規則換聰明一點。」兩個人各錯在哪裡？你現在會先做什麼？平常的排法在這時候還適合嗎？",
+   "key": [
+    "甲錯在把使用率當成進度：KV cache 互相擠掉時，GPU 忙著重算，使用率一樣是滿的；要看的是 prefix cache hit rate",
+    "等也不會好：留下來的 session 太多，重算讓每個 call 變慢，session 做不完、留得更久，流量降回來之後這個迴路還會自己維持",
+    "乙錯在只換了重算的人：在場 session 的 context 加起來就放不下，丟誰都有人要重算",
+    "先把早上留下、還沒做完的 session 停掉或移到門口排隊；之後訂上限，用 KV cache 放得下的 token 數除以每個 session 會長到的最大 context",
+    "記憶體快滿時不適合：用得最少的先跑，大家輪流前進，誰都不結束，記憶體就空不出來；這時改成大致先到的先跑完"
+   ]
+  },
+  {
+   "id": "x5",
+   "ks": [
+    "k15",
+    "k25",
+    "k27"
+   ],
+   "after": "i7",
+   "q": "一個 agent 做完一段，正在等使用者看畫面，過去的紀錄顯示通常要等五到十分鐘。它在 GPU 上佔著 13 GB 的 KV cache，在 CPU 伺服器上佔著一個 4 GB 的 sandbox，裡面還開著使用者正在看的開發伺服器。兩邊都有別的 session 在等記憶體。這兩塊記憶體各該怎麼處理？Sandbox 可以放掉、之後再重建嗎？Serving 層要從 harness 拿到什麼訊息，才做得了這些決定？",
+   "key": [
+    "KV cache 搬到 CPU 記憶體，回來前再搬回 GPU：有人在等這塊記憶體，閒置又有好幾分鐘，搬運的時間藏得進去；直接釋放，回來就要整份重算",
+    "Sandbox 不能放掉再重建：磁碟上的檔案會留著，但開發伺服器是執行中的 process，放掉就停了",
+    "Sandbox 的閒置記憶體改搬到比較慢、比較便宜的儲存：在來回時間短於預期閒置時間的幾種裡，選最慢的",
+    "使用者一回話，就提早把記憶體搬回來，不要等到下一個 tool call 才開始搬",
+    "要拿到的是「這個 session 現在在等使用者」：同樣是閒著，等 model 只有幾秒，等使用者是幾分鐘以上，處理方式不同"
+   ]
+  }
+ ]
+}
+</script>
 <script src="app.js?v=20261225g"></script>
 <script src="code.js"></script>
 <script src="calc.js"></script>

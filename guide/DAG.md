@@ -74,7 +74,7 @@ James 2026-12-24：之後要有一個可以放好幾門課的學習平台（登�
 
 | 課 | 狀態 | 堂 | pass 的節點 | 前置 |
 |---|---|---|---|---|
-| Foundations | 可以用（2026-12-24 寫成 `l00`〈LLM Foundations〉，題庫還沒做） | 主線 1（第一組；深入版在 Inference Basics 第 1、9 章與 GPU Basics 第 1 章） | 6 | 無 |
+| Foundations | 可以用（2026-12-24 寫成 `l00`〈LLM Foundations〉，題庫 2026-12-25 建好） | 主線 1（第一組；深入版在 Inference Basics 第 1、9 章與 GPU Basics 第 1 章） | 6 | 無 |
 | Agent Systems | 可以用 | 主線 13、選讀 5（第 2 到 8 組） | 67 | Foundations |
 | Inference Systems | 可以用 | 主線 4、選讀 5（後兩組） | 17 | Foundations，另外六個 agent 的節點 |
 | AI Safety | 提案，還沒寫 | 0 | 0（借用 `prompt-injection`、`lethal-trifecta`） | 七個 Basic 節點 |

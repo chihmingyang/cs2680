@@ -1622,6 +1622,3344 @@ for name, cfg in configs.items():
   </div>
 </main>
 </div>
+<script type="application/json" id="quiz">
+{
+ "version": 1,
+ "note": "題庫：L13B（規則見 guide/QUIZ.md）。",
+ "unit_kinds": [
+  "choice"
+ ],
+ "scope": [
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5",
+  "i6",
+  "i7"
+ ],
+ "sections": [
+  {
+   "id": "k2",
+   "from": "i1",
+   "title": "KV cache 的結構：每層、每個 token 一格 K、V",
+   "core": false,
+   "points": [
+    {
+     "id": "k2.1",
+     "type": "claim",
+     "t": "要判斷換哪一種 model 幫得上忙，得先把 KV cache 的成本拆成存、讀、算三個量分開看，因為 GPU 可能記憶體已經滿了、算力卻還閒著。",
+     "at": [
+      "#i1 ¶1",
+      "#i1 標題"
+     ]
+    },
+    {
+     "id": "k2.2",
+     "type": "mechanism",
+     "t": "一個 token 的 K、V 算出來之後就不會再變，所以 engine 把它們存在 GPU 記憶體裡，後面的 token 直接讀，不必重算。",
+     "at": [
+      "#i1 ¶2"
+     ]
+    },
+    {
+     "id": "k2.3",
+     "type": "mechanism",
+     "t": "KV cache 是每一層、每個 token 各留一格 K、V，所以每多一個 token，每一層都多一格，而且這些格子要留到 request 結束。",
+     "at": [
+      "#i1 ¶2",
+      "#i1 ¶3",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k2.4",
+     "type": "limit",
+     "t": "Decode 每產生一個 token，每一層都要把自己那一列從第一格讀到最後一格，所以 context 越長，每一步要讀的也跟著存的一起變多，不會只讀新增的那一格。",
+     "at": [
+      "#i1 ¶4",
+      "#i1 圖1 內容",
+      "#i1 圖1 滑桿"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k3",
+   "from": "i1-2",
+   "title": "每個 token 存的 bytes：決定 GPU 放得下幾個 request",
+   "core": false,
+   "points": [
+    {
+     "id": "k3.1",
+     "type": "claim",
+     "t": "每個 token 在 KV cache 裡存的 bytes 決定 GPU 同時放得下幾個 request，存的量卡住的是記憶體容量。",
+     "at": [
+      "#i1 ¶5",
+      "#i1 ¶7"
+     ]
+    },
+    {
+     "id": "k3.2",
+     "type": "mechanism",
+     "t": "KV cache 一格的大小由 KV head 的數量、每個 head 的長度和每個數的 bytes 決定，再乘上層數就是每個 token 要存的量。",
+     "at": [
+      "#i1 ¶5",
+      "#i1 ¶6",
+      "#i1 註 n-calc 表1 列1 ‹式子›",
+      "#i1 註 n-calc 表1 列2 ‹式子›"
+     ]
+    },
+    {
+     "id": "k3.3",
+     "type": "condition",
+     "t": "Weights 不管有幾個 request 都只放一份，KV cache 是每個 request 各一份，所以算放得下幾個 request 時，要先從記憶體容量扣掉 weights，再用剩下的除以一個 request 的 KV cache。",
+     "at": [
+      "#i1 ¶6",
+      "#i1 ¶7",
+      "#i1 註 n-calc 表1 列4 ‹式子›"
+     ]
+    },
+    {
+     "id": "k3.4",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 有 80 層，每一層有 8 個 KV head，每個的 K 和 V 各是 128 個數，每個數用 BF16 存 2 bytes。",
+     "at": [
+      "#i1 ¶2",
+      "#i1 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k4",
+   "from": "i1-3",
+   "title": "每步讀的 bytes：決定 decode 一步的時間",
+   "core": false,
+   "points": [
+    {
+     "id": "k4.1",
+     "type": "claim",
+     "t": "Decode 一步的時間大約是要讀的 bytes 除以記憶體頻寬，因為一步只替每個 request 算一個 token，運算很少，時間幾乎都花在讀。",
+     "at": [
+      "#i1 ¶8"
+     ]
+    },
+    {
+     "id": "k4.2",
+     "type": "mechanism",
+     "t": "Decode 一步要讀整份 weights 和每個 request 自己的整份 KV cache：weights 讀一次，所有 request 一起用；KV cache 則要各讀各的。",
+     "at": [
+      "#i1 ¶8",
+      "#i1 ¶9"
+     ]
+    },
+    {
+     "id": "k4.3",
+     "type": "condition",
+     "t": "同時的 request 越多、context 越長，decode 一步的時間才越由 KV cache 決定，而不是由讀 weights 決定。",
+     "at": [
+      "#i1 ¶9"
+     ]
+    },
+    {
+     "id": "k4.4",
+     "type": "misconception",
+     "t": "存了多少每一步就讀多少，只在一般的 attention 成立；改過架構之後兩者可以分開，存的變少不代表讀的變少，讀的變少也不代表存的變少。",
+     "at": [
+      "#i1 ¶10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k5",
+   "from": "i1-4",
+   "title": "Attention 的運算量：決定 prefill 的時間",
+   "core": false,
+   "points": [
+    {
+     "id": "k5.1",
+     "type": "claim",
+     "t": "Attention 的運算量決定的是 prefill 的時間，也就是使用者等第一個字的時間，因為 prefill 要替 prompt 的全部 token 一起算，卡的是算力。",
+     "at": [
+      "#i1 ¶11",
+      "#i1 ¶12"
+     ]
+    },
+    {
+     "id": "k5.2",
+     "type": "limit",
+     "t": "Attention 的運算量在 decode 不是瓶頸：decode 同樣把 weights 讀一遍，卻只替每個 request 算一個 token，運算少得多。",
+     "at": [
+      "#i1 ¶12"
+     ]
+    },
+    {
+     "id": "k5.3",
+     "type": "mechanism",
+     "t": "Prefill 的運算有兩項：每個 token 用到每個參數一次，和 prompt 長度成正比；attention 要讓每個 token 和它前面所有的 token 各算一次，和長度的平方成正比，所以 prompt 越長 attention 佔得越多。",
+     "at": [
+      "#i1 ¶11",
+      "#i1 ¶12",
+      "#i1 ¶13",
+      "#i1 註 n-calc 表3 列1 ‹prompt 變長時›",
+      "#i1 註 n-calc 表3 列2 ‹prompt 變長時›"
+     ]
+    },
+    {
+     "id": "k5.4",
+     "type": "claim",
+     "t": "KV cache 的三個量各撞到 GPU 不同的規格：存的量卡記憶體容量，每一步讀的量卡記憶體頻寬，attention 的運算量卡算力。",
+     "at": [
+      "#i1 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k6",
+   "from": "i1-5",
+   "title": "KV cache 公式的因子：每類做法縮的不同",
+   "core": true,
+   "points": [
+    {
+     "id": "k6.1",
+     "type": "mechanism",
+     "t": "一個 request 的 KV cache 是六個數相乘：K 和 V 兩份、層數、KV head 數、head 的長度、每個數的 bytes、token 數。",
+     "at": [
+      "#i1 ¶14",
+      "#i1 表1 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k6.2",
+     "type": "claim",
+     "t": "省 KV cache 的做法幾乎都在縮公式裡的其中一兩個因子，所以認一個做法，先看它縮的是哪個因子。",
+     "at": [
+      "#i1 ¶15",
+      "#i1 ¶16"
+     ]
+    },
+    {
+     "id": "k6.3",
+     "type": "mechanism",
+     "t": "減少每格 bytes 和減少列數是兩個不同的方向：GQA、MLA、FP8 讓一格變小，縮的是 KV head 數、head 的長度或每個數的 bytes；CLA、YOCO 讓幾層共用同一列，縮的是層數。",
+     "at": [
+      "#i1 表2 列1 ‹縮它的做法›",
+      "#i1 表2 列2 ‹縮它的做法›",
+      "#i1 表2 列3 ‹縮它的做法›",
+      "#i1 表2 列4 ‹縮它的做法›",
+      "#i1 圖3 內容"
+     ]
+    },
+    {
+     "id": "k6.4",
+     "type": "misconception",
+     "t": "縮 token 數這個因子不是只有丟掉舊 token 一種做法：除了只留最近的 token，還可以把全部 token 寫進固定大小的 state，或把幾個 token 併成一格。",
+     "at": [
+      "#i1 表2 列5 ‹縮它的做法›",
+      "#i1 表2 列6 ‹公式的因子›",
+      "#i1 表2 列7 ‹公式的因子›",
+      "#i1 圖3 內容"
+     ]
+    },
+    {
+     "id": "k6.5",
+     "type": "limit",
+     "t": "Sparse attention 是例外，它不縮公式裡的任何因子：KV cache 存的一樣多，改的是每一步讀幾格。",
+     "at": [
+      "#i1 ¶15",
+      "#i1 ¶16",
+      "#i1 表2 列8 ‹縮它的做法›",
+      "#i1 圖3 滑桿"
+     ]
+    },
+    {
+     "id": "k6.6",
+     "type": "claim",
+     "t": "評估任何一個省 KV cache 的做法，都要分別問它讓存、讀、算三個量各變多少。",
+     "at": [
+      "#i1 ¶17"
+     ]
+    },
+    {
+     "id": "k6.7",
+     "type": "limit",
+     "t": "一個做法改善了存、讀、算其中一個量，另外兩個可能不變，也可能變差。",
+     "at": [
+      "#i1 ¶17"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k8",
+   "from": "i2",
+   "title": "MQA 與 GQA：query head 共用 K、V",
+   "core": false,
+   "points": [
+    {
+     "id": "k8.1",
+     "type": "claim",
+     "t": "GQA、MLA、CLA、YOCO 縮的是每個 token 佔的 bytes，前面的 token 一個都沒有丟，每一步仍讀得到每一個 token。",
+     "at": [
+      "#i2 ¶1"
+     ]
+    },
+    {
+     "id": "k8.2",
+     "type": "mechanism",
+     "t": "MHA、GQA、MQA 只差在幾個 query head 共用一份 K、V，存的和每一步讀的都照份數等比例縮小。",
+     "at": [
+      "#i2 ¶2"
+     ]
+    },
+    {
+     "id": "k8.3",
+     "type": "limit",
+     "t": "Query head 共用 K、V 不會減少 attention 的運算量，因為 query head 還是那麼多個，照樣各算各的分數。",
+     "at": [
+      "#i2 ¶2"
+     ]
+    },
+    {
+     "id": "k8.4",
+     "type": "limit",
+     "t": "KV head 越少，各個 query head 能比對的資料越像，品質就越掉，全部共用一份的 MQA 掉得最多，所以多半停在幾個 query head 共用一份的 GQA。",
+     "at": [
+      "#i2 ¶2",
+      "#i2 表1 列1 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k8.5",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 的 64 個 query head 只存 8 份 K、V，它的每 token KV cache 已經是用過 GQA 之後的數字；現在的開放 model 多半停在 GQA。",
+     "at": [
+      "#i2 ¶2",
+      "#i2 表1 列1 ‹做法›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k9",
+   "from": "i2-2",
+   "title": "MLA：只存 latent，要用再展開",
+   "core": true,
+   "points": [
+    {
+     "id": "k9.1",
+     "type": "mechanism",
+     "t": "一個 token 在一層的 K 和 V 都是從同一個 hidden vector 乘上訓練出來的矩陣算出來的，所以把各個 head 的 K、V 都存下來，等於把同一份資訊展開很多次再存。",
+     "at": [
+      "#i2 ¶3",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k9.2",
+     "type": "mechanism",
+     "t": "MLA 先把 hidden vector 壓成一個短的 latent，cache 只存 latent，要做 attention 時才用矩陣展開成各個 head 的 K、V，展開的結果用完不留。",
+     "at": [
+      "#i2 ¶4",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k9.3",
+     "type": "claim",
+     "t": "MLA 每一步讀的就是存著的 latent，加上一小段不壓縮、原樣存的位置資訊，所以存的和讀的一起變小。",
+     "at": [
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k9.4",
+     "type": "limit",
+     "t": "MLA 沒有減少運算量，decode 時 attention 的運算反而變成好幾倍，因為 latent 比一個 head 的 K 長，每個 head 都要對整個 latent 算一次；prefill 只要展開一次，只多算一點。",
+     "at": [
+      "#i2 ¶6",
+      "#i2 ¶7",
+      "#i2 表1 列2 ‹算›"
+     ]
+    },
+    {
+     "id": "k9.5",
+     "type": "misconception",
+     "t": "MLA 在 decode 時不是每一步把前面所有的格展開回 K、V，那樣更貴；展開用的矩陣可以先乘到 query 那一邊，直接拿 latent 和 query 算分數，結果一樣。",
+     "at": [
+      "#i2 ¶6"
+     ]
+    },
+    {
+     "id": "k9.6",
+     "type": "condition",
+     "t": "MLA 拿多算換少讀，要在卡在讀、算力閒著的階段才划算，decode 正是這種情況。",
+     "at": [
+      "#i2 ¶6"
+     ]
+    },
+    {
+     "id": "k9.7",
+     "type": "condition",
+     "t": "MLA 壓縮和展開用的矩陣要跟著 model 一起訓練，所以得從訓練就做進去，或把現成的 model 轉換之後再微調，不像 quantization 只是 engine 的一個開關。",
+     "at": [
+      "#i2 ¶4",
+      "#i2 ¶8",
+      "#i2 表1 列2 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k9.8",
+     "type": "misconception",
+     "t": "同一個做法的兩個「KV cache 少多少」不能直接互比，要先看對照組：和同一個 model 照 MHA 存比，與和大小、設定都不同的上一代 model 比，是兩回事。",
+     "at": [
+      "#i2 ¶9"
+     ]
+    },
+    {
+     "id": "k9.9",
+     "type": "evidence",
+     "t": "DeepSeek-V2 的 hidden vector 是 5,120 個數，照 MHA 存會展開成 128 個 head、共 32,768 個數；MLA 只存 latent 的 512 個數加記位置的 64 個數，共 576 個，decode 的 attention 運算約 4 倍、prefill 約 1.25 倍；論文摘要的「KV cache 少 93.3%」比的是 DeepSeek 自己的上一代 model。",
+     "at": [
+      "#i2 ¶3",
+      "#i2 圖1 內容",
+      "#i2 ¶6",
+      "#i2 ¶7",
+      "#i2 ¶9"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k10",
+   "from": "i2-3",
+   "title": "CLA：相鄰兩層共用，存減半、讀不變",
+   "core": false,
+   "points": [
+    {
+     "id": "k10.1",
+     "type": "mechanism",
+     "t": "CLA 讓相鄰兩層共用一列 K、V：第二層不算也不存自己的，用自己的 query 去比對第一層存的那一列，所以要存的列數少一半，放得下的 request 多一倍。",
+     "at": [
+      "#i2 ¶10",
+      "#i2 ¶11",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k10.2",
+     "type": "misconception",
+     "t": "兩層共用一列 K、V 不代表只讀一次：每一層還是各做一次 attention，各要把那一整列從記憶體讀一遍，所以 CLA 每一步讀的 bytes 沒有變。",
+     "at": [
+      "#i2 ¶11",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k10.3",
+     "type": "condition",
+     "t": "CLA 只在記憶體放不下時有用，嫌 decode 慢時沒有用。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k11",
+   "from": "i2-4",
+   "title": "YOCO：只存一列 global KV，上半共用",
+   "core": false,
+   "points": [
+    {
+     "id": "k11.1",
+     "type": "mechanism",
+     "t": "YOCO 把 model 切成兩半：下半每一層用大小固定的 cache，下半算完後每個 token 只產生一份 K、V，存成一列 global KV，上半每一層都讀這一列，所以會隨 context 成長的只有這一列。",
+     "at": [
+      "#i2 ¶12",
+      "#i2 圖2 內容",
+      "#i2 表1 列4 ‹存›"
+     ]
+    },
+    {
+     "id": "k11.2",
+     "type": "mechanism",
+     "t": "YOCO 在 prefill 省得最多，因為 prompt 的 token 只要跑完下半就有 global KV，上半只替要輸出的 token 跑，而且下半每個 token 只讀一小段，運算量不隨長度的平方成長。",
+     "at": [
+      "#i2 ¶13",
+      "#i2 表1 列4 ‹算›"
+     ]
+    },
+    {
+     "id": "k11.3",
+     "type": "limit",
+     "t": "YOCO 每一步讀的量只減到大約一半，遠不如存的量降得多，因為上半的每一層仍然要各讀一遍那一列 global KV。",
+     "at": [
+      "#i2 表1 列4 ‹每一步讀›",
+      "#i2 表1 列4 ‹存›",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k11.4",
+     "type": "limit",
+     "t": "YOCO 的代價是下半的層看不到遠處，上半的層也不能各有各的 K、V。",
+     "at": [
+      "#i2 ¶13",
+      "#i2 表1 列4 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k11.5",
+     "type": "claim",
+     "t": "GQA、MLA、CLA、YOCO 都讓存的量變少，讀和算卻各不相同：CLA 讀的不變，GQA 和 CLA 算的不變，MLA 算的變多，只有 YOCO 三個量都下降。",
+     "at": [
+      "#i2 ¶14",
+      "#i2 表1 列1 ‹算›",
+      "#i2 表1 列2 ‹算›",
+      "#i2 表1 列3 ‹每一步讀›",
+      "#i2 表1 列3 ‹算›",
+      "#i2 表1 列4 ‹每一步讀›",
+      "#i2 表1 列4 ‹算›"
+     ]
+    },
+    {
+     "id": "k11.6",
+     "type": "limit",
+     "t": "CLA 不能靠讓更多層共用一直省下去：共用的層只能用同一份 K、V，超過兩層品質就變差。",
+     "at": [
+      "#i2 表1 列3 ‹放棄什麼›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k13",
+   "from": "i3",
+   "title": "Sliding window 的做法：存、讀、算都停在 W",
+   "core": false,
+   "points": [
+    {
+     "id": "k13.1",
+     "type": "mechanism",
+     "t": "Sliding window 讓每一層的 token 只讀最近的 W 個 token（包含自己），更早的格子這一層再也用不到，可以直接讓新的 token 覆寫，像固定長度的 ring buffer。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k13.2",
+     "type": "claim",
+     "t": "每一層都用 sliding window 時，存的、每一步讀的、每個 token 算的三個量都停在 W，不再隨 context 變長。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k13.3",
+     "type": "limit",
+     "t": "Sliding window 縮的是 token 數，不再替每個 token 都留一格，所以 W 以外的 token 在這一層直接讀不到，這和 GQA、MLA 那類每個 token 都還留著的做法不同。",
+     "at": [
+      "#i3 ¶1",
+      "#i3 ¶2"
+     ]
+    },
+    {
+     "id": "k13.4",
+     "type": "evidence",
+     "t": "Mistral 7B（2023）每一層都用 sliding window，W 是 4,096。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k14",
+   "from": "i3-2",
+   "title": "Receptive field：遠處的資訊靠層層轉述",
+   "core": false,
+   "points": [
+    {
+     "id": "k14.1",
+     "type": "misconception",
+     "t": "一層讀不到 W 以外的 token，不代表更遠的 token 完全沒有影響：每一層讀的是下面那一層算出來的結果，資訊可以一層一層往後傳，傳得到的範圍叫 receptive field。",
+     "at": [
+      "#i3 ¶3",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k14.2",
+     "type": "limit",
+     "t": "Receptive field 仍然有邊界：每經過一層只能再往前推不到一個 window 的距離，超過全部層接力範圍的 token 完全傳不到。",
+     "at": [
+      "#i3 ¶3",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k14.3",
+     "type": "limit",
+     "t": "靠層層轉述傳到的只是摘要，不是原文，因為每傳一層都要先併進中間某個 token 長度固定的 vector，傳得到大意，傳不到一字不差的內容。",
+     "at": [
+      "#i3 ¶4",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k14.4",
+     "type": "claim",
+     "t": "只靠 sliding window 對 coding agent 特別不利，因為 agent 常常需要很久之前的內容一字不差，例如早先定義的函式名稱。",
+     "at": [
+      "#i3 ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k15",
+   "from": "i3-3",
+   "title": "Local 與 global 層混用：只有 global 層的 KV 會長",
+   "core": true,
+   "points": [
+    {
+     "id": "k15.1",
+     "type": "claim",
+     "t": "每一層都用 sliding window 的代價是遠處只剩摘要，所以留下來的做法是混用：一部分的層用很小的 window（local 層），其餘的層照舊讀全部的 token（global 層），負責遠處。",
+     "at": [
+      "#i3 ¶5",
+      "#i3 表1 列1 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k15.2",
+     "type": "mechanism",
+     "t": "Local 與 global 混用時，過了 W 之後只有 global 層的 KV cache 繼續長，所以 context 很長時，KV cache 接近每一層都 global 時乘上 global 層所佔的比例。",
+     "at": [
+      "#i3 ¶5",
+      "#i3 圖3 內容",
+      "#i3 表1 列2 ‹存›"
+     ]
+    },
+    {
+     "id": "k15.3",
+     "type": "misconception",
+     "t": "Local 與 global 混用之後，KV cache 不會像每一層都用 sliding window 那樣封頂，只是長得比較慢。",
+     "at": [
+      "#i3 圖3 內容"
+     ]
+    },
+    {
+     "id": "k15.4",
+     "type": "condition",
+     "t": "混用要等 context 超過 local 層的 W 才開始省；在那之前，KV cache 和每一層都 global 時長得一樣快。",
+     "at": [
+      "#i3 圖3 內容"
+     ]
+    },
+    {
+     "id": "k15.5",
+     "type": "claim",
+     "t": "Local 與 global 混用省的不只是存：每一步讀的 bytes 和每個新 token 的 attention 運算量，也一樣只有 global 層跟著 context 長。",
+     "at": [
+      "#i3 圖3 說明",
+      "#i3 表1 列2 ‹每一步讀›",
+      "#i3 表1 列2 ‹算›"
+     ]
+    },
+    {
+     "id": "k15.6",
+     "type": "limit",
+     "t": "Local 與 global 混用的 model 裡，遠處的內容只有 global 層直接讀得到。",
+     "at": [
+      "#i3 表1 列2 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k15.7",
+     "type": "evidence",
+     "t": "Mistral 7B 在 v0.2 就把 sliding window 拿掉；Gemma 3 每 6 層有 1 層 global，gpt-oss 是 local 與 global 一層一層交替。",
+     "at": [
+      "#i3 ¶5",
+      "#i3 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k17",
+   "from": "i4",
+   "title": "State 與 KV cache 的差別：摘要對上 append-only log",
+   "core": true,
+   "points": [
+    {
+     "id": "k17.1",
+     "type": "mechanism",
+     "t": "State 是一塊大小固定的記憶，像只記累計值的欄位：每讀一個 token 就更新它，新的和舊的內容加在一起，大小永遠不變。",
+     "at": [
+      "#i4 ¶1",
+      "#i4 ¶2",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.2",
+     "type": "mechanism",
+     "t": "KV cache 像 append-only 的 log，每個 token 一筆，之後任何一步都能把那一筆原樣讀回來。",
+     "at": [
+      "#i4 ¶2",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.3",
+     "type": "limit",
+     "t": "寫進 state 的個別 token 讀不回來：之後要用到某一個 token 時，只拿得到全部 token 加總後的結果，分不出哪一部分是它。",
+     "at": [
+      "#i4 ¶2",
+      "#i4 圖1 內容",
+      "#i4 圖1 滑桿"
+     ]
+    },
+    {
+     "id": "k17.4",
+     "type": "limit",
+     "t": "KV cache 能原樣讀回每個 token，代價是它的大小跟著 context 一直長。",
+     "at": [
+      "#i4 圖1 內容",
+      "#i4 圖1 滑桿"
+     ]
+    },
+    {
+     "id": "k17.5",
+     "type": "misconception",
+     "t": "固定大小的 state 不是像 sliding window 那樣把舊的 token 丟掉；舊 token 的內容都寫進去了，只是沒有一格一格分開留。",
+     "at": [
+      "#i4 ¶1"
+     ]
+    },
+    {
+     "id": "k17.6",
+     "type": "claim",
+     "t": "Linear attention 和 state-space model 差在 state 的形狀和更新的規則，成本是一樣的：存的、每一步讀的、每個 token 算的都不隨 context 變大。",
+     "at": [
+      "#i4 ¶3"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k18",
+   "from": "i4-2",
+   "title": "State 的容量：寫入超過長度就互相干擾",
+   "core": false,
+   "points": [
+    {
+     "id": "k18.1",
+     "type": "mechanism",
+     "t": "最簡單的 state 寫入時把 value 乘上 key 的每一個數再加進 state，讀取時拿要查的 key 和 state 對應位置相乘再加總。",
+     "at": [
+      "#i4 ¶4",
+      "#i4 表1 列1 ‹用 key (1, 0) 讀›"
+     ]
+    },
+    {
+     "id": "k18.2",
+     "type": "condition",
+     "t": "要從 state 讀回原本的 value，前提是各筆資料的 key 用到的位置互不重疊。",
+     "at": [
+      "#i4 ¶5",
+      "#i4 表1 列2 ‹用 key (1, 0) 讀›"
+     ]
+    },
+    {
+     "id": "k18.3",
+     "type": "limit",
+     "t": "Key 有幾個數，state 最多就乾淨地記幾筆；寫入超過這個數就會和前面的疊在一起，讀到的不再是原本的 value，所以 context 很長時絕大多數的內容只能混在一起留著。",
+     "at": [
+      "#i4 ¶5",
+      "#i4 ¶6",
+      "#i4 表1 列3 ‹用 key (1, 0) 讀›"
+     ]
+    },
+    {
+     "id": "k18.4",
+     "type": "misconception",
+     "t": "近幾年 state 類做法的改進不是把容量變大，而是改更新的規則，讓 model 學會哪些內容該淡掉、哪些該覆寫，把有限的容量留給重要的東西。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    },
+    {
+     "id": "k18.5",
+     "type": "evidence",
+     "t": "Kimi Linear（2025）的 key 是 128 個數。",
+     "at": [
+      "#i4 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k19",
+   "from": "i4-3",
+   "title": "Hybrid：幾層 state 配一層 attention",
+   "core": false,
+   "points": [
+    {
+     "id": "k19.1",
+     "type": "claim",
+     "t": "只靠固定 state 的 model 做不好回頭一字不差地查一段，所以實際在用的 model 採 hybrid：大部分的層用固定的 state，每隔幾層留一層完整的 attention，把精確回頭查的工作交給它。",
+     "at": [
+      "#i4 ¶7",
+      "#i4 圖2 內容",
+      "#i4 表2 列1 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k19.2",
+     "type": "mechanism",
+     "t": "Hybrid 存的量跟著層的比例走：只有完整 attention 的層有會隨 context 長的 KV cache，其餘的層各只佔一塊固定大小的 state。",
+     "at": [
+      "#i4 ¶8",
+      "#i4 圖2 內容",
+      "#i4 表2 列2 ‹存›"
+     ]
+    },
+    {
+     "id": "k19.3",
+     "type": "limit",
+     "t": "Hybrid 的精確查閱只靠那少數幾層完整的 attention。",
+     "at": [
+      "#i4 表2 列2 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k19.4",
+     "type": "condition",
+     "t": "Hybrid 在讀和算上的好處要 context 夠長才看得到，短 context 時速度沒有變快。",
+     "at": [
+      "#i4 ¶9",
+      "#i4 表2 列2 ‹每一步讀›",
+      "#i4 表2 列2 ‹算›",
+      "#i4 表2 列2 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k19.5",
+     "type": "misconception",
+     "t": "論文摘要說的「快幾倍」不等於你的 request 會快幾倍：它量的可能是整台機器每秒產生的 token 數，條件是 context 極長、把省下的記憶體拿去同時跑更多 request，而且可能是理論估算，不是實測。",
+     "at": [
+      "#i4 ¶9"
+     ]
+    },
+    {
+     "id": "k19.6",
+     "type": "evidence",
+     "t": "Kimi Linear 是 3 層 linear attention 配 1 層完整的 attention，Qwen3-Next 也是 3 比 1；Kimi Linear 論文說 state 容量有限是純 linear attention 做長 context 檢索最主要的瓶頸，摘要寫 KV cache 少 75%、快 6 倍（1M 個 token、理論估算），context 4K 到 16K 時 prefill 速度和對照組差不多。",
+     "at": [
+      "#i4 ¶7",
+      "#i4 ¶8",
+      "#i4 ¶9"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k21",
+   "from": "i5",
+   "title": "Sparse attention 的做法：index 打分數，只讀 top-k",
+   "core": false,
+   "points": [
+    {
+     "id": "k21.1",
+     "type": "claim",
+     "t": "Sparse attention 和少存的做法反過來：每個 token 的 KV 照樣全部存著，改的是每一步讀幾格。",
+     "at": [
+      "#i5 ¶1",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k21.2",
+     "type": "mechanism",
+     "t": "每一步可以只讀一部分 token，是因為 attention 的分數通常只有少數幾個高，其餘接近 0，讀了也幾乎不影響結果。",
+     "at": [
+      "#i5 ¶2"
+     ]
+    },
+    {
+     "id": "k21.3",
+     "type": "mechanism",
+     "t": "分數高的是哪幾個 token 每一步都不同、事先不知道，所以每一步都要先用 index 掃過每個 token 另外留的短 key，打粗略的分數，挑出最高的 k 個，真正的 attention 才只讀這 k 個的 KV。",
+     "at": [
+      "#i5 ¶2",
+      "#i5 ¶3",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k21.4",
+     "type": "condition",
+     "t": "Model 要在「每一步只讀挑中的 token」的條件下訓練過；直接把 sparse attention 套在訓練時每一步都讀得到全部 token 的現成 model 上，品質沒有保證，要看任務。",
+     "at": [
+      "#i5 ¶4"
+     ]
+    },
+    {
+     "id": "k21.5",
+     "type": "evidence",
+     "t": "DeepSeek-V3.2 的 k 是 2,048；它和 DeepSeek 2025 年發表的 NSA 都是在只讀挑中 token 的條件下訓練過的。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k22",
+   "from": "i5-2",
+   "title": "Sparse attention 的成本：存沒少，讀與算大減",
+   "core": true,
+   "points": [
+    {
+     "id": "k22.1",
+     "type": "misconception",
+     "t": "Sparse attention 大減的是讀和算，不是存，所以記憶體放不下的問題它幫不上。",
+     "at": [
+      "#i5 ¶5",
+      "#i5 ¶6"
+     ]
+    },
+    {
+     "id": "k22.2",
+     "type": "limit",
+     "t": "Sparse attention 不能把沒挑中的 token 刪掉，因為下一步可能就挑中，所以 KV 要全部留著，還多出 index 自己的 key。",
+     "at": [
+      "#i5 ¶6",
+      "#i5 表1 列1 ‹存›"
+     ]
+    },
+    {
+     "id": "k22.3",
+     "type": "mechanism",
+     "t": "Sparse attention 每一步讀的量大幅下降，因為 attention 本身只讀 k 格，index 雖然要掃過每一個 token，但它的 key 短得多，還可以用更低的精度存。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k22.4",
+     "type": "limit",
+     "t": "Sparse attention 每一步讀的量沒有完全停在 k：index 那一步要掃的份數隨 context 變多，所以讀的量仍會慢慢增加。",
+     "at": [
+      "#i5 ¶7",
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k22.5",
+     "type": "condition",
+     "t": "Sparse attention 比 full attention 少讀幾倍，要看 context 多長：context 越長，省的倍數越大。",
+     "at": [
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k22.6",
+     "type": "mechanism",
+     "t": "Sparse attention 的運算量和讀的量同一個方向：attention 的運算跟著 k 走，index 的運算跟著 context 長度走但每個 token 便宜得多，所以 prefill 的 attention 運算也變少。",
+     "at": [
+      "#i5 ¶8",
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k22.7",
+     "type": "limit",
+     "t": "Sparse attention 在 decode 只縮短讀 KV cache 的那一項時間，讀 weights 的那一項不變。",
+     "at": [
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k22.8",
+     "type": "evidence",
+     "t": "NSA 論文的表：context 8,192 時 full attention 每一步讀 8,192 個 token、NSA 讀 2,048 個，差 4 倍；context 65,536 時 NSA 讀 5,632 個，差 11.6 倍；context 變 8 倍，NSA 讀的量只變 2.75 倍。",
+     "at": [
+      "#i5 圖2 說明",
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k22.9",
+     "type": "evidence",
+     "t": "DeepSeek-V3.2 的 K、V 用 MLA 存，一格 576 個數，index 的 key 只有 128 個數。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k23",
+   "from": "i5-3",
+   "title": "Sparse attention 的品質：要找的資訊越分散，越早出問題",
+   "core": false,
+   "points": [
+    {
+     "id": "k23.1",
+     "type": "limit",
+     "t": "Sparse attention 沒挑中的 token 對這一步等於不存在，index 挑漏了，答案就錯。",
+     "at": [
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k23.2",
+     "type": "claim",
+     "t": "Sparse attention 會不會出問題主要看任務：答案集中在一處時少讀很多也幾乎不變，要找的資訊越分散、越難定位，越早變差。",
+     "at": [
+      "#i5 ¶10",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k23.3",
+     "type": "limit",
+     "t": "Context 變長時，要讓品質和讀全部的差距不變大，要讀的格數也得慢慢增加，所以固定的 k 對長 context 會偏少。",
+     "at": [
+      "#i5 ¶11"
+     ]
+    },
+    {
+     "id": "k23.4",
+     "type": "condition",
+     "t": "把 sparse 做法套在現成 model 上量到的品質代價，不能直接當成連 index 一起訓練的 model 的結果；反過來，這類 model 論文報告的品質差不多，測的任務也不一定像你的工作。",
+     "at": [
+      "#i5 ¶12"
+     ]
+    },
+    {
+     "id": "k23.5",
+     "type": "misconception",
+     "t": "單點問答過關不代表 sparse attention 的 model 沒問題；驗收時一定要放答案分散在很多處的題目，例如列出整個 repo 裡所有呼叫某個函式的地方。",
+     "at": [
+      "#i5 ¶12"
+     ]
+    },
+    {
+     "id": "k23.6",
+     "type": "evidence",
+     "t": "The Sparse Frontier（2025）拿 9 個現成的開放 model，不重新訓練、直接套上 6 種 sparse 的做法，跑 9 種任務，context 最長到 128K：集中在一處的問答讀到 1/20 幾乎不變，找好幾處的檢索在 1/5 到 1/10 之間明顯變差，讀很大範圍或很難定位的任務在 1/2 到 1/3 之間就有做法變差。",
+     "at": [
+      "#i5 ¶10",
+      "#i5 圖3 說明",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k23.7",
+     "type": "evidence",
+     "t": "驗收 sparse attention 的 model 要放分散型題目，是本文的判斷。",
+     "at": [
+      "#i5 ¶12"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k24",
+   "from": "i5-4",
+   "title": "Token 併格：把存的也降下來",
+   "core": false,
+   "points": [
+    {
+     "id": "k24.1",
+     "type": "mechanism",
+     "t": "Token 併格在 sparse attention 前面加一步，把相鄰幾個 token 的 KV 併成一格再存，縮的是 token 數，所以連 sparse attention 省不到的存也降下來。",
+     "at": [
+      "#i5 ¶13"
+     ]
+    },
+    {
+     "id": "k24.2",
+     "type": "limit",
+     "t": "Token 併格是有損的：一格裡分不出單獨的 token。",
+     "at": [
+      "#i5 ¶13",
+      "#i5 表1 列2 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k24.3",
+     "type": "condition",
+     "t": "Token 併格的每一層都要另外留著最近一段 token 原樣的 KV，因為併過的格子看不清單獨的 token，最新的幾個 token 還沒湊滿一格、更沒有格子可以讀。",
+     "at": [
+      "#i5 ¶13",
+      "#i5 註 n-v4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k24.4",
+     "type": "limit",
+     "t": "Token 併格之後 cache 不再是每個 token 一格，engine 要專門支援。",
+     "at": [
+      "#i5 ¶13",
+      "#i5 表1 列2 ‹放棄什麼›"
+     ]
+    },
+    {
+     "id": "k24.5",
+     "type": "evidence",
+     "t": "併格的粗細決定還要不要挑：併得少的層格子還是多，要再用 index 挑 top-k 格；併得多的層格子少到每一步可以全部讀。",
+     "at": [
+      "#i5 註 n-v4 ¶2",
+      "#i5 註 n-v4 ¶3",
+      "#i5 註 n-v4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k24.6",
+     "type": "evidence",
+     "t": "DeepSeek-V4（2026 年 4 月）有的層每 4 個 token 一格、有的層每 128 個，兩種層都另外留最近 128 個 token 原樣的 KV；論文摘要估算 context 1M 時，V4-Pro 的 KV cache 是 V3.2 的 10%，整個 model 的運算量是 27%。",
+     "at": [
+      "#i5 ¶13",
+      "#i5 註 n-v4 ¶4",
+      "#i5 註 n-v4 ¶5",
+      "#i5 表1 列2 ‹存›",
+      "#i5 表1 列2 ‹算›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k26",
+   "from": "i6",
+   "title": "瓶頸與存、讀、算的對應：先看 GPU 哪個規格滿了",
+   "core": true,
+   "points": [
+    {
+     "id": "k26.1",
+     "type": "claim",
+     "t": "選 model 要先從監控看 GPU 哪個規格滿了，再找縮對那個量的做法，因為同一個「省 KV cache」的 model 對不同的瓶頸可能完全沒有用。",
+     "at": [
+      "#i6 ¶1",
+      "#i6 ¶2"
+     ]
+    },
+    {
+     "id": "k26.2",
+     "type": "condition",
+     "t": "比較架構之前要先確認 weights 放得進自己的 GPU，放不進的 model 不管省多少 KV cache 都不用比。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 ¶3"
+     ]
+    },
+    {
+     "id": "k26.3",
+     "type": "claim",
+     "t": "新的 request 在排隊、KV cache 用量接近滿，代表記憶體容量滿了，要縮的是存：KV head 少的 GQA、MLA、層共用、local 與 global 混用、hybrid、token 併格都有用。",
+     "at": [
+      "#i6 表1 列1 ‹看到的症狀›",
+      "#i6 表1 列1 ‹要縮的量›",
+      "#i6 表1 列1 ‹有用的做法›"
+     ]
+    },
+    {
+     "id": "k26.4",
+     "type": "claim",
+     "t": "Context 一長每個字的間隔就變大，代表記憶體頻寬滿了，要縮的是每一步讀的量，sparse attention 在這裡有用。",
+     "at": [
+      "#i6 表1 列2 ‹看到的症狀›",
+      "#i6 表1 列2 ‹要縮的量›",
+      "#i6 表1 列2 ‹有用的做法›"
+     ]
+    },
+    {
+     "id": "k26.5",
+     "type": "claim",
+     "t": "長 prompt 的第一個字要等很久，代表算力滿了，要縮的是 attention 的運算量：sparse attention、local 與 global 混用、hybrid、YOCO、token 併格有用。",
+     "at": [
+      "#i6 表1 列3 ‹看到的症狀›",
+      "#i6 表1 列3 ‹要縮的量›",
+      "#i6 表1 列3 ‹有用的做法›"
+     ]
+    },
+    {
+     "id": "k26.6",
+     "type": "limit",
+     "t": "每種瓶頸都有幫不上忙的省 KV 做法：容量滿了時只有 sparse attention 的 model 沒用，頻寬滿了時 CLA 沒用，算力滿了時 GQA 和 MLA 沒用。",
+     "at": [
+      "#i6 表1 列1 ‹沒有用的做法›",
+      "#i6 表1 列2 ‹沒有用的做法›",
+      "#i6 表1 列3 ‹沒有用的做法›"
+     ]
+    },
+    {
+     "id": "k26.7",
+     "type": "claim",
+     "t": "記憶體容量滿了時，換 model 之前先試 FP8 的 KV cache：現成的 model 加一個啟動參數就能試，每個數的 bytes 減半，同樣的記憶體放得下兩倍的 token。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k26.8",
+     "type": "condition",
+     "t": "FP8 的 KV cache 上線之前，要先拿自己的任務量過品質。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k26.9",
+     "type": "claim",
+     "t": "第一個字等很久時，換 model 之前先確認 prefix cache 有沒有命中，因為命中的那一段整個跳過 prefill，比任何架構省得都多。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k26.10",
+     "type": "limit",
+     "t": "FP8 和 prefix cache 的好處換了 model 之後不一定還在，要重新確認：有的 model 本來就用更少的 bytes 存，不能再省一次；prefix cache 能接的位置也可能變少。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k27",
+   "from": "i6-2",
+   "title": "config.json 的欄位：看出一個 model 縮了哪個因子",
+   "core": false,
+   "points": [
+    {
+     "id": "k27.1",
+     "type": "misconception",
+     "t": "Model 介紹文字裡「efficient attention」「long-context optimized」這類形容詞看不出它動了存、讀、算的哪一個，要看 config.json 裡的欄位。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k27.2",
+     "type": "mechanism",
+     "t": "config.json 的欄位直接對到縮了哪個因子：KV head 數比 attention head 數小是 GQA，有 latent 長度的欄位是 MLA，有完整 attention 間隔的欄位是 hybrid，有 index top-k 的欄位是 sparse attention。",
+     "at": [
+      "#i6 ¶5",
+      "#i6 表2 列1 ‹有這個欄位代表›",
+      "#i6 表2 列2 ‹有這個欄位代表›",
+      "#i6 表2 列4 ‹有這個欄位代表›",
+      "#i6 表2 列5 ‹有這個欄位代表›"
+     ]
+    },
+    {
+     "id": "k27.3",
+     "type": "limit",
+     "t": "config.json 裡有 sliding_window 這個欄位不代表真的開了；同時寫著 use_sliding_window: false 就是沒有開。",
+     "at": [
+      "#i6 表2 列3 ‹有這個欄位代表›"
+     ]
+    },
+    {
+     "id": "k27.4",
+     "type": "limit",
+     "t": "從 config.json 算出來的只是存的量，而且只算跟著 context 成長的部分：sliding window 的層和固定的 state 另外佔固定的量，讀和算要另外看，品質要自己拿任務測。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    },
+    {
+     "id": "k27.5",
+     "type": "condition",
+     "t": "用算式從 config.json 算每個 token 的 KV cache，前提是算式涵蓋了這個 model 的欄位；遇到不認得的新欄位要先確認它會不會改存的量，才能信算出來的數字。",
+     "at": [
+      "#i6 註 n-kvcode ¶1",
+      "#i6 註 n-kvcode code1 內容"
+     ]
+    },
+    {
+     "id": "k27.6",
+     "type": "evidence",
+     "t": "config.json 的例子：Llama 3.1 70B 的 num_key_value_heads 是 8；DeepSeek-V3.2 的 kv_lora_rank、qk_rope_head_dim 是 512、64，index_topk、index_head_dim 是 2048、128；gpt-oss-120b 的 sliding_window 是 128；Qwen3-Next 的 full_attention_interval 是 4。",
+     "at": [
+      "#i6 表2 列1 ‹例子›",
+      "#i6 表2 列2 ‹例子›",
+      "#i6 表2 列3 ‹例子›",
+      "#i6 表2 列4 ‹例子›",
+      "#i6 表2 列5 ‹例子›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k28",
+   "from": "i6-3",
+   "title": "Engine 的支援：PagedAttention 的前提不成立",
+   "core": false,
+   "points": [
+    {
+     "id": "k28.1",
+     "type": "condition",
+     "t": "PagedAttention 把記憶體切成固定大小的 block，每個 block 放固定個數的 token，這個設計的前提是每個 token 在每一層都佔一樣大的一格。",
+     "at": [
+      "#i6 ¶7"
+     ]
+    },
+    {
+     "id": "k28.2",
+     "type": "limit",
+     "t": "Local 層只留最近 W 個 token、固定 state 的層每個 request 一塊、併格的層好幾個 token 才一格，都不符合 PagedAttention 的前提，engine 要替每一種層各配一套管法。",
+     "at": [
+      "#i6 ¶7"
+     ]
+    },
+    {
+     "id": "k28.3",
+     "type": "claim",
+     "t": "選新架構的 model 之前，要先查 engine 的支援清單或 release note 有沒有列出它，以及支援到什麼程度。",
+     "at": [
+      "#i6 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k29",
+   "from": "i6-4",
+   "title": "Prefix cache 與新架構：能接著用的位置變少",
+   "core": false,
+   "points": [
+    {
+     "id": "k29.1",
+     "type": "mechanism",
+     "t": "在每個 token 一格的 KV cache 上，新 request 的開頭和舊的相同到第幾個 token，prefix cache 就能從那一格接下去。",
+     "at": [
+      "#i6 ¶9",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.2",
+     "type": "limit",
+     "t": "換了架構之後，prefix cache 不一定接得到新舊 request 分開的那個 token，因為舊的 request 讀過相同的那一段之後還會往後讀自己的，留下來的是讀到最後的樣子。",
+     "at": [
+      "#i6 ¶9",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.3",
+     "type": "limit",
+     "t": "固定 state 的層只能從分開之前存過快照的位置接，併格的層只能從沒有混進舊 request 自己 token 的整格接，所以都要退回分開的位置之前，重算中間那幾個 token。",
+     "at": [
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.4",
+     "type": "condition",
+     "t": "Sliding window 的層要接在新舊 request 分開的位置，得另外留著那個位置之前最近的一個 window；它們已經滑出舊 request 的 window，沒有另外留就要重算。",
+     "at": [
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.5",
+     "type": "claim",
+     "t": "替 agent 選 model 時，weights 放不放得下和每個 token 的 KV cache 多大只是前兩個要比的數字；換了架構之後，prefix cache 的 hit rate 和命中之後的 TTFT 要在自己的流量上重新量。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k29.6",
+     "type": "evidence",
+     "t": "各種結構能從哪裡接的圖是示意，依 vLLM 與 DeepSeek-V4 的文件整理；換架構要重量 prefix cache 是本文的判斷。",
+     "at": [
+      "#i6 圖1 說明",
+      "#i6 ¶10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k30",
+   "from": "i7",
+   "title": "查閱：十三篇論文、各 model 的每 token KV cache",
+   "core": false,
+   "points": [
+    {
+     "id": "k30.1",
+     "type": "claim",
+     "t": "各 model 每個 token 的 KV cache 可以差到兩個數量級以上。",
+     "at": [
+      "#i7 ¶1"
+     ]
+    },
+    {
+     "id": "k30.2",
+     "type": "condition",
+     "t": "比較各 model 每個 token 的 KV cache，要先看數字是用什麼精度算的、有沒有把另外留的原樣 KV 算進去，基準不同就不能直接比。",
+     "at": [
+      "#i7 ¶1",
+      "#i7 註 n-kvtable 表1 列4 ‹精度與出處›",
+      "#i7 註 n-kvtable 表1 列5 ‹精度與出處›"
+     ]
+    },
+    {
+     "id": "k30.3",
+     "type": "evidence",
+     "t": "DeepSeek-V4-Pro 每個 token 約 9.6 KiB 是 vLLM 團隊以 BF16 估算的（1,048,576 個 token 共 9.62 GiB）；DeepSeek-V4.1-Flash 的 890 bytes 是論文報告的 FP4 數字，每一層最近 128 個 token 的原樣 KV 另計。",
+     "at": [
+      "#i7 註 n-kvtable 表1 列4 ‹每個 token›",
+      "#i7 註 n-kvtable 表1 列4 ‹精度與出處›",
+      "#i7 註 n-kvtable 表1 列5 ‹每個 token›",
+      "#i7 註 n-kvtable 表1 列5 ‹精度與出處›"
+     ]
+    },
+    {
+     "id": "k30.4",
+     "type": "evidence",
+     "t": "GQA 論文：現成的 MHA model 再花原本訓練約 5% 的運算量就能轉過來；MoBA 論文的評估只把 sparse attention 用在 prefill，decode 仍用完整的 attention，所以每一步讀的沒有少。",
+     "at": [
+      "#i7 註 n-papers 表1 列2 ‹動的是什麼›",
+      "#i7 註 n-papers 表1 列10 ‹動的是什麼›",
+      "#i7 註 n-papers 表1 列10 ‹讀›"
+     ]
+    }
+   ]
+  }
+ ],
+ "unit": [
+  {
+   "id": "k2a",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "Model 每產生一個 token，每一層都要拿它和前面所有 token 的 K、V 比對。這些 K、V 存在 GPU 記憶體裡，一個 token 一格，叫 KV cache。有人提議：每產生一個 token，就把用過的舊格子刪掉，省記憶體。產生下一個 token 時會怎樣？",
+   "choices": [
+    {
+     "t": "K、V 本來每一步都會更新，要算的量和原本一樣",
+     "why": "K、V 會隨著對話更新時，留著舊的才沒有意義。但一個 token 的 K、V 算出來之後就不會再變，留著就能一直用；刪掉，等於把省下的運算又做一次。"
+    },
+    {
+     "t": "前面每個 token 在每一層的 K、V，都要重算一次",
+     "ok": true
+    },
+    {
+     "t": "不影響：舊的內容都已經併進最新那一格的 K、V",
+     "why": "把讀過的內容都加進同一塊固定大小的記憶，才不必留著舊的。Attention 的每一格只存自己那個 token 的 K、V，刪掉之後，要用就得重算。"
+    }
+   ],
+   "key": [
+    "K、V 算出來就不再變，所以存一次，之後的 token 直接讀。每一層、每個 token 各一格，後面每一步都用得到，要留到 request 結束。"
+   ],
+   "covers": [
+    "k2.2",
+    "k2.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推：題幹說每個新 token 都要和前面所有 token 的 K、V 比對，刪掉就只能重算"
+  },
+  {
+   "id": "k2b",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "一個 agent 的 context 從 10K 長到 100K 個 token。GPU 的記憶體還夠，算力也大多閒著，每個字的間隔卻越來越長。KV cache 的成本可以拆成存、讀、算三項。最說得通的解釋是哪一個？",
+   "choices": [
+    {
+     "t": "算：每一步都要把前面 token 的 K、V 重算一遍",
+     "why": "沒有 KV cache 時才會這樣。K、V 存起來之後就不必重算；真的卡在算，GPU 的算力也不會大多閒著。"
+    },
+    {
+     "t": "存：每一步要寫進 KV cache 的格子越來越多",
+     "why": "存的總量確實變多，記憶體放不下時要先看它。但每一步寫進去的固定是一個 token 的份，每一層多一格，不會越寫越多。"
+    },
+    {
+     "t": "讀：每一步都要把整份 KV cache 從頭讀到尾",
+     "ok": true
+    }
+   ],
+   "key": [
+    "每產生一個 token，每一層都要把自己那一列從第一格讀到最後一格，context 長 10 倍，每一步讀的也約 10 倍。所以存、讀、算要分開看：記憶體夠、算力也閒著的時候，還是可能卡在讀。"
+   ],
+   "covers": [
+    "k2.1",
+    "k2.4"
+   ],
+   "closed_ok": "常識或推理：題幹給算力閒著、記憶體夠，剩下只有頻寬"
+  },
+  {
+   "id": "k3a",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "兩張 GPU 的記憶體共 200 GB，model 的 weights 佔 80 GB，每個 request 的 KV cache 佔 30 GB，最多同時跑 4 個。換成共 320 GB 的 GPU（1.6 倍），算力不變。最多能同時跑的 request 數會怎麼變？",
+   "choices": [
+    {
+     "t": "約 1.6 倍：weights 和 KV cache 等比例變多",
+     "why": "每個 request 都要自己一份 weights 時才是這樣。Weights 不管有幾個 request 都只放一份，80 GB 不會變多；要先扣掉它，剩下的再除以 30 GB。"
+    },
+    {
+     "t": "約 2 倍：多出來的空間全部拿來放 KV cache",
+     "ok": true
+    },
+    {
+     "t": "差不多：能跑幾個主要看算力，不是看記憶體",
+     "why": "算力已經用滿時，多放幾個 request 也快不了。但 request 要先有地方放自己的 KV cache 才進得來；原本停在 4 個，是因為扣掉 weights 只剩 120 GB。"
+    }
+   ],
+   "key": [
+    "(200 − 80) ÷ 30 = 4 個，(320 − 80) ÷ 30 = 8 個。存的量卡的是記憶體容量：先扣掉一份 weights，剩下的才拿來放每個 request 各自的 KV cache。"
+   ],
+   "covers": [
+    "k3.1",
+    "k3.3"
+   ],
+   "closed_ok": "常識或推理：題幹數字直接算：(320−80)/30=8，(200−80)/30=4"
+  },
+  {
+   "id": "k3b",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "下載一個 model 之前，你想先估：一個 request 每多一個 token，KV cache 會多佔多少記憶體。你已經查到每一層有幾個 KV head，也知道每個 head 的 K、V 各有幾個數。還缺哪兩項？",
+   "choices": [
+    {
+     "t": "Model 有幾層，和 KV cache 的每個數用幾 bytes 存",
+     "ok": true
+    },
+    {
+     "t": "Model 有多少參數，和 weights 的每個數用幾 bytes 存",
+     "why": "要估 weights 佔多少記憶體時，查的就是這兩項。KV cache 存的是每個 token 的 K、V，大小和參數的總數沒有直接關係。"
+    },
+    {
+     "t": "Request 的 context 有多長，和最多同時有幾個 request 在跑",
+     "why": "要估 KV cache 總共佔多少時，還要乘上這兩項。這裡問的是多一個 token 多佔多少，和已經有幾個 token、幾個 request 無關。"
+    }
+   ],
+   "key": [
+    "一格 = 2（K 和 V）× KV head 數 × 每個 head 的長度 × 每個數的 bytes。每一層都有一格，再乘上層數，就是每個 token 要存的量。"
+   ],
+   "covers": [
+    "k3.2"
+   ],
+   "closed_ok": "常識或推理：公式少層數和精度"
+  },
+  {
+   "id": "k4a",
+   "ks": "k4",
+   "kind": "choice",
+   "q": "Decode 是 model 一步寫一個 token 的階段，每一步要從記憶體讀兩樣東西：weights 和 KV cache。現在只有 1 個 request，context 是 100K 個 token，兩樣各要讀 15 ms。再加 3 個一樣長的 request 一起跑，一步大約要多久？",
+   "choices": [
+    {
+     "t": "約 30 ms：weights 和 KV cache 都是 4 個 request 一起用",
+     "why": "4 個 request 的內容一樣、共用同一份 KV cache 時，才接近這樣。一般情況下，每個 request 的 KV cache 是自己的，要各讀一遍。"
+    },
+    {
+     "t": "約 75 ms：weights 一起用，KV cache 各讀各的",
+     "ok": true
+    },
+    {
+     "t": "約 120 ms：weights 和 KV cache 都是各讀各的",
+     "why": "每個 request 用不同的 model 時才是這樣。這裡跑的是同一份 weights，一步只讀一次，4 個 request 一起用。"
+    }
+   ],
+   "key": [
+    "15 + 4 × 15 = 75 ms。Decode 一步的運算很少，時間幾乎都花在讀，大約是要讀的 bytes 除以記憶體頻寬。Weights 那一項固定，所以 request 越多、context 越長，時間越由 KV cache 決定。"
+   ],
+   "covers": [
+    "k4.1",
+    "k4.2",
+    "k4.3"
+   ],
+   "closed_ok": "常識或推理：weights 一批只讀一次，KV 各讀各的：15+15×4=75"
+  },
+  {
+   "id": "k4b",
+   "ks": "k4",
+   "kind": "choice",
+   "q": "一個新 model 的介紹寫著「KV cache 佔的記憶體少一半」，weights 和現在的一樣大。同事說：同時跑的 request 數不變，換過去之後，decode 時每個字的間隔就會縮短。這個推論漏了確認哪一件事？",
+   "choices": [
+    {
+     "t": "每一步要做的運算量，有沒有跟著變少",
+     "why": "等第一個字太久時，要看的是運算量。Decode 一步只替每個 request 算一個 token，運算很少，時間幾乎都花在從記憶體讀資料。"
+    },
+    {
+     "t": "空出來的記憶體，能不能多放幾個 request",
+     "why": "想提高同時跑的數量時，要算的是這個。同事說的情況裡 request 數不變，多出來的空間不會讓每個字變快。"
+    },
+    {
+     "t": "每一步要讀的 KV cache，有沒有跟著變少",
+     "ok": true
+    }
+   ],
+   "key": [
+    "存了多少、每一步就讀多少，只在一般的 attention 成立。改過架構之後兩者可以分開：有的做法存的變少、讀的不變，有的存的不變、讀的變少。每個字的間隔看的是讀。"
+   ],
+   "covers": [
+    "k4.4"
+   ],
+   "closed_ok": "常識或推理：懂領域：存的量和每步讀的量不一定一起變"
+  },
+  {
+   "id": "k5a",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "Prompt 從 10K 個 token 變成 100K 個，其他都一樣。Model 要先把整段 prompt 算過一遍（這個階段叫 prefill），使用者才看得到第一個字。這段等待會變成幾倍？",
+   "choices": [
+    {
+     "t": "大約 10 倍：每個 token 都要用到每個參數，各算一次",
+     "why": "參數那一項確實和長度成正比；prompt 只有幾千個 token 時，運算幾乎都在這一項，這樣估就夠準。但 attention 那一項跟著長度的平方長，prompt 到了 100K，它已經佔將近一半。"
+    },
+    {
+     "t": "超過 10 倍：每個 token 都要和它前面的 token 各算一次",
+     "ok": true
+    },
+    {
+     "t": "不到 10 倍：整段 prompt 的 token 一起算，weights 只要讀一遍",
+     "why": "Weights 只讀一遍是真的；時間卡在讀的時候，它才會省下來。Prefill 一次要算 prompt 的全部 token，卡的是算力，讀得少幫不上忙。"
+    }
+   ],
+   "key": [
+    "Prefill 的運算有兩項：每個 token 用到每個參數一次，和長度成正比；attention 讓每個 token 和前面所有的 token 各算一次，和長度的平方成正比。所以 prompt 越長，attention 佔得越多，等待長得比 prompt 快。"
+   ],
+   "covers": [
+    "k5.1",
+    "k5.3"
+   ],
+   "closed_ok": "常識或推理：attention 是平方項，100K 時超過線性"
+  },
+  {
+   "id": "k5b",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "一個服務有三個困擾：長 prompt 的第一個字要等很久，之後每個字的間隔也長，能同時跑的 request 又不多。團隊把 GPU 換成算力兩倍、記憶體容量和頻寬都不變的型號。最可能看到什麼？",
+   "choices": [
+    {
+     "t": "長 prompt 的第一個字早很多，另外兩項差不多",
+     "ok": true
+    },
+    {
+     "t": "之後每個字的間隔短很多，另外兩項差不多",
+     "why": "升級的是記憶體頻寬時，才會看到這個。Prompt 讀完之後一步只寫一個 token，運算很少，時間花在從記憶體讀 weights 和 KV cache。"
+    },
+    {
+     "t": "能同時跑的 request 多很多，另外兩項差不多",
+     "why": "升級的是記憶體容量時，才會看到這個。能放幾個 request，看扣掉 weights 之後還放得下幾份 KV cache。"
+    }
+   ],
+   "key": [
+    "三個量各撞到不同的規格：存的量卡記憶體容量，每一步讀的量卡記憶體頻寬，attention 的運算量卡算力。等第一個字是在等 prefill，整段 prompt 一起算，所以三項裡只有它跟著算力變快。"
+   ],
+   "covers": [
+    "k5.2",
+    "k5.4"
+   ],
+   "closed_ok": "常識或推理：懂領域：prefill 吃算力，間隔吃頻寬，request 數吃容量"
+  },
+  {
+   "id": "k6a",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "KV cache 的大小和 token 數成正比：每個 token 在每一層各留一格。團隊想縮的就是 token 數這一項，但不想丟掉舊的內容。哪一種做法符合？",
+   "choices": [
+    {
+     "t": "讓相鄰的兩層共用同一列 K、V，不再各存一份",
+     "why": "舊的內容確實都還在，記憶體也少一半。但它縮的是層數：每個 token 還是要留一格，只是少了幾列。"
+    },
+    {
+     "t": "把相鄰幾個 token 的 K、V 併成一格再存",
+     "ok": true
+    },
+    {
+     "t": "每一層只留最近幾千個 token，更早的讓新的覆寫",
+     "why": "它縮的就是 token 數，context 再長也不會變大；舊的內容用不到時，選它最省。但更早的 token，這一層之後就讀不到了。"
+    }
+   ],
+   "key": [
+    "縮 token 數，不只有丟掉舊的這一種做法：可以把幾個 token 併成一格，也可以把每個 token 都寫進一塊固定大小的記憶（state）。看一個做法，先問它縮的是公式裡的哪個因子。"
+   ],
+   "covers": [
+    "k6.2",
+    "k6.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：要縮 token 數又不能丟內容，A 丟內容、B 縮的是層數"
+  },
+  {
+   "id": "k6b",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "一個 request 的 KV cache = 2（K 和 V）× 層數 × KV head 數 × head 的長度 × 每個數的 bytes × token 數。下面三種做法都號稱讓 attention 更省，哪一種照這條公式算出來的大小和原本一樣？",
+   "choices": [
+    {
+     "t": "每一層的好幾個 query head，共用同一份 K、V",
+     "why": "它動到公式裡的 KV head 數：份數越少，每一格越小，代進去算出來的就變小。只想省記憶體、又要每個 token 都留著時，它很常用。"
+    },
+    {
+     "t": "把每個 token 都寫進同一塊固定大小的記憶裡",
+     "why": "它動到的是 token 數：不再一個 token 留一格，context 再長，算出來也不會跟著變大。"
+    },
+    {
+     "t": "每一步從全部的 token 裡，只挑一部分來讀",
+     "ok": true
+    }
+   ],
+   "key": [
+    "省 KV cache 的做法，幾乎都在縮公式裡的一兩個因子。Sparse attention 是例外：每個 token 照樣留一格，改的是公式裡沒有的「每一步讀幾格」。"
+   ],
+   "covers": [
+    "k6.2",
+    "k6.5"
+   ],
+   "closed_ok": "常識或推理：題幹的公式直接推：只少讀，沒有少存"
+  },
+  {
+   "id": "k6c",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "一家廠商說，新的架構讓 KV cache 佔的記憶體少八成。同事說：少存了這麼多，每一步讀的量和運算量至少不會變差。這個推論漏了哪一種可能？",
+   "choices": [
+    {
+     "t": "有的做法存得少，是靠每一步多做運算換來的",
+     "ok": true
+    },
+    {
+     "t": "少存的那一部分，每一步要從硬碟讀回來",
+     "why": "把 KV cache 搬到別的地方放時，才要付這個代價。改架構少存的部分是不必再存，不是換個地方放。"
+    },
+    {
+     "t": "少存了這麼多，回答的品質可能會跟著下降",
+     "why": "品質確實要另外量，換 model 之前也該做。但同事的推論講的是讀和算，要指出的是這兩個量為什麼可能變差。"
+    }
+   ],
+   "key": [
+    "存、讀、算要分開問各變多少。改善其中一個，另外兩個可能不變，也可能變差：有的做法存的變少，每一步讀的一樣多；有的存和讀都變少，運算反而變成好幾倍。"
+   ],
+   "covers": [
+    "k6.6",
+    "k6.7"
+   ],
+   "closed_ok": "常識或推理：題幹限定「讀和運算量」，B 講品質不對題，C 太少見"
+  },
+  {
+   "id": "k6p",
+   "ks": "k6",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 request 的 KV cache = 2 × 層數 × KV head 數 × head 的長度 × 每個數的 bytes × token 數；現在是 2 × 80 × 8 × 128 × 2 × 100K。一個 token 在一層存的 2 × 8 × 128 個數，叫一格。下一版只能選一種改法，哪一種讓 KV cache 最小？",
+   "choices": [
+    {
+     "t": "KV head 減成 4 個，相鄰兩層再共用同一列",
+     "ok": true
+    },
+    {
+     "t": "每個數改用 1 byte 存，head 和層數都不動",
+     "why": "每個數少一半的 bytes，KV cache 剛好少一半，每個 token、每一層都還在。Model 本身不能改時，選它。這裡 model 可以改，另外兩種改法都縮得比一半多。"
+    },
+    {
+     "t": "每一格換成 768 個數，每個數的 bytes 不變",
+     "why": "一格原本有 2 × 8 × 128 = 2,048 個數，換成 768 個，剩不到四成。只准動每一格的大小時，它省得最多。這裡還有別的因子可以一起縮，要把每種改法動到的因子乘起來再比。"
+    }
+   ],
+   "key": [
+    "把每種改法動到的因子乘起來：head 減半、列數也減半，剩 1/4；每格換成 768 個數，剩 3/8；每個數減半，剩 1/2。六個因子是相乘的，縮了兩個就乘兩次。"
+   ],
+   "covers": [
+    "k6.1",
+    "k6.3"
+   ],
+   "closed_ok": "常識或推理：題幹數字直接算：1/4 對 0.375 對 1/2"
+  },
+  {
+   "id": "k6q",
+   "ks": "k6",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一個 request 的 KV cache = 2 × 層數 × KV head 數 × head 的長度 × 每個數的 bytes × token 數；現在是 2 × 80 × 8 × 128 × 2 × 10K。一個 token 在一層存的 2 × 8 × 128 個數，叫一格。下一版只能選一種改法，哪一種讓 KV cache 最小？",
+   "choices": [
+    {
+     "t": "KV head 減成 4 個，相鄰兩層再共用同一列",
+     "ok": true
+    },
+    {
+     "t": "每個數改用 1 byte 存，head 和層數都不動",
+     "why": "每個數少一半的 bytes，KV cache 剛好少一半，每個 token、每一層都還在。Model 本身不能改時，選它。這裡 model 可以改，另外兩種改法都縮得比一半多。"
+    },
+    {
+     "t": "每一格換成 768 個數，每個數的 bytes 不變",
+     "why": "一格原本有 2 × 8 × 128 = 2,048 個數，換成 768 個，剩不到四成。只准動每一格的大小時，它省得最多。這裡還有別的因子可以一起縮，要把每種改法動到的因子乘起來再比。"
+    }
+   ],
+   "key": [
+    "三種改法動的是每一格的大小或列數，都沒有動 token 數。Context 短了十倍，三邊的 KV cache 一起變成十分之一，誰大誰小不變。"
+   ],
+   "covers": [
+    "k6.1",
+    "k6.3"
+   ],
+   "same": "三種改法都沒有動 token 數，context 多長只是三邊一起乘上同一個數。",
+   "closed_ok": "常識或推理：題幹數字直接算：1/4 對 0.375 對 1/2"
+  },
+  {
+   "id": "k8a",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "一個 model 的每一層有 64 個 query head，原本每個 query head 各配一份 K、V。新版改成每 8 個 query head 共用一份，其他不變。KV cache 存的量、decode 每一步讀的量、attention 的運算量，各會怎麼變？",
+   "choices": [
+    {
+     "t": "存剩八分之一，讀和運算量不變",
+     "why": "共用的雙方要各自從記憶體再讀一遍時，讀的才不會少。這裡同一層只剩 8 份 K、V，每一步要讀的也就只有 8 份。"
+    },
+    {
+     "t": "存和讀剩八分之一，運算量不變",
+     "ok": true
+    },
+    {
+     "t": "存、讀和運算量都剩八分之一",
+     "why": "Query head 也一起減成 8 個時，運算量才會跟著少。這裡 query head 還是 64 個，每個照樣各算各的分數。"
+    }
+   ],
+   "key": [
+    "存的和讀的照 K、V 的份數等比例縮小，64 份變 8 份就是 1/8。運算量看的是有幾個 query head，這個數字沒有變，所以長 prompt 的第一個字等很久時，這樣改幫不上忙。"
+   ],
+   "covers": [
+    "k8.2",
+    "k8.3"
+   ],
+   "closed_ok": "常識或推理：懂 GQA：K、V 份數剩八分之一，query head 數沒變，運算量不變"
+  },
+  {
+   "id": "k8b",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "現在的 model 每 8 個 query head 共用一份 K、V。有人提議省到底：讓同一層全部 64 個 query head 共用一份。最該先擔心哪一件事？",
+   "choices": [
+    {
+     "t": "較早的 token 會先被擠掉，之後讀不到",
+     "why": "只留最近幾個 token 的做法，才會有這個問題。共用 K、V 只讓每個 token 佔的 bytes 變少，前面的 token 都還在，每一步也都讀得到。"
+    },
+    {
+     "t": "64 個 head 要輪流讀同一份，decode 變慢",
+     "why": "每個 head 都要各自從記憶體讀一遍時，才會拖慢。這裡每一步讀的量跟著份數變少，decode 的讀只會更快。"
+    },
+    {
+     "t": "各個 query head 能比對的資料太像，品質下降",
+     "ok": true
+    }
+   ],
+   "key": [
+    "份數越少，存和讀越省，但各個 query head 能比對的資料也越像，品質掉得越多；全部共用一份（MQA）掉得最多，所以多半停在幾個 head 共用一份（GQA）。"
+   ],
+   "covers": [
+    "k8.1",
+    "k8.4"
+   ],
+   "closed_ok": "常識或推理：懂 MQA：共用太多品質下降"
+  },
+  {
+   "id": "k9a",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "一個 token 在一層的 K 和 V，每個 head 各存一份時，128 個 head 共要存 32,768 個數。有一種做法（MLA）只存 512 個數的 latent，加上 64 個記位置的數。為什麼存這麼少，每個 head 還是有自己的 K、V 可以用？",
+   "choices": [
+    {
+     "t": "各 head 的 K、V 多半接近 0，只要留下有用的那幾個",
+     "why": "Attention 的分數常常是這樣，所以有的做法每一步只讀分數高的 token。但分數是 query 和 K 比對之後才有的，K、V 本身不是分數，不能照這個理由刪。"
+    },
+    {
+     "t": "各 head 的 K、V 出自同一個 vector，要用時再展開",
+     "ok": true
+    },
+    {
+     "t": "各 head 的 K、V 本來就差不多，共用同一份就夠了",
+     "why": "讓好幾個 query head 共用一份 K、V 的做法（GQA、MQA）是這樣省的，代價是各個 head 越來越像。MLA 的每個 head 仍然有自己的 K、V，沒有合併。"
+    }
+   ],
+   "key": [
+    "K、V 都是同一個 hidden vector 乘上訓練出來的矩陣算出來的，全部存下來，等於把同一份資訊展開很多次再存。MLA 只存壓縮過的 latent，做 attention 時才用矩陣展開，用完不留。"
+   ],
+   "covers": [
+    "k9.1",
+    "k9.2"
+   ],
+   "closed_ok": "常識或推理：懂 MLA：latent 是壓縮後的一個 vector，用時投影展開"
+  },
+  {
+   "id": "k9b",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "兩個工作都換成 MLA 版本的 model：每一格只存一個短的 latent，存和讀的量都少很多。甲在很長的 context 上一個字一個字寫報告，記憶體頻寬用滿、算力閒著；乙讀進很長的 prompt，只回答是或否，算力用滿。速度會怎麼變？",
+   "choices": [
+    {
+     "t": "甲變快，乙也變快：兩邊的運算都跟著少",
+     "why": "運算也跟著變少的做法才會這樣，例如讓大部分的層只看最近一小段。MLA 在 prefill 要把 latent 展開一次，還多算記位置的那一段，運算約是原本的 1.25 倍。"
+    },
+    {
+     "t": "甲變慢，乙不變快：每一步都要重新展開",
+     "why": "真的每一步都把前面所有的 latent 展開回 K、V，確實會更慢。實際的做法是把展開的矩陣先乘到 query 那一邊，直接拿 latent 算分數，結果一樣。"
+    },
+    {
+     "t": "甲變快，乙不變快：兩邊的運算都沒有少",
+     "ok": true
+    }
+   ],
+   "key": [
+    "MLA 拿多算換少讀。Decode 卡在讀，attention 的運算變成約 4 倍也划算（latent 比一個 head 的 K 長，每個 head 都要對整個 latent 算一次）；長 prompt 的 prefill 卡在算，這個交換幫不上忙。"
+   ],
+   "covers": [
+    "k9.4",
+    "k9.5",
+    "k9.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推：MLA 少的是存和讀，不是算"
+  },
+  {
+   "id": "k9c",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "Model 乙的論文摘要寫「KV cache 少 93%」，對照組是同一家公司的上一代 model。你現在跑的是別家的 model 甲，兩個 model 的 weights 差不多大。想知道換成乙之後，放得下幾倍的 request，該怎麼估？",
+   "choices": [
+    {
+     "t": "用甲和乙的設定，各算每個 token 佔的 bytes 再比",
+     "ok": true
+    },
+    {
+     "t": "用摘要的 93% 換算，放得下的 request 大約是 14 倍",
+     "why": "你現在跑的就是那個上一代 model 時，才能這樣換算。這裡的對照組是別的 model，大小和設定都和甲不同。"
+    },
+    {
+     "t": "用乙每個 head 各存一份的大小當基準，再扣掉 93%",
+     "why": "想知道這個做法本身省多少時，才拿同一個 model 的原始存法來比。論文的 93% 不是和它比的，扣下去的數字對不上任何一邊。"
+    }
+   ],
+   "key": [
+    "看到「少多少」，先看它和誰比。DeepSeek-V2 和自己照每個 head 各存一份比，約是 1/57；論文摘要的少 93.3%，比的是大小、設定都不同的上一代。要決定換不換，就和你手上的那一個比。"
+   ],
+   "covers": [
+    "k9.8"
+   ],
+   "closed_ok": "常識或推理：從題幹推：93% 的對照組是別的 model，不是你手上的甲，A、C 都還是沿用那個基準"
+  },
+  {
+   "id": "k9p",
+   "ks": "k9",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一個 model 寫長回答時很慢：context 一長，每個字的間隔就變大，GPU 的算力卻大多閒著。每個 token 在每一層存一格 K、V，共 2,048 個數，每個數 2 bytes。這是團隊自己訓練的 model，下一版下個月才開始訓練，半年後上線。哪一個做法，能在上線前讓每一步讀的 KV cache 少最多？",
+   "choices": [
+    {
+     "t": "每格改存 576 個數的 latent，用的時候再展開",
+     "ok": true
+    },
+    {
+     "t": "KV cache 的每個數，從 2 bytes 改成 1 byte",
+     "why": "每個數少一半的 bytes，讀的也剛好少一半，現成的 model 在 engine 加一個參數就能試。Model 已經定案時，選它。這裡離訓練還有一個月，能改的不只是 engine。"
+    },
+    {
+     "t": "把每個 request 的 context 上限砍掉三成",
+     "why": "少三成的 token，每一步就少讀三成，今天就能做。舊的內容多半用不到時，它最划算。這裡另外兩個做法省得更多，也不必丟掉內容。"
+    }
+   ],
+   "key": [
+    "看 model 本身還能不能改。Latent 的壓縮和展開是跟著 model 訓練出來的，下一版還沒開始訓練，就做得進去；存和讀一起剩不到三成。它要多做運算，而這裡算力正好閒著。"
+   ],
+   "covers": [
+    "k9.3",
+    "k9.7"
+   ],
+   "closed_ok": "常識或推理：自己訓練、還沒開始訓練，架構可以改"
+  },
+  {
+   "id": "k9q",
+   "ks": "k9",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "一個 model 寫長回答時很慢：context 一長，每個字的間隔就變大，GPU 的算力卻大多閒著。每個 token 在每一層存一格 K、V，共 2,048 個數，每個數 2 bytes。這是下載來的開放 model，團隊沒有訓練用的機器，下週上線。哪一個做法，能在上線前讓每一步讀的 KV cache 少最多？",
+   "choices": [
+    {
+     "t": "每格改存 576 個數的 latent，用的時候再展開",
+     "why": "讀的量會剩不到三成，算力閒著時，這個交換也最划算。Model 還能重新訓練或微調時，選它。但壓縮和展開用的矩陣要跟著 model 一起訓練，engine 裡沒有開關可以打開。"
+    },
+    {
+     "t": "KV cache 的每個數，從 2 bytes 改成 1 byte",
+     "ok": true
+    },
+    {
+     "t": "把每個 request 的 context 上限砍掉三成",
+     "why": "少三成的 token，每一步就少讀三成，今天就能做。舊的內容多半用不到時，它最划算。這裡還有省得更多、又不必丟掉內容的做法。"
+    }
+   ],
+   "key": [
+    "看 model 本身還能不能改。不能訓練，就只剩 engine 改得動的做法：每個數從 2 bytes 改成 1 byte，讀的少一半。改存 latent 要從訓練做進去，或把現成的 model 轉換之後再微調一段。"
+   ],
+   "covers": [
+    "k9.7"
+   ],
+   "closed_ok": "常識或推理：不能重訓，C 要改架構"
+  },
+  {
+   "id": "k10a",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "有一個版本的 model 讓相鄰兩層共用一列 K、V：第 2 層不存自己的，用自己的 query 去比對第 1 層存的那一列。甲隊的 KV cache 一直接近滿，新的 request 在排隊；乙隊只跑一個 request，嫌 context 一長每個字就變慢。換過去之後，誰會改善？",
+   "choices": [
+    {
+     "t": "只有乙隊：每一步讀的少一半，存的沒有少",
+     "why": "每一步只讀挑中的 token 的做法，才是這樣。這裡是兩層只存一列，要存的列數少一半，先改善的是記憶體。"
+    },
+    {
+     "t": "兩隊都會：存的少一半，每一步讀的也少一半",
+     "why": "讓每一格變小的做法（GQA、MLA）才是兩邊一起少。這裡每一層還是各做一次 attention，共用的那一列，第 2 層用的時候要再從記憶體讀一遍。"
+    },
+    {
+     "t": "只有甲隊：存的少一半，每一步讀的沒有少",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這個做法叫 CLA。要存的列數少一半，放得下的 request 多一倍；每一層照樣要讀一整列，所以每一步讀的 bytes 沒有變。記憶體放不下時有用，嫌 decode 慢時沒有用。"
+   ],
+   "covers": [
+    "k10.1",
+    "k10.2",
+    "k10.3"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：兩層共用一列，存的少一半，但第 2 層照樣要去讀那一列來比對，讀的量不變"
+  },
+  {
+   "id": "k11a",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "YOCO 把一個 80 層的 model 切成兩半。下半 40 層，每一層只讀最近 1,024 個 token；下半算完後，每個 token 只產生一份 K、V，排成一列，上半 40 層都用這一列。Context 有 100K 時，和每一層各存各讀的版本比，decode 每一步讀的 KV cache 大約剩多少？",
+   "choices": [
+    {
+     "t": "約一半：上半的 40 層，要各讀一遍那一列",
+     "ok": true
+    },
+    {
+     "t": "約 1/80：那一列讀進來一次，上半 40 層一起用",
+     "why": "存的量確實只剩約 1/80，算放得下幾個 request 時用這個數字。但每一層各做一次 attention，那一列每一層都要從記憶體再讀一遍。"
+    },
+    {
+     "t": "差不多：80 層照樣各要讀一列完整的 K、V",
+     "why": "相鄰兩層共用一列、其他都不動時，才是這樣。這裡下半的 40 層只讀最近 1,024 個 token，context 有 100K 時幾乎不佔。"
+    }
+   ],
+   "key": [
+    "存的約是 1/80，因為會隨 context 長的只有那一列。讀的只降到約一半：上半 40 層每一步都要各讀一遍。同樣是共用，存省得多，不代表讀也省得一樣多。"
+   ],
+   "covers": [
+    "k11.1",
+    "k11.3"
+   ],
+   "closed_ok": "常識或推理：下半只讀 1,024 很小，上半 40 層各讀一遍 100K，40/80"
+  },
+  {
+   "id": "k11b",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "一個服務的 request 多半是 100K 個 token 的文件，只要回一句話。使用者抱怨第一個字等太久，這段時間 GPU 的算力是滿的，沒有 request 在排隊。三個版本的 weights 一樣大，哪一個最能縮短等待？",
+   "choices": [
+    {
+     "t": "MLA：每個 token 在每一層只存一個短的 latent",
+     "why": "它的存和讀縮得最多，嫌之後每個字太慢時最有用。但等第一個字是在等 prefill，它要先把 latent 展開，運算反而多一點。"
+    },
+    {
+     "t": "YOCO：下半的層只看最近一小段，上半共用一列 K、V",
+     "ok": true
+    },
+    {
+     "t": "CLA：相鄰兩層共用一列 K、V，各做各的 attention",
+     "why": "它讓存的少一半，request 在排隊時有用。但每一層照樣做自己的 attention，運算量沒有變。"
+    }
+   ],
+   "key": [
+    "GQA、MLA、CLA、YOCO 都讓存的變少，讀和算卻各不相同：GQA、CLA 的運算量不變，MLA 變多，只有 YOCO 三個都降。它在 prefill 省最多：prompt 的 token 只跑下半，每個只讀一小段；上半只替要輸出的 token 跑。"
+   ],
+   "covers": [
+    "k11.2",
+    "k11.5"
+   ],
+   "closed_ok": "常識或推理：算力滿、無排隊是 prefill 卡算力"
+  },
+  {
+   "id": "k11c",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "CLA 讓相鄰兩層共用一列 K、V，YOCO 讓上半的每一層共用同一列。有人提議把 CLA 也改成每 4 層共用一列，記憶體再少一半。這樣改，最該先驗證哪一件事？",
+   "choices": [
+    {
+     "t": "遠處的內容：較早的 token 會不會提早刪掉",
+     "why": "只留最近幾個 token 的做法，才要先驗證這個；YOCO 的下半也是。單純讓更多層共用一列，每個 token 都還留著。"
+    },
+    {
+     "t": "decode 的速度：同一列會不會要讀更多遍",
+     "why": "每一層本來就各讀一整列，改成 4 層共用，讀的總量還是一樣多。想靠共用讓 decode 變快時才要看它，而這樣改快不了。"
+    },
+    {
+     "t": "回答的品質：4 層只用同一份 K、V 會不會變差",
+     "ok": true
+    }
+   ],
+   "key": [
+    "共用的代價，是各層不能有自己的 K、V：CLA 共用超過兩層，品質就變差，所以不能一直往上加。YOCO 的上半也付這個代價，下半的層還看不到遠處。"
+   ],
+   "covers": [
+    "k11.4",
+    "k11.6"
+   ],
+   "closed_ok": "常識或推理：多層共用同一份 K、V 先擔心品質"
+  },
+  {
+   "id": "k13a",
+   "ks": "k13",
+   "kind": "choice",
+   "q": "一個 model 的每一層，都只讓 token 讀最近的 4,096 個 token（它自己也算）。一個 agent 的 context 從 4K 一路長到 100K。這段期間，它的 KV cache 和每一步讀的量會怎麼變？",
+   "choices": [
+    {
+     "t": "兩個都繼續變大，但每多一個 token 只多一點點",
+     "why": "讓每一格變小的做法（GQA、MLA）是這樣：每個 token 都還留著，只是佔得少。這裡更早的 token 之後不會再讀，格子不必留。"
+    },
+    {
+     "t": "讀的停在 4K 上下，存的跟著 context 長到 100K",
+     "why": "每一步重新挑 token 來讀的做法才是這樣，因為沒挑中的之後可能用到。這裡每一層固定只看最近的 4,096 個，更早的再也用不到。"
+    },
+    {
+     "t": "兩個都停在 4K 上下，更早的格子讓新的覆寫",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Sliding window 縮的是 token 數：每一層像一個固定長度的 ring buffer，存、讀、算都停在 window 的大小，不再隨 context 變長。代價是更早的 token，在這一層直接讀不到了。"
+   ],
+   "covers": [
+    "k13.1",
+    "k13.2",
+    "k13.3"
+   ],
+   "closed_ok": "常識或推理：sliding window 定義：格子到上限就覆寫，存和讀都停住"
+  },
+  {
+   "id": "k14a",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "一個 model 只有 4 層，每一層的 token 只能讀自己和前面 9 個 token；每一層讀的，是下面那一層算出來的結果。正在算第 100 個 token 時，第 70 個和第 50 個 token 的內容，影響得到它嗎？",
+   "choices": [
+    {
+     "t": "第 70 個可以，第 50 個太遠，傳不到",
+     "ok": true
+    },
+    {
+     "t": "兩個都不行，都在最近 10 個 token 之外",
+     "why": "只有一層時是這樣。疊了 4 層之後，下面那一層的每個 token 也讀過它自己前面的 9 個，內容可以接力往後傳。"
+    },
+    {
+     "t": "兩個都可以，內容會一層一層傳過來",
+     "why": "層數夠多時，兩個都傳得到。但每一層最多再往前推 9 個，4 層合起來只到第 64 個。"
+    }
+   ],
+   "key": [
+    "內容可以一層一層接力，4 層最多跨 4 × 9 = 36 個位置，到得了第 64 個 token。這個範圍叫 receptive field：這一層讀不到，不代表沒有影響；但再遠的就真的傳不到了。"
+   ],
+   "covers": [
+    "k14.1",
+    "k14.2"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：每層往前 9 個，4 層最遠 36 個，到第 64 個"
+  },
+  {
+   "id": "k14b",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "一個 coding agent 用的 model，每一層都只讀最近 4K 個 token。三萬個 token 之前，它定義過一個函式，還在各層接力傳得到的範圍內。現在它要呼叫這個函式，也沒有重新打開檔案。最可能出現哪一種情況？",
+   "choices": [
+    {
+     "t": "不記得有這個函式，於是重新定義了一個",
+     "why": "超出接力範圍的內容，才會像沒出現過一樣。這裡還傳得到，只是傳到的不是原文。"
+    },
+    {
+     "t": "記得有這個函式，名稱或參數卻寫得不對",
+     "ok": true
+    },
+    {
+     "t": "名稱和參數都寫對，只是要多花幾步去找",
+     "why": "有幾層能直接讀到前面全部的 token 時，才做得到；重新打開檔案來看也可以。這裡沒有一層直接讀得到那一段。"
+    }
+   ],
+   "key": [
+    "內容每傳一層，都要先併進中間某個 token 的 vector，長度是固定的，所以傳得到大意，傳不到一字不差的原文。Coding agent 常常要很久以前的名稱一字不差，只靠 sliding window 特別不利。"
+   ],
+   "covers": [
+    "k14.3",
+    "k14.4"
+   ],
+   "closed_ok": "常識或推理：題幹說還在接力範圍內，所以不是完全忘記"
+  },
+  {
+   "id": "k15a",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "一個 model 每 6 層有 1 層讀全部的 token（global 層），其餘 5 層只讀最近 4K 個（local 層）。一個 agent 的 context 從 100K 長到 200K。KV cache 的大小，和 decode 每一步讀的量，會怎麼變？",
+   "choices": [
+    {
+     "t": "兩個都幾乎停住，因為大部分的層都到上限了",
+     "why": "每一層都是 local 時才會停住。這裡還有六分之一的層，每多一個 token 就多一格，context 這麼長時，佔大部分的正是它們。"
+    },
+    {
+     "t": "存的繼續變大，讀的停在 local 層的上限",
+     "why": "每一步只讀挑中的 token 時，存和讀才會分開。Global 層存了多少，每一步就讀多少，所以兩個一起變大。"
+    },
+    {
+     "t": "兩個都繼續變大，多的部分來自 global 層",
+     "ok": true
+    }
+   ],
+   "key": [
+    "混用之後不會封頂，只是長得比較慢：還有一些層，每多一個 token 就多一格。存的、每一步讀的、每個新 token 的 attention 運算量，都是這樣。"
+   ],
+   "covers": [
+    "k15.3",
+    "k15.5"
+   ],
+   "closed_ok": "常識或推理：global 層照樣跟著 context 長，local 層固定"
+  },
+  {
+   "id": "k15b",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "一個 coding agent 用的 model，每一層都只讀最近 4K 個 token，agent 常把八萬個 token 之前定義的函式名稱寫錯。團隊可以重新訓練一版，但記憶體只能多用一些。哪一種改法最對症？",
+   "choices": [
+    {
+     "t": "每隔幾層留一層讀全部的 token，其餘照舊",
+     "ok": true
+    },
+    {
+     "t": "每一層的 window 都從 4K 個加大到 8K 個",
+     "why": "要查的內容大多在最近 8K 之內時，它最簡單。八萬個 token 之前的名稱還是在 window 外面，只能靠一層一層轉述。"
+    },
+    {
+     "t": "多疊幾層同樣大小的 window，讓內容傳得更遠",
+     "why": "遠處的內容連大意都傳不到時，多疊幾層有用。這裡的問題是名稱不精確，多轉幾手也拿不回原文。"
+    }
+   ],
+   "key": [
+    "遠處的內容要一字不差，就得有幾層直接讀得到。Local 與 global 混用因此留了下來：大部分的層用小的 window 省記憶體，少數 global 層負責遠處，遠處的原文也只有它們讀得到。"
+   ],
+   "covers": [
+    "k15.1",
+    "k15.6"
+   ],
+   "closed_ok": "常識或推理：八萬 token 前的內容超出 8K，要逐字抄得有一層直接讀得到"
+  },
+  {
+   "id": "k15p",
+   "ks": "k15",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "三個版本的 model，層數和 weights 都一樣，只差每一層怎麼留前面的 token。團隊的 request 大多在 100K 個 token 上下，想讓一個 request 的 KV cache 最小。選哪一個版本？",
+   "choices": [
+    {
+     "t": "每 6 層有 1 層讀全部的 token，其餘讀最近 4K 個",
+     "ok": true
+    },
+    {
+     "t": "每 2 層有 1 層讀全部的 token，其餘讀最近 2K 個",
+     "why": "一半的層停在 2K，KV cache 約少一半，讀得到遠處的層也比較多；要常常回頭查時，選它。這裡只比大小，那一半讀全部的層，到 100K 時還是一直在長。"
+    },
+    {
+     "t": "每一層都讀全部的 token，每一格的 bytes 少一半",
+     "why": "每個 token 都留著，不管 context 多長都剛好少一半；request 有長有短時，它最穩。到了 100K，它的每一層都還跟著 context 長，只是斜率減半。"
+    }
+   ],
+   "key": [
+    "看 context 比 local 層的 window 長多少。100K 遠遠超過 4K，過了 window 之後只剩六分之一的層繼續長，KV cache 剩約兩成；另外兩個都還剩一半左右。"
+   ],
+   "covers": [
+    "k15.2"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：A 約 20K 格、B 約 51K、C 等於 50K"
+  },
+  {
+   "id": "k15q",
+   "ks": "k15",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "三個版本的 model，層數和 weights 都一樣，只差每一層怎麼留前面的 token。團隊的 request 大多在 5K 個 token 上下，想讓一個 request 的 KV cache 最小。選哪一個版本？",
+   "choices": [
+    {
+     "t": "每 6 層有 1 層讀全部的 token，其餘讀最近 4K 個",
+     "why": "Context 很長時，它只剩六分之一的層繼續長，省得最多。但 local 層要等 context 超過 4K 才開始省，5K 的 request 才剛過一點，KV cache 只少了不到兩成。"
+    },
+    {
+     "t": "每 2 層有 1 層讀全部的 token，其餘讀最近 2K 個",
+     "why": "它的 window 比較小，超過 2K 就開始省，5K 時約少三成。想讓一半的層看得到遠處、又要省一點時，選它。這裡讀全部的那一半層一點都沒省到。"
+    },
+    {
+     "t": "每一層都讀全部的 token，每一格的 bytes 少一半",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看 context 比 local 層的 window 長多少。5K 只比 4K 多一點，local 層幾乎還沒開始省；每一格的 bytes 少一半，從第一個 token 就開始省。"
+   ],
+   "covers": [
+    "k15.4"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：A 約 4.2K 格、B 等於 2.5K、C 約 3.5K"
+  },
+  {
+   "id": "k17a",
+   "ks": "k17",
+   "kind": "choice",
+   "q": "有兩種 model 的記憶都不隨 context 變大：甲把每個 token 加進一塊固定大小的 state，乙的每一層只留最近 4K 個 token。讀完 100K 個 token 之後，最早那幾個 token 的內容到哪裡去了？",
+   "choices": [
+    {
+     "t": "甲的還在 state 裡單獨一份，乙的只剩下大意",
+     "why": "每個 token 各留一格時，才有單獨一份。State 的大小固定，放不下每個 token 各一份；新的內容是加上去的，不是另外存一格。"
+    },
+    {
+     "t": "甲的混在 state 的總和裡，乙的格子已經覆寫",
+     "ok": true
+    },
+    {
+     "t": "甲和乙的都已經丟掉，差別是甲的丟得比較晚",
+     "why": "記憶的大小固定，很容易這樣想，乙也確實是丟掉最舊的來騰位置。但甲每讀一個 token 就更新一次 state，舊的內容寫進去之後沒有拿出來。"
+    }
+   ],
+   "key": [
+    "State 像只記累計值的欄位：每個 token 進來就加進去，大小不變，沒有丟掉誰。Sliding window 是把最舊的格子讓給新的。兩者都省記憶體，失去的東西不一樣。"
+   ],
+   "covers": [
+    "k17.1",
+    "k17.5"
+   ],
+   "closed_ok": "常識或推理：state 是加總，window 是覆寫"
+  },
+  {
+   "id": "k17b",
+   "ks": "k17",
+   "kind": "choice",
+   "q": "兩個 model 都用固定大小的 state 取代 KV cache：甲用 linear attention，乙是 Mamba 這類 state-space model，兩者 state 的形狀和更新的規則不同。Context 從 10K 變成 500K，每產生一個 token 的成本會怎麼變？",
+   "choices": [
+    {
+     "t": "甲、乙都差不多不變：讀和算只看 state 有多大",
+     "ok": true
+    },
+    {
+     "t": "甲、乙存的都不變，但每一步讀的跟著 context 變多",
+     "why": "每個 token 各留一格時，context 越長才讀得越多。這裡每一步讀的就是那塊 state，它多大就讀多大。"
+    },
+    {
+     "t": "甲還是 attention，成本會跟著變多；乙才會不變",
+     "why": "一般的 attention 要讀前面每一個 token，所以會變多。Linear attention 名字裡有 attention，但它把內容寫進固定大小的 state，不會回頭讀每一格。"
+    }
+   ],
+   "key": [
+    "兩類差在 state 的形狀和更新的規則，成本是同一本帳：存的、每一步讀的、每個 token 算的，都不隨 context 變大。"
+   ],
+   "covers": [
+    "k17.6"
+   ],
+   "closed_ok": "常識或推理：題幹說 state 固定大小，讀和算只看 state"
+  },
+  {
+   "id": "k17p",
+   "ks": "k17",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "每個 request 是一通 20 萬個 token 的客服對話，model 讀完之後，要大致說出客戶整體上滿不滿意。三個版本的 model 一樣大，只差怎麼記住讀過的內容；其中固定大小的那一塊記憶，約等於 100 個 token 的 K、V。做得到的版本裡，選記憶體最省的。該選哪一個？",
+   "choices": [
+    {
+     "t": "每個 token 都加進同一塊固定大小的記憶",
+     "ok": true
+    },
+    {
+     "t": "每個 token 各留一格，每格的 bytes 少一半",
+     "why": "每個 token 都讀得回來，要逐字查某一句時選它，每格也已經省了一半。代價是記憶體跟著對話一直長，20 萬個 token 就要 20 萬格；這一題有更省、又夠用的版本。"
+    },
+    {
+     "t": "只替最近 8K 個 token 各留一格，舊的覆寫",
+     "why": "記憶體不會一直長，最近的內容還讀得到原文；只看最後幾分鐘就夠時，選它。這裡整通電話都要算進去，前面十幾萬個 token 的格子早就讓出去了。"
+    }
+   ],
+   "key": [
+    "看之後要的是整段的大意，還是某個 token 的原文。整體滿不滿意是整段的大意，把每個 token 都加進同一塊記憶就夠用，對話再長，記憶體也不會變大。"
+   ],
+   "covers": [
+    "k17.1",
+    "k17.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：只要整體印象，固定大小的記憶做得到又最省"
+  },
+  {
+   "id": "k17q",
+   "ks": "k17",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "每個 request 是一通 20 萬個 token 的客服對話，model 讀完之後，要一字不差抄出客戶中途唸過的保單號碼。三個版本的 model 一樣大，只差怎麼記住讀過的內容；其中固定大小的那一塊記憶，約等於 100 個 token 的 K、V。做得到的版本裡，選記憶體最省的。該選哪一個？",
+   "choices": [
+    {
+     "t": "每個 token 都加進同一塊固定大小的記憶",
+     "why": "它最省，每個 token 的內容也都寫進去了；只要整段的大意時，選它。但新舊內容加在一起，之後只拿得到總和，分不出哪一部分是那組號碼。"
+    },
+    {
+     "t": "每個 token 各留一格，每格的 bytes 少一半",
+     "ok": true
+    },
+    {
+     "t": "只替最近 8K 個 token 各留一格，舊的覆寫",
+     "why": "記憶體不會一直長，最近的內容也讀得到原文；號碼在最後幾句時，選它。中途唸的那一句，格子早就讓給新的 token 了。"
+    }
+   ],
+   "key": [
+    "看之後要的是整段的大意，還是某個 token 的原文。要一字不差，就得每個 token 各留一格；代價是記憶體跟著 context 一直長。"
+   ],
+   "covers": [
+    "k17.2",
+    "k17.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推：要一字不差抄出中途的號碼，固定大小的記憶會糊掉、最近 8K 早就蓋掉了，只剩每個 token 都留一格的做得到"
+  },
+  {
+   "id": "k18a",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "一種最簡單的 state 有 4 個數。寫入一筆：把 value 乘上 key 的每一個數，加進 state。讀取：拿 key 和 state 對應的位置相乘，再加總。前 4 筆的 key 各用一個位置，都讀得回原值。再寫入第 5 筆，會發生什麼事？",
+   "choices": [
+    {
+     "t": "第 5 筆把最早的那一筆蓋掉，其餘 3 筆讀得回原值",
+     "why": "一格放一筆、滿了就覆寫最舊的，才會這樣。這裡的寫入是加上去，不會清掉原本的數字；前面的還在，只是混進了新的。"
+    },
+    {
+     "t": "第 5 筆沒有空的位置可以寫，前 4 筆讀得回原值",
+     "why": "滿了就拒絕寫入的設計才是這樣。這裡的寫入只是加法，隨時都加得進去，問題出在加了之後分不開。"
+    },
+    {
+     "t": "第 5 筆和前面的疊在一起，被疊到的讀不回原值",
+     "ok": true
+    }
+   ],
+   "key": [
+    "要讀回原值，各筆的 key 用到的位置不能重疊。Key 有幾個數，最多就乾淨地記幾筆，再多就互相干擾。實際的 model 裡 key 長得多，但 context 有十萬個 token 時，絕大多數的內容還是混在一起。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.2",
+    "k18.3"
+   ],
+   "closed_ok": "常識或推理：加法疊在一起，4 個位置放不下 5 筆，讀回來混到別的"
+  },
+  {
+   "id": "k18b",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "一篇新論文用固定大小的 state 取代 KV cache。State 和上一代一樣大，長 context 的成績卻進步不少。最說得通的解釋是哪一個？",
+   "choices": [
+    {
+     "t": "Model 學會把每個 token 分開放，之後能原樣讀回來",
+     "why": "要每個 token 分開放，就得一個 token 一格，大小會跟著 context 長。這裡 state 沒有變大，放不下這麼多份。"
+    },
+    {
+     "t": "Model 學會淡掉或覆寫不重要的內容，把容量留給重要的",
+     "ok": true
+    },
+    {
+     "t": "Model 學會把內容壓得更小，記得下的筆數變多",
+     "why": "State 變大，或 key 變長時，乾淨記得下的筆數才會變多。這裡大小和上一代一樣，容量沒有變。"
+    }
+   ],
+   "key": [
+    "近幾年的改進（例如 Mamba、Kimi Linear）改的是更新的規則：讓 model 學會哪些內容該淡掉、哪些該覆寫，把有限的容量留給重要的東西。容量本身沒有變大。"
+   ],
+   "covers": [
+    "k18.4"
+   ],
+   "closed_ok": "常識或推理：容量固定，不可能每個都留"
+  },
+  {
+   "id": "k19a",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "一個 32 層的 model，每 4 層裡有 3 層用固定大小的 state，1 層是完整的 attention。為了再省記憶體，有人提議把剩下的 8 層 attention 也換成 state。哪一種工作最可能先變差？",
+   "choices": [
+    {
+     "t": "一字不差照抄很早以前貼過的設定",
+     "ok": true
+    },
+    {
+     "t": "接著最近的幾句話，寫完這一段",
+     "why": "只需要最近的內容和前後的大意時，state 多半夠用；真正要擔心寫不下去，是 state 太小的時候。換掉那 8 層，先失去的是另一種能力。"
+    },
+    {
+     "t": "讀完一整份文件，說出它的大意",
+     "why": "大意正是 state 留得住的：每個 token 都寫進去了，只是混在一起。要的不只是大意時，才少不了完整的 attention。"
+    }
+   ],
+   "key": [
+    "這種混合叫 hybrid：大部分的層用 state 省記憶體，每隔幾層留一層完整的 attention，回頭一字不差地查的工作只靠它們。拿掉之後，就回到純 state 的弱點。"
+   ],
+   "covers": [
+    "k19.1",
+    "k19.3"
+   ],
+   "closed_ok": "常識或推理：全換成 state 後沒有逐字的 K、V，逐字照抄先壞"
+  },
+  {
+   "id": "k19b",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "團隊把 model 換成同樣大小的 hybrid：每 4 層只有 1 層是完整的 attention，其餘用固定大小的 state。他們的 request 大多只有 4K 個 token。和原本每一層都是完整 attention 的 model 比，最可能看到什麼？",
+   "choices": [
+    {
+     "t": "KV cache 少了很多，速度快好幾倍",
+     "why": "Context 很長時，少讀、少算的部分才明顯。4K 的 prompt，attention 的運算本來就只佔一小部分，省下來也看不太出來。"
+    },
+    {
+     "t": "KV cache 和原本差不多，速度快好幾倍",
+     "why": "存的量跟著層的比例走：只有四分之一的層替每個 token 留一格，短的 request 也省得到。速度反而要 context 夠長才拉得開。"
+    },
+    {
+     "t": "KV cache 少了很多，速度和原本差不多",
+     "ok": true
+    }
+   ],
+   "key": [
+    "存的量看有幾層替每個 token 留一格，這裡約是原本的四分之一，再加一筆固定的 state。讀和算的好處要 context 夠長才看得到：Kimi Linear 的論文裡，context 4K 到 16K 時，prefill 的速度和對照組差不多。"
+   ],
+   "covers": [
+    "k19.2",
+    "k19.4"
+   ],
+   "closed_ok": "常識或推理：4 層裡 3 層不留 KV，cache 少很多"
+  },
+  {
+   "id": "k19c",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "一篇論文的摘要說，新架構「快 6 倍」。你的服務 context 約 30K，同時跑的 request 數不會增加。要判斷你的使用者會不會覺得變快，先查哪一件事？",
+   "choices": [
+    {
+     "t": "它跑的是哪一款 GPU，和你的機器差幾倍的算力",
+     "why": "量的東西和條件都和你的一樣時，再用硬體換算才有意義。要是 6 倍來自同時多跑幾個 request，換算了硬體，也不代表單一 request 會快 6 倍。"
+    },
+    {
+     "t": "它量的是整台機器還是一個 request，context 多長",
+     "ok": true
+    },
+    {
+     "t": "它的 KV cache 少了幾成，能多放幾個 request",
+     "why": "打算多放 request、提高總產量時，先查這個。你的 request 數不會增加，多出來的空間換不到更快的回應。"
+    }
+   ],
+   "key": [
+    "摘要上的倍數常常有條件。Kimi Linear 的 6 倍，是整台機器每秒產生的 token 數，context 有 1M，省下的記憶體拿去同時跑更多 request，而且是理論上的估算。條件和你的不同，就不能直接套。"
+   ],
+   "covers": [
+    "k19.5"
+   ],
+   "closed_ok": "常識或推理：request 數不增加，要看單一 request 與 context 是否相符"
+  },
+  {
+   "id": "k21a",
+   "ks": "k21",
+   "kind": "choice",
+   "q": "Attention 的分數通常只有少數幾個 token 高，其餘接近 0。有人提議：讀完 prompt 之後，挑一次分數最高的 2,048 個 token，後面每一步都只讀這一批。這樣做最大的問題是什麼？",
+   "choices": [
+    {
+     "t": "每一步要找的東西不同，分數高的 token 也會跟著換",
+     "ok": true
+    },
+    {
+     "t": "分數接近 0 的 token 沒讀到，那一步會差很多",
+     "why": "分數沒有集中在少數幾個 token 時，才會差很多。分數真的接近 0，那一步不讀也幾乎不影響結果，所以才能只讀一部分。"
+    },
+    {
+     "t": "挑選時要替每個 token 算分數，這個動作太慢",
+     "why": "每一步都重新算完整的分數，才會太慢，所以實際的做法是用很短的 key 先粗略打分。這裡只挑一次，花的時間不多。"
+    }
+   ],
+   "key": [
+    "分數高的是哪幾個，每一步都不同，事先不知道。所以 sparse attention 每一步都先用 index 掃過每個 token 很短的 key，打粗略的分數，再只讀最高的 k 個；像資料庫先查 index，再讀命中的那幾列。"
+   ],
+   "covers": [
+    "k21.2",
+    "k21.3"
+   ],
+   "closed_ok": "常識或推理：每步的 query 不同，重要的 token 會換"
+  },
+  {
+   "id": "k21b",
+   "ks": "k21",
+   "kind": "choice",
+   "q": "團隊想讓現成的 model 快一點：不重新訓練，直接加上 index，每一步只讀分數最高的 2,048 個 token。Engine 跑得起來，也沒有報錯。上線前最該先做哪一件事？",
+   "choices": [
+    {
+     "t": "拿自己的流量，量空出來的記憶體能多放幾個 request",
+     "why": "KV cache 真的變小時，這是下一步。但每個 token 的 K、V 還是全部存著，記憶體不會空出來。"
+    },
+    {
+     "t": "拿自己的任務，量只讀一部分之後品質掉了多少",
+     "ok": true
+    },
+    {
+     "t": "拿自己的 prompt，量 index 打分數要花多少時間",
+     "why": "想把速度再往上調時，要看它。但夠快不等於能上線，有一件事不先確認，再快也沒有用。"
+    }
+   ],
+   "key": [
+    "現成的 model 訓練時，每一步都讀得到全部的 token，突然只讀一部分，表現可能變差，會不會出問題要看任務。NSA、DeepSeek-V3.2 是在只讀挑中 token 的條件下訓練過的，情況不同。"
+   ],
+   "covers": [
+    "k21.1",
+    "k21.4"
+   ],
+   "closed_ok": "常識或推理：沒有訓練過就套上去，先擔心品質"
+  },
+  {
+   "id": "k22a",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "一個服務的 KV cache 一直接近滿，新的 request 在排隊。團隊換成同樣大小、但每一步只讀 2,048 個 token 的 sparse attention 版本，流量不變。一週後再看 KV cache 的用量，最可能是什麼樣子？",
+   "choices": [
+    {
+     "t": "降了很多，每個 request 只留 2,048 個 token",
+     "why": "每一層只留最近 2,048 個 token 的做法才會這樣。這裡每一步重新挑，這一步沒讀到的，下一步可能就要讀，不能不留。"
+    },
+    {
+     "t": "降了一些，一直沒挑中的 token 會陸續刪掉",
+     "why": "能確定某個 token 之後用不到，才可以刪。這裡每一步挑的都不同，事先不知道誰用不到。"
+    },
+    {
+     "t": "還是接近滿，每個 token 的 K、V 都還留著",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Sparse attention 的 K、V 全部照存，還多一份 index 用的 key。省下來的是每一步的讀和算；記憶體放不下的問題，它幫不上忙。"
+   ],
+   "covers": [
+    "k22.1",
+    "k22.2"
+   ],
+   "closed_ok": "常識或推理：題幹說「只讀」，沒說少存"
+  },
+  {
+   "id": "k22b",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "一種 sparse attention 每一步先用 index 掃過每個 token 的短 key，打粗略的分數，再讀分數最高的 2,048 個 token 的 K、V。短 key 比一格 K、V 小得多。Context 從 16K 長到 128K，變成 8 倍。每一步讀的量會怎麼變？",
+   "choices": [
+    {
+     "t": "變多，但不到 8 倍：變多的只有短 key 那一部分",
+     "ok": true
+    },
+    {
+     "t": "差不多：讀 K、V 的那一步，固定只讀 2,048 格",
+     "why": "挑之前不必先掃過每個 token 時，才會停在這裡。這裡要先替每個 token 打分數，掃的份數跟著 context 變多。"
+    },
+    {
+     "t": "變成約 8 倍：index 每一步都要掃過每一個 token",
+     "why": "沒有 index、每一步讀完每一格 K、V 時，才是 8 倍。這裡讀 K、V 的 2,048 格固定不變，會跟著 context 長的不是全部。"
+    }
+   ],
+   "key": [
+    "讀的量大幅下降，但沒有停在 k：index 還是要掃過每個 token，只是它的 key 短得多，還可以用更低的精度存。NSA 論文的數字是 context 變 8 倍，每一步讀的約變 2.75 倍。"
+   ],
+   "covers": [
+    "k22.3",
+    "k22.4"
+   ],
+   "closed_ok": "常識或推理：題幹直接推：短 key 部分變 8 倍，K、V 固定 2,048"
+  },
+  {
+   "id": "k22c",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "兩個服務都換成 sparse attention 的 model，每個 token 只和挑中的 2,048 個 token 算 attention。甲的 prompt 約 4K 個 token，乙的約 100K 個。兩邊都想縮短等第一個字的時間（prefill）。換過去之後，誰改善得比較多？",
+   "choices": [
+    {
+     "t": "都很少：它省的是 decode 的讀，不是 prefill 的算",
+     "why": "只看 decode 時，它的好處確實是少讀。但挑過之後，每個 token 只和少數幾個算，attention 的運算也變少，prefill 一樣受惠。"
+    },
+    {
+     "t": "甲比較多：挑中的比例高，漏掉重要 token 的機會小",
+     "why": "比品質時這是優點：prompt 短，幾乎不會漏。但這裡問的是等待，4K 的 prompt 本來就沒有多少 attention 可以省。"
+    },
+    {
+     "t": "乙比較多：prompt 越長，attention 少算的倍數越大",
+     "ok": true
+    }
+   ],
+   "key": [
+    "運算和讀是同一個方向：attention 跟著 k 走；index 跟著 context 走，但每個 token 便宜得多。100K 的 prompt，每個 token 原本平均要和幾萬個 token 算，省的倍數比 4K 時大得多。"
+   ],
+   "covers": [
+    "k22.5",
+    "k22.6"
+   ],
+   "closed_ok": "常識或推理：算得出來：4K 只挑 2,048 個，大約少一半"
+  },
+  {
+   "id": "k22p",
+   "ks": "k22",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一個服務固定同時跑 4 個 request。Context 只有 1K 時，每個字隔 5 ms；長到 60K 時，每個字隔 25 ms。Decode 的時間幾乎都花在從記憶體讀 weights 和 KV cache。三個做法選一個，哪一個讓 60K 時的間隔縮最多？",
+   "choices": [
+    {
+     "t": "改用 sparse attention，KV cache 少讀九成",
+     "ok": true
+    },
+    {
+     "t": "改用低精度的 weights，每一步 weights 少讀一半",
+     "why": "每一步都要讀整份 weights，讀得少就快；context 還短時，時間幾乎都花在這裡，最該做的就是它。這裡 1K 時總共才 5 ms，60K 時多出來的 20 ms，它碰不到。"
+    },
+    {
+     "t": "改用頻寬多三成的 GPU，weights、KV cache 都快三成",
+     "why": "兩樣東西都讀得快三成，間隔約少 6 ms；時間平均花在兩邊時，它最穩。這裡大部分的時間集中在其中一樣，只縮那一樣，省得更多。"
+    }
+   ],
+   "key": [
+    "看 60K 的間隔裡，讀 KV cache 佔多少：和 1K 時比，多出來的 20 ms 就是它。這一項少讀九成，間隔從 25 ms 降到約 7 ms；讀 weights 的那一項不變。"
+   ],
+   "covers": [
+    "k22.7"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：1K 時 5 ms 幾乎都是 weights，60K 多出的 20 ms 是 KV，KV 讀少九成縮最多"
+  },
+  {
+   "id": "k22q",
+   "ks": "k22",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一個服務固定同時跑 4 個 request。Context 只有 1K 時，每個字隔 20 ms；長到 60K 時，每個字隔 25 ms。Decode 的時間幾乎都花在從記憶體讀 weights 和 KV cache。三個做法選一個，哪一個讓 60K 時的間隔縮最多？",
+   "choices": [
+    {
+     "t": "改用 sparse attention，KV cache 少讀九成",
+     "why": "讀 KV cache 的時間會少九成；context 很長、同時的 request 又多時，它最有用。這裡從 1K 到 60K 只多了 5 ms，它能縮的就這麼多。"
+    },
+    {
+     "t": "改用低精度的 weights，每一步 weights 少讀一半",
+     "ok": true
+    },
+    {
+     "t": "改用頻寬多三成的 GPU，weights、KV cache 都快三成",
+     "why": "兩樣東西都讀得快三成，間隔約少 6 ms；時間平均花在兩邊時，它最穩。這裡大部分的時間集中在其中一樣，只縮那一樣，省得更多。"
+    }
+   ],
+   "key": [
+    "看 60K 的間隔裡，讀 KV cache 佔多少：和 1K 時比只多 5 ms，其餘約 20 ms 都在讀 weights。Sparse attention 不會讓 weights 少讀，先縮 weights，間隔降到約 15 ms。"
+   ],
+   "covers": [
+    "k22.7"
+   ],
+   "closed_ok": "常識或推理：題幹直接算：20 ms 是 weights、5 ms 是 KV，weights 減半約剩 15"
+  },
+  {
+   "id": "k23a",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "團隊驗收一個 sparse attention 的 model（每一步只讀挑中的 token）。測法是在 100K 個 token 的文件裡藏一句話，問它那句話寫什麼，結果全對。上線前最該再補哪一種題目？",
+   "choices": [
+    {
+     "t": "把那句話分別藏在文件的開頭、中間和結尾",
+     "why": "想知道 model 會不會漏看某個位置時，這樣測得出來。但答案還是集中在一處，每一步只要挑中那一小段就夠。"
+    },
+    {
+     "t": "列出散在很多檔案裡、呼叫同一個函式的每一處",
+     "ok": true
+    },
+    {
+     "t": "把文件加長到兩倍，一樣只藏一句話來問它",
+     "why": "想知道更長的 context 撐不撐得住時該做。但還是只問一處；研究量到的是，這類題就算每一步只讀二十分之一，也幾乎不受影響。"
+    }
+   ],
+   "key": [
+    "沒挑中的 token，對那一步等於不存在，挑漏了答案就錯。答案集中在一處時容易挑中；要找的東西越分散、越難定位，越早變差。所以單點問答過關，不代表沒問題。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.2",
+    "k23.5"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：只找一句話是 sparse attention 最容易過的測法，弱點在同時需要很多處"
+  },
+  {
+   "id": "k23b",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "一個 sparse attention 的 model 每一步固定讀 2,048 個 token。Context 是 20K 時，回答的品質和讀全部的 token 差不多。團隊打算把 context 拉到 200K，每一步還是讀 2,048 個。和讀全部比，品質的差距該怎麼預期？",
+   "choices": [
+    {
+     "t": "差距可能變大，每一步要讀的格數也該增加",
+     "ok": true
+    },
+    {
+     "t": "差距應該不變，每一步讀的格數和原本一樣多",
+     "why": "Context 的長度沒有變時，這樣推論沒錯。研究量到的是：context 變長，要維持同樣的差距，讀的格數得跟著慢慢增加。"
+    },
+    {
+     "t": "差距可能變小，可以挑的 token 比原本多很多",
+     "why": "每一步讀的格數也跟著放寬時，候選變多才可能是好事。這裡讀得到的還是 2,048 格，多出來的 token 只會讓沒讀到的更多。"
+    }
+   ],
+   "key": [
+    "固定的 k 對長 context 會偏少。要讀的格數不必跟著 context 等比例增加，但要慢慢變多；所以在短 context 量到的品質，不能直接拿去保證長的。"
+   ],
+   "covers": [
+    "k23.3"
+   ],
+   "closed_ok": "常識或推理：context 十倍、挑的格數不變，漏掉的機會變大"
+  },
+  {
+   "id": "k23c",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "一份研究把 sparse attention 直接套在沒有重新訓練過的 model 上，發現每一步只讀 1/10 的 token 時，要同時找出好幾處的題目明顯變差。你要選的 model，從訓練時就只讀挑中的 token。這個結果該怎麼用？",
+   "choices": [
+    {
+     "t": "拿來當最壞的情況，訓練過的應該更好，不必再測",
+     "why": "論文報告的品質確實和讀全部的差不多；你的工作和論文測的任務一樣時，可以少測一點。但任務不一定一樣，不能拿它當保證。"
+    },
+    {
+     "t": "拿來當設定的依據，每一步至少要讀 1/10 以上",
+     "why": "你也是把 sparse attention 直接套在現成的 model 上時，這個比例才有參考價值。這裡的 model 訓練條件不同，門檻也會不同。"
+    },
+    {
+     "t": "拿來決定要測哪種題目，變差多少要自己重新量",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這類結果能告訴你哪種任務容易出問題，不能告訴你這個 model 會差多少，因為訓練的條件不同。反過來，model 的論文說品質差不多，測的任務也不一定像你的工作。"
+   ],
+   "covers": [
+    "k23.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：研究的對象沒有重新訓練過，數字搬不過來，但弱點的類型可以拿來設計測試"
+  },
+  {
+   "id": "k24a",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "KV cache 滿了，新的 request 在排隊。有兩個 weights 一樣大的候選：甲用 sparse attention，每一步只讀挑中的 token；乙也這樣做，但先把相鄰幾個 token 的 K、V 併成一格再存。該選哪一個，engine 那邊要注意什麼？",
+   "choices": [
+    {
+     "t": "選乙，存的也變少；engine 照原本的方式管就好",
+     "why": "每個 token 還是各佔一格時，engine 才不必改。併格之後好幾個 token 才一格，照一個 token 一格設計的管法對不上。"
+    },
+    {
+     "t": "選乙，存的也變少；先確認 engine 有專門支援",
+     "ok": true
+    },
+    {
+     "t": "選甲，少讀就能多放；先確認 engine 有專門支援",
+     "why": "嫌每個字的間隔太長時，甲就有用，因為它少讀。但沒挑中的 token 也都要留著，排隊的問題不會改善。"
+    }
+   ],
+   "key": [
+    "併格縮的是 token 數，所以連 sparse attention 省不到的「存」也降下來。代價是架構變複雜：cache 不再是每個 token 一格，engine 要專門支援。"
+   ],
+   "covers": [
+    "k24.1",
+    "k24.4"
+   ],
+   "closed_ok": "常識或推理：甲只少讀，排隊沒改善"
+  },
+  {
+   "id": "k24b",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "一個 model 把每 4 個相鄰 token 的 K、V 併成一格再存。除了併好的格子，每一層還另外留著最近一小段 token 沒有併過的 K、V。為什麼需要多留這一段？",
+   "choices": [
+    {
+     "t": "最近的 K、V 之後還會再改，要等它們固定才能併",
+     "why": "一個 token 的 K、V 算出來就不會再變，不必等它固定。真正要等的是後面的 token 進來。"
+    },
+    {
+     "t": "最近的最常被讀到，另外放一份，每一步可以少讀",
+     "why": "把常用的資料放近一點，是快取設計常見的想法。但多留一份只會多存，不會少讀；留它，是因為併過的格子少了某些內容。"
+    },
+    {
+     "t": "最近的可能還沒湊滿一格，併過的又分不出單獨的 token",
+     "ok": true
+    }
+   ],
+   "key": [
+    "併格是有損的：一格裡分不出單獨的 token。剛進來的幾個 token 還沒湊滿一格，更沒有格子可以讀，所以每一層另外留一小段原樣的 K、V，也就是 sliding window。"
+   ],
+   "covers": [
+    "k24.2",
+    "k24.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推：併過的分不出單獨 token，最近的又可能還沒湊滿"
+  },
+  {
+   "id": "k26a",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "三個服務各有一個症狀。甲：KV cache 用量接近滿，新的 request 在排隊；乙：context 一長，每個字的間隔就變大；丙：prompt 很長，第一個字要等很久。三個都換成同樣大小的 sparse attention model，每一步只讀挑中的 token。誰會改善？",
+   "choices": [
+    {
+     "t": "乙和丙會改善，甲不會",
+     "ok": true
+    },
+    {
+     "t": "甲和乙會改善，丙不會",
+     "why": "換成 GQA 或 MLA 是這樣：每一格變小，存和讀都少，運算量沒有少。Sparse attention 沒有動每一格的大小，格數也沒有變少。"
+    },
+    {
+     "t": "甲會改善，乙和丙不會",
+     "why": "換成 CLA 是這樣：兩層共用一列，存的少一半，讀和算都不變。Sparse attention 動到的量剛好不同。"
+    }
+   ],
+   "key": [
+    "甲滿的是記憶體容量，要縮存的量；乙滿的是頻寬，要縮每一步讀的量；丙滿的是算力，要縮 attention 的運算量。Sparse attention 少讀也少算，存的沒有變。每種瓶頸都有幫不上忙的省 KV 做法。"
+   ],
+   "covers": [
+    "k26.4",
+    "k26.5",
+    "k26.6"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：這種 sparse attention 每個 token 的 K、V 照存，所以記憶體不會變少"
+  },
+  {
+   "id": "k26b",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "兩張 GPU 的記憶體共 200 GB。現在的 model，weights 佔 140 GB，KV cache 一直接近滿，新的 request 在排隊。三個候選的品質差不多，「KV」是每個 token 的 KV cache 和現在比剩多少。選哪一個，排隊會改善最多？",
+   "choices": [
+    {
+     "t": "併格的 model：weights 250 GB，KV 剩 1/30",
+     "why": "它的 KV cache 省得最多，GPU 再多一兩張時，它最好。但光是 weights 就超過 200 GB，放不進去，不用再比。"
+    },
+    {
+     "t": "Hybrid 的 model：weights 120 GB，KV 剩 1/4",
+     "ok": true
+    },
+    {
+     "t": "用 MLA 的 model：weights 190 GB，KV 剩 1/5",
+     "why": "它每個 token 省得比較多，GPU 的記憶體再大一點時會贏。但扣掉 190 GB 的 weights，只剩 10 GB 給 KV cache，放得下的反而比現在少。"
+    }
+   ],
+   "key": [
+    "先看 weights 放不放得進去，再用剩下的空間除以每個 token 的 KV cache。Weights 120 GB 的那一個還剩 80 GB，每個 token 只要四分之一，放得下的 token 約是現在的 5 倍。"
+   ],
+   "covers": [
+    "k26.2",
+    "k26.3"
+   ],
+   "num_choices_ok": "三個候選的架構、weights、KV 各不相同；兩個錯的選項各對應一種漏算：沒看 weights 放不放得進去，沒看剩下的空間",
+   "closed_ok": "常識或推理：題幹直接算：A 放不下"
+  },
+  {
+   "id": "k26c",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "團隊現在的 model 開了 FP8 的 KV cache（每個數從 2 bytes 改成 1 byte），拿自己的任務量過，品質沒掉；prefix cache 也有九成命中。換成一個新架構的 model 之後，這兩項的結論還能不能沿用？",
+   "choices": [
+    {
+     "t": "只重看命中率：FP8 是 engine 的設定，換 model 也能沿用",
+     "why": "開關確實在 engine，同一個 model 不必每次都重量。但新的 model 可能本來就用更少的 bytes 存，不能再省一次；能省的話，品質也要再量。"
+    },
+    {
+     "t": "只重看 FP8：prefix cache 看的是 prompt，可以沿用",
+     "why": "Prompt 的開頭沒變、model 也沒換時，命中率就差不多。換了架構，留下來的 KV cache 能從哪裡接也會變，命中可能變少。"
+    },
+    {
+     "t": "兩項都重看：FP8 可能省不了，prefix cache 可能接不上",
+     "ok": true
+    }
+   ],
+   "key": [
+    "這兩件事不必換 model 就能試，所以先做；換了 model 之後要重新確認。有的 model 本來就用更少的 bytes 存；FP8 上線前，要拿自己的任務量過品質；prefix cache 能接的位置也可能變少。"
+   ],
+   "covers": [
+    "k26.8",
+    "k26.10"
+   ],
+   "closed_ok": "常識或推理：架構變了兩項前提都可能變"
+  },
+  {
+   "id": "k26p",
+   "ks": "k26",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一個 agent 用自己的 GPU 跑 model，KV cache 每個數存 2 bytes，每個回答要寫一分鐘左右。同一個使用者的 request，開頭有九成和他的上一個相同（上一個的 KV cache 另外存在 CPU 記憶體，不佔 GPU 的位子），不同使用者的完全不同；但最前面放了每次都變的時間，prefix cache 從沒命中。使用者等第一個字平均 30 秒：25 秒在等 KV cache 空出位子，5 秒在跑 prefill。只能先做一件，哪一件讓這 30 秒少最多？",
+   "choices": [
+    {
+     "t": "把 KV cache 的每個數，改用 1 byte 來存",
+     "ok": true
+    },
+    {
+     "t": "把時間移到最後面，讓開頭命中 prefix cache",
+     "why": "開頭九成命中之後，prefill 的 5 秒大多省得下來；prefill 很長時，沒有比它更有效的。這裡 request 大部分的時間還沒開始跑，在等位子空出來。"
+    },
+    {
+     "t": "換成算力兩倍、記憶體容量和頻寬不變的 GPU",
+     "why": "Prefill 算得快一倍，5 秒變成兩三秒；等待大多花在運算、又沒有重複的開頭可以跳過時，選它。這裡記憶體容量一樣大，位子沒有變多。"
+    }
+   ],
+   "key": [
+    "看等待花在哪裡。大多在等 KV cache 的位子，滿的是記憶體容量，要縮的是存的量；FP8 讓同樣的記憶體放得下兩倍的 token，現成的 model 加一個啟動參數就能試。"
+   ],
+   "covers": [
+    "k26.1",
+    "k26.3",
+    "k26.7"
+   ],
+   "closed_ok": "常識或推理：從題幹推：30 秒有 25 秒在等記憶體，每個數從 2 bytes 變 1 byte，容量等於加倍，A 和 B 主要動到那 5 秒"
+  },
+  {
+   "id": "k26q",
+   "ks": "k26",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一個 agent 用自己的 GPU 跑 model，KV cache 每個數存 2 bytes，每個回答要寫一分鐘左右。同一個使用者的 request，開頭有九成和他的上一個相同（上一個的 KV cache 另外存在 CPU 記憶體，不佔 GPU 的位子），不同使用者的完全不同；但最前面放了每次都變的時間，prefix cache 從沒命中。使用者等第一個字平均 30 秒：5 秒在等 KV cache 空出位子，25 秒在跑 prefill。只能先做一件，哪一件讓這 30 秒少最多？",
+   "choices": [
+    {
+     "t": "把 KV cache 的每個數，改用 1 byte 來存",
+     "why": "同樣的記憶體放得下兩倍的 token，排隊的 5 秒可以縮短；等待大多花在排隊時，先做它。這裡排到位子之後，還要再等 25 秒，它幫不上這一段。"
+    },
+    {
+     "t": "把時間移到最後面，讓開頭命中 prefix cache",
+     "ok": true
+    },
+    {
+     "t": "換成算力兩倍、記憶體容量和頻寬不變的 GPU",
+     "why": "Prefill 的 25 秒約少一半；prompt 每次都不同時，選它。這裡有九成的開頭和上一次一樣，算得再快，還是在重算同樣的東西。"
+    }
+   ],
+   "key": [
+    "看等待花在哪裡。大多在跑 prefill，滿的是算力；命中 prefix cache 的那一段整個跳過，九成的開頭都不必再算，比換任何架構省得都多。"
+   ],
+   "covers": [
+    "k26.1",
+    "k26.9"
+   ],
+   "closed_ok": "常識或推理：算得出來：25 秒在 prefill，上一個的 KV cache 還在，九成命中大約省 22 秒"
+  },
+  {
+   "id": "k27a",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "你想找 KV cache 佔得少的 model。有一個的介紹寫「long-context optimized」；它的 config.json 裡，KV head 和 attention head 一樣多，沒有 latent 或 sliding window 的欄位，只多了 index_topk: 2048（每一步挑幾個 token 來讀）。它符合嗎？",
+   "choices": [
+    {
+     "t": "符合，每個 request 只要留 2,048 個 token",
+     "why": "sliding_window 寫著 2,048、而且真的開著時才是這樣。index_topk 是每一步從全部的 token 裡挑幾個來讀，沒挑中的也要留著。"
+    },
+    {
+     "t": "看不出來，要等官方公布它的 KV cache",
+     "why": "欄位沒有寫的事，例如品質，才要等別人量或自己測。存的量從欄位就算得出來：層數、KV head 數、每個 head 的長度都在裡面。"
+    },
+    {
+     "t": "不符合，每個 token 照樣在每一層留一格",
+     "ok": true
+    }
+   ],
+   "key": [
+    "形容詞看不出它動了存、讀、算的哪一個，欄位看得出來：KV head 比 attention head 少的是 GQA，有 latent 長度的是 MLA，有完整 attention 間隔的是 hybrid，有 index top-k 的是 sparse attention。"
+   ],
+   "covers": [
+    "k27.1",
+    "k27.2"
+   ],
+   "closed_ok": "常識或推理：index_topk 是每步讀幾個，不是存幾個"
+  },
+  {
+   "id": "k27b",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "你要估一個 model 在 100K 的 context 下佔多少 KV cache。它的 config.json 裡有 sliding_window: 32768，同一份檔案也寫著 use_sliding_window: false。該照哪一種情況估？",
+   "choices": [
+    {
+     "t": "每一層都替 100K 個 token 各留一格",
+     "ok": true
+    },
+    {
+     "t": "每一層都只替最近 32,768 個 token 留一格",
+     "why": "Sliding window 開著、每一層都用時，才停在這裡。這裡的開關是關的，照這樣估會少算約三分之二。"
+    },
+    {
+     "t": "一部分的層留 32,768 格，其餘的層留 100K 格",
+     "why": "Local 與 global 混用的 model 是這樣，config.json 會用 layer_types 寫哪幾層是 local。這裡的開關是關的，沒有一層用 window。"
+    }
+   ],
+   "key": [
+    "欄位寫在那裡，不代表功能有開。看到 sliding_window，還要看同一份檔案有沒有寫 use_sliding_window: false；有，就照每一層都讀全部的 token 來算。"
+   ],
+   "covers": [
+    "k27.3"
+   ],
+   "num_choices_ok": "三個選項是三種讀法：沒開、每一層都開、一部分的層開；兩個錯的選項各對應一種誤讀",
+   "closed_ok": "常識或推理：use_sliding_window 是 false，等於沒開，每層留全部"
+  },
+  {
+   "id": "k27c",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "你寫了一個小程式，從 config.json 讀層數、KV head 數、head 的長度，乘出每個 token 的 KV cache。拿一個新 model 去跑，得到 40 KiB，沒有報錯；它的 config.json 裡有一個你沒見過的欄位 compress_ratios。下一步先做什麼？",
+   "choices": [
+    {
+     "t": "先用這個數字除以頻寬，估每個字的間隔會變多少",
+     "why": "一般的 attention 存多少就讀多少，才能這樣估。這個數字只算了存的量，每一步讀多少要另外看；而且它本身還不一定對。"
+    },
+    {
+     "t": "先查清楚這個欄位會不會改變存的量，再用這個數字",
+     "ok": true
+    },
+    {
+     "t": "先用這個數字比大小，選出最省的再去量品質",
+     "why": "數字確認過之後，這就是下一步，品質也真的要自己測。但公式沒有算到的欄位，可能讓存的量差好幾倍，現在比大小還太早。"
+    }
+   ],
+   "key": [
+    "公式沒有涵蓋的欄位，要先弄清楚再信數字（DeepSeek-V4 就用這個欄位記幾個 token 併一格）。算出來的也只是存的量，而且只算跟著 context 長的部分：sliding window 和 state 的層另外佔固定的量，讀和算要另外看，品質要自己測。"
+   ],
+   "covers": [
+    "k27.4",
+    "k27.5"
+   ],
+   "closed_ok": "常識或推理：沒見過的 compress 欄位可能改變公式，先查再用"
+  },
+  {
+   "id": "k28a",
+   "ks": "k28",
+   "kind": "choice",
+   "q": "你看中的 model 有三種層：一種每個 token 留一格，一種只留最近 1K 個 token，一種每個 request 只有一塊固定大小的 state。你的 engine 把記憶體切成固定大小的 block，每個 block 放固定個數的 token。決定採用之前，最該先確認哪一件事？",
+   "choices": [
+    {
+     "t": "Engine 的 block 要調成多大，才放得下一塊 state",
+     "why": "每種層都照 token 數長、只是一格的大小不同時，調 block 才有用。State 不照 token 數長，只留 1K 個的層還要讓出舊的格子，換一個大小解決不了。"
+    },
+    {
+     "t": "Engine 的 block 一共有幾個，放不放得下最長的 context",
+     "why": "每個 token 在每一層都佔一樣大的一格時，這樣算就夠了。這裡三種層的算法不同，要先知道 engine 怎麼管，才算得出夠不夠。"
+    },
+    {
+     "t": "Engine 有沒有替這三種層，各做一套管記憶體的方法",
+     "ok": true
+    }
+   ],
+   "key": [
+    "把記憶體切成 block 的做法（PagedAttention），前提是每個 token 在每一層都佔一樣大的一格。新架構多半不符合，engine 要替每一種層各配一套管法，所以先查支援清單或 release note 有沒有列出這個 model、支援到什麼程度。"
+   ],
+   "covers": [
+    "k28.1",
+    "k28.2",
+    "k28.3"
+   ],
+   "closed_ok": "常識或推理：三種層的記憶體形狀不同，engine 要各自會管"
+  },
+  {
+   "id": "k29a",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "Agent A 的 request 讀到第 50,000 個 token 才結束。接著來了 agent B，開頭的 10,000 個 token 和 A 一樣，後面不同。Model 的每一層都用固定大小的 state，engine 每讀 4,096 個 token，就存一份當時的 state。B 最多可以從哪裡接著算？",
+   "choices": [
+    {
+     "t": "從第 8,192 個接，還要重算接下來的一小段",
+     "ok": true
+    },
+    {
+     "t": "從第 10,000 個接，和 A 相同的部分不必重算",
+     "why": "每個 token 各留一格的 KV cache 才接得到這裡，因為分開之前的每一格都還在。State 只有存過的那幾個時間點可以接，第 10,000 個那一刻沒有存。"
+    },
+    {
+     "t": "從頭開始算，留下來的 state 混進了 A 的內容",
+     "why": "只留最後一份 state 時才會這樣。這裡中途存了好幾份，前面那幾份還沒有讀到 A 自己的 token。"
+    }
+   ],
+   "key": [
+    "每個 token 一格時，開頭相同到第幾個，就從第幾個接。State 只能從分開之前存過的位置接，最近的一份在第 8,192 個。併格的層也一樣，只能用沒有混進 A 自己 token 的整格，都要往回退一點。"
+   ],
+   "covers": [
+    "k29.1",
+    "k29.2",
+    "k29.3"
+   ],
+   "closed_ok": "常識或推理：state 只能從存過的點接，小於一萬的最近快照是 8,192"
+  },
+  {
+   "id": "k29b",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "Agent 甲的 request 讀到第 50,000 個 token 才結束，agent 乙開頭的 10,000 個 token 和甲一樣。Model 的每一層只讀最近 4K 個 token，更早的格子會讓給新的。乙想直接從第 10,000 個接下去，engine 必須還留著哪一段？",
+   "choices": [
+    {
+     "t": "第 50,000 個之前，最近的那 4K 格",
+     "why": "乙和甲相同到第 50,000 個時，要的才是這一段，而且它本來就還在。這裡第 10,000 個之後是甲自己的內容，乙不能用。"
+    },
+    {
+     "t": "第 10,000 個之前，最近的那 4K 格",
+     "ok": true
+    },
+    {
+     "t": "第 10,000 個之前，從頭開始的每一格",
+     "why": "每一層都要讀全部的 token 時，才需要這麼多。這裡接著算的 token 只讀最近 4K 個，更早的用不到。"
+    }
+   ],
+   "key": [
+    "要從哪裡接，就要有那個位置之前最近的一個 window。甲繼續往後讀，那 4K 格早就滑出它的 window；engine 沒有另外留，就要重算。"
+   ],
+   "covers": [
+    "k29.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推：從第 10,000 個接下去，每層只會往回讀 4K 個，所以只需要那個位置之前的 4K 格"
+  },
+  {
+   "id": "k29c",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "替 agent 換 model 時，團隊已經確認：weights 放得進 GPU，每個 token 的 KV cache 是原本的四分之一，任務的品質也過關。Agent 每一步都重送整段 context。新 model 的架構不同，還缺哪一個要在自己的機器上量的數字？",
+   "choices": [
+    {
+     "t": "Context 拉到最長時，整台機器每秒產生幾個 token",
+     "why": "常常跑到最長、又在意總產量時要量它。這個 agent 每一步等多久，主要看重送的那一段能不能跳過。"
+    },
+    {
+     "t": "Prompt 只有幾百個 token 時，多久出第一個字",
+     "why": "想知道 engine 本身的反應有多快時，量它。這個 agent 每一步送的是整段長 context，短 prompt 的數字對不上它的流量。"
+    },
+    {
+     "t": "Prefix cache 的命中率，和命中後多久出第一個字",
+     "ok": true
+    }
+   ],
+   "key": [
+    "每一步都重送 context，靠的是 prefix cache 跳過重複的那一段。換了架構，能接的位置可能變少，所以命中率和命中之後的 TTFT（等第一個字的時間），要在自己的流量上重新量。"
+   ],
+   "covers": [
+    "k29.5"
+   ],
+   "closed_ok": "常識或推理：題幹說每步重送整段，成本在 prefix cache 是否接得上"
+  },
+  {
+   "id": "k30a",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "一份比較列出各 model 每個 token 的 KV cache：甲是 300 KiB，乙只有 1 KiB。同事說差了三百倍，一定有一個寫錯了。你會怎麼看？",
+   "choices": [
+    {
+     "t": "架構不同頂多差幾倍，先把兩個數字的單位重查一遍",
+     "why": "只改 KV head 數時，差距大約是這樣。併格、幾層共用、低精度疊在一起，可以差到兩個數量級以上。"
+    },
+    {
+     "t": "架構不同真的會差這麼多，先看精度和算法是否相同",
+     "ok": true
+    },
+    {
+     "t": "架構不同真的會差這麼多，可以直接拿兩個數字來比",
+     "why": "兩個數字用同樣的精度、算同樣的範圍時，才能直接比。有的用 FP4 算，有的用 BF16；有的沒有把另外留的一段原樣 K、V 算進去。"
+    }
+   ],
+   "key": [
+    "各 model 可以差到兩個數量級以上，差很多不代表寫錯。比之前先對齊：用什麼精度算的，有沒有把另外留的那一段原樣 K、V 算進去。"
+   ],
+   "covers": [
+    "k30.1",
+    "k30.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：從每個 head 各存一份到壓縮、滑動窗、線性的架構，差幾百倍是可能的，但比較前要確認精度和計算方式一致"
+  }
+ ],
+ "integration": [
+  {
+   "id": "x1",
+   "ks": [
+    "k4",
+    "k8",
+    "k9",
+    "k10"
+   ],
+   "after": "i3",
+   "q": "一個團隊的 KV cache 滿了，把 model 換成相鄰兩層共用同一列 K、V 的版本，weights 一樣大。每個 request 佔的記憶體剛好少一半，他們就把同時跑的 request 從 4 個加到 8 個。結果每個字的間隔反而變長了。為什麼？要讓 8 個同時跑、間隔又縮短，該改找哪一類做法？",
+   "key": [
+    "兩層共用沒有減少每個 request 每一步讀的量：每一層還是各做一次 attention，共用的那一列要再讀一遍",
+    "KV cache 是每個 request 各讀各的，8 個 request 每一步讀的是 4 個時的兩倍；weights 只讀一次，沒有變",
+    "Decode 一步的時間大約是要讀的 bytes 除以記憶體頻寬，讀得多，間隔就變長",
+    "要找存和讀一起變少的做法，例如讓每一格變小的 GQA（幾個 query head 共用一份 K、V）或 MLA（只存短的 latent）"
+   ]
+  },
+  {
+   "id": "x2",
+   "ks": [
+    "k13",
+    "k14",
+    "k15"
+   ],
+   "after": "i3",
+   "q": "你要替 coding agent 選 model，兩個版本的 weights 一樣大。甲每 6 層有 1 層讀全部的 token，其餘的層只讀最近 4K 個；乙的每一層都只讀最近 8K 個。Agent 常要呼叫八萬個 token 之前定義的函式，context 會長到 100K 以上。你選哪一個，為什麼？選它要付出什麼代價？同事還說，在 3K 的短任務上，甲的 KV cache 也會比每一層都讀全部的 model 小，他說得對嗎？",
+   "key": [
+    "選甲：它有幾層直接讀得到全部的 token，八萬個 token 之前的函式名稱讀得到原文",
+    "乙沒有一層直接讀得到那麼遠，只能靠一層一層轉述，傳到的是大意，名稱不會一字不差",
+    "代價是甲的 KV cache 不會封頂：讀全部的那幾層繼續跟著 context 長；乙存的停在 8K",
+    "同事說得不對：context 還沒超過 4K 的 window，每一層都還留著全部的 token，和每一層都讀全部的 model 一樣大"
+   ]
+  },
+  {
+   "id": "x3",
+   "ks": [
+    "k19",
+    "k22",
+    "k26"
+   ],
+   "after": "i6",
+   "q": "你的服務跑在自己的 GPU 上，context 約 30K，KV cache 一直接近滿，新的 request 在排隊。有兩個 weights 放得進去的候選。甲宣傳「每產生一個 token 只讀 2,048 個 token」；乙是每 4 層才有 1 層完整 attention 的 hybrid，宣傳「KV cache 少 75%，context 1M 時快 6 倍」。哪一個對得上你的問題，為什麼另一個不行？乙的「快 6 倍」可以照搬嗎？換 model 之前，有什麼便宜的做法該先試？",
+   "key": [
+    "乙對得上：滿的是記憶體容量，要縮存的量，而它只有四分之一的層會替每個 token 留 KV cache",
+    "甲不行：它省的是每一步讀的量，沒挑中的 token 之後可能要讀，K、V 全部都要存著",
+    "快 6 倍不能照搬：條件是 1M 的 context，讀和算的好處要 context 夠長才看得到，30K 要自己量",
+    "先試 FP8 的 KV cache：現成的 model 加一個啟動參數，同樣的記憶體放得下兩倍的 token，上線前拿自己的任務量品質"
+   ]
+  },
+  {
+   "id": "x4",
+   "ks": [
+    "k17",
+    "k28",
+    "k29"
+   ],
+   "after": "i6",
+   "q": "好幾個 agent 共用同一段 12K 個 token 的固定指示，之後各做各的。團隊把每一層都是完整 attention 的 model，換成大部分的層用固定大小 state 的 hybrid。KV cache 的用量降了，但新的 agent 啟動時，第一個字比以前慢。最可能的原因是什麼，和 state 的哪個性質有關？採用這種 model 之前，engine 那邊該查什麼？上線前又該量哪些數字？",
+   "key": [
+    "以前每個 token 一格，開頭相同到第幾個 token，prefix cache 就能從那裡接；現在接不到 12K 那裡，要多重算一段 prefill",
+    "State 把讀過的 token 全部加在一起，前一個 agent 自己的內容也混在裡面，分不出來；所以只能從兩邊分開之前存過快照的位置接",
+    "查 engine 的支援清單或 release note，有沒有列出這個 model、支援到什麼程度：state 不是一個 token 一格，engine 要另外配一套管法",
+    "在自己的流量上重新量 prefix cache 的 hit rate，和命中之後的 TTFT"
+   ]
+  },
+  {
+   "id": "x5",
+   "ks": [
+    "k9",
+    "k22",
+    "k23",
+    "k26"
+   ],
+   "after": "i6",
+   "q": "一個 agent 要改一個共用函式，得先找出整個 repo 裡每一個呼叫它的地方。現在的困擾是 context 一長，每個字的間隔就變大。有一個候選 model，config.json 裡有 kv_lora_rank（每一格改存一個短 latent 的長度）和 index_topk（每一步挑幾個 token 來讀）。供應商說，在長文件裡找一句話的測試全對。它對得上這個困擾嗎？每個字的時間裡，哪一部分不會縮短？驗收還缺什麼？",
+   "key": [
+    "對得上：間隔隨 context 變大，要縮的是每一步讀的量；latent 讓每一格變小，top-k 讓每一步只讀挑中的格，讀的都會變少",
+    "讀 weights 的那一部分不會縮短，變少的只有讀 KV cache 的時間",
+    "找一句話的測試看不出問題：沒挑中的 token 對那一步等於不存在，答案越分散越容易漏掉",
+    "要補答案分散在很多處的題目，例如列出 repo 裡所有呼叫某個函式的地方"
+   ]
+  }
+ ]
+}
+</script>
 <script src="app.js?v=20261225g"></script>
 <script src="code.js"></script>
 <script src="calc3d.js"></script>

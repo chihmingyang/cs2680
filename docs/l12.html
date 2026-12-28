@@ -1443,6 +1443,3545 @@ histogram_quantile(0.99,
   </div>
 </main>
 </div>
+<script type="application/json" id="quiz">
+{
+ "version": 1,
+ "note": "題庫：L12（規則見 guide/QUIZ.md）。",
+ "unit_kinds": [
+  "choice"
+ ],
+ "scope": [
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5",
+  "i6",
+  "i7"
+ ],
+ "sections": [
+  {
+   "id": "k2",
+   "from": "i1",
+   "title": "Web request 與 LLM request 的對照：幾十毫秒、stateless，對上幾秒到幾分鐘、帶著 state",
+   "core": false,
+   "points": [
+    {
+     "id": "k2.1",
+     "type": "claim",
+     "t": "一般 web 服務的排程和 load balancing 照「request 很短、server 不替它留東西、送到哪一台都一樣」設計，LLM request 不符合這個前提：它要跑幾秒到幾分鐘，還帶著 state。",
+     "at": [
+      "#i1 ¶1",
+      "#i1 ¶2",
+      "#i1 圖1 說明"
+     ]
+    },
+    {
+     "id": "k2.2",
+     "type": "mechanism",
+     "t": "LLM request 分成兩段：prompt 的 token 一進來就全部知道，所以 prefill 一步算完；回答的 token 要等上一個算出來才知道下一個，所以 decode 只能一步算一個。",
+     "at": [
+      "#i1 ¶2",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k2.3",
+     "type": "mechanism",
+     "t": "一個 request 的 KV cache 從 prefill 開始佔著 GPU 記憶體，prefill 結束時有 prompt 那麼多，之後每一步 decode 再長一點，到 request 結束才釋放。",
+     "at": [
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k2.4",
+     "type": "evidence",
+     "t": "一個 web request 通常在 5 到 50 ms 內做完，一個 LLM request 要幾秒到幾分鐘。",
+     "at": [
+      "#i1 ¶2",
+      "#i1 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k3",
+   "from": "i1-2",
+   "title": "三個性質帶出的設計問題：prefill 與 decode 誰先做、batch 的位置佔多久、KV cache 放不放得下",
+   "core": true,
+   "points": [
+    {
+     "id": "k3.1",
+     "type": "mechanism",
+     "t": "Prefill 慢在運算能力（compute-bound）；decode 慢在搬資料（memory-bound），因為每一步都要把整份 weights 從記憶體讀一遍。",
+     "at": [
+      "#i1 ¶4"
+     ]
+    },
+    {
+     "id": "k3.2",
+     "type": "evidence",
+     "t": "「decode 每一步都要讀整份 weights」有例外：MoE 這類每個 token 只用一部分參數的 model 不是這樣。",
+     "at": [
+      "#i1 ¶4"
+     ]
+    },
+    {
+     "id": "k3.3",
+     "type": "claim",
+     "t": "Prefill 和 decode 共用一張 GPU、排進同一步時，要等兩邊都算完才有下一步，所以運算量大的 prefill 會拉長這一步，讓正在 decode 的 request 都要等。",
+     "at": [
+      "#i1 ¶4"
+     ]
+    },
+    {
+     "id": "k3.4",
+     "type": "claim",
+     "t": "Prompt 多長一到就知道，回答多長要等 model 產生 stop token 才知道，所以 engine 事先不知道一個 request 會佔 batch 的位置多久、排在後面的人要等多久、它的 KV cache 最後會長到多大。",
+     "at": [
+      "#i1 ¶5"
+     ]
+    },
+    {
+     "id": "k3.5",
+     "type": "claim",
+     "t": "每個 request 都帶著一份會長大的 KV cache，KV cache 放不放得下，決定一張 GPU 能同時收幾個 request。",
+     "at": [
+      "#i1 ¶6"
+     ]
+    },
+    {
+     "id": "k3.7",
+     "type": "condition",
+     "t": "KV cache 完全由 token 決定，同一串 token 再 prefill 一次會得到同一份，所以 KV cache 丟了可以重算，前提是 token 還留著：token 就是這份 state 的 checkpoint。",
+     "at": [
+      "#i1 ¶7"
+     ]
+    },
+    {
+     "id": "k3.8",
+     "type": "misconception",
+     "t": "以為「有幾個 request」可以代表工作量，其實運算量和 KV cache 都跟著 token 數走，而每個 request 的 token 數可以差很多，所以 batch 的大小、排程的額度、記憶體的預算都要用 token 數算。",
+     "at": [
+      "#i1 ¶8"
+     ]
+    },
+    {
+     "id": "k3.9",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 的 KV cache 一個 token 佔 320 KiB，一段 4,000 個 token 的對話就是 1.2 GiB；一個 request 可能只有 50 個 token，也可能有 10 萬個。",
+     "at": [
+      "#i1 ¶6",
+      "#i1 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k5",
+   "from": "i2",
+   "title": "一個 request 的四個時間：TTFT、TBT、TPOT、E2E",
+   "core": false,
+   "points": [
+    {
+     "id": "k5.1",
+     "type": "claim",
+     "t": "TTFT 從 request 抵達量到第一個 token 出來，不只是 prefill，還包含排隊；聊天的使用者盯著空白畫面等的就是這一段。",
+     "at": [
+      "#i2 ¶3",
+      "#i2 圖1 說明",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k5.2",
+     "type": "mechanism",
+     "t": "TBT 是相鄰兩個 token 的間隔，一個 n 個 token 的回答有 n − 1 個；TPOT 是一個 request 所有 TBT 的平均，一個 request 只有一個數字，它的倒數是這位使用者看到的出字速度。",
+     "at": [
+      "#i2 ¶4",
+      "#i2 ¶5",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k5.3",
+     "type": "mechanism",
+     "t": "TPOT 不必另外量，用 E2E 減掉 TTFT，再除以 token 數減 1 就算得出來。",
+     "at": [
+      "#i2 ¶7",
+      "#i2 表1 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k5.4",
+     "type": "condition",
+     "t": "使用者等的主要是哪一段要看回答多長：回答很短時幾乎只有 TTFT，回答很長時主要是 TPOT 乘上 token 數。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k6",
+   "from": "i2-2",
+   "title": "TPOT 與 TBT 的差別：平均值看不到 stall",
+   "core": false,
+   "points": [
+    {
+     "id": "k6.1",
+     "type": "mechanism",
+     "t": "TPOT 只用到第一個和最後一個 token 出來的時間，不管中間的 token 怎麼分佈，所以出字中途停住、其餘的字出得快一點，TPOT 不會變。",
+     "at": [
+      "#i2 ¶9",
+      "#i2 圖2 說明"
+     ]
+    },
+    {
+     "id": "k6.2",
+     "type": "claim",
+     "t": "要看使用者覺得出字順不順，量的是 TBT，而且看最慢的那一端，常用 P99：把所有 token 的間隔由小排到大，排在第 99% 位置的那一個。",
+     "at": [
+      "#i2 ¶10"
+     ]
+    },
+    {
+     "id": "k6.3",
+     "type": "misconception",
+     "t": "以為壓測報告的「平均間隔」很短就代表出字順，其實一次停頓先和同一個回答裡其他的間隔平均，再和沒遇到停頓的回答平均，在這個數字裡就看不見了。",
+     "at": [
+      "#i2 ¶10"
+     ]
+    },
+    {
+     "id": "k6.4",
+     "type": "evidence",
+     "t": "圖裡用 token 數、總時間、TPOT 都一樣的兩個回答示範：其中一個中途停了好幾秒，只有逐個 token 量的 TBT 看得到。",
+     "at": [
+      "#i2 圖2 說明",
+      "#i2 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k7",
+   "from": "i2-3",
+   "title": "Throughput 與每個使用者的速度：batch 越大，一個上升、一個下降",
+   "core": false,
+   "points": [
+    {
+     "id": "k7.1",
+     "type": "claim",
+     "t": "Batch 變大時，整張 GPU 的 throughput 上升，每個使用者看到的速度（1 ÷ TPOT）下降，兩者方向相反。",
+     "at": [
+      "#i2 ¶11",
+      "#i2 圖3 內容"
+     ]
+    },
+    {
+     "id": "k7.2",
+     "type": "mechanism",
+     "t": "Batch 變大時一步會變久，因為每個 request 各有一份 KV cache 要讀；但讀 weights 的時間整個 batch 共用，一步變久的幅度比 request 增加的幅度小，所以整張 GPU 每秒產生的 token 還是變多。",
+     "at": [
+      "#i2 ¶11"
+     ]
+    },
+    {
+     "id": "k7.3",
+     "type": "misconception",
+     "t": "以為 throughput 高就代表使用者看到的速度快，其實同一個 throughput 可以是少數人各自很快，也可以是很多人各自很慢，所以只報 throughput 的數字沒辦法解讀。",
+     "at": [
+      "#i2 ¶12"
+     ]
+    },
+    {
+     "id": "k7.4",
+     "type": "evidence",
+     "t": "80 億個參數的 model、每個 request 已有 4,096 個 token 時，batch 1、8、32、64 的每人速度是 97、79、48、32 tok/s，整張 GPU 是 97、631、1,543、2,033 tok/s；這是只用讀記憶體的時間估的，沒有算運算的時間。",
+     "at": [
+      "#i2 圖3 說明",
+      "#i2 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k8",
+   "from": "i2-4",
+   "title": "Goodput：只算達到 SLO 的 request",
+   "core": true,
+   "points": [
+    {
+     "id": "k8.1",
+     "type": "mechanism",
+     "t": "SLO 是你替服務品質訂的目標，可以同時規定 TTFT 和 TPOT 的上限；goodput 靠它判斷一個 request 算不算達標。",
+     "at": [
+      "#i2 ¶13"
+     ]
+    },
+    {
+     "id": "k8.2",
+     "type": "claim",
+     "t": "Goodput 把 SLO 和 throughput 合成一個數字：在大部分 request 都達到 SLO 的前提下，每張 GPU 每秒最多能接幾個 request。",
+     "at": [
+      "#i2 ¶13"
+     ]
+    },
+    {
+     "id": "k8.3",
+     "type": "condition",
+     "t": "Goodput 的前提是大部分（例如 90%）request 達到 SLO，不是要求每一個 request 都達標。",
+     "at": [
+      "#i2 ¶13"
+     ]
+    },
+    {
+     "id": "k8.4",
+     "type": "limit",
+     "t": "Goodput 數的是 request，throughput 數的是 token，兩個數字不能直接比。",
+     "at": [
+      "#i2 ¶13"
+     ]
+    },
+    {
+     "id": "k8.5",
+     "type": "misconception",
+     "t": "以為 throughput 最高的設定就是最好的設定，其實每個人的速度都低於 SLO 時，沒有一個 request 達標，throughput 再高 goodput 也是 0。",
+     "at": [
+      "#i2 ¶14"
+     ]
+    },
+    {
+     "id": "k8.6",
+     "type": "claim",
+     "t": "照 throughput 調會選最大的 batch；照 goodput 調，batch 開到每個人都還達標的最大值就停。",
+     "at": [
+      "#i2 ¶14"
+     ]
+    },
+    {
+     "id": "k8.7",
+     "type": "limit",
+     "t": "有了 goodput，throughput 仍然有用：估每個 token 的成本、估要幾張 GPU 時看的是 throughput。",
+     "at": [
+      "#i2 ¶14"
+     ]
+    },
+    {
+     "id": "k8.8",
+     "type": "evidence",
+     "t": "Goodput 用的是 DistServe 論文的定義；SLO 訂每人每秒至少 40 個 token 時，圖上 batch 32 每人 48 個、達標，batch 64 每人只有 32 個、goodput 是 0。",
+     "at": [
+      "#i2 ¶13",
+      "#i2 ¶14"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k9",
+   "from": "i2-5",
+   "title": "量測的三個坑：transient run、不真實的 workload、不公平的比較",
+   "core": false,
+   "points": [
+    {
+     "id": "k9.1",
+     "type": "misconception",
+     "t": "以為一次送幾百個 request、把整段平均就是系統的 throughput，其實這個平均混進了系統還沒準備好的 warmup 和 batch 越來越小的 drain，比 steady state 低，所以要持續送夠久、只報中間穩定的那一段。",
+     "at": [
+      "#i2 圖4 說明",
+      "#i2 圖4 內容",
+      "#i2 表2 列1 ‹會發生什麼›",
+      "#i2 表2 列1 ‹怎麼避開›"
+     ]
+    },
+    {
+     "id": "k9.2",
+     "type": "limit",
+     "t": "固定長度、等間隔到達、每個 prompt 都不同的測試流量，量不到線上會發生的三件事：很長的 prompt 卡住整個 batch、同時到的 request 排隊讓 P99 TTFT 變高、開頭相同的 prompt 命中 prefix cache 而跳過 prefill。",
+     "at": [
+      "#i2 表2 列2 ‹會發生什麼›"
+     ]
+    },
+    {
+     "id": "k9.3",
+     "type": "claim",
+     "t": "要讓測試流量像線上，就重播線上記錄下來的 trace，用真的長度、真的到達時間、真的 prompt。",
+     "at": [
+      "#i2 表2 列2 ‹怎麼避開›"
+     ]
+    },
+    {
+     "id": "k9.4",
+     "type": "condition",
+     "t": "比較兩種做法要公平，前提是用同樣的硬體，而且每個對照組都調到最好，不能拿仔細調過的新方法去比用預設值的對照組。",
+     "at": [
+      "#i2 表2 列3 ‹會發生什麼›",
+      "#i2 表2 列3 ‹怎麼避開›"
+     ]
+    },
+    {
+     "id": "k9.5",
+     "type": "claim",
+     "t": "新方法的加速可能大半來自重寫的程式、不是新演算法，所以要把它的技巧一個一個關掉，看各自貢獻多少（ablation）。",
+     "at": [
+      "#i2 表2 列3 ‹會發生什麼›",
+      "#i2 表2 列3 ‹怎麼避開›"
+     ]
+    },
+    {
+     "id": "k9.6",
+     "type": "evidence",
+     "t": "一個 32 萬 token 的 prompt 就能卡住整個 batch；warmup、steady state、drain 的那張圖是示意圖，沒有刻度。",
+     "at": [
+      "#i2 表2 列2 ‹會發生什麼›",
+      "#i2 圖4 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k10",
+   "from": "i2-6",
+   "title": "P99 也會漏：停頓很少時，要看更後面的尾端",
+   "core": false,
+   "points": [
+    {
+     "id": "k10.1",
+     "type": "limit",
+     "t": "停住的間隔佔不到全部的 1% 時，P99 也看不到，因為它們全排在第 99% 那個位置的後面。",
+     "at": [
+      "#i2 ¶16"
+     ]
+    },
+    {
+     "id": "k10.2",
+     "type": "claim",
+     "t": "停頓很少發生時，要看更後面的尾端：看 P99.9，或直接看 histogram 最慢的幾個區間有沒有計數。",
+     "at": [
+      "#i2 ¶16"
+     ]
+    },
+    {
+     "id": "k10.3",
+     "type": "mechanism",
+     "t": "指標記成 histogram（每一筆量到的時間丟進幾個區間，各自計數），就算得出 P99 和 P99.9。",
+     "at": [
+      "#i2 ¶16",
+      "#i2 註 n-metrics ¶2"
+     ]
+    },
+    {
+     "id": "k10.4",
+     "type": "evidence",
+     "t": "依 2026-12 的 vLLM 文件，/metrics 列出 TTFT、TBT、TPOT、E2E、排隊時間的 histogram，以及正在跑、正在排隊的 request 數；TBT 的名字是 vllm:inter_token_latency_seconds。",
+     "at": [
+      "#i2 註 n-metrics ¶1",
+      "#i2 註 n-metrics 表1 列2 ‹vLLM 的名字›",
+      "#i2 註 n-metrics ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k12",
+   "from": "i3",
+   "title": "Static 與 dynamic batching：以 request 為單位組 batch，先做完的位置空著、晚到的人要等",
+   "core": true,
+   "points": [
+    {
+     "id": "k12.1",
+     "type": "mechanism",
+     "t": "Static batching 由 client 湊好一批再送，dynamic batching 由 server 等一小段時間湊到一批才開始算；兩種都以 request 為單位，整批一起開始、一起結束。",
+     "at": [
+      "#i3 ¶2"
+     ]
+    },
+    {
+     "id": "k12.2",
+     "type": "condition",
+     "t": "以 request 為單位組 batch 合用的前提是每個 request 花的時間差不多，LLM 之前的 model serving 一個 request 算一次就結束，符合這個前提。",
+     "at": [
+      "#i3 ¶2"
+     ]
+    },
+    {
+     "id": "k12.3",
+     "type": "mechanism",
+     "t": "LLM 的 output 長度事先不知道，同一批的 request 各自在不同的時間做完，所以整批一起開始、一起結束的做法會產生浪費。",
+     "at": [
+      "#i3 ¶3"
+     ]
+    },
+    {
+     "id": "k12.4",
+     "type": "limit",
+     "t": "以 request 為單位組 batch 時，先做完的 request 佔的位置會空著，要等同一批最長的那個結束。",
+     "at": [
+      "#i3 ¶3",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k12.5",
+     "type": "limit",
+     "t": "以 request 為單位組 batch 時，晚到的 request 就算 GPU 有空位也不能進來，要等目前這一批全部做完。",
+     "at": [
+      "#i3 ¶3",
+      "#i3 圖1 內容",
+      "#i3 圖1 滑桿"
+     ]
+    },
+    {
+     "id": "k12.6",
+     "type": "claim",
+     "t": "同樣的 request、同樣的 batch 位置數，continuous batching 比較早全部做完，差別只在什麼時候可以換人。",
+     "at": [
+      "#i3 圖1 說明",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k12.7",
+     "type": "limit",
+     "t": "Continuous batching 不保證位置隨時都滿：有人做完時如果沒有人在等，那個位置還是會空著。",
+     "at": [
+      "#i3 圖1 滑桿",
+      "#i3 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k13",
+   "from": "i3-2",
+   "title": "Continuous batching：每一步重組 batch",
+   "core": false,
+   "points": [
+    {
+     "id": "k13.1",
+     "type": "mechanism",
+     "t": "Continuous batching 把排程的單位從 request 換成一步：scheduler 在每一步結束時重新決定下一步的 batch 裡有誰，產生 stop token 的 request 離開，等待中的 request 補進來。",
+     "at": [
+      "#i3 ¶4"
+     ]
+    },
+    {
+     "id": "k13.2",
+     "type": "claim",
+     "t": "每一步都是一個決定點，scheduler 才有機會在兩步之間插入新的 request 或暫停一個 request。",
+     "at": [
+      "#i3 ¶4"
+     ]
+    },
+    {
+     "id": "k13.3",
+     "type": "evidence",
+     "t": "Continuous batching 出自 Orca（2022）這篇論文，現在的 engine 都這樣做。",
+     "at": [
+      "#i3 ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k14",
+   "from": "i3-4",
+   "title": "Selective batching：linear layer 把 token 攤平一起算，attention 各算各的",
+   "core": false,
+   "points": [
+    {
+     "id": "k14.1",
+     "type": "limit",
+     "t": "同一個 batch 混著 prefill 和 decode 的 request 時，用 padding 把短的補到和最長的一樣長，大部分的格子是白算。",
+     "at": [
+      "#i3 ¶5"
+     ]
+    },
+    {
+     "id": "k14.2",
+     "type": "mechanism",
+     "t": "Linear layer 對每個 token 用同一份 weights，所以不同 request 的 token 可以攤平成一列，不用 padding，一次矩陣乘法全部算完。",
+     "at": [
+      "#i3 ¶6",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k14.3",
+     "type": "limit",
+     "t": "Attention 不能整批一起算，要照 request 分開算，因為每個 token 要參考的是自己這個 request 的 KV cache，各個 request 的長度不同。",
+     "at": [
+      "#i3 ¶6",
+      "#i3 圖2 說明",
+      "#i3 圖2 內容"
+     ]
+    },
+    {
+     "id": "k14.4",
+     "type": "claim",
+     "t": "Selective batching 只在能 batch 的運算上 batch，仍然拿得到「weights 讀一遍、整批共用」的大部分好處，因為 weights 大多在 linear layer。",
+     "at": [
+      "#i3 ¶7"
+     ]
+    },
+    {
+     "id": "k14.5",
+     "type": "claim",
+     "t": "有了 selective batching，prefill 和 decode、長的和短的 request 可以放進同一步，一步的大小改用總共算幾個 token 來數，不再數有幾個 request。",
+     "at": [
+      "#i3 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k16",
+   "from": "i4",
+   "title": "Step 的時間：由這一步算幾個 token 決定，TTFT 與 TBT 搶同一步",
+   "core": false,
+   "points": [
+    {
+     "id": "k16.1",
+     "type": "mechanism",
+     "t": "Batch 裡所有 request 共用同一步，這一步算完，每個 decode 中的 request 才各拿到一個 token，所以一步變長，所有正在出字的人都要等。",
+     "at": [
+      "#i4 ¶2"
+     ]
+    },
+    {
+     "id": "k16.2",
+     "type": "condition",
+     "t": "只有 decode 的一步很短，時間主要花在讀一遍 weights；併進長 prefill 之後瓶頸換成運算能力，這一步才會隨 token 數越多越久。",
+     "at": [
+      "#i4 ¶2"
+     ]
+    },
+    {
+     "id": "k16.3",
+     "type": "claim",
+     "t": "TTFT 和 TBT 搶同一步：長 prefill 併進正在 decode 的 batch，大家的字會停一下；先不做，字不會停，新 request 的 TTFT 卻變長。",
+     "at": [
+      "#i4 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k17",
+   "from": "i4-2",
+   "title": "Prefill-first 與 decode-first：各保住 TTFT 或 TBT 其中一個",
+   "core": false,
+   "points": [
+    {
+     "id": "k17.1",
+     "type": "limit",
+     "t": "Prefill-first 一有長 prompt 進來就馬上做它的 prefill，保住新 request 的 TTFT，代價是賠掉正在出字的人的 TBT。",
+     "at": [
+      "#i4 ¶3",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.2",
+     "type": "limit",
+     "t": "Decode-first 等正在 decode 的人把回答出完才做新的 prefill，保住 TBT，代價是賠掉新 request 的 TTFT。",
+     "at": [
+      "#i4 ¶3",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.3",
+     "type": "mechanism",
+     "t": "Prefill-first 的 throughput 比較高，因為每一步都把 batch 補滿；decode-first 比較低，因為有人出完回答 batch 就變小，而新 request 的 prefill 被排在後面，補不進來。",
+     "at": [
+      "#i4 ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k18",
+   "from": "i4-3",
+   "title": "Chunked prefill：長 prompt 切塊，每一步有 token budget",
+   "core": true,
+   "points": [
+    {
+     "id": "k18.1",
+     "type": "claim",
+     "t": "長 prefill 卡住別人，原因是它一口氣做完；chunked prefill 把長 prompt 切成小塊、分在好幾步做，正在 decode 的人每一步都拿得到 token。",
+     "at": [
+      "#i4 ¶5",
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k18.2",
+     "type": "mechanism",
+     "t": "Scheduler 替每一步訂一個 token budget：先放進所有 decode 中的 request、每個 1 個 token，剩下的額度才給等待中的 prefill，放不完的下一步繼續。",
+     "at": [
+      "#i4 ¶5"
+     ]
+    },
+    {
+     "id": "k18.3",
+     "type": "misconception",
+     "t": "以為切塊會讓 prefill 的工作變少、更早做完，其實總工作量沒有變，縮短的是正在 decode 的人等下一個 token 的時間。",
+     "at": [
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k18.4",
+     "type": "limit",
+     "t": "Chunked prefill 會讓長 prompt 自己的 TTFT 變長，因為每一步的額度先給 decode；decode 中的 request 越多、budget 訂得越小，第一個字越晚出來。",
+     "at": [
+      "#i4 ¶7"
+     ]
+    },
+    {
+     "id": "k18.5",
+     "type": "limit",
+     "t": "切塊之後，每一步都要重讀整份 weights 和前面幾塊的 KV，塊切得越小重讀越多；小到讀 weights 比算這一塊還久時，整段 prefill 會明顯變慢。",
+     "at": [
+      "#i4 ¶8"
+     ]
+    },
+    {
+     "id": "k18.6",
+     "type": "limit",
+     "t": "Chunked prefill 讓干擾變小、沒有消失：帶著一塊 prefill 的一步仍然比只有 decode 的一步長，TBT 的 SLO 訂得很緊時還是可能超過。",
+     "at": [
+      "#i4 ¶9"
+     ]
+    },
+    {
+     "id": "k18.7",
+     "type": "claim",
+     "t": "Token budget 是 TTFT 和 TBT 之間的旋鈕：調小，TBT 好、TTFT 差；調大則反過來。",
+     "at": [
+      "#i4 ¶10"
+     ]
+    },
+    {
+     "id": "k18.8",
+     "type": "evidence",
+     "t": "2,048 個 token 的 prefill 不切時一步要 92 ms，切成 512 個 token 一塊時每一步約 23 ms；這是 CS2680 slides 舉例用的數字，不是量測。",
+     "at": [
+      "#i4 圖2 說明",
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k18.9",
+     "type": "evidence",
+     "t": "依 2026-12 查到的文件，vLLM 預設就開著 chunked prefill，token budget 的參數是 --max-num-batched-tokens。",
+     "at": [
+      "#i4 ¶10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k19",
+   "from": "i4-4",
+   "title": "PD disaggregation：prefill 與 decode 各用一組 GPU，代價是搬 KV cache",
+   "core": false,
+   "points": [
+    {
+     "id": "k19.1",
+     "type": "claim",
+     "t": "PD disaggregation 把 prefill 和 decode 拆到兩組 GPU，decode pool 的每一步只有 decode，不會有 prefill 擠進來，干擾因此消失。",
+     "at": [
+      "#i4 ¶11",
+      "#i4 ¶12",
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k19.2",
+     "type": "claim",
+     "t": "拆開之後兩個 pool 可以各自決定 GPU 的型號、數量和 batch 大小，因為 prefill 缺的是運算能力，decode 缺的是記憶體頻寬，不必互相遷就。",
+     "at": [
+      "#i4 ¶12",
+      "#i4 圖3 說明",
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k19.3",
+     "type": "misconception",
+     "t": "以為第 1 個 token 在 prefill pool 算出來，使用者就看得到，其實 vLLM 這類 engine 要等 KV cache 搬到 decode pool 才開始串流，所以每個 request 搬 KV 的時間會加在 TTFT。",
+     "at": [
+      "#i4 ¶15",
+      "#i4 ¶13"
+     ]
+    },
+    {
+     "id": "k19.4",
+     "type": "limit",
+     "t": "拆開之後兩個 pool 的 GPU 比例要跟著流量調，配錯就是一邊閒著、一邊排隊；GPU 只放得下幾份 model 時，比例還調不細。",
+     "at": [
+      "#i4 ¶13"
+     ]
+    },
+    {
+     "id": "k19.5",
+     "type": "condition",
+     "t": "搬 KV cache 算不算久，要和 prefill 本身的時間比，而且看線路：機器之間是快線路時多等的時間感覺不出來，線路慢時等太久，拆了不划算。",
+     "at": [
+      "#i4 ¶14",
+      "#i4 ¶15",
+      "#i4 ¶17",
+      "#i4 圖4 內容"
+     ]
+    },
+    {
+     "id": "k19.6",
+     "type": "mechanism",
+     "t": "Prompt 越長，搬 KV 的時間佔 prefill 的比例越小，因為搬的時間和 token 數成正比，attention 的運算量卻和 token 數的平方成正比。",
+     "at": [
+      "#i4 ¶16"
+     ]
+    },
+    {
+     "id": "k19.7",
+     "type": "misconception",
+     "t": "以為 agent 的 prompt 很長就該拆，其實要看的是命中 prefix cache 之後真的要 prefill 的長度；agent 的 prompt 大部分是上一個 request 算過的，所以通常不必拆。",
+     "at": [
+      "#i4 ¶17"
+     ]
+    },
+    {
+     "id": "k19.8",
+     "type": "condition",
+     "t": "機器多、prompt 長、TBT 的 SLO 又緊時才值得拆；一兩台機器、prompt 不長時，沒有長 prefill 會卡住別人，用 chunked prefill 調 token budget 就夠。",
+     "at": [
+      "#i4 ¶17",
+      "#i4 ¶18"
+     ]
+    },
+    {
+     "id": "k19.9",
+     "type": "evidence",
+     "t": "Llama 3.1 70B、65,536 個 token 的 prompt，prefill 約 18.5 秒，KV cache 是 21.5 GB；搬它用 InfiniBand 400 Gb/s 約 0.43 秒（prefill 的 2.3%），Ethernet 100 Gb/s 約 1.7 秒（9%），Ethernet 25 Gb/s 約 6.9 秒（37%）。Prefill 的時間是粗估，搬的時間照線路規格算。",
+     "at": [
+      "#i4 圖4 說明",
+      "#i4 圖4 內容",
+      "#i4 ¶14"
+     ]
+    },
+    {
+     "id": "k19.10",
+     "type": "evidence",
+     "t": "「prompt 越長、搬 KV 佔的比例越小」是本文的推論，「什麼時候值得拆」是本文的判斷；每算完一層就先搬那一層的 KV、讓搬和 prefill 同時進行，是 Splitwise 論文的做法。",
+     "at": [
+      "#i4 ¶15",
+      "#i4 ¶16",
+      "#i4 ¶18"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k20",
+   "from": "i4-5",
+   "title": "Request 的排隊順序：FCFS、head-of-line blocking、SJF",
+   "core": false,
+   "points": [
+    {
+     "id": "k20.1",
+     "type": "claim",
+     "t": "FCFS（先到先做）的好處是簡單，而且沒有人會永遠排不到。",
+     "at": [
+      "#i4 ¶19"
+     ]
+    },
+    {
+     "id": "k20.2",
+     "type": "limit",
+     "t": "FCFS 的缺點是 head-of-line blocking：位置空出來時進去的一定是排在最前面的那一個，它很長的話，後面的短 request 都得等它做完。",
+     "at": [
+      "#i4 ¶19"
+     ]
+    },
+    {
+     "id": "k20.3",
+     "type": "claim",
+     "t": "SJF（最短的先做）讓所有 request 的平均完成時間最短。",
+     "at": [
+      "#i4 ¶19"
+     ]
+    },
+    {
+     "id": "k20.4",
+     "type": "limit",
+     "t": "SJF 要事先知道每個 request 多長，LLM 的 output 長度卻事先不知道，只能用預測或邊做邊降優先權來近似，而且要把等太久的 request 的優先權提回來，不然長的可能永遠排不到。",
+     "at": [
+      "#i4 註 n-sjf ¶1"
+     ]
+    },
+    {
+     "id": "k20.5",
+     "type": "condition",
+     "t": "一個長 request 會擋住所有人，前提是 GPU 一次只做一個 request；batch 有好幾個位置時它只佔住其中一個，所以 request 的長短差很多、又在乎短 request 的延遲時，才值得換掉 FCFS。",
+     "at": [
+      "#i4 ¶19",
+      "#i4 ¶20"
+     ]
+    },
+    {
+     "id": "k20.6",
+     "type": "evidence",
+     "t": "vLLM 和 SGLang 預設都是 FCFS；「多數部署用預設的 FCFS 就夠」是本文的判斷。",
+     "at": [
+      "#i4 ¶19",
+      "#i4 ¶20"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k22",
+   "from": "i5",
+   "title": "Contiguous allocation：照長度上限預留一整塊，大半空著",
+   "core": false,
+   "points": [
+    {
+     "id": "k22.1",
+     "type": "mechanism",
+     "t": "早期的 engine 把一個 request 的 KV cache 放在一整塊連續的記憶體，這一塊後面緊接著別人的區塊、不能中途加長，output 長度又事先不知道，所以只好照最長的可能預留。",
+     "at": [
+      "#i5 ¶2"
+     ]
+    },
+    {
+     "id": "k22.2",
+     "type": "condition",
+     "t": "Request 有沒有自己設長度上限，決定要預留多少：沒有設時，engine 就照 model 的 context window 留。",
+     "at": [
+      "#i5 ¶2"
+     ]
+    },
+    {
+     "id": "k22.3",
+     "type": "limit",
+     "t": "照上限預留時，能同時服務幾個 request 由上限決定，和它們實際多長無關。",
+     "at": [
+      "#i5 ¶2"
+     ]
+    },
+    {
+     "id": "k22.4",
+     "type": "mechanism",
+     "t": "預留的做法有三種空位：之後的 token 才會用到的 reserved、回答提早結束而用不到的 internal fragmentation、區塊之間太小而放不下別人的 external fragmentation。",
+     "at": [
+      "#i5 ¶3",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k22.5",
+     "type": "evidence",
+     "t": "Llama 3.1 70B 跑在 2 張 H200 上，剩下約 141 GB 放 KV cache，總共放得下約 43 萬個 token；照 128K 的 context window 預留，一個 request 要約 43 GB，只放得下 3 個。",
+     "at": [
+      "#i5 ¶1",
+      "#i5 ¶2"
+     ]
+    },
+    {
+     "id": "k22.6",
+     "type": "evidence",
+     "t": "vLLM 的論文量了它之前的系統，放 KV 的記憶體裡真的放著 token 的只有 20% 到 38%。",
+     "at": [
+      "#i5 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k23",
+   "from": "i5-2",
+   "title": "PagedAttention：固定大小的 block 加一張 block table",
+   "core": true,
+   "points": [
+    {
+     "id": "k23.1",
+     "type": "claim",
+     "t": "PagedAttention 把 KV cache 切成固定大小的 block，最後一個 block 填滿了才給下一個，所以不必事先照長度上限預留。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 表1 列1 ‹PagedAttention›",
+      "#i5 表1 列3 ‹PagedAttention›"
+     ]
+    },
+    {
+     "id": "k23.2",
+     "type": "mechanism",
+     "t": "每個 request 有一張 block table，記住第幾個 logical block 放在哪一個 physical block，attention 每一步照這張表找齊 KV。",
+     "at": [
+      "#i5 圖2 說明",
+      "#i5 圖2 內容",
+      "#i5 表1 列2 ‹PagedAttention›"
+     ]
+    },
+    {
+     "id": "k23.3",
+     "type": "misconception",
+     "t": "以為一個 request 的 KV cache 一定要放在連續的記憶體，其實只要 logical block 連續，physical block 哪一塊空著就用哪一塊，可以散在各處。",
+     "at": [
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k23.4",
+     "type": "mechanism",
+     "t": "PagedAttention 照搬 OS 的 virtual memory，因為兩邊是同一個問題：開始之前不知道會用多少記憶體；block 對應 page，block table 對應 page table。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 表1 列1 ‹PagedAttention›",
+      "#i5 表1 列2 ‹PagedAttention›"
+     ]
+    },
+    {
+     "id": "k23.5",
+     "type": "mechanism",
+     "t": "換成 block 之後，reserved 沒有了，因為不預留；external fragmentation 也沒有了，因為每個 block 一樣大。",
+     "at": [
+      "#i5 ¶5"
+     ]
+    },
+    {
+     "id": "k23.6",
+     "type": "limit",
+     "t": "換成 block 之後 internal fragmentation 沒有完全消失，每個 request 最多還有一個沒填滿的 block。",
+     "at": [
+      "#i5 ¶5"
+     ]
+    },
+    {
+     "id": "k23.7",
+     "type": "limit",
+     "t": "PagedAttention 的代價是 attention 要多一層查表，換到的是同樣的記憶體放得下更多 request、batch 變大。",
+     "at": [
+      "#i5 ¶6"
+     ]
+    },
+    {
+     "id": "k23.8",
+     "type": "evidence",
+     "t": "vLLM（2023）的 block 預設放 64 個 token 的 KV cache，這一章當例子的 model 是 20 MiB；OS 的 page 通常 4 KB。",
+     "at": [
+      "#i5 ¶4",
+      "#i5 表1 列1 ‹OS 的 virtual memory›",
+      "#i5 表1 列1 ‹PagedAttention›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k24",
+   "from": "i5-3",
+   "title": "Block 的共用：同一段 prompt 的 KV cache 只存一份",
+   "core": false,
+   "points": [
+    {
+     "id": "k24.1",
+     "type": "claim",
+     "t": "有了 block table，好幾個 request 的 logical block 可以指到同一個 physical block，所以不同使用者共用的同一段 system prompt，KV cache 只存一份。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.2",
+     "type": "mechanism",
+     "t": "每個 physical block 用 reference count 記著有幾個 request 在用它。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.3",
+     "type": "condition",
+     "t": "要寫進共用的 block 之前得先複製一份再寫（copy-on-write），但只在還有別人共用時才需要；只剩自己在用時直接寫。",
+     "at": [
+      "#i5 註 n-cow ¶1",
+      "#i5 註 n-cow 圖1 內容"
+     ]
+    },
+    {
+     "id": "k24.4",
+     "type": "limit",
+     "t": "不同 request 共用 system prompt 時用不到 copy-on-write，因為只共用填滿的 block，填滿的 block 不會再被寫入。",
+     "at": [
+      "#i5 註 n-cow ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k25",
+   "from": "i5-4",
+   "title": "Preemption：KV cache 的記憶體用完時，暫停最晚到的 request",
+   "core": false,
+   "points": [
+    {
+     "id": "k25.1",
+     "type": "limit",
+     "t": "不預留等於超收：engine 照每個 request 現在的長度收人，但它們都還在變長，記憶體用完時就要有人讓出來。",
+     "at": [
+      "#i5 ¶8"
+     ]
+    },
+    {
+     "id": "k25.2",
+     "type": "mechanism",
+     "t": "記憶體用完時，vLLM 暫停最晚到的 request，而且把它的 block 整份收回、不能只收一部分，因為 attention 每一步都要讀一個 request 全部的 KV。",
+     "at": [
+      "#i5 ¶8",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k25.3",
+     "type": "mechanism",
+     "t": "被暫停的 request 回來時有兩種方法還原 KV cache：swap 在暫停時把 block 搬到 CPU 那一側的記憶體、回來再搬回；recompute 直接丟掉，回來時把 prompt 加上已經產生的 token 重新 prefill。",
+     "at": [
+      "#i5 圖3 內容",
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k25.4",
+     "type": "limit",
+     "t": "Recompute 的代價是 request 回來時要重做一次 prefill，它的使用者會看到一次長的 stall。",
+     "at": [
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k25.5",
+     "type": "limit",
+     "t": "Recompute 不一定要全部重算：被收回的 block 裡，還沒換裝別的 token 的那幾塊，KV 還在，不用重算。",
+     "at": [
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k25.6",
+     "type": "condition",
+     "t": "Preemption 偶爾發生沒有關係；常常發生就表示 engine 收的人超過記憶體放得下的量，所以要監看暫停的次數，太多就把同時在跑的 request 上限調小。",
+     "at": [
+      "#i5 ¶9"
+     ]
+    },
+    {
+     "id": "k25.7",
+     "type": "evidence",
+     "t": "依 2026-12 查到的 vLLM 文件，preemption 預設用 recompute；暫停次數的指標是 vllm:num_preemptions_total，同時在跑的上限是 --max-num-seqs。",
+     "at": [
+      "#i5 ¶9",
+      "#i5 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k27",
+   "from": "i6",
+   "title": "Prefix cache 省的工作：相同開頭的 prefill 只做一次",
+   "core": true,
+   "points": [
+    {
+     "id": "k27.1",
+     "type": "claim",
+     "t": "Request 結束時 engine 不馬上清掉它的 KV cache，下一個開頭相同的 request 直接接上去用，相同的開頭只 prefill 一次，省下 prefill 的運算和 TTFT。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 ¶4",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k27.2",
+     "type": "claim",
+     "t": "開頭重複在實際的流量裡很常見：同一個應用的每個 request 帶著同一段 system prompt，多輪對話和 agent 每次都把前面的內容整段重送。",
+     "at": [
+      "#i6 ¶3"
+     ]
+    },
+    {
+     "id": "k27.3",
+     "type": "limit",
+     "t": "Prefix cache 省不了 decode 的時間，因為接來的 KV 在 decode 的每一步也照樣要讀。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k27.4",
+     "type": "misconception",
+     "t": "以為命中 prefix cache 的 request 比較不佔記憶體，其實它用到的 KV 不管是剛算的還是接來的，都要留在 GPU 上。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k27.5",
+     "type": "condition",
+     "t": "Prefix cache 只在一種情況省得到整台 engine 的記憶體：幾個開頭相同的 request 同時在跑，那一段只存一份。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k27.6",
+     "type": "condition",
+     "t": "KV 能接上去用的條件是 exact prefix match：從第 1 個 token 起要一字不差。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k27.7",
+     "type": "mechanism",
+     "t": "Model 算一個 token 的 KV 時會參考它前面的每一個 token，所以前面改了一處，後面每個 token 的 KV 都不能用，和改了早期的 Git commit、後面的 hash 都跟著變一樣。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k27.8",
+     "type": "claim",
+     "t": "固定的內容（例如文件）要放在 prompt 最前面，會變的問題放後面，下一個問題才接得上之前算好的 KV。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k28",
+   "from": "i6-5",
+   "title": "Block hash 與 radix tree 的差別：比對的粒度，差不到一個 block",
+   "core": false,
+   "points": [
+    {
+     "id": "k28.1",
+     "type": "mechanism",
+     "t": "找相同開頭有兩種資料結構：block hash 替每個填滿的 block 算一個 hash，再查表找到 physical block；radix tree 把共同的開頭合併成同一條路徑，沿著樹找最長的 prefix。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    },
+    {
+     "id": "k28.2",
+     "type": "limit",
+     "t": "Block hash 只比填滿的 block，相同的開頭停在 block 中間時，那不到一個 block 用不上；radix tree 比對到 1 個 token，沒有這個限制。",
+     "at": [
+      "#i6 ¶7",
+      "#i6 註 n-hash-radix 表1 列1 ‹Block hash（vLLM）›",
+      "#i6 註 n-hash-radix 表1 列1 ‹Radix tree（SGLang）›"
+     ]
+    },
+    {
+     "id": "k28.3",
+     "type": "misconception",
+     "t": "以為 block hash 和 radix tree 的差別大到要拿來選 engine，其實能重用多少 KV 主要由 prompt 怎麼排決定，兩者只差不到一個 block。",
+     "at": [
+      "#i6 ¶7"
+     ]
+    },
+    {
+     "id": "k28.4",
+     "type": "mechanism",
+     "t": "每個 block 的 hash 都把前一塊的 hash 算進去，所以從頭一塊一塊查，查到第一次 miss 為止，從那一塊起全部自己算。",
+     "at": [
+      "#i6 註 n-hash-radix ¶1",
+      "#i6 註 n-hash-radix 圖1 內容"
+     ]
+    },
+    {
+     "id": "k28.5",
+     "type": "evidence",
+     "t": "vLLM 用 block hash，SGLang 用 radix tree；兩者差的最多幾十個 token，「不必為了它選 engine」是本文的判斷。",
+     "at": [
+      "#i6 ¶6",
+      "#i6 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k29",
+   "from": "i6-3",
+   "title": "Prefix cache eviction：沒人用的 block 照 LRU 丟",
+   "core": false,
+   "points": [
+    {
+     "id": "k29.1",
+     "type": "misconception",
+     "t": "以為 request 結束、沒有人在用的 block 就沒了，其實它的 KV 和 hash 都還在，有 prompt 查到同一個 hash 就直接拿回來用，不必複製；要等 engine 把這塊空間配給別的 token，舊的 KV 才沒了。",
+     "at": [
+      "#i6 圖2 說明",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k29.2",
+     "type": "mechanism",
+     "t": "Engine 要配新的 block 時，只從沒有人用的 block 裡拿，最久沒有人用的先拿（LRU）；還有 request 在用的 block 不丟。",
+     "at": [
+      "#i6 ¶8",
+      "#i6 ¶9",
+      "#i6 圖2 內容"
+     ]
+    },
+    {
+     "id": "k29.3",
+     "type": "mechanism",
+     "t": "同一個 request 的 block 同時變成沒有人用、分不出先後時，從尾巴的先丟，因為越後面的 block 要越多 token 都相同才會命中。",
+     "at": [
+      "#i6 ¶9"
+     ]
+    },
+    {
+     "id": "k29.4",
+     "type": "limit",
+     "t": "Prefix cache 能留多久沒有保證：engine 越忙，沒有人用的 block 越少，留得住的 cache 也越少。",
+     "at": [
+      "#i6 ¶8",
+      "#i6 ¶9"
+     ]
+    },
+    {
+     "id": "k29.5",
+     "type": "evidence",
+     "t": "Block 的三個狀態和丟棄的順序，依據是 vLLM 的設計文件。",
+     "at": [
+      "#i6 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k30",
+   "from": "i6-6",
+   "title": "Cache-aware scheduling 與公平：先做 cache 重疊最長的 request，其他人會等",
+   "core": false,
+   "points": [
+    {
+     "id": "k30.1",
+     "type": "claim",
+     "t": "Cache-aware scheduling 在等待中的 request 裡先做和現有 cache 重疊最長的，因為它要用的 KV 再晚一點可能就丟了；命中的 token 變多，throughput 因此上升。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k30.2",
+     "type": "limit",
+     "t": "Cache-aware scheduling 的代價是公平：一個不斷送相同開頭的 client 會一直排到前面，其他 client 可能一直排不到。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k30.3",
+     "type": "condition",
+     "t": "好幾個 client 共用一台 engine 時，才要處理 client 之間的公平。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k30.4",
+     "type": "misconception",
+     "t": "以為只有一個 client 就沒有排不到的問題，其實開頭少見的 request 一樣可能一直排不到，所以還是要看 TTFT 的 P99。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    },
+    {
+     "id": "k30.5",
+     "type": "evidence",
+     "t": "「先做重疊最長的會讓其他 client 排不到」是 SGLang 的論文自己指出的。",
+     "at": [
+      "#i6 ¶10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k31",
+   "from": "i7",
+   "title": "查閱：論文與系統、vLLM 與 SGLang 的參數",
+   "core": false,
+   "points": [
+    {
+     "id": "k31.1",
+     "type": "limit",
+     "t": "只照公平輪流，開頭相同的 request 排不到一起，cache 還沒用到就丟了；只照 cache 命中排又不公平，所以要兩邊兼顧，得替每個 client 記額度，在還有額度的 client 裡照 prefix 重疊的長度排。",
+     "at": [
+      "#i7 註 n-papers 表1 列12 ‹它處理的問題›",
+      "#i7 註 n-papers 表1 列12 ‹做法›"
+     ]
+    },
+    {
+     "id": "k31.2",
+     "type": "evidence",
+     "t": "PagedAttention 用一種大小的 block，前提是每個 token 的 KV 一樣大；model 架構不符合這個假設時，要換別的配記憶體的方法。",
+     "at": [
+      "#i7 註 n-papers 表1 列9 ‹它處理的問題›",
+      "#i7 註 n-papers 表1 列9 ‹做法›"
+     ]
+    },
+    {
+     "id": "k31.3",
+     "type": "evidence",
+     "t": "查閱表列出 12 篇論文與系統各自處理的問題和做法，例如 Orca（2022）、Sarathi-Serve（2024）、DistServe（2024）、vLLM／PagedAttention（2023）、SGLang／RadixAttention（2023）。",
+     "at": [
+      "#i7 ¶1",
+      "#i7 註 n-papers 標題",
+      "#i7 註 n-papers 表1 列2 ‹名字›",
+      "#i7 註 n-papers 表1 列3 ‹名字›",
+      "#i7 註 n-papers 表1 列4 ‹名字›",
+      "#i7 註 n-papers 表1 列8 ‹名字›",
+      "#i7 註 n-papers 表1 列10 ‹名字›"
+     ]
+    },
+    {
+     "id": "k31.4",
+     "type": "evidence",
+     "t": "依 2026-12 查到的文件（vLLM v0.34.0、SGLang），每一步的額度在 vLLM 是 --max-num-batched-tokens（decode 的 token 也算在內），在 SGLang 是 --chunked-prefill-size（只管 prefill 的每一塊）；兩者的排隊順序都預設 fcfs，prefix cache 都預設照 LRU 丟。",
+     "at": [
+      "#i7 ¶2",
+      "#i7 註 n-params 表1 列1 ‹vLLM›",
+      "#i7 註 n-params 表1 列1 ‹SGLang›",
+      "#i7 註 n-params 表1 列4 ‹vLLM›",
+      "#i7 註 n-params 表1 列4 ‹SGLang›",
+      "#i7 註 n-params 表1 列5 ‹vLLM›",
+      "#i7 註 n-params 表1 列5 ‹SGLang›"
+     ]
+    }
+   ]
+  }
+ ],
+ "unit": [
+  {
+   "id": "k2a",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "一個團隊照 web 服務的習慣部署自架的 LLM：換版時，舊機器先停止收新的 request，再等 1 秒就關機。Web 服務這樣做一直沒事，換成 LLM 之後，最可能出什麼問題？",
+   "choices": [
+    {
+     "t": "還在寫的回答被切斷，因為一個 request 常要跑好幾秒到幾分鐘",
+     "ok": true
+    },
+    {
+     "t": "新的 request 沒有機器可以收，因為新機器要先等舊機器關機",
+     "why": "新舊機器可以同時開著，哪一種服務都一樣。差別在舊機器手上還沒做完的 request：web 的幾十毫秒就收尾，LLM 的要跑幾秒到幾分鐘。"
+    },
+    {
+     "t": "新機器的回答出錯，因為舊機器上的 state 沒有一起搬過去",
+     "why": "State（KV cache）是跟著每個 request 的。新的 request 到了新機器，會從自己的 prompt 算出自己的一份，不需要舊機器的。只有還沒做完的 request 才和舊機器上的 state 有關。"
+    }
+   ],
+   "key": [
+    "Web request 通常幾十毫秒做完，server 不替它留東西，1 秒夠全部收尾。LLM request 要跑幾秒到幾分鐘，還帶著一份 KV cache，所以收尾的時間、送去哪一台，都不能照 web 的前提設計。"
+   ],
+   "covers": [
+    "k2.1"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：LLM 的 request 跑幾秒到幾分鐘，等 1 秒就關機一定切斷"
+  },
+  {
+   "id": "k2b",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "一台 engine（跑 model 的服務程式）正在替 10 個 request 產生回答，放 KV cache（model 替每個 token 留下的中間結果）的記憶體已經用了 98%。接下來幾秒沒有新的 request 進來，也沒有 request 結束。這份記憶體的用量會怎麼變？",
+   "choices": [
+    {
+     "t": "維持不變：讀完 prompt 時就配好了，產生回答只是拿出來讀",
+     "why": "讀完 prompt 時，KV cache 有 prompt 那麼多，這只是起點。回答的 token 一步算一個，每一個也會留下自己的 KV cache。"
+    },
+    {
+     "t": "繼續變多：每一步，每個 request 的 KV cache 都再長一點",
+     "ok": true
+    },
+    {
+     "t": "慢慢變少：已經送出去的 token 用不到了，可以先把它們的收回來",
+     "why": "Request 還在跑的時候不能先收：後面每一步都要讀前面所有 token 的 KV cache。要等這個 request 結束，它的那一份才釋放。"
+    }
+   ],
+   "key": [
+    "LLM request 分兩段：prompt 一步算完（prefill），回答一步只算一個 token（decode）。KV cache 從 prefill 開始佔記憶體，之後每一步再長一點，request 結束才釋放。所以現在放得下，不代表等一下也放得下。"
+   ],
+   "covers": [
+    "k2.2",
+    "k2.3"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：每產生一個 token 就多一份 KV，用量只會往上"
+  },
+  {
+   "id": "k3a",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "Engine 把一個新 request 的 prefill（讀 prompt）和 30 個 request 的 decode（產生回答）排進同一步。同事說：「一個缺運算能力，一個缺記憶體頻寬，剛好互補，放在一起誰也不拖誰。」這句話漏了什麼？",
+   "choices": [
+    {
+     "t": "Decode 缺的其實也是運算能力，放進同一步就會和 prefill 互搶",
+     "why": "Decode 每一步要把整份 weights 從記憶體讀一遍，卻只替每個 request 算一個 token，所以慢在搬資料，不是慢在運算。同事這一半說對了，漏掉的是一步要怎樣才算結束。"
+    },
+    {
+     "t": "兩種工作都算完才有下一步，prefill 一大，30 個 request 都要等",
+     "ok": true
+    },
+    {
+     "t": "Prefill 缺的其實也是記憶體頻寬，因為 weights 一樣要讀一遍",
+     "why": "Prefill 也要讀一遍 weights，但它一次算幾百、幾千個 token，運算的時間比讀 weights 長得多，所以慢在運算能力。同事這一半說對了，漏掉的是一步要怎樣才算結束。"
+    }
+   ],
+   "key": [
+    "Prefill 慢在運算能力，decode 慢在每一步都要把整份 weights 讀一遍。缺的資源不同，卻共用一張 GPU、同一步：兩邊都算完才有下一步，所以運算量大的 prefill 會把這一步拉長，正在 decode 的 request 都要等。"
+   ],
+   "covers": [
+    "k3.1",
+    "k3.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：排進同一步，就要一起算完才有下一步"
+  },
+  {
+   "id": "k3b",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "一個 request 剛送到，還沒開始算，也沒有設回答的長度上限。Scheduler（engine 裡決定誰先算的部分）這時最有把握估得準的，是哪一件事？",
+   "choices": [
+    {
+     "t": "它要花多少運算才讀得完 prompt",
+     "ok": true
+    },
+    {
+     "t": "它會在 batch 裡佔住位置多久",
+     "why": "佔多久要看回答有幾個 token，而回答多長，要等 model 自己產生代表「說完了」的 stop token 才知道。Request 有設長度上限時，也只知道最多佔多久。"
+    },
+    {
+     "t": "它的 KV cache 最後會長到多大",
+     "why": "KV cache 的大小看 prompt 加上回答的 token 數。Prompt 那一半一到就知道，回答那一半要等 stop token 出現才知道。"
+    }
+   ],
+   "key": [
+    "Prompt 多長，request 一到就知道，所以 prefill 的工作量估得出來。回答多長事先不知道，所以它佔位置多久、排在後面的人要等多久、KV cache 會長到多大，三件事都估不準。"
+   ],
+   "covers": [
+    "k3.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：沒設上限，長度和停留時間都取決於回答多長，只有 prompt 的長度已知"
+  },
+  {
+   "id": "k3c",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "一台 engine 當機重開，GPU 記憶體裡的 KV cache 全部沒了。幾段進行到一半的對話，prompt 和已經寫出的 token 都存在外面的資料庫。這些對話還接得下去嗎？",
+   "choices": [
+    {
+     "t": "接不下去：KV cache 是寫到一半的狀態，沒有備份就只能重新問",
+     "why": "KV cache 不是另外一份只存在 GPU 上的資料，它完全由 token 算出來。Token 也丟了，才真的接不下去。"
+    },
+    {
+     "t": "接不下去：model 挑字有隨機性，重算不會得到同一份 KV cache",
+     "why": "隨機的是「下一個 token 挑哪一個」。已經寫出的 token 都存下來了，不必再挑；同一串 token 算出來的 KV cache 是同一份。"
+    },
+    {
+     "t": "接得下去：把存下的 token 重新算一次，會得到同一份 KV cache",
+     "ok": true
+    }
+   ],
+   "key": [
+    "同一串 token 再 prefill 一次，會得到同一份 KV cache。所以只要 token 還留著，KV cache 丟了可以重算，代價是多做一次 prefill：token 就是這份 state 的 checkpoint。"
+   ],
+   "covers": [
+    "k3.7"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：KV cache 是 token 的確定函數，token 還在就能重算"
+  },
+  {
+   "id": "k3p",
+   "ks": "k3",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一組 GPU 放 KV cache 的記憶體滿了，新的 request 在排隊。正在跑的有三類：聊天 200 個，每個約 2,000 個 token；程式 agent 12 個，每個約 80,000 個；文件翻譯 60 個，每個約 5,000 個。每一類都可以整類搬到另一組 GPU。先搬哪一類，空出來的記憶體最多？",
+   "choices": [
+    {
+     "t": "把聊天的 request 整類搬走",
+     "why": "空出約 40 萬個 token 的位置，也是三類裡 request 最多的。每個對話都很長時，它才會佔最多。這裡一個對話只有 2,000 個 token，200 個加起來只有全部的四分之一左右。"
+    },
+    {
+     "t": "把程式 agent 的 request 整類搬走",
+     "ok": true
+    },
+    {
+     "t": "把文件翻譯的 request 整類搬走",
+     "why": "空出約 30 萬個 token 的位置，排隊的人會少一些。每份文件都有幾萬個 token 時，先搬它才最有效。這裡一份約 5,000 個 token，60 份加起來是三類裡最少的。"
+    }
+   ],
+   "key": [
+    "看每一類加起來有幾個 token，不看有幾個 request。KV cache 照 token 數佔記憶體：agent 12 × 80,000 約 96 萬個 token，聊天約 40 萬，翻譯約 30 萬。"
+   ],
+   "covers": [
+    "k3.5",
+    "k3.8"
+   ],
+   "closed_ok": "常識或推理：三類相乘就有答案：40 萬、96 萬、30 萬"
+  },
+  {
+   "id": "k3q",
+   "ks": "k3",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一組 GPU 放 KV cache 的記憶體滿了，新的 request 在排隊。正在跑的有三類：聊天 350 個，每個約 2,000 個 token；程式 agent 12 個，每個約 80,000 個；文件翻譯 60 個，每個約 5,000 個。每一類都可以整類搬到另一組 GPU。先搬哪一類，空出來的記憶體最多？",
+   "choices": [
+    {
+     "t": "把聊天的 request 整類搬走",
+     "why": "空出約 70 萬個 token 的位置，也是三類裡 request 最多的。每個對話都很長時，它才會佔最多。這裡一個對話只有 2,000 個 token，350 個加起來還是只有全部的三分之一左右。"
+    },
+    {
+     "t": "把程式 agent 的 request 整類搬走",
+     "ok": true
+    },
+    {
+     "t": "把文件翻譯的 request 整類搬走",
+     "why": "空出約 30 萬個 token 的位置，排隊的人會少一些。每份文件都有幾萬個 token 時，先搬它才最有效。這裡一份約 5,000 個 token，60 份加起來是三類裡最少的。"
+    }
+   ],
+   "key": [
+    "看每一類加起來有幾個 token。聊天的 request 多了七成五，加起來也才約 70 萬個 token，還是比 agent 的 96 萬少。Request 變多看起來很嚴重，但工作量的單位是 token，不是幾個 request。"
+   ],
+   "covers": [
+    "k3.5",
+    "k3.8"
+   ],
+   "same": "聊天的 request 變多，加起來的 token 還是比程式 agent 少；佔多少記憶體由 token 數決定，不由 request 數決定。",
+   "closed_ok": "常識或推理：三類相乘就有答案：70 萬、96 萬、30 萬，還是 agent 最多"
+  },
+  {
+   "id": "k5a",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "一個客服機器人每次只回一句話，約 20 個 token。離峰時很快，尖峰時使用者抱怨慢，prompt 的長度沒有變。工程師打算換一種做法，讓每個 token 的間隔縮短一半。這對尖峰的抱怨幫助有多大？",
+   "choices": [
+    {
+     "t": "不大：回答這麼短，等的主要是第一個字，尖峰時多半在排隊",
+     "ok": true
+    },
+    {
+     "t": "不大：回答這麼短，等的主要是第一個字，尖峰時多半在讀 prompt",
+     "why": "等的主要是第一個字，這一半說對了。但 prompt 沒有變長，讀它的工作量就沒有變；第一個字的等待時間還包含排隊，尖峰時變長的是這一段。"
+    },
+    {
+     "t": "很大：每個 token 的間隔減半，從送出到寫完的時間也差不多減半",
+     "why": "回答有幾百、幾千個 token 時才是這樣，等的時間主要是間隔乘上 token 數。這裡只有 20 個 token，間隔加起來不到一秒。"
+    }
+   ],
+   "key": [
+    "TTFT（送出到第一個 token）包含排隊和 prefill。回答很短時，使用者等的幾乎只有 TTFT；回答很長時，等的主要是 TPOT（每個 token 的平均間隔）乘上 token 數。先看回答多長，再決定要縮短哪一段。"
+   ],
+   "covers": [
+    "k5.1",
+    "k5.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：回答短，間隔影響小"
+  },
+  {
+   "id": "k5b",
+   "ks": "k5",
+   "kind": "choice",
+   "q": "Log 替每個回答只記了三個數字：送出到第一個 token 的時間、送出到寫完的時間、總共幾個 token。想知道開始出字之後，每位使用者平均每秒看到幾個 token，還要多記什麼？",
+   "choices": [
+    {
+     "t": "每個 token 出來的時刻：要把每一個間隔都量到，才算得出平均",
+     "why": "要看中間有沒有停住，才需要逐個 token 記。只要平均的話，全部間隔加起來就是「寫完」減「第一個 token」，不必一個一個量。"
+    },
+    {
+     "t": "排隊花了多久：它含在兩個時間裡，不扣掉就會把速度算得太慢",
+     "why": "兩個時間都從送出開始量，相減之後，排隊和讀 prompt 的時間就一起消掉了。想知道第一個字為什麼慢，才需要另外記排隊。"
+    },
+    {
+     "t": "不必多記：兩個時間相減，除以間隔的個數，倒過來就是速度",
+     "ok": true
+    }
+   ],
+   "key": [
+    "TPOT = （送出到寫完 − 送出到第一個 token）÷（token 數 − 1），n 個 token 之間有 n − 1 個間隔。例如（5.75 − 0.8）÷ 99 = 50 ms，倒數就是每秒 20 個 token。"
+   ],
+   "covers": [
+    "k5.2",
+    "k5.3"
+   ],
+   "closed_ok": "常識或推理：算式就推得出來：(寫完－第一個 token)÷(token 數－1)，排隊在相減時消掉"
+  },
+  {
+   "id": "k6a",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "壓測報告寫「token 的平均間隔 45 ms」，團隊覺得夠順。上線後一直有人說，字寫到一半會卡住半秒，一個約 500 個 token 的回答會卡七八次。要在數字上看到這件事，先補哪一個？",
+   "choices": [
+    {
+     "t": "最慢的 1% 的回答，平均間隔是多長",
+     "why": "這比整體平均好一點，但每個回答還是先把自己的間隔平均過一次：500 個間隔裡停半秒七八次，平均只多幾毫秒。整個回答從頭慢到尾時，它才看得出來。"
+    },
+    {
+     "t": "最慢的 1% 的 token 間隔，是多長",
+     "ok": true
+    },
+    {
+     "t": "Request 多十倍時，平均間隔是多長",
+     "why": "這量的是人多的時候會不會整體變慢，值得做。但它還是平均，停住的那幾次一樣會被其他正常的間隔蓋過去。"
+    }
+   ],
+   "key": [
+    "使用者覺得順不順，看的是 TBT（相鄰兩個 token 的間隔）最慢的那一端，常用 P99：把所有間隔由小排到大，排在第 99% 位置的那一個。平均間隔把一次停頓先和同一個回答的其他間隔平均，再和別的回答平均，就看不見了。"
+   ],
+   "covers": [
+    "k6.2",
+    "k6.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：500 個 token 卡七八次約 1.5%，要看的是 token 間隔的尾端，不是每個回答的平均"
+  },
+  {
+   "id": "k6b",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "同一個 prompt 送給兩個版本的 engine，兩邊都寫了 100 個 token，TPOT（從第一個 token 到最後一個 token，平均每個間隔多久）都是 50 ms。只憑這個數字，能說兩邊出字一樣順嗎？",
+   "choices": [
+    {
+     "t": "不能：兩邊排隊的時間可能不同，混進平均之後就看不出來",
+     "why": "TPOT 從第一個 token 開始算，排隊在第一個 token 之前，不會混進來。要比第一個字快不快，才要看排隊。"
+    },
+    {
+     "t": "能：token 數和平均間隔都一樣，代表兩邊出字的節奏也一樣",
+     "why": "總長度一樣，節奏可以差很多：一邊每 50 ms 出一個；另一邊先快快寫完一半、停 3 秒、再快快寫完，平均也是 50 ms。"
+    },
+    {
+     "t": "不能：它只由頭尾兩個時間決定，中間停住也不會變",
+     "ok": true
+    }
+   ],
+   "key": [
+    "TPOT 只用到第一個和最後一個 token 出來的時間，中間怎麼分佈它不管。中途停住、其餘的字出得快一點，TPOT 一樣，使用者的感受卻差很多。"
+   ],
+   "covers": [
+    "k6.1"
+   ],
+   "closed_ok": "常識或推理：題幹的定義就給了答案：TPOT 只用頭尾兩個時間"
+  },
+  {
+   "id": "k7a",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "一張 GPU 同時服務的 request 從 8 個加到 32 個，記憶體放得下。整張 GPU 每秒產生的 token，和每位使用者看到的出字速度，會怎麼變？",
+   "choices": [
+    {
+     "t": "總產量變成四倍；每位使用者的速度和原來一樣",
+     "why": "讀 weights 的時間整個 batch 共用，但 KV cache 每個 request 各一份，都要讀。一步要讀的東西變多，一步就變久，所以總產量跟不上四倍。"
+    },
+    {
+     "t": "總產量變多，但不到四倍；每位使用者都變慢一些",
+     "ok": true
+    },
+    {
+     "t": "總產量和原來一樣；每位使用者只剩四分之一的速度",
+     "why": "一步的時間和 request 數成正比時才會這樣。讀 weights 的時間整個 batch 共用，request 變四倍，一步並不會變成四倍久。"
+    }
+   ],
+   "key": [
+    "Batch 變大，一步會變久，因為每個 request 的 KV cache 都要讀；但 weights 整批只讀一遍，一步變久的幅度比 request 增加的幅度小。所以總產量上升、每個人變慢。以 80 億參數的 model 估，batch 8 到 32，每人每秒 79 個 token 變 48 個，整張 GPU 631 個變 1,543 個。"
+   ],
+   "covers": [
+    "k7.1",
+    "k7.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：batch 變大共用讀 weights，總產量上升但不是線性，每步變久"
+  },
+  {
+   "id": "k7b",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "廠商說新的 engine「一張 GPU 每秒產生 5,000 個 token」，比你現在的高一倍，GPU 和 model 都和你的一樣。想知道你的使用者會不會覺得字出得比較快，最該先問哪一件？",
+   "choices": [
+    {
+     "t": "測的時候每個 prompt 平均有多長",
+     "why": "Prompt 多長會影響第一個字多久出來，也會影響總產量，之後該問。但就算長度和你的一樣，還是不知道這 5,000 個是幾個人分的。"
+    },
+    {
+     "t": "測的時候一共持續跑了幾分鐘",
+     "why": "測得太短，數字會不準，要驗證報告時該問。但就算 5,000 這個數字很準，還是不知道這 5,000 個是幾個人分的。"
+    },
+    {
+     "t": "測的時候同時有幾個 request 在跑",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Throughput 是所有 request 加在一起的產量。每秒 5,000 個 token 可以是 50 個人各每秒 100 個，也可以是 500 個人各每秒 10 個，每個人看到的速度差十倍。"
+   ],
+   "covers": [
+    "k7.3"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：總產量要除以同時幾個人，才知道每個人的速度"
+  },
+  {
+   "id": "k8a",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "聊天服務的目標是每位使用者每秒至少看到 40 個 token。工程師把 batch 一路加大，整張 GPU 的總產量一路上升，每個人的速度一路下降。Batch 該停在哪裡？",
+   "choices": [
+    {
+     "t": "整張 GPU 的總產量剛好到頂的那個大小",
+     "why": "沒有人在等、只想把工作做完時，停在這裡最划算。這裡每個人都有速度目標：總產量到頂時，每個人的速度可能早就低於 40，產量再高也沒有一個 request 達標。"
+    },
+    {
+     "t": "每個人都還達得到目標的最大那個",
+     "ok": true
+    },
+    {
+     "t": "每個人的速度剛要開始下降的那個大小",
+     "why": "這樣每個人都最快，但 batch 一變大速度就開始下降，等於停在很小的 batch，GPU 的產量大半沒有用到。目標是 40 個，不是越快越好。"
+    }
+   ],
+   "key": [
+    "照總產量調，會選最大的 batch；照 goodput 調（只算達到目標的 request），batch 開到每個人都還達標的最大值就停。例如 batch 32 每人 48 個、達標；batch 64 每人 32 個，總產量最高，goodput 卻是 0。"
+   ],
+   "covers": [
+    "k8.5",
+    "k8.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：目標是每個人 40，守得住目標的最大 batch"
+  },
+  {
+   "id": "k8b",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "公司每晚用自架的 model 替一萬份文件寫摘要，早上六點前做完就好，沒有人在線上等。要估需要幾張 GPU，該看哪一個數字？",
+   "choices": [
+    {
+     "t": "一張 GPU 每秒總共產生幾個 token",
+     "ok": true
+    },
+    {
+     "t": "一張 GPU 每秒接得了幾個達到速度目標的 request",
+     "why": "有人在線上等、訂了速度目標時，才照它估。這裡沒有速度目標，照它估等於替沒有人在意的出字速度多買 GPU。"
+    },
+    {
+     "t": "Token 的間隔裡，最慢的 1% 有多長",
+     "why": "有人盯著畫面看字出來時，它才重要。半夜的批次工作中途停個一兩秒，只要總量做得完，沒有人會發現。"
+    }
+   ],
+   "key": [
+    "Throughput 仍然有用：估每個 token 的成本、估要幾張 GPU，看的是它。Goodput 是在有速度目標（SLO）時，才用來挑設定的數字。"
+   ],
+   "covers": [
+    "k8.7"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：沒有人在線上等，只看總產量"
+  },
+  {
+   "id": "k8c",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "兩套 engine 用同一份流量測，每個回答都是 500 個 token。甲的報告寫 goodput 是每張 GPU 每秒 6 個 request，乙的報告寫 throughput 是每張 GPU 每秒 3,000 個 token。同事說：「3,000 除以 500 也是 6，兩套一樣好。」哪裡不對？",
+   "choices": [
+    {
+     "t": "乙的 3,000 個是所有使用者加起來的，要先除以同時在跑的人數",
+     "why": "甲的 6 個也是一張 GPU 上所有使用者加起來的，兩邊在這一點上相同。想知道每個人看到多快，才要除以人數。"
+    },
+    {
+     "t": "甲的 6 個只算進回答，乙的 3,000 個把讀 prompt 的 token 也算進去",
+     "why": "Throughput 數的是 GPU 產生的 token，prompt 不是產生出來的，沒有算在裡面。兩個數字差在有沒有看每個 request 的快慢。"
+    },
+    {
+     "t": "甲只數達到速度目標的 request，乙不管達不達標都算進去",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Goodput 數的是 request，而且要大部分 request 都達到速度目標；throughput 數的是 token，不管每個人等多久。就算單位換算過來，乙的 3,000 個 token 裡也可能沒有一個 request 達標，所以兩個數字不能直接比。"
+   ],
+   "covers": [
+    "k8.4"
+   ],
+   "closed_ok": "常識或推理：懂 goodput 的定義：只數達標的"
+  },
+  {
+   "id": "k8p",
+   "ks": "k8",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "聊天服務的目標：每位使用者每秒至少看到 40 個 token，九成的 request 要做到。三種設定的壓測結果：小 batch 每秒接 4 個 request，99% 做到；中 batch 接 6 個，95% 做到；大 batch 接 8 個，平均每人看到 46 個，62% 做到。要守住目標，又接最多 request，用哪一種？",
+   "choices": [
+    {
+     "t": "用小 batch 的設定",
+     "why": "它最穩，幾乎每個人都看得到 40 個 token 以上。目標改成 99% 的 request 都要做到時，就該用它。這裡只要九成，它守得住，但每秒只接 4 個，GPU 還有餘裕沒有用到。"
+    },
+    {
+     "t": "用中 batch 的設定",
+     "ok": true
+    },
+    {
+     "t": "用大 batch 的設定",
+     "why": "它接的 request 最多，平均每人 46 個 token 也超過 40。九成的 request 都做得到時，它才是答案。這裡的平均被少數特別快的人拉高了，將近四成的人看到的速度不到 40 個。"
+    }
+   ],
+   "key": [
+    "看有幾成的 request 達標，不看平均。Goodput 問的是：在大部分 request（這裡是九成）都達到目標的前提下，每秒最多接幾個。大 batch 只有 62% 達標，接再多也不算；中 batch 守得住，又接得比小 batch 多。"
+   ],
+   "covers": [
+    "k8.1",
+    "k8.2",
+    "k8.3"
+   ],
+   "closed_ok": "常識或推理：照題幹的九成門檻比：62% 出局，剩下的選接最多的"
+  },
+  {
+   "id": "k8q",
+   "ks": "k8",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "聊天服務的目標：每位使用者每秒至少看到 40 個 token，九成的 request 要做到。三種設定的壓測結果：小 batch 每秒接 4 個 request，99% 做到；中 batch 接 6 個，95% 做到；大 batch 接 8 個，平均每人看到 46 個，92% 做到。要守住目標，又接最多 request，用哪一種？",
+   "choices": [
+    {
+     "t": "用小 batch 的設定",
+     "why": "它最穩，幾乎每個人都看得到 40 個 token 以上。目標改成 99% 的 request 都要做到時，就該用它。這裡只要九成，它守得住，但每秒接的 request 是三種裡最少的。"
+    },
+    {
+     "t": "用中 batch 的設定",
+     "why": "它守得住目標，留的餘裕也比較多；接得最多的那一種掉到九成以下時，它才是答案。這裡三種都守得住，它每秒接的 6 個不是最多的。"
+    },
+    {
+     "t": "用大 batch 的設定",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看有幾成的 request 達標。目標是九成，不是每一個 request 都要達標：大 batch 有 92% 做到，過了門檻，接的 request 又最多，goodput 就最高。平均都是 46 個 token，達標的比例不同，答案就不同。"
+   ],
+   "covers": [
+    "k8.1",
+    "k8.2",
+    "k8.3"
+   ],
+   "closed_ok": "常識或推理：照題幹的九成門檻比：三種都過，選接最多的"
+  },
+  {
+   "id": "k9a",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "要量一套新 engine 的 throughput。工程師一次送出 300 個 request，全部做完就停，拿總共產生的 token 除以總時間。這個數字和上線後穩定時的 throughput 比，最可能怎樣？",
+   "choices": [
+    {
+     "t": "偏高：300 個一次送到，batch 從頭到尾都是滿的，線上沒這麼好",
+     "why": "開頭那一陣 batch 是滿的沒錯，但越到後面，做完的越多、沒有新的補進來，batch 越來越小。開頭系統也還沒熱起來。"
+    },
+    {
+     "t": "偏低：開頭系統還沒熱，結尾 batch 越來越小，都被平均進去了",
+     "ok": true
+    },
+    {
+     "t": "差不多：300 個夠多了，開頭和結尾的誤差在平均裡會互相抵掉",
+     "why": "開頭和結尾都比中間慢，兩段的誤差方向相同，抵不掉。Request 送得越久，這兩段佔的比例才會越小。"
+    }
+   ],
+   "key": [
+    "整段平均混進了 warmup（程式還在編譯、cache 是冷的）和 drain（沒有新的 request，batch 越來越小），比 steady state 低。持續送 request 夠久，只報中間穩定的那一段。"
+   ],
+   "covers": [
+    "k9.1"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：結尾的 batch 越來越空，拿總時間去除會偏低"
+  },
+  {
+   "id": "k9b",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "壓測用 1,000 個隨機產生的 prompt，每個 2,000 個 token，每 0.1 秒送一個，結果很好。上線後平均流量差不多，最慢的那 1% 等第一個字的時間，卻是壓測的五倍。下一次壓測，最該改哪裡？",
+   "choices": [
+    {
+     "t": "重播線上記錄的流量，長度、到達時間、prompt 都用真的",
+     "ok": true
+    },
+    {
+     "t": "改成連續送一萬個，長度和間隔照舊，讓量的時間更久一點",
+     "why": "測得太短、頭尾佔的比例大時，這樣改有用。但每個 prompt 還是一樣長、一個一個隔開送，線上會排隊的情況一樣不會出現。"
+    },
+    {
+     "t": "改成每 0.05 秒送一個，長度照舊，把整體的壓力加到兩倍",
+     "why": "想知道撐得住多少流量時才這樣測。這裡線上的平均流量和壓測差不多，差的是流量的樣子：間隔平均的 request 不會擠在一起。"
+    }
+   ],
+   "key": [
+    "線上的 prompt 有長有短，一個很長的就會卡住整個 batch；request 一陣一陣到，同時到的要排隊；開頭相同的 prompt 還會命中 prefix cache、跳過 prefill。固定長度、固定間隔、每個都不同的流量，三件事都量不到。"
+   ],
+   "covers": [
+    "k9.2",
+    "k9.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：平均流量一樣但尾端差五倍，差在長度和到達時間的分布"
+  },
+  {
+   "id": "k9c",
+   "ks": "k9",
+   "kind": "choice",
+   "q": "一份報告說，新的排程演算法讓 throughput 變成 3 倍。兩邊的 GPU 一樣多，但對照組用預設參數，新方法的參數仔細調過，底層的程式也順便重寫了。要知道演算法本身值多少，該怎麼重做實驗？",
+   "choices": [
+    {
+     "t": "兩邊都改用預設參數，同一個實驗重複跑十次再取平均",
+     "why": "重複跑可以排除運氣，兩邊都用預設也比原本公平一點。但預設值可能剛好適合其中一邊；重寫的程式帶來的加速，也還是算在演算法上。"
+    },
+    {
+     "t": "兩邊都換到更多張 GPU 上，看 3 倍的差距還在不在",
+     "why": "想知道規模變大還有沒有效，才這樣測。參數沒有對等地調、程式又順便重寫，這兩件事混在 3 倍裡，換幾張 GPU 都分不開。"
+    },
+    {
+     "t": "對照組也調到最好，再把新方法的改動逐一關掉來量",
+     "ok": true
+    }
+   ],
+   "key": [
+    "公平的比較要用同樣的硬體，每個對照組也都調到最好。再把新方法的技巧一個一個關掉，看各自貢獻多少（ablation），才知道加速來自演算法，還是來自重寫的程式。"
+   ],
+   "covers": [
+    "k9.4",
+    "k9.5"
+   ],
+   "closed_ok": "常識或推理：做實驗的常識：對照組也要調好，再做 ablation"
+  },
+  {
+   "id": "k10a",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "字偶爾會突然停 3 秒，大約每 500 個 token 的間隔才發生一次。監控上 token 間隔的 P99（所有間隔由小排到大，排在第 99% 位置的那一個）只有 40 ms，看起來很正常。要在監控上看到這種停頓，該怎麼改？",
+   "choices": [
+    {
+     "t": "照樣看 P99，但把統計的時間從 5 分鐘拉長到一整天",
+     "why": "樣本太少、數字跳來跳去時，拉長時間有用。但停頓佔全部間隔的比例還是 0.2%，不管統計多久，都排在第 99% 那個位置的後面。"
+    },
+    {
+     "t": "改看 P99.9，或把間隔照長短分格計數，看最慢的幾格",
+     "ok": true
+    },
+    {
+     "t": "改看 P95，讓更多比較慢的間隔都算得進這個數字",
+     "why": "P95 是排在第 95% 位置的那一個，比 P99 更靠近中間。停頓全都排在更後面，往中間移只會更看不到。"
+    }
+   ],
+   "key": [
+    "停住的間隔只佔 0.2%，不到 1%，全部排在 P99 的後面。要看更後面的尾端：P99.9（最慢的 0.1%），或直接看 histogram 最慢的幾個區間有沒有計數。"
+   ],
+   "covers": [
+    "k10.1",
+    "k10.2"
+   ],
+   "closed_ok": "常識或推理：從題幹的數字推：500 次一次是 0.2%，落在 P99 之外、P99.9 之內"
+  },
+  {
+   "id": "k10b",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "監控系統每分鐘只存兩個數字：token 間隔的平均和 P99。出事之後，團隊想知道那一個小時的 P99.9 是多少，卻算不出來。以後要怎麼存，事後才算得出來？",
+   "choices": [
+    {
+     "t": "存計數：照間隔的長短分成幾格，每個間隔落在哪一格，那一格就加一",
+     "ok": true
+    },
+    {
+     "t": "存得更密：平均和 P99 改成每一秒存一次，要用的時候再合併起來",
+     "why": "想看停頓發生在哪一秒時有用。但平均和 P99 都已經把個別的間隔丟掉了，存得再密，也合併不出整個小時的 P99.9。"
+    },
+    {
+     "t": "存得更全：除了平均和 P99，每分鐘再多存一個最長的間隔",
+     "why": "最長的間隔能說明「有沒有發生過」，卻不知道比它短一點的還有幾個，所以算不出排在第 99.9% 位置的是哪一個。"
+    }
+   ],
+   "key": [
+    "Histogram 把每一筆量到的時間丟進幾個區間，各自計數。各段有幾筆都留著，事後就能把整個小時加起來，算 P99、P99.9 或別的位置。"
+   ],
+   "covers": [
+    "k10.3"
+   ],
+   "closed_ok": "常識或推理：懂監控：分位數不能合併，分格計數可以相加後再算任何分位數"
+  },
+  {
+   "id": "k12a",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "一套 engine 等 request 湊滿一批，或等滿 50 ms，就開始算；整批一起開始、一起結束。工程師把 50 ms 改成 5 ms，晚到的 request 還是常常要等十幾秒才開始算。這十幾秒主要在等什麼？",
+   "choices": [
+    {
+     "t": "等後面的 request 來，把它那一批湊滿",
+     "why": "湊批最多等 5 ms，時間到了沒湊滿也會開始。流量很小、又沒有設時間上限時，才會卡在這裡。"
+    },
+    {
+     "t": "等目前這一批裡，最短的那個回答寫完",
+     "why": "最短的寫完之後，GPU 上確實空出一個位置。但這種做法整批一起結束，中途空出來的位置不能補人；每一步都能換人時，才是等最短的。"
+    },
+    {
+     "t": "等目前這一批裡，最長的那個回答寫完",
+     "ok": true
+    }
+   ],
+   "key": [
+    "以 request 為單位組 batch 時（client 湊好一批的 static batching，或 server 等一下湊批的 dynamic batching），整批一起開始、一起結束。晚到的 request 就算 GPU 有空位也進不去，要等目前這一批最長的那個寫完。"
+   ],
+   "covers": [
+    "k12.1",
+    "k12.5"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：整批一起結束，晚到的要等目前這批最長的寫完"
+  },
+  {
+   "id": "k12b",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "一套 engine 每一步都可以換人：寫完的 request 馬上離開，等待中的馬上補進來。監控顯示 8 個位置有時只有 6 個在用，而且記憶體還很空。最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "有人剛好寫完離開，這時沒有別的 request 在等",
+     "ok": true
+    },
+    {
+     "t": "寫完的 request 還佔著位置，等同一批的人寫完",
+     "why": "整批一起結束的 engine 才會這樣。這套每一步都可以換人，寫完就離開，不必等別人。"
+    },
+    {
+     "t": "空出來的位置要湊滿一批新的 request，才會補人",
+     "why": "以 request 為單位組 batch 時才要湊滿一批。這套 engine 只要有一個在等，下一步就能補進去。"
+    }
+   ],
+   "key": [
+    "Continuous batching 不保證位置隨時都滿：有人做完時沒有人在等，那個位置還是會空著。看到位置沒滿，先看有沒有 request 在排隊；沒有，就是流量不夠，不是排程的問題。"
+   ],
+   "covers": [
+    "k12.7"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：每一步都能補人、記憶體又空，剩下的只有沒人在等"
+  },
+  {
+   "id": "k12p",
+   "ks": "k12",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一套 engine 一次跑 8 個 request，整批一起開始，等最長的那個寫完，才換下一批。今晚有 2,000 份工作，一開始就全部排好了。同一批裡，最長的回答約是平均的 4 倍。記憶體放得下 16 個一起跑，那時一步只慢一成。只能先做一個，哪一個讓全部工作最早做完？",
+   "choices": [
+    {
+     "t": "位置一樣 8 個，改成每一步都可以換人",
+     "ok": true
+    },
+    {
+     "t": "位置加到 16 個，照舊等整批寫完才換人",
+     "why": "一批多一倍，一步只慢一成，總時間差不多減半。同一批的回答差不多長時，它才是最好的。這裡一批要等最長的那一個，其他位置大半時間空著，加到 16 個，空著的也跟著加倍。"
+    },
+    {
+     "t": "位置和換人的做法照舊，換一張快三成的 GPU",
+     "why": "什麼都不必改，每一步都直接變快，總時間約少四分之一。位置本來就很少空著、記憶體也滿了時，才輪到它。這裡大半的位置寫完之後都空著在等，GPU 再快，等的比例還是一樣。"
+    }
+   ],
+   "key": [
+    "看同一批的回答長度差多少。整批一起結束的前提是大家花的時間差不多；LLM 的回答長度事先不知道，最長的是平均的 4 倍時，位置有四分之三的時間空著。改成每一步都可以換人，總時間約剩四分之一；另外兩個做法都還剩一半以上。"
+   ],
+   "covers": [
+    "k12.2",
+    "k12.3",
+    "k12.4",
+    "k12.6"
+   ],
+   "closed_ok": "常識或推理：算得出來：可以換人約快到 4 倍，加到 16 個約 1.8 倍，換 GPU 1.3 倍"
+  },
+  {
+   "id": "k12q",
+   "ks": "k12",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一套 engine 一次跑 8 個 request，整批一起開始，等最長的那個寫完，才換下一批。今晚有 2,000 份工作，一開始就全部排好了。同一批裡，最長的回答約是平均的 1.1 倍。記憶體放得下 16 個一起跑，那時一步只慢一成。只能先做一個，哪一個讓全部工作最早做完？",
+   "choices": [
+    {
+     "t": "位置一樣 8 個，改成每一步都可以換人",
+     "why": "寫完的位置馬上補人，不必等最長的那一個。同一批的長度差好幾倍時，它省得最多。這裡最長的只比平均長一成，位置本來就很少空著，全部省下來也只快一成左右。"
+    },
+    {
+     "t": "位置加到 16 個，照舊等整批寫完才換人",
+     "ok": true
+    },
+    {
+     "t": "位置和換人的做法照舊，換一張快三成的 GPU",
+     "why": "什麼都不必改，每一步都直接變快，總時間約少四分之一。記憶體已經放滿、一批不能再多人時，才輪到它。這裡記憶體還放得下一倍的人，一步又只慢一成，那個空間還沒有用到。"
+    }
+   ],
+   "key": [
+    "看同一批的回答長度差多少。最長的只比平均長一成時，整批一起結束幾乎不浪費位置，每一步都換人只省一成。這時該用掉空著的記憶體：一批多一倍、一步只慢一成，總時間約剩五成半。"
+   ],
+   "covers": [
+    "k12.2",
+    "k12.3",
+    "k12.4",
+    "k12.6"
+   ],
+   "closed_ok": "常識或推理：算得出來：可以換人只快 1.1 倍，加到 16 個約 1.8 倍，換 GPU 1.3 倍"
+  },
+  {
+   "id": "k13a",
+   "ks": "k13",
+   "kind": "choice",
+   "q": "團隊想替 engine 加一個功能：記憶體不夠時，先暫停一個 request，過一會兒再讓它接著寫。舊的 engine 整批一起跑到寫完，加不進去；換成 continuous batching 就加得進去。差別在哪裡？",
+   "choices": [
+    {
+     "t": "每個 request 各跑各的一步，停掉一個不會動到其他人",
+     "why": "同一個 batch 裡的 request 還是共用同一步，整批的 weights 只讀一遍。差別不在有沒有一起算，在什麼時候可以換人。"
+    },
+    {
+     "t": "每次算的 request 比較少，記憶體留得出暫停的空間",
+     "why": "Continuous batching 有人離開就有人補進來，batch 通常更滿，不是更空。差別在什麼時候可以換人。"
+    },
+    {
+     "t": "每一步結束時，都會重新決定下一步的 batch 有誰",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Continuous batching 把排程的單位從 request 換成一步。每一步結束，scheduler 都重新決定下一步有誰：寫完的離開，等待中的補進來。所以每一步都是一個決定點，才有機會在兩步之間插入新的 request，或暫停一個 request。"
+   ],
+   "covers": [
+    "k13.1",
+    "k13.2"
+   ],
+   "closed_ok": "常識或推理：懂 continuous batching：每一步結束都重新決定 batch 的成員"
+  },
+  {
+   "id": "k14a",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "一個 batch 裡混著長短差很多的 request。Model 裡有兩種運算：甲把每個 token 各自乘上同一份 weights；乙讓每個 token 回頭參考自己這個 request 前面的所有 token。哪一種可以把所有 request 的 token 排成一列，一次算完？",
+   "choices": [
+    {
+     "t": "只有乙：它本來就要一次參考很多個 token，排成一列剛好",
+     "why": "乙的每個 token 只能參考自己這個 request 的 token，每個 request 前面有幾個又不一樣。排成一列一起算，就分不清誰的前面是誰。"
+    },
+    {
+     "t": "只有甲：每個 token 用同一份 weights，是誰的都一樣",
+     "ok": true
+    },
+    {
+     "t": "甲和乙都可以：只要記憶體放得下，排成一列就能一起算",
+     "why": "所有 request 一樣長時，乙也可以整批一起算。這裡長短差很多，每個 token 要參考的內容長度不同，拼不成一次整齊的運算。"
+    }
+   ],
+   "key": [
+    "甲是 linear layer：每個 token 用同一份 weights，所以不同 request 的 token 可以攤平成一列，不用補空格，一次矩陣乘法算完。乙是 attention：每個 token 參考自己這個 request 的 KV cache，長度各不相同，要照 request 分開算。"
+   ],
+   "covers": [
+    "k14.2",
+    "k14.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：甲和是誰的 token 無關，乙要分 request"
+  },
+  {
+   "id": "k14b",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "Engine 用 selective batching：能一起算的運算，就把所有 request 的 token 攤平一起算。某一步裡，一個 request 要讀 1,000 個 token 的 prompt，另外 9 個各要產生 1 個 token。這一步的工作量，該怎麼估？",
+   "choices": [
+    {
+     "t": "約 1,000 個 token：每個 request 這一步要算的，直接加起來",
+     "ok": true
+    },
+    {
+     "t": "約 10,000 個 token：短的都補到和最長的一樣長，再加起來",
+     "why": "用 padding 補成整齊的矩形時才是這樣，其中約九成是補上去的空格，GPU 白算。攤平之後不必補，沒有這一筆。"
+    },
+    {
+     "t": "10 個 request：這一步裡每個 request 都是算一次，直接數人數",
+     "why": "每個 request 花的時間差不多時，數人數就夠。這裡一個要算 1,000 個 token、其他各算 1 個，差一千倍，人數代表不了工作量。"
+    }
+   ],
+   "key": [
+    "攤平之後不用補空格，prefill 和 decode、長的和短的都能放進同一步，所以一步的大小用「總共算幾個 token」來數，不數有幾個 request。這一步是 1,009 個；用 padding 的話是 10,000 格，約九成白算。"
+   ],
+   "covers": [
+    "k14.1",
+    "k14.5"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：攤平就不用補長，1,000＋9 約 1,000"
+  },
+  {
+   "id": "k14c",
+   "ks": "k14",
+   "kind": "choice",
+   "q": "Selective batching 只把 linear layer 整批一起算，attention 還是照 request 分開算。同事說：「attention 併不起來，那 batch 開再大也沒什麼好處。」這句話哪裡不對？",
+   "choices": [
+    {
+     "t": "Attention 要算的量很小，分開算多花的時間可以忽略",
+     "why": "Attention 的運算量不小，prompt 越長越多。Batch 的好處來自「讀一遍 weights，整批共用」，要看的是 weights 放在哪一種運算裡。"
+    },
+    {
+     "t": "Attention 分開算不必等別人，每個 request 反而更快",
+     "why": "同一步裡的 request 還是要等全部算完，才有下一步。Batch 的好處來自「讀一遍 weights，整批共用」，不是來自分開算。"
+    },
+    {
+     "t": "Weights 大多在 linear layer，讀一遍整批共用的好處大半還在",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Batch 的好處是 weights 讀一遍、整批共用。Model 的 weights 大多在 linear layer 這一類，attention 照 request 分開算，這個好處的大部分還是拿得到。"
+   ],
+   "covers": [
+    "k14.4"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：共用讀 weights 的好處在 linear layer"
+  },
+  {
+   "id": "k16a",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "一步裡有 20 個 request 在出字，要 12 ms。再加 20 個一起出字，一步幾乎沒有變久；改成併進一個 2,000 個 token 的新 prompt，一步卻變成 90 ms。差別最可能在哪裡？",
+   "choices": [
+    {
+     "t": "新 prompt 要另外讀一份 weights；出字的 request 可以共用同一份",
+     "why": "同一步裡的所有 token 都共用同一份 weights，新 prompt 也一樣，不必多讀一份。差別在這一步總共要算幾個 token。"
+    },
+    {
+     "t": "新 prompt 還沒有 KV cache，要先等記憶體空出來；出字的已經有了",
+     "why": "記憶體不夠時，新的 request 會留在隊伍裡，不會進到這一步。已經進來的，花的時間主要看要算幾個 token。"
+    },
+    {
+     "t": "出字的時間花在讀 weights，多幾個 token 差不多；兩千個 token 就卡在運算",
+     "ok": true
+    }
+   ],
+   "key": [
+    "只有 decode 的一步，每個 request 才 1 個 token，時間主要花在把 weights 讀一遍，所以一步很短。併進長 prefill，這一步多算兩千個 token，瓶頸換成運算能力，token 越多越久。"
+   ],
+   "covers": [
+    "k16.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：decode 卡在記憶體頻寬，prefill 卡在運算"
+  },
+  {
+   "id": "k16b",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "一個 request 帶著很長的 prompt 到了，這時有 20 個 request 正在出字。Scheduler 可以讓它馬上加入下一步，也可以先擱著。這個決定實際上是在哪兩件事之間選？",
+   "choices": [
+    {
+     "t": "新 request 多快看到第一個字，和那 20 個的字停不停",
+     "ok": true
+    },
+    {
+     "t": "新 request 多快看到第一個字，和它自己之後出字的速度",
+     "why": "它之後出字的速度，要看那時一步有多長，和它早一步或晚一步開始沒有關係。現在加入會影響的，是和它共用同一步的人。"
+    },
+    {
+     "t": "那 20 個的字停不停，和 GPU 記憶體放得下幾個 request",
+     "why": "記憶體夠不夠，決定它進不進得來，是另一個問題。它進得來時，要選的是現在就讀它的 prompt，還是讓它再等。"
+    }
+   ],
+   "key": [
+    "同一步裡的 request 要等這一步全部算完，才各拿到一個 token。長 prompt 併進來，一步變長，20 個人的字都停一下；先擱著，字不會停，新 request 的第一個字就晚出來。TTFT 和 TBT 搶的是同一步。"
+   ],
+   "covers": [
+    "k16.1",
+    "k16.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：馬上加入是新的快、舊的停"
+  },
+  {
+   "id": "k17a",
+   "ks": "k17",
+   "kind": "choice",
+   "q": "一台 engine 專門做即時字幕：已經開始的字幕不能停頓，新加入的人晚幾秒看到第一個字沒關係。排法只能二選一：prefill-first，新的 prompt 一到就讀；decode-first，等正在出字的 request 寫完才讀。該選哪一種，代價是什麼？",
+   "choices": [
+    {
+     "t": "選 prefill-first，代價是正在出字的字幕會停一下",
+     "why": "代價說對了，但這正是這個服務不能接受的。新加入的人不能等、已經在跑的停一下沒關係時，才選它。"
+    },
+    {
+     "t": "選 decode-first，代價是新加入的人會等比較久",
+     "ok": true
+    },
+    {
+     "t": "選 decode-first，代價是正在出字的字幕會停一下",
+     "why": "選對了，代價放錯邊。Decode-first 讓正在出字的先做完，它們不會停；付代價的是還沒開始的人。"
+    }
+   ],
+   "key": [
+    "兩種排法都讓其中一邊付全部的代價：prefill-first 保住新 request 的 TTFT，賠掉正在出字的人的 TBT；decode-first 保住 TBT，賠掉新 request 的 TTFT。先問這個服務最不能忍受哪一種等。"
+   ],
+   "covers": [
+    "k17.1",
+    "k17.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：字幕不能停就先照顧 decode，代價落在新加入的人"
+  },
+  {
+   "id": "k17b",
+   "ks": "k17",
+   "kind": "choice",
+   "q": "一台 engine 改成「等正在出字的 request 寫完，才讀新的 prompt」之後，字不再停頓了，整張 GPU 每秒產生的 token 卻變少了，雖然一直有人在排隊。最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "有人寫完離開，新的沒有馬上補上，batch 變小了",
+     "ok": true
+    },
+    {
+     "t": "讀 prompt 的工作往後延，累積到後來總量變多了",
+     "why": "延後不會讓要讀的 prompt 變長，總量沒有變。變的是什麼時候讀，還有這段期間 batch 裡有幾個 request 在出字。"
+    },
+    {
+     "t": "出字的 request 沒有新 prompt 陪著算，每一步變慢了",
+     "why": "剛好相反：不必和長 prompt 擠同一步，只有出字的一步更短。總產量看的是每一步產生幾個 token，也就是 batch 裡有幾個在出字。"
+    }
+   ],
+   "key": [
+    "Decode-first 的 batch 會越來越小：有人出完回答就少一個，新的 request 要先讀完 prompt 才能補進來，而讀 prompt 被排在後面。Prefill-first 每一步都把 batch 補滿，總產量比較高。"
+   ],
+   "covers": [
+    "k17.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：寫完的人走了、新的不讀進來，batch 變小"
+  },
+  {
+   "id": "k18a",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "一個 2,048 個 token 的 prompt，原本一步讀完；現在切成四塊、分四步讀，每一步還是和正在出字的 request 一起算。讀這個 prompt 的總工作量，和正在出字的 request，各會怎樣？",
+   "choices": [
+    {
+     "t": "總工作量差不多；出字的不必一次等完整段 prompt",
+     "ok": true
+    },
+    {
+     "t": "總工作量差不多；出字的總共還是等一樣久，沒有好處",
+     "why": "總時間差不多，但等的方式不同：原本要等整段讀完才拿到一個 token，現在每讀完一塊就拿到一個，字不會停那麼久。"
+    },
+    {
+     "t": "總工作量剩四分之一；出字的和新 request 都變快",
+     "why": "一步要算的 token 剩四分之一，但要做四步，加起來一樣多。切塊改變的是工作怎麼排，不是工作有多少。"
+    }
+   ],
+   "key": [
+    "長 prefill 卡住別人，是因為它一口氣做完。Chunked prefill 切成小塊分在好幾步做，總工作量差不多，縮短的是正在出字的人等下一個 token 的時間。舉例：整段一步 92 ms；切四塊，每步約 23 ms，一樣在 92 ms 讀完。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.3"
+   ],
+   "closed_ok": "常識或推理：懂 chunked prefill：總量差不多，把一次長停頓分散成幾次短的"
+  },
+  {
+   "id": "k18b",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "一套 engine 每一步最多算 512 個 token：先給正在出字的 request，每個 1 個；剩下的才拿來讀新的 prompt，讀不完的下一步繼續。離峰時 10 個 request 在出字，尖峰時有 400 個。同一份長 prompt，尖峰時要多久才讀得完？",
+   "choices": [
+    {
+     "t": "差不多久：每一步的上限都是 512，要讀的步數不會變",
+     "why": "上限沒有變，但上限裡先扣掉出字的那些。離峰時剩五百個左右給 prompt，尖峰時剩一百個出頭，要讀的步數就不同。"
+    },
+    {
+     "t": "快一些：一起算的 request 變多，整張 GPU 的產量更高",
+     "why": "總產量變高，多出來的是出字的 token。每一步的上限固定，出字的分走越多，留給這份 prompt 的就越少。"
+    },
+    {
+     "t": "久很多：每一步留給它的額度，只剩一百個出頭",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Token budget 先給 decode，剩下的才給 prefill。512 − 10 剩 502 個，512 − 400 剩 112 個，同一份 prompt 要的步數變成四倍多。所以切塊的代價之一，是長 prompt 自己的 TTFT 變長：正在出字的越多、budget 越小，第一個字越晚出來。"
+   ],
+   "covers": [
+    "k18.2",
+    "k18.4"
+   ],
+   "closed_ok": "常識或推理：算得出來：離峰剩 502，尖峰剩 112，選項的「一百個出頭」正好對上"
+  },
+  {
+   "id": "k18c",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "沒有人送新 prompt 時，一步 15 ms。開了 chunked prefill 之後，尖峰時最慢的 1% 間隔從 400 ms 降到 40 ms。產品希望再降到和沒有新 prompt 時一樣，工程師打算把塊一直切小。最可能的結果是什麼？",
+   "choices": [
+    {
+     "t": "間隔再短一點，但還是比 15 ms 長；整段 prompt 會讀得更慢",
+     "ok": true
+    },
+    {
+     "t": "間隔會降到 15 ms；整段 prompt 讀完的時間也和原來差不多",
+     "why": "塊切小，間隔確實會往下降。但帶著一塊 prompt 的一步，總是比只有出字的一步多算一些；而且步數變多，每一步都要重讀 weights。"
+    },
+    {
+     "t": "間隔停在 40 ms，因為每一步都要重讀 weights；整段 prompt 更慢",
+     "why": "每一步本來就要讀一遍 weights，15 ms 裡已經含了這一段，所以塊切小，間隔還會再降。重讀拖慢的是整段 prompt，不是單獨一步。"
+    }
+   ],
+   "key": [
+    "Chunked prefill 讓干擾變小，沒有消失：帶著一塊 prefill 的一步，還是比只有 decode 的一步長。塊切得越小，步數越多，每一步都要重讀整份 weights 和前面幾塊的 KV cache；小到讀 weights 比算這一塊還久時，整段 prefill 會明顯變慢。"
+   ],
+   "covers": [
+    "k18.5",
+    "k18.6"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：每步有固定開銷，塊再小還是比純 decode 長，步數變多整段更慢"
+  },
+  {
+   "id": "k18p",
+   "ks": "k18",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "聊天服務每一步最多算 2,048 個 token：先給正在出字的 request，剩下的讀新 prompt。只有出字的一步 10 ms，算滿的一步 90 ms；尖峰時約三成的步算滿，一個新 prompt 約 8,000 個 token。Token 間隔的 P99 是 90 ms，目標 50 ms；第一個字要 2 秒，目標 5 秒。先改哪一個，P99 最接近目標？",
+   "choices": [
+    {
+     "t": "把每一步最多算的 token 數減半",
+     "ok": true
+    },
+    {
+     "t": "把每個新 prompt 先濃縮成一半長",
+     "why": "要讀的 token 少一半，算滿的步變少，第一個字也更快。長 prompt 很少來、停頓只差一點就排到最慢的 1% 以外時，它才最有效。這裡少掉一半，還是有兩成以上的步算滿，每一個一樣是 90 ms。"
+    },
+    {
+     "t": "把同時在跑的 request 上限減半",
+     "why": "KV cache 要讀的少一點，記憶體也比較空；KV cache 常常放不下時，才先調它。這裡出字的 request 變少，空出來的額度會被新 prompt 補滿，算滿的一步還是約 90 ms。"
+    }
+   ],
+   "key": [
+    "看一步最多算幾個 token。帶著 prompt 的一步有多長，由這個上限（token budget）決定：減半之後，一步約 50 ms。代價是長 prompt 要分更多步，第一個字晚一點，這裡離 5 秒還有餘裕。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.2",
+    "k18.7"
+   ],
+   "closed_ok": "常識或推理：用題幹的數字算：算滿的一步約 10 + 80/2 = 50 ms，正好到目標，第一個字還有餘裕"
+  },
+  {
+   "id": "k18q",
+   "ks": "k18",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "聊天服務每一步最多算 2,048 個 token：先給正在出字的 request，剩下的讀新 prompt。只有出字的一步 10 ms，算滿的一步 90 ms；尖峰時約三成的步算滿，一個新 prompt 約 32,000 個 token。Token 間隔的 P99 是 90 ms，目標 50 ms；第一個字要 2 秒，目標 5 秒。先改哪一個，P99 最接近目標？",
+   "choices": [
+    {
+     "t": "把每一步最多算的 token 數減半",
+     "ok": true
+    },
+    {
+     "t": "把每個新 prompt 先濃縮成一半長",
+     "why": "要讀的 token 少一半，算滿的步變少，第一個字也更快。長 prompt 很少來、停頓只差一點就排到最慢的 1% 以外時，它才最有效。這裡少掉一半，還是有兩成以上的步算滿，每一個一樣是 90 ms。"
+    },
+    {
+     "t": "把同時在跑的 request 上限減半",
+     "why": "KV cache 要讀的少一點，記憶體也比較空；KV cache 常常放不下時，才先調它。這裡出字的 request 變少，空出來的額度會被新 prompt 補滿，算滿的一步還是約 90 ms。"
+    }
+   ],
+   "key": [
+    "看一步最多算幾個 token。Prompt 長四倍，只是要分更多步才讀得完，每一步還是被同一個上限擋住，一樣是 90 ms。要縮短間隔，調的是上限（token budget），不是 prompt 的長度。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.2",
+    "k18.7"
+   ],
+   "same": "Prompt 變長，只讓它要讀的步數變多；一步有多長由每一步的 token 上限決定，和 prompt 多長無關。",
+   "closed_ok": "常識或推理：和 k18p 同樣的算法：prompt 變長不改變一步的時間，減半後約 50 ms，32 步約 1.6 秒，第一個字仍在 5 秒內"
+  },
+  {
+   "id": "k19a",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "一個團隊把讀 prompt 和產生回答拆到兩組 GPU，張數照當時的流量配好。半年後，使用者的 prompt 變短、回答變長很多，GPU 沒有動過。最可能出現哪一個新問題？",
+   "choices": [
+    {
+     "t": "產生回答的那組 GPU 運算不夠快，要換成算力更高的",
+     "why": "產生回答缺的是記憶體頻寬，不是運算能力，換算力更高的 GPU 幫不了多少。拆開的好處之一，正是這一組可以專挑讀記憶體快的 GPU。"
+    },
+    {
+     "t": "產生回答的那組開始排隊，讀 prompt 的那組閒著",
+     "ok": true
+    },
+    {
+     "t": "長 prompt 又開始卡住正在出字的 request，字會停頓",
+     "why": "兩組共用 GPU、共用同一步時才會這樣。拆開之後，產生回答的那一組每一步都沒有 prompt 擠進來，流量怎麼變都一樣。"
+    }
+   ],
+   "key": [
+    "PD disaggregation 拿掉了兩邊的干擾，也讓兩組各自挑 GPU 的型號、數量和 batch 大小。代價是 GPU 的比例要跟著流量調：prompt 變長就要多一點 prefill，回答變長就要多一點 decode。機器少時，比例還調不細。"
+   ],
+   "covers": [
+    "k19.1",
+    "k19.2",
+    "k19.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：回答變長，產生回答的那組工作變多，讀 prompt 的那組變閒"
+  },
+  {
+   "id": "k19b",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "讀 prompt 和產生回答拆到兩組 GPU 之後，有人送了一個長 prompt。紀錄顯示，讀 prompt 的那組花 18 秒就算出第一個 token，使用者卻在第 25 秒才看到第一個字，中間沒有排隊。先查哪裡？",
+   "choices": [
+    {
+     "t": "產生回答的那組，一個 batch 放了幾個 request",
+     "why": "Batch 太大會讓每個 token 的間隔變長，差的是幾十毫秒，補不出 7 秒。字出來之後一路都慢，才先查它。"
+    },
+    {
+     "t": "讀 prompt 的那組，一步一起讀了幾個 prompt",
+     "why": "一起讀太多個，會讓讀 prompt 的 18 秒變得更久。這裡 18 秒時已經算出第一個 token，多等的 7 秒在這之後。"
+    },
+    {
+     "t": "兩組 GPU 之間，網路線路每秒傳得了多少",
+     "ok": true
+    }
+   ],
+   "key": [
+    "第一個 token 在 prefill 那組就算出來了，但 vLLM 這類 engine 要等 KV cache 搬到 decode 那組，才開始串流給使用者，所以搬的時間加在 TTFT。以 70B 的 model、6.5 萬個 token 為例，KV cache 約 21.5 GB：400 Gb/s 的線路搬 0.4 秒，25 Gb/s 要將近 7 秒，拆了就不划算。"
+   ],
+   "covers": [
+    "k19.3",
+    "k19.5"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：第一個 token 算完到看見中間隔 7 秒、沒有排隊，剩下的是搬 KV cache"
+  },
+  {
+   "id": "k19c",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "拆成兩組 GPU 之後，每個 request 要把 KV cache 從讀 prompt 的那組搬到另一組。線路和 GPU 都不變，prompt 從 8,000 個 token 變成 64,000 個。搬的時間相對於讀 prompt 的時間，比例會怎麼變？",
+   "choices": [
+    {
+     "t": "變小：讀 prompt 的時間，長得比 token 數還快",
+     "ok": true
+    },
+    {
+     "t": "變大：要搬的 KV cache，跟著 token 數一起變多",
+     "why": "KV cache 確實變成八倍，搬的時間也變八倍。但要比的是比例，另一邊的讀 prompt 時間變了幾倍也要算。"
+    },
+    {
+     "t": "不變：搬和讀的時間，都和 token 數成正比",
+     "why": "搬的時間和 token 數成正比，這一半對。讀 prompt 時，每個 token 還要參考前面所有的 token，這部分的運算和 token 數的平方成正比。"
+    }
+   ],
+   "key": [
+    "搬 KV cache 的時間和 token 數成正比；prefill 裡 attention 的運算量和 token 數的平方成正比，所以長得更快。Prompt 越長，搬的時間佔 prefill 的比例越小，拆開的代價相對越輕。"
+   ],
+   "covers": [
+    "k19.6"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：搬的量和 token 數成正比，attention 的運算是平方"
+  },
+  {
+   "id": "k19d",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "一個團隊用兩台機器跑程式 agent。每個 request 的 prompt 約 60,000 個 token，其中約 57,000 個和上一個 request 一樣，會命中 prefix cache。有人說 prompt 這麼長，該把讀 prompt 和產生回答拆到兩組 GPU。你會怎麼建議？",
+   "choices": [
+    {
+     "t": "該拆：讀 prompt 的那組可以專心算，第一個字會更快",
+     "why": "每個 prompt 都要讀很久時，才有感。這裡大部分直接接上去用，讀得很快；拆開反而每個 request 都要多搬一次六萬個 token 的 KV cache。"
+    },
+    {
+     "t": "先不拆：真正要讀的只有三千個 token，切塊讀就夠",
+     "ok": true
+    },
+    {
+     "t": "該拆：六萬個 token 的 prompt 會卡住正在出字的 request",
+     "why": "六萬個 token 都要從頭算時，才會卡這麼久，機器也夠多就值得拆。這裡大部分已經算過，直接接上去用，不必再讀。"
+    }
+   ],
+   "key": [
+    "要不要拆，看的是命中 prefix cache 之後，真的要 prefill 的長度。Agent 的 prompt 很長，但大部分是上一個 request 算過的。機器多、要讀的 prompt 長、TBT 的目標又緊，才值得拆；一兩台機器、要讀的不長，用 chunked prefill 調 token budget 就夠。"
+   ],
+   "covers": [
+    "k19.7",
+    "k19.8"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：命中 57,000，只剩 3,000 要讀，A 的前提不成立"
+  },
+  {
+   "id": "k20a",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "一台 engine 的 batch 有 32 個位置，等待中的 request 先到先做。有一個 request 要寫一萬個 token，排在它後面的都是短問題。同事擔心短問題會全部被它擋住，想換掉先到先做。最好的回應是哪一個？",
+   "choices": [
+    {
+     "t": "該換：它寫完之前，排在後面的短問題都要等",
+     "why": "一次只做一個 request 時才會這樣：位置空出來，進去的一定是最前面那個，它很長，後面的都要等它做完。這裡有 32 個位置。"
+    },
+    {
+     "t": "該換：照最短的先做，平均完成時間會更短",
+     "why": "平均會短一些，但回答多長事先不知道，要另外估，長的還可能一直輪不到。長短差很多、又很在乎短 request 的延遲時才值得；同事擔心的事在這裡不會發生。"
+    },
+    {
+     "t": "先不用換：它只佔一個位置，別的位置照樣換人",
+     "ok": true
+    }
+   ],
+   "key": [
+    "先到先做（FCFS）的缺點是 head-of-line blocking：最前面的很長，後面的短 request 都要等。但 batch 有好幾個位置，一個長的只佔住其中一個，擋不住所有人。Request 長短差很多、又在乎短 request 的延遲時，才值得換。"
+   ],
+   "covers": [
+    "k20.2",
+    "k20.5"
+   ],
+   "closed_ok": "常識或推理：懂 continuous batching：長的只佔 32 個位置之一"
+  },
+  {
+   "id": "k20b",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "把排隊順序從「先到先做」改成「估計最短的先做」之後，平均完成時間少了一半，但有幾個長 request 等了半小時都沒輪到。要保住平均，又不讓它們一直等，先加哪一條規則？",
+   "choices": [
+    {
+     "t": "等太久的 request，優先權往上提",
+     "ok": true
+    },
+    {
+     "t": "所有的 request，改回照到達順序做",
+     "why": "照到達順序做，確實沒有人會永遠排不到，也最簡單。但短的又會排在長的後面，平均完成時間省下的一半就沒了。"
+    },
+    {
+     "t": "估計不準的 request，重新估一次長短",
+     "why": "估得準一點，平均會再好一些。但長的 request 估得越準，越確定要排在後面，還是一直輪不到。"
+    }
+   ],
+   "key": [
+    "最短的先做（SJF）讓平均完成時間最短，代價是長的可能永遠排不到（starvation）。所以要把等太久的 request 的優先權提回來。先到先做沒有這個問題，但平均比較差。"
+   ],
+   "covers": [
+    "k20.1",
+    "k20.3",
+    "k20.4"
+   ],
+   "closed_ok": "常識或推理：排程常識：aging"
+  },
+  {
+   "id": "k20c",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "有人想讓 LLM request 照「最短的先做」來排，拿 prompt 的 token 數當作長短。這樣排，最可能在哪裡失準？",
+   "choices": [
+    {
+     "t": "Prompt 有幾個 token，要等讀完才知道，排隊的時候只能用猜的",
+     "why": "Prompt 多長，request 一到就數得出來，這一半很準。一個 request 要做多久，還要加上另一半。"
+    },
+    {
+     "t": "Prompt 不管多長都是一步讀完，長短不影響一個 request 要做多久",
+     "why": "一步裡的 token 越多，這一步就越久，長 prompt 還常常切成好幾步讀。Prompt 的長短有影響，只是一個 request 要做多久，還要加上另一半。"
+    },
+    {
+     "t": "Prompt 短的也可能寫出很長的回答，回答多長事先不知道",
+     "ok": true
+    }
+   ],
+   "key": [
+    "SJF 要事先知道每個工作多長，LLM 的回答長度卻事先不知道。只能近似：訓練一個小 model 看 prompt 猜誰的回答比較長；或邊做邊看，做了一陣子還沒做完的就降低優先權。"
+   ],
+   "covers": [
+    "k20.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：回答多長事先不知道，prompt 長度不代表工作量"
+  },
+  {
+   "id": "k22a",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "一套舊的 engine 替每個 request 留一整塊連續的記憶體放 KV cache。Request 都沒有設長度上限，engine 就照 model 的上限 128K token 來留，所以同時只收得下 3 個，雖然平均每個只用到 2,000 個 token。Engine 不能換，先做哪一件最有效？",
+   "choices": [
+    {
+     "t": "先給每個 request 2,000 個 token 的位置，不夠再往後加",
+     "why": "照實際的長度給，聽起來最省。但連續的一塊後面緊接著別人的區塊，寫到一半不能往後加長，所以舊的 engine 才要一開始就留到上限。"
+    },
+    {
+     "t": "讓每個 request 帶自己的長度上限，例如 4,000 個 token",
+     "ok": true
+    },
+    {
+     "t": "把每個 request 的 prompt 精簡一半，讓實際用到的變短",
+     "why": "讀 prompt 會快一點。但 engine 留多少看的是上限，不是實際用到多少；上限還是 128K，同時收得下的還是 3 個。"
+    }
+   ],
+   "key": [
+    "回答多長事先不知道，連續的一塊又不能中途加長，engine 只好照上限預留。所以能同時服務幾個 request 由上限決定，和實際多長無關；request 沒有自己設上限時，用的就是 model 的 context window。"
+   ],
+   "covers": [
+    "k22.1",
+    "k22.2",
+    "k22.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：engine 不能換，只能調每個 request 的上限"
+  },
+  {
+   "id": "k22b",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "KV cache 照長度上限預留連續的一塊時，會有三種空位：之後才會寫到的、回答提早結束而用不到的、區塊之間太小而放不下別人的。假設 engine 事先就知道每個 request 最後剛好多長，照這個長度來留，哪一種會消失？",
+   "choices": [
+    {
+     "t": "之後才會寫到、現在先空著的位置",
+     "why": "長度知道了，還是要從一開始就把整塊留下來。回答還沒寫到的部分，在寫到之前一樣空著，別人也用不了。"
+    },
+    {
+     "t": "區塊之間太小、放不下別人的空位",
+     "why": "每個 request 的長度不同，區塊就有大有小。有人離開後留下的洞，還是可能放不下下一個 request 要的連續區塊。"
+    },
+    {
+     "t": "回答提早結束、到最後都用不到的位置",
+     "ok": true
+    }
+   ],
+   "key": [
+    "三種空位的成因不同：reserved 是還沒寫到，internal fragmentation 是留多了、最後用不到，external fragmentation 是區塊大小不一、中間留下洞。事先知道長度，只救得了「留多了」這一種。"
+   ],
+   "covers": [
+    "k22.4"
+   ],
+   "closed_ok": "常識或推理：從三種空位的描述對得出來：知道最後的長度，就不會多留用不到的"
+  },
+  {
+   "id": "k23a",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "一套 engine 把 KV cache 切成小塊，哪裡空著就放哪裡。一個 request 的三塊，照順序放在 GPU 記憶體的第 5、1、3 號位置，中間夾著別人的資料。這樣放會有什麼影響？",
+   "choices": [
+    {
+     "t": "每一步要先把三塊搬到一起，排成連續的才能算",
+     "why": "不必搬。舊的做法要求連續，是因為那樣最好處理；有一張表記著第幾塊放在哪裡，散著也找得到。"
+    },
+    {
+     "t": "每一步要多查一次表，找到三塊各在哪裡再算",
+     "ok": true
+    },
+    {
+     "t": "三塊的先後順序會亂掉，要另外存一份編號來校正",
+     "why": "對照表記的就是「第幾塊放在哪裡」，先後順序由表決定，不由位置決定，不必另外校正。"
+    }
+   ],
+   "key": [
+    "每個 request 有一張 block table，記著第幾個 logical block 放在哪一個 physical block，attention 每一步照表找齊。代價是多一層查表；換到的是不必連續、不必預留，同樣的記憶體放得下更多 request，batch 變大。"
+   ],
+   "covers": [
+    "k23.2",
+    "k23.3",
+    "k23.7"
+   ],
+   "closed_ok": "常識或推理：和作業系統的 page table 一樣：多查一次表，不必搬成連續的"
+  },
+  {
+   "id": "k23b",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "KV cache 改成固定大小的 block 之後，一塊放 64 個 token，寫滿了才給下一塊。舊做法的浪費大多消失了，還剩下哪一種？",
+   "choices": [
+    {
+     "t": "每個 request 的最後一塊，還沒寫滿的格子",
+     "ok": true
+    },
+    {
+     "t": "每個 request 還沒開始寫，就先留好的區塊",
+     "why": "照上限預留時才有這一種。現在寫滿一塊才給下一塊，還沒寫到的部分不會先佔記憶體。"
+    },
+    {
+     "t": "不同 request 之間，太小而放不下別人的洞",
+     "why": "區塊大小不一時才有這一種。現在每一塊都一樣大，空出來的任何一塊，誰都可以拿去用。"
+    }
+   ],
+   "key": [
+    "不預留，reserved 就沒有了；每個 block 一樣大，external fragmentation 也沒有了。Internal fragmentation 縮到每個 request 最多一個沒填滿的 block。"
+   ],
+   "covers": [
+    "k23.5",
+    "k23.6"
+   ],
+   "closed_ok": "常識或推理：和作業系統的 paging 一樣：只剩最後一頁沒填滿"
+  },
+  {
+   "id": "k23c",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "作業系統管記憶體的做法是：切成固定大小的 page，程式用到才給一頁，再用一張表記住每一頁放在哪裡。KV cache 照搬了這個做法。下面哪一種需求，也最適合照搬？",
+   "choices": [
+    {
+     "t": "很多人同時下載影片，檔案有大有小，大小在下載前就知道",
+     "why": "大小事先知道，一開始就能剛好留一塊，不會留太多。用到才給，解決的是「不知道會多大」的問題。"
+    },
+    {
+     "t": "很多人同時上傳大頭照，每張都先壓成一樣大，存好就不再變",
+     "why": "每份一樣大、又不會變長，切成一格一份就好，連對照表都可以省。用到才給，解決的是「不知道會多大」的問題。"
+    },
+    {
+     "t": "很多人同時錄音，錄完之前不知道多長，檔案一直在變大",
+     "ok": true
+    }
+   ],
+   "key": [
+    "PagedAttention 搬得過來，是因為兩邊是同一個問題：開始之前不知道會用多少記憶體，用的過程還會一直變多。這時不預留，切成固定大小的塊、用到才給，再用一張表找回來。Block 對應 page，block table 對應 page table。"
+   ],
+   "covers": [
+    "k23.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：做法的重點是長度事先不知道、一直在長"
+  },
+  {
+   "id": "k23p",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一套 engine 替每個 request 留一整塊連續的記憶體放 KV cache，都照 64,000 個 token 的上限留。記憶體滿了，新的 request 在排隊。最長的 request 用到 48,000 個 token，隨時看，正在跑的 request 平均用到 4,000 個。三個做法都能多收一些，先做哪一個，同時跑得了的 request 增加最多？",
+   "choices": [
+    {
+     "t": "KV cache 改成切小塊，寫到哪裡才給到哪裡",
+     "ok": true
+    },
+    {
+     "t": "GPU 加買一倍，放 KV cache 的空間變兩倍",
+     "why": "同時跑得了的 request 直接變兩倍，engine 也不必改。每個 request 都快用滿自己那一塊時，它才增加最多。這裡平均只用到留的十六分之一，多買來的空間也一樣大半空著。"
+    },
+    {
+     "t": "長度上限從 64,000 降到 48,000 個 token",
+     "why": "只改一個設定，馬上多收三分之一。一時換不了 engine、也沒有預算時，先做它。這裡每個照 48,000 個留，平均還是有九成空著。"
+    }
+   ],
+   "key": [
+    "看留下來的空間，實際用掉多少。平均只用到上限的十六分之一，不預留之後，同樣的記憶體最多可以放到十幾倍的 request；空間加倍只有 2 倍，降上限約 1.3 倍。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.5"
+   ],
+   "closed_ok": "常識或推理：用題幹的數字算：寫到哪給到哪約 64,000/4,000 = 16 倍，B 只有 1.33 倍，C 是 2 倍"
+  },
+  {
+   "id": "k23q",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "一套 engine 替每個 request 留一整塊連續的記憶體放 KV cache，都照 64,000 個 token 的上限留。記憶體滿了，新的 request 在排隊。最長的 request 用到 48,000 個 token，隨時看，正在跑的 request 平均用到 44,000 個。三個做法都能多收一些，先做哪一個，同時跑得了的 request 增加最多？",
+   "choices": [
+    {
+     "t": "KV cache 改成切小塊，寫到哪裡才給到哪裡",
+     "why": "不必預留，也不怕有人超過上限。實際長度比上限短很多時，它增加得最多。這裡平均已經用掉留的七成，把空著的全部省下來，也只多收不到一半。"
+    },
+    {
+     "t": "GPU 加買一倍，放 KV cache 的空間變兩倍",
+     "ok": true
+    },
+    {
+     "t": "長度上限從 64,000 降到 48,000 個 token",
+     "why": "只改一個設定，馬上多收三分之一。一時換不了 engine、也沒有預算時，先做它。這裡留的空間大半真的有用到，能省下的本來就不多。"
+    }
+   ],
+   "key": [
+    "看留下來的空間，實際用掉多少。切小塊省的是「留了沒用到」的部分；平均用到上限的七成時，省完也只有約 1.45 倍，不如空間加倍的 2 倍。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.5"
+   ],
+   "closed_ok": "常識或推理：用題幹的數字算：A 約 64/44 = 1.45 倍，B 1.33 倍，C 2 倍最多"
+  },
+  {
+   "id": "k24a",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "五個 request 同時在跑，開頭都是同一段 system prompt。這一段的 KV cache 在 GPU 記憶體裡只存一份，五個一起用。其中一個 request 結束了，這一份該怎麼處理？",
+   "choices": [
+    {
+     "t": "先留著，等其他四個各自複製一份之後，再把原本的收回",
+     "why": "不必複製：四個 request 的 block table 都指著同一份，照樣讀得到。各複製一份，就失去只存一份的好處。"
+    },
+    {
+     "t": "馬上收回，其他四個下一步要用的時候，再各自重算一次",
+     "why": "收回之後，其他四個的下一步就少了開頭的 KV cache。每一塊記著有幾個人在用，就是為了避免這種事。"
+    },
+    {
+     "t": "先留著，把使用中的數目從 5 減成 4，還有人用就不收",
+     "ok": true
+    }
+   ],
+   "key": [
+    "好幾個 request 的 logical block 可以指到同一個 physical block，所以同一段 system prompt 只存一份。每個 physical block 用 reference count 記著有幾個 request 在用；減到 0，才代表沒有人在用。"
+   ],
+   "covers": [
+    "k24.1",
+    "k24.2"
+   ],
+   "closed_ok": "常識或推理：懂 reference counting"
+  },
+  {
+   "id": "k24b",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "好幾個 request 可以共用同一塊 KV cache（一個 block 固定放 64 個 token）。其中一個要接著寫下一個 token。哪一種情況，要先把這一塊複製一份再寫？",
+   "choices": [
+    {
+     "t": "這一塊已經填滿，別的 request 也還在用",
+     "why": "填滿的 block 不會再被寫入，下一個 token 會放進新的一塊，所以大家可以一直共用。不同使用者共用 system prompt，就是這一種。"
+    },
+    {
+     "t": "這一塊還有空格，別的 request 也還在用",
+     "ok": true
+    },
+    {
+     "t": "這一塊還有空格，但只剩這個 request 在用",
+     "why": "只剩自己在用，寫進去不會影響別人，直接寫就好。複製只會多佔一塊記憶體。"
+    }
+   ],
+   "key": [
+    "Copy-on-write：要寫進還有別人共用的 block，才先複製一份。兩個條件都要成立：這一塊還要被寫入，而且還有別人在用。不同 request 之間只共用填滿的 block，填滿的不會再寫，所以用不到它。"
+   ],
+   "covers": [
+    "k24.3",
+    "k24.4"
+   ],
+   "closed_ok": "常識或推理：懂 copy-on-write：有空格才會寫進去，有別人在用才要複製"
+  },
+  {
+   "id": "k25a",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "一套 engine 不預留空間，照每個 request 現在的長度收人。KV cache 放不下時，它會暫停一個 request，把記憶體讓給別人。最近暫停的次數，從一天幾次變成一分鐘好幾次。先調哪一個設定？",
+   "choices": [
+    {
+     "t": "同時在跑的 request 上限，調小",
+     "ok": true
+    },
+    {
+     "t": "每一步最多算的 token 數，調小",
+     "why": "這會讓每一步變短，正在出字的人等得比較少。但同時在跑的 request 一樣多，每個還是一直變長，記憶體一樣不夠。"
+    },
+    {
+     "t": "暫停時 KV cache 的去處，改成 CPU 記憶體",
+     "why": "把 KV cache 搬到 CPU 那一側的記憶體，回來時不必重算，每次暫停會便宜一點。但暫停的次數不會變少，還是收了太多人。"
+    }
+   ],
+   "key": [
+    "不預留等於超收：收進來時放得下，但每個都還在變長。暫停偶爾發生沒有關係；常常發生，表示收的人超過記憶體放得下的量，就把同時在跑的 request 上限調小。所以暫停的次數要列進監控。"
+   ],
+   "covers": [
+    "k25.1",
+    "k25.6"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：暫停變多是收了太多人，把上限調小"
+  },
+  {
+   "id": "k25b",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "KV cache 的記憶體用完了，只差 2 塊。最晚到的 request 佔著 4 塊。工程師提議：「從它那裡收回 2 塊就好，剩下 2 塊留著，它還可以慢慢寫。」這樣行得通嗎？",
+   "choices": [
+    {
+     "t": "行得通：它少了兩塊，每一步只要多花一點時間補算",
+     "why": "補算那兩塊，等於每一步都重讀一段 prompt，算完又沒有地方放。少掉的部分要放回記憶體，它才能接著寫。"
+    },
+    {
+     "t": "行得通：先停著，等別人空出兩塊，再把缺的補回來",
+     "why": "最後補得回來，但等的這段時間它一步都算不了，留著的 2 塊只是白佔記憶體，別人也用不到。既然要停，就整份讓出來。"
+    },
+    {
+     "t": "行不通：它每一步都要讀自己全部的 KV cache",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Attention 每一步都要讀一個 request 全部的 KV cache，少一塊就算不下去，留下的那一半只是白佔記憶體。所以暫停時整份收回；vLLM 選的是最晚到的那個 request。"
+   ],
+   "covers": [
+    "k25.2"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：每一步都要讀全部的 KV cache，缺一塊就不能算"
+  },
+  {
+   "id": "k25c",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "一套 engine 開著 prefix cache（以前算過的開頭，KV cache 還在就直接接上）。一個 request 的 prompt 有 30,000 個 token，已經寫了 2,000 個，這時被 engine 暫停，它的 KV cache 直接收回，沒有另外備份。輪到它回來時，後半段的 block 已經裝了別人的 token，前半段的還沒有人動過。使用者會看到什麼？",
+   "choices": [
+    {
+     "t": "停一下：32,000 個 token 都重新算一次，再接著寫",
+     "why": "收回只是讓別人可以拿去用。還沒換裝別的 token 的那些 block，KV cache 還在，可以直接接上，不必全部重算。"
+    },
+    {
+     "t": "停一下：只重算後半段的 token，再接著寫",
+     "ok": true
+    },
+    {
+     "t": "不會停：寫過的字都還在，直接寫下一個 token",
+     "why": "字還在畫面上，但要寫下一個 token，得先有前面所有 token 的 KV cache。後半段已經沒了，要先補回來。"
+    }
+   ],
+   "key": [
+    "這種做法叫 recompute：丟掉 KV cache，回來時把 prompt 加上已經產生的 token，當成一段新的 prompt 重新 prefill，使用者會看到一次長的停頓。開著 prefix cache 時，還沒換裝別的 token 的 block 不用重算。另一種做法是 swap：暫停時搬到 CPU 那一側的記憶體，回來再搬回。"
+   ],
+   "covers": [
+    "k25.3",
+    "k25.4",
+    "k25.5"
+   ],
+   "closed_ok": "常識或推理：從題幹推：前半段的 block 沒被覆蓋又開著 prefix cache，可以直接接上，只要重算被蓋掉的後半段"
+  },
+  {
+   "id": "k27a",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "一個 request 的 prompt 有 30,000 個 token，其中 29,000 個命中 prefix cache（以前算過的 KV cache，直接接上去用），那一段目前沒有別的 request 在用。和一個都沒命中相比，這個 request 自己會有什麼不同？",
+   "choices": [
+    {
+     "t": "第一個字快很多；它佔的 KV cache 記憶體，也只剩三十分之一",
+     "why": "第一個字快很多，這一半對。但接上去用的 KV cache，和自己剛算的一樣要留在 GPU 上，這個 request 用到的還是 30,000 個 token 的份。"
+    },
+    {
+     "t": "第一個字快很多；之後出字的速度和佔的記憶體，都差不多",
+     "ok": true
+    },
+    {
+     "t": "第一個字和後面每個字都快很多；佔的記憶體，還是差不多",
+     "why": "第一個字快很多，這一半對。但出字的每一步，照樣要把 30,000 個 token 的 KV cache 讀一遍，不會因為是接來的就少讀。"
+    }
+   ],
+   "key": [
+    "Prefix cache 省的是 prefill 的運算和 TTFT：相同的開頭只算一次。一個 request 用到的 KV cache，不管是剛算的還是接來的，都要留在 GPU 上，decode 每一步也照樣要讀，所以它佔的記憶體和出字的時間都省不了。"
+   ],
+   "covers": [
+    "k27.1",
+    "k27.3",
+    "k27.4"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：命中只省 prefill"
+  },
+  {
+   "id": "k27b",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "一份六十頁的文件，很多人會來問不同的問題。每個 request 依序放「這次的問題、文件全文、回答的格式」。Prefix cache 開著，卻幾乎沒有命中。該怎麼改？",
+   "choices": [
+    {
+     "t": "把問題移到最後面，讓每次的開頭都一樣",
+     "ok": true
+    },
+    {
+     "t": "把文件切成小段，讓每一段各自去比對",
+     "why": "比對從第一個 token 開始，不是哪一段相同就用哪一段。文件每個 token 的 KV cache，都參考了排在它前面的問題，問題一換就不能用。"
+    },
+    {
+     "t": "把問題改寫得短一點，讓開頭的差異變小",
+     "why": "差幾個字都一樣：從第一個不同的 token 開始，後面全部要重算。問題再短，也還是排在文件前面。"
+    }
+   ],
+   "key": [
+    "條件是 exact prefix match：從第一個 token 起一字不差。Model 算一個 token 的 KV cache 時，參考了它前面的每一個 token，前面改一處，後面全部不能用。固定的文件放最前面，會變的問題放後面，才接得上之前算好的。"
+   ],
+   "covers": [
+    "k27.6",
+    "k27.7",
+    "k27.8"
+   ],
+   "closed_ok": "常識或推理：懂 prefix cache：要從開頭一字不差，把每次不同的問題移到最後"
+  },
+  {
+   "id": "k27c",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "下面三種流量都要用同一台自架的 engine。哪一種開了 prefix cache，省到的運算最少？",
+   "choices": [
+    {
+     "t": "客服對話：每一輪都把前面說過的整段重送",
+     "why": "多輪對話每個 request 的開頭，都是前面整段對話，正好整段命中，對話越長省得越多。"
+    },
+    {
+     "t": "內部問答：每個人的問題前面都帶同一份手冊",
+     "why": "同一份手冊放在最前面，第一個人算過之後，其他人都接得上，手冊越長省得越多。"
+    },
+    {
+     "t": "新聞分類：每篇文章不同，固定的指示放文末",
+     "ok": true
+    }
+   ],
+   "key": [
+    "省到多少，看 request 之間有多長的共同開頭。實際的流量常常有：同一個應用帶著同一段 system prompt，多輪對話和 agent 每次都把前面整段重送。每篇文章都不同、又放在最前面，就沒有共同的開頭可以用。"
+   ],
+   "covers": [
+    "k27.2"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：每篇文章不同又放在前面，開頭就不一樣，後面固定的指示用不到"
+  },
+  {
+   "id": "k27p",
+   "ks": "k27",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一台 engine 還沒開 prefix cache，放 KV cache 的記憶體滿了，很多 request 在排隊，第一個字也偏慢。每個 prompt 約 10,000 個 token，前 8,000 個是 system prompt，其餘是使用者的附件；回答都很短。所有的 request 都來自同一個應用，system prompt 一字不差。三個做法都不影響品質，哪一個讓記憶體同時放得下最多 request？",
+   "choices": [
+    {
+     "t": "打開 prefix cache，相同的開頭共用一份",
+     "ok": true
+    },
+    {
+     "t": "System prompt 精簡成一半，約 4,000 個 token",
+     "why": "每個 request 少佔四成，放得下的約變 1.7 倍，讀 prompt 也更快。大家的 system prompt 都不同時，它才放得下最多。這裡精簡完，還是每個 request 各存一份內容相同的 4,000 個。"
+    },
+    {
+     "t": "使用者的附件精簡成一半，約 1,000 個 token",
+     "why": "每個 request 少佔一成，讀 prompt 也快一點。附件比 system prompt 長很多時，才輪到它。這裡佔最多的是前面那 8,000 個 token，它碰不到。"
+    }
+   ],
+   "key": [
+    "看同時在跑的 request，開頭相不相同。一字不差時，8,000 個 token 只存一份，每個 request 只多佔自己的 2,000 個，放得下的變成四倍以上；精簡 system prompt 約 1.7 倍。"
+   ],
+   "covers": [
+    "k27.4",
+    "k27.5"
+   ],
+   "closed_ok": "常識或推理：算得出來：system prompt 全部一樣，共用之後每個 request 只多佔約 2,000 個 token"
+  },
+  {
+   "id": "k27q",
+   "ks": "k27",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "一台 engine 還沒開 prefix cache，放 KV cache 的記憶體滿了，很多 request 在排隊，第一個字也偏慢。每個 prompt 約 10,000 個 token，前 8,000 個是 system prompt，其餘是使用者的附件；回答都很短。所有的 request 來自上千個應用，隨時看，只有兩成的 request 找得到 system prompt 一字不差的同伴。三個做法都不影響品質，哪一個讓記憶體同時放得下最多 request？",
+   "choices": [
+    {
+     "t": "打開 prefix cache，相同的開頭共用一份",
+     "why": "找得到同伴的那兩成，開頭那一段只存一份；所有的 request 都來自同一個應用時，它才放得下最多。這裡八成的 request 還是各存各的，記憶體省不到兩成。"
+    },
+    {
+     "t": "System prompt 精簡成一半，約 4,000 個 token",
+     "ok": true
+    },
+    {
+     "t": "使用者的附件精簡成一半，約 1,000 個 token",
+     "why": "每個 request 少佔一成，讀 prompt 也快一點。附件比 system prompt 長很多時，才輪到它。這裡佔最多的是前面那 8,000 個 token，它碰不到。"
+    }
+   ],
+   "key": [
+    "看同時在跑的 request，開頭相不相同。Prefix cache 只在一種情況省得到整台 engine 的記憶體：開頭相同的 request 同時在跑，那一段只存一份。這裡八成的 request 各有各的開頭，共用省不到兩成；讓每個 request 自己變短，可以省四成：從 10,000 個 token 變 6,000 個，放得下約 1.7 倍。"
+   ],
+   "covers": [
+    "k27.4",
+    "k27.5"
+   ],
+   "closed_ok": "常識或推理：算得出來：只有兩成能共用，平均最多省 0.2×8,000＝1,600 個 token，還要約 8,400"
+  },
+  {
+   "id": "k28a",
+   "ks": "k28",
+   "kind": "choice",
+   "q": "兩套 engine 找相同開頭的方法不同：甲每 64 個 token 比一次，不滿 64 個的部分不算；乙可以比到每一個 token。團隊的 prefix cache 命中率很低，想從甲換到乙。換了之後，命中率最可能怎樣？",
+   "choices": [
+    {
+     "t": "提高很多：比得更細，原本漏掉的相同開頭都找得回來",
+     "why": "甲漏掉的只有最後不滿 64 個 token 的那一小段。開頭本來就相同的部分，兩套都找得到；開頭不同，比得再細也沒有用。"
+    },
+    {
+     "t": "提高一點：最多只多用到幾十個 token",
+     "ok": true
+    },
+    {
+     "t": "反而降低：比得更細，要整段一字不差就更難做到了",
+     "why": "乙是從頭比到第一個不同的 token 為止，前面相同的都算命中，不是整段都要相同。"
+    }
+   ],
+   "key": [
+    "能重用多少，主要由 prompt 怎麼排決定。Block hash 只比填滿的 block，radix tree 比到 1 個 token，差的不到一個 block。命中率很低時，先看會變的內容是不是放得太前面，不必為了這一點換 engine。"
+   ],
+   "covers": [
+    "k28.2",
+    "k28.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：兩種做法最多差 63 個 token，救不了很低的命中率"
+  },
+  {
+   "id": "k28b",
+   "ks": "k28",
+   "kind": "choice",
+   "q": "一套 engine 把 prompt 切成固定大小的 block，替每塊算一個 hash 去查表；每塊的 hash，都把前一塊的 hash 也算進去。一個 prompt 共 10 塊，和上一次比，只有第 3 塊裡改了一個字。這次可以直接用上哪幾塊？",
+   "choices": [
+    {
+     "t": "第 1、2 塊：從第 3 塊起，每一塊的 hash 都變了",
+     "ok": true
+    },
+    {
+     "t": "第 3 塊以外的 9 塊：它們的內容都和上一次一樣",
+     "why": "每塊的 hash 只看自己的內容時，才查得到這 9 塊。但後面 7 塊的 KV cache，算的時候都參考了第 3 塊，內容一樣也不能用，所以 hash 才要一塊接一塊。"
+    },
+    {
+     "t": "一塊都沒有：hash 是一塊接一塊算的，改一處就全變",
+     "why": "往後傳，不往前傳：第 1、2 塊的 hash 只用到自己和更前面的內容，第 3 塊怎麼改都不影響。"
+    }
+   ],
+   "key": [
+    "Hash 一塊接一塊算：每塊的 hash 包含前一塊的 hash，所以查表時從頭一塊一塊查，查到第一次 miss 為止，從那一塊起全部自己算。這正好對應 exact prefix match。"
+   ],
+   "covers": [
+    "k28.1",
+    "k28.4"
+   ],
+   "closed_ok": "常識或推理：題幹說每塊的 hash 都算進前一塊，所以第 3 塊之後全變、前兩塊不變"
+  },
+  {
+   "id": "k29a",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "值班的人看到，engine 放 KV cache 的記憶體用了 95%，其中七成的 block 沒有 request 在用，只是還沒清掉。他想加一個排程，每小時把這些 block 清空，免得新的 request 放不下。這樣做好嗎？",
+   "choices": [
+    {
+     "t": "好：算好的 KV cache 放久了會過時，定期清掉比較安全",
+     "why": "KV cache 完全由 token 決定，同一串 token 什麼時候算都是同一份，不會過時。換了 model 才要丟，那時 engine 也重開了。"
+    },
+    {
+     "t": "好：這些 block 一直佔著，新的 request 來了就沒有空間",
+     "why": "沒有人在用的 block，engine 要空間時可以直接拿去裝別的 token，不必等人清。它們不算佔住記憶體。"
+    },
+    {
+     "t": "不好：要空間時本來就拿得走，先清掉只會少命中",
+     "ok": true
+    }
+   ],
+   "key": [
+    "Request 結束後，block 的 KV cache 和 hash 都還在，有 prompt 查到就直接拿回來用。Engine 要新的空間時，才從沒有人用的裡面拿，最久沒人用的先拿（LRU）。所以用量高不代表空間不夠；要看的是有 request 在用的那一部分。"
+   ],
+   "covers": [
+    "k29.1",
+    "k29.2"
+   ],
+   "closed_ok": "常識或推理：懂 cache 的做法：沒人用的 block 要用就拿得走，先清掉只會少命中"
+  },
+  {
+   "id": "k29b",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "使用者傳一份長文件問第一題，十分鐘後再問第二題，prompt 的開頭一字不差。離峰時第二題很快；尖峰時第二題卻完全沒有命中 prefix cache。整個服務只有一台 engine，最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "尖峰時空間不夠，文件的 KV cache 已經被別人換掉",
+     "ok": true
+    },
+    {
+     "t": "文件的 KV cache 只保留幾分鐘，時間到就自動刪掉",
+     "why": "有保留期限的話，離峰時隔十分鐘也不會命中。這台 engine 是有人要空間時才丟，不是時間到就丟。"
+    },
+    {
+     "t": "尖峰時要比對的 request 太多，engine 就先不比對了",
+     "why": "比對只是算 hash、查一張表，比重讀一份長文件便宜得多，忙的時候更值得做。沒有命中，是查了但東西不在。"
+    }
+   ],
+   "key": [
+    "Prefix cache 能留多久沒有保證：engine 越忙，沒有人用的 block 越少，也越快被拿去裝別的 token。設計時不要假設第二次一定命中，尖峰的 TTFT 要照沒命中的情況估。"
+   ],
+   "covers": [
+    "k29.4"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：同樣隔十分鐘，離峰有、尖峰沒有，差在空間被換掉"
+  },
+  {
+   "id": "k29c",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "一個 request 結束了，它的 20 塊 KV cache 同時變成沒有人用。這時 engine 需要 5 塊空間，只能從這 20 塊裡拿。先拿哪 5 塊最好？",
+   "choices": [
+    {
+     "t": "最前面的 5 塊：它們最早算好，在記憶體裡放得最久",
+     "why": "最久沒人用的先拿，是比較不同時間變成沒人用的 block。這 20 塊同時變成沒人用；拿掉最前面的，後面 15 塊的開頭就斷了，一塊都用不上。"
+    },
+    {
+     "t": "最後面的 5 塊：前面 15 塊還能留給開頭相同的人",
+     "ok": true
+    },
+    {
+     "t": "哪 5 塊都一樣：少掉 5 塊，剩下的都還有 15 塊可用",
+     "why": "剩幾塊一樣，用不用得上不一樣。Prefix cache 從頭開始比，中間少一塊，後面的就接不上。"
+    }
+   ],
+   "key": [
+    "越後面的 block，要越多 token 都相同才會命中，用得到的機會越小；前面的一丟，後面的也跟著用不上。所以同時變成沒人用、分不出先後時，從尾巴的先丟。"
+   ],
+   "covers": [
+    "k29.3"
+   ],
+   "closed_ok": "常識或推理：懂 prefix cache：只能從開頭接著用，所以從尾巴丟起"
+  },
+  {
+   "id": "k30a",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "兩個團隊共用一台 engine。甲不斷送 request，開頭都是同一份長手冊；乙偶爾送一個，開頭每次都不同。排隊順序改成「和現有 prefix cache 重疊最長的先做」之後，最可能怎樣？",
+   "choices": [
+    {
+     "t": "總產量上升，但甲會一直排在前面，乙可能輪不到",
+     "ok": true
+    },
+    {
+     "t": "總產量上升，兩個團隊等待的時間也都跟著縮短",
+     "why": "總產量上升是對的，命中的 token 變多了。但多出來的好處主要給了重疊長的一方，乙的開頭每次都不同，每次都排在後面。"
+    },
+    {
+     "t": "總產量不變，只是甲排到前面，乙要多等一陣子",
+     "why": "先做重疊最長的，是因為它要用的 KV cache 再晚一點可能就被丟了。命中變多，要算的 prompt 變少，總產量會上升。"
+    }
+   ],
+   "key": [
+    "Cache-aware scheduling 先做重疊最長的，命中的 token 變多，throughput 上升。代價是公平：不斷送相同開頭的一方會一直排到前面。好幾個 client 共用一台時，要另外處理 client 之間的公平。"
+   ],
+   "covers": [
+    "k30.1",
+    "k30.2",
+    "k30.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推得出來：甲的重疊一直最長，乙一直排後面"
+  },
+  {
+   "id": "k30b",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "一台 engine 只給一個應用用，排隊順序是「和現有 prefix cache 重疊最長的先做」。平均等待時間很漂亮。同事說：「沒有別的團隊來搶，不必擔心有人排不到。」你會怎麼回應？",
+   "choices": [
+    {
+     "t": "同意：都是同一個應用，開頭差不多，輪到的機會也差不多",
+     "why": "同一個應用的 request，開頭也不一定都一樣：有人問熱門的文件，有人問沒人看過的。重疊少的每次都排在後面。"
+    },
+    {
+     "t": "同意：重疊最長的先做完，後面的 request 很快就會輪到",
+     "why": "一直有重疊長的新 request 進來時，它們會不斷插到前面，後面的就一直輪不到。流量很小、隊伍常常清空時，才會很快輪到。"
+    },
+    {
+     "t": "不同意：開頭少見的還是可能一直等，要看最慢的 1%",
+     "ok": true
+    }
+   ],
+   "key": [
+    "只有一個 client 時，不必處理 client 之間的公平，但開頭少見的 request 一樣可能一直排不到。平均看不出來，要看 TTFT 的 P99。"
+   ],
+   "covers": [
+    "k30.4"
+   ],
+   "closed_ok": "常識或推理：和 k30a 同一個道理：重疊最長先做，少見的開頭會餓死，平均看不到尾端"
+  },
+  {
+   "id": "k31a",
+   "ks": "k31",
+   "kind": "choice",
+   "q": "好幾個團隊共用一台 engine。只照公平輪流，相同開頭的 request 排不到一起，prefix cache 還沒用到就被丟了；只照 cache 重疊最長的先做，有的團隊一直輪不到。哪一種排法兩邊都顧得到？",
+   "choices": [
+    {
+     "t": "每個團隊各送一個，輪到時挑自己重疊最長的那個先做",
+     "why": "這樣最公平，每個團隊內部也有挑過。但每做一個就換一個團隊，相同開頭的還是排不到一起，KV cache 一樣容易在用到之前就被丟掉。"
+    },
+    {
+     "t": "每個團隊給一份 token 額度；還有額度的裡面，重疊最長的先做",
+     "ok": true
+    },
+    {
+     "t": "每個團隊固定分幾個 batch 位置，各自照到達的順序做",
+     "why": "這樣每個團隊都輪得到，隔離得也清楚。但隊伍裡照到達順序做，沒有看誰和 cache 重疊，命中率提不上來。"
+    }
+   ],
+   "key": [
+    "替每個 client 記一個額度，被服務多少 token 就扣多少，大家都用完才一起補。等待中的照 prefix 重疊的長度排，但只收還有額度的 client：一段時間內可以連續做相同的開頭，又不會一直只做同一家（DLPM，2025）。"
+   ],
+   "covers": [
+    "k31.1"
+   ],
+   "closed_ok": "常識或推理：本來就知道 deficit 加 longest prefix match 的排法：額度管公平，額度內照重疊排保住 locality"
+  }
+ ],
+ "integration": [
+  {
+   "id": "x1",
+   "ks": [
+    "k6",
+    "k7",
+    "k16",
+    "k18"
+   ],
+   "after": "i4",
+   "q": "你接手一個自架的聊天服務。上線前的壓測報告只有兩個數字：整張 GPU 每秒產生 5,000 個 token、token 的平均間隔 50 ms，團隊因此覺得很順。現在使用者抱怨，字寫到一半會停住將近一秒，而且同一時間在用的人會一起停。這份報告為什麼看不出問題？最可能的原因是什麼？你會先調哪一個設定，代價由誰付？",
+   "key": [
+    "平均間隔把少數幾次停頓和其他正常的間隔平均掉了；要看所有 token 間隔最慢的那一端，例如 P99",
+    "每秒 5,000 個 token 是所有人加起來的產量；不知道同時有幾個人，就不知道每個人看到多快",
+    "大家一起停，表示是共用的那一步變長了：最可能是一個很長的 prompt 併進來，正在出字的人都要等這一步算完",
+    "先確認 chunked prefill 有開，再把每一步的 token budget 調小，讓帶著 prompt 的一步變短",
+    "代價是長 prompt 要分更多步才讀完，由送長 prompt 的人付：他的第一個字更晚出來"
+   ]
+  },
+  {
+   "id": "x2",
+   "ks": [
+    "k8",
+    "k18",
+    "k19"
+   ],
+   "after": "i4",
+   "q": "一個文件分析服務有十幾台機器，每個 prompt 平均 40,000 個 token，而且每份都不同。目標是第一個字 5 秒內出來、token 間隔不超過 30 ms，九成的 request 要做到。工程師把每一步的 token budget 調小，第一個字就超時；調大，間隔就超標。甲提議把 batch 加大，讓總產量更高；乙提議把讀 prompt 和產生回答拆到兩組 GPU。你支持哪一個？動手之前要先確認什麼？",
+   "key": [
+    "Token budget 只是在第一個字和 token 間隔之間換，兩邊的目標都緊時，調哪個方向都會賠掉一邊",
+    "甲的方向不對：batch 加大，總產量會上升，但每一步更久、每個人更慢，沒有達標的 request 不算 goodput",
+    "支持乙：拆開之後，產生回答的那組每一步都沒有 prompt 擠進來，干擾消失，兩組也可以各自選 GPU 和 batch 大小；prompt 長、機器多、間隔的目標緊，正是值得拆的情況",
+    "先確認兩組機器之間的線路：每個 request 的 KV cache 都要搬過去，搬的時間加在第一個字，要和讀 prompt 的時間比",
+    "再確認兩組 GPU 的比例，之後要跟著 prompt 和回答的長度調，不然會一邊排隊、一邊閒著"
+   ]
+  },
+  {
+   "id": "x3",
+   "ks": [
+    "k16",
+    "k18",
+    "k25"
+   ],
+   "after": "i6",
+   "q": "同一個聊天服務，這週有兩種「字停住」的回報。第一種：幾十個人在同一秒一起停，半秒後一起恢復。第二種：只有一個人的回答停了好幾秒，其他人都正常，那時 GPU 的記憶體剛好用滿。兩種的原因各是什麼？各要看哪一個數字來確認，又各調哪一個設定？",
+   "key": [
+    "第一種是共用的一步變長：一個長 prompt 併進來一起算，正在出字的人都要等這一步做完",
+    "第一種看出字間隔最慢的那一端（例如 P99），對照同一秒有沒有很長的 prompt 進來；把每一步的 token budget 調小，讓帶著 prompt 的那一步變短",
+    "第二種是那個 request 被暫停（preemption）：KV cache 放不下，它的 block 全部被收回，輪到它回來時要把 prompt 和已經寫出的 token 重新讀一次，所以只有它停",
+    "第二種看 engine 累計的暫停次數；偶爾發生沒關係，常常增加，就把同時在跑的 request 上限調小"
+   ]
+  },
+  {
+   "id": "x4",
+   "ks": [
+    "k25",
+    "k27",
+    "k29"
+   ],
+   "after": "i6",
+   "q": "一台 engine 專門跑程式 agent，prefix cache 的命中率有 90%。主管說：「九成的內容不用重算，等於負擔很輕，同時在跑的上限可以開到三倍。」改完之後，暫停的次數一直增加，命中率掉到 40%，第一個字也變慢了。主管的推論錯在哪裡？為什麼連命中率都會掉？該怎麼改回來？",
+   "key": [
+    "命中 prefix cache 省的是讀 prompt 的運算和第一個字的等待，省不了記憶體：每個 request 用到的 KV cache，不管是不是接來的，都要留在 GPU 上",
+    "同時能跑幾個看的是 KV cache 放不放得下；上限開到三倍，收進來的都還在變長，記憶體用完，engine 就一直暫停 request",
+    "舊的 KV cache 留不留得住，看有沒有空著的 block。在用的 block 變多，沒有人用的很快就被拿去裝別的 token，下一圈回來時開頭已經不在，所以命中率掉",
+    "沒命中就要整段重算，被暫停的回來也要重算，第一個字因此變慢",
+    "把同時在跑的 request 上限調小，讓暫停的次數降下來，也留得出空間給 prefix cache"
+   ]
+  },
+  {
+   "id": "x5",
+   "ks": [
+    "k19",
+    "k27"
+   ],
+   "after": "i6",
+   "q": "一個 agent 服務跑在兩台機器上，同一個 agent 的 request 固定送到同一台。每個 request 的 prompt 約 60,000 個 token，第一個字平均要等十幾秒。同事看到 prompt 這麼長，提議買機器，把讀 prompt 和產生回答拆到兩組 GPU。你翻紀錄，發現 prefix cache 開著，但命中率接近 0；每個 prompt 的第一行是當下的時間，後面約 57,000 個 token 和同一個 agent 的上一個 request 一字不差。你會先做什麼，為什麼這樣做命中率就會上來？做完之後，拆不拆要怎麼判斷？",
+   "key": [
+    "先把時間移到 prompt 的最後面：比對從第一個 token 開始，第一行每次不同，後面就全部要重算",
+    "原因是每個 token 的 KV cache 都參考了它前面的所有 token，前面改一處，後面的都不能用",
+    "改好之後，每個 request 真正要讀的只剩新增的幾千個 token，第一個字會快很多",
+    "拆不拆，看的是命中之後真正要讀的長度，不是 prompt 的總長；只剩幾千個 token、又只有兩台機器，用 chunked prefill 就夠，不必拆"
+   ]
+  }
+ ]
+}
+</script>
 <script src="app.js?v=20261225g"></script>
 <script src="code.js"></script>
 <script src="calc.js"></script>

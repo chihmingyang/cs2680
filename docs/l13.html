@@ -1473,6 +1473,4360 @@ vllm serve &lt;target-model&gt; \
   </div>
 </main>
 </div>
+<script type="application/json" id="quiz">
+{
+ "version": 1,
+ "note": "題庫：L13（規則見 guide/QUIZ.md）。",
+ "unit_kinds": [
+  "choice"
+ ],
+ "scope": [
+  "i1",
+  "i2",
+  "i3",
+  "i4",
+  "i5",
+  "i6",
+  "i7",
+  "i8",
+  "i9"
+ ],
+ "sections": [
+  {
+   "id": "k2",
+   "from": "i1",
+   "title": "Decode 一步的時間：讀一遍 weights，算力大半閒著",
+   "core": false,
+   "points": [
+    {
+     "id": "k2.1",
+     "type": "claim",
+     "t": "Speculative decoding 讓一步 decode 產出不只一個 token、輸出和原本一樣，花的是 decode 時 GPU 本來就閒著的算力。",
+     "at": [
+      "#i1 ¶1"
+     ]
+    },
+    {
+     "id": "k2.2",
+     "type": "mechanism",
+     "t": "Decode 每產生一個 token 都要把全部 weights 從 GPU 記憶體讀一遍，一步的時間由讀 weights 決定、不可能更快，運算電路大半在等資料，這種狀態叫 memory-bound。",
+     "at": [
+      "#i1 ¶2"
+     ]
+    },
+    {
+     "id": "k2.3",
+     "type": "mechanism",
+     "t": "Weights 讀一遍可以給很多個 token 用，所以 decode 一步的時間和這一步算幾個 token 幾乎無關，閒著的算力可以拿來多算 token。",
+     "at": [
+      "#i1 ¶3"
+     ]
+    },
+    {
+     "id": "k2.4",
+     "type": "claim",
+     "t": "Batching 和 speculative decoding 用的是同一份閒置算力：batching 塞進別的 request 的 token，speculative decoding 塞進同一個 request 後面的幾個 token。",
+     "at": [
+      "#i1 ¶3"
+     ]
+    },
+    {
+     "id": "k2.5",
+     "type": "evidence",
+     "t": "Llama 3 8B 的 weights 是 16 GB，在 H200 上讀一遍約 3.3 ms，讀進來的資料只夠運算電路忙約 0.5% 的時間。",
+     "at": [
+      "#i1 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k3",
+   "from": "i1-2",
+   "title": "Ridge point：一步的時間先平後斜的轉折點",
+   "core": true,
+   "points": [
+    {
+     "id": "k3.1",
+     "type": "mechanism",
+     "t": "運算電路一邊等資料讀進來一邊算，所以一步的時間是「讀 weights 的時間」和「這些 token 的運算時間」裡比較久的那個；前者和 token 數無關，後者隨 token 數線性增加。",
+     "at": [
+      "#i1 ¶4",
+      "#i1 表1 列1 ‹式子›",
+      "#i1 表1 列2 ‹式子›",
+      "#i1 表1 列3 ‹式子›"
+     ]
+    },
+    {
+     "id": "k3.2",
+     "type": "claim",
+     "t": "一步的時間對 token 數是先平後斜的一條線：ridge point 以內多算幾個 token 不花時間，過了之後每多一個 token 都要付時間。",
+     "at": [
+      "#i1 ¶5",
+      "#i1 圖1 內容"
+     ]
+    },
+    {
+     "id": "k3.3",
+     "type": "mechanism",
+     "t": "Ridge point 是讀 weights 的時間和運算時間相等時的 token 數，等於算力 ÷ 記憶體頻寬。",
+     "at": [
+      "#i1 表1 列4 ‹要算什麼›",
+      "#i1 表1 列4 ‹式子›"
+     ]
+    },
+    {
+     "id": "k3.4",
+     "type": "misconception",
+     "t": "Ridge point 不隨 weights 的大小變：weights 越大，讀得越久，每個 token 的運算也等比例變多，兩邊消掉了。",
+     "at": [
+      "#i1 ¶5"
+     ]
+    },
+    {
+     "id": "k3.5",
+     "type": "claim",
+     "t": "Ridge point 以內的那些免費位置，就是 speculative decoding 一步裡能用的預算。",
+     "at": [
+      "#i1 ¶6"
+     ]
+    },
+    {
+     "id": "k3.6",
+     "type": "limit",
+     "t": "一步裡的免費位置要由 batching 和 speculative decoding 一起分，不是 speculative decoding 獨用。",
+     "at": [
+      "#i1 ¶6"
+     ]
+    },
+    {
+     "id": "k3.7",
+     "type": "limit",
+     "t": "Ridge point 的 token 數不是固定的，換一張 GPU 或 context 很長時會變。",
+     "at": [
+      "#i1 ¶6"
+     ]
+    },
+    {
+     "id": "k3.8",
+     "type": "evidence",
+     "t": "一步時間先平後斜的那條線與 ridge point 的位置，是用 Llama 3 8B 和一張 H200 的規格估算的，不是實測。",
+     "at": [
+      "#i1 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k4",
+   "from": "i1-3",
+   "title": "Speculative execution：CPU 先猜、對答案、猜錯丟掉的做法",
+   "core": false,
+   "points": [
+    {
+     "id": "k4.1",
+     "type": "limit",
+     "t": "Decode 的每一步依賴上一步的輸出，所以就算一步裡有免費位置，同一個 request 後面的幾個 token 也不能直接併成一步。",
+     "at": [
+      "#i1 ¶7"
+     ]
+    },
+    {
+     "id": "k4.2",
+     "type": "mechanism",
+     "t": "CPU 的 speculative execution 不等 if 的條件算完，先猜一邊往下執行：猜對省下等待的時間，猜錯就丟掉做了一半的結果重做；程式看到的結果和不猜一樣，差別只有時間。",
+     "at": [
+      "#i1 ¶8"
+     ]
+    },
+    {
+     "id": "k4.3",
+     "type": "mechanism",
+     "t": "Speculative decoding 把 speculative execution 搬到 decode：便宜的 draft model 先猜後面的 token，再由 target model 對答案。",
+     "at": [
+      "#i1 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k6",
+   "from": "i2",
+   "title": "一輪的三個階段：draft k 個、verify 一個 pass、accept 對的",
+   "core": false,
+   "points": [
+    {
+     "id": "k6.1",
+     "type": "mechanism",
+     "t": "Speculative decoding 有兩個角色：target 是要 serve 的那個 model，輸出以它為準；drafter 只是便宜的猜測來源。",
+     "at": [
+      "#i2 ¶1"
+     ]
+    },
+    {
+     "id": "k6.2",
+     "type": "mechanism",
+     "t": "Speculative decoding 的一輪有三個階段：drafter 往下猜 k 個 token，target 用一個 pass 在每個位置算出自己會選的 token，再由左到右收下和 target 一致的。",
+     "at": [
+      "#i2 ¶2",
+      "#i2 ¶3",
+      "#i2 ¶4",
+      "#i2 ¶5"
+     ]
+    },
+    {
+     "id": "k6.3",
+     "type": "mechanism",
+     "t": "Accept 階段遇到第一個不一致的位置時，這個位置改用 target 自己的 token，它後面的 draft 全部丟掉。",
+     "at": [
+      "#i2 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k7",
+   "from": "i2-2",
+   "title": "Verify 的一個 pass：每個位置各算出一個「下一個 token」",
+   "core": true,
+   "points": [
+    {
+     "id": "k7.1",
+     "type": "mechanism",
+     "t": "Transformer 會替送進去的每個位置各算出「讀到這裡為止的下一個 token」，而且各個位置一起算，所以 target 一個 pass 就能驗完 k 個 draft。",
+     "at": [
+      "#i2 ¶6"
+     ]
+    },
+    {
+     "id": "k7.2",
+     "type": "mechanism",
+     "t": "Verify 把上一輪收下的 token 和 k 個 draft 一起送進 target，一次拿到 k + 1 個位置的結果；平常的 decode 一次只送一個 token，只拿到一個位置的結果。",
+     "at": [
+      "#i2 ¶6",
+      "#i2 圖1 內容",
+      "#i2 圖1 滑桿"
+     ]
+    },
+    {
+     "id": "k7.3",
+     "type": "condition",
+     "t": "Verify 時每個位置的結果，只有在它前面的 draft 都對的前提下才成立。",
+     "at": [
+      "#i2 ¶7"
+     ]
+    },
+    {
+     "id": "k7.4",
+     "type": "claim",
+     "t": "第一個不一致的位置上 target 選的 token 可以直接收下，因為它前面的 draft 都對，這就是 target 自己一步一步 decode 會選的 token。",
+     "at": [
+      "#i2 ¶7",
+      "#i2 圖1 內容"
+     ]
+    },
+    {
+     "id": "k7.5",
+     "type": "limit",
+     "t": "第一個不一致之後的位置雖然在同一個 pass 裡算好了，但它們接在錯的前文後面，結果不能用。",
+     "at": [
+      "#i2 ¶7",
+      "#i2 圖1 內容",
+      "#i2 圖1 滑桿"
+     ]
+    },
+    {
+     "id": "k7.6",
+     "type": "claim",
+     "t": "Greedy decoding 開了 speculative decoding，輸出的每一個 token 仍是 target 的 top-1，和不開時相同。",
+     "at": [
+      "#i2 ¶8",
+      "#i2 圖1 說明"
+     ]
+    },
+    {
+     "id": "k7.7",
+     "type": "misconception",
+     "t": "Drafter 猜得差不會讓輸出變差：它只影響一輪收下幾個 token，不影響收下的是什麼。",
+     "at": [
+      "#i2 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k8",
+   "from": "i2-4",
+   "title": "一輪的產出：1 到 k + 1 個 token",
+   "core": false,
+   "points": [
+    {
+     "id": "k8.1",
+     "type": "claim",
+     "t": "Speculative decoding 一輪最少產出 1 個 token，最多產出 k + 1 個。",
+     "at": [
+      "#i2 ¶9",
+      "#i2 圖2 說明"
+     ]
+    },
+    {
+     "id": "k8.2",
+     "type": "limit",
+     "t": "第一個 draft 就錯的那一輪，只得到 target 自己選的 1 個 token，進度和平常的一步一樣，還多付了 draft 的時間。",
+     "at": [
+      "#i2 ¶9",
+      "#i2 圖2 內容"
+     ]
+    },
+    {
+     "id": "k8.3",
+     "type": "mechanism",
+     "t": "k 個 draft 全對時，verify 的最後一個位置還多算出一個 bonus token，所以一輪最多是 k + 1 個。",
+     "at": [
+      "#i2 ¶9"
+     ]
+    },
+    {
+     "id": "k8.4",
+     "type": "misconception",
+     "t": "猜錯不必重跑 target：收下的 token 留下 verify 時算好的 KV cache 給下一輪接著用，損失只有丟掉的那幾個位置。",
+     "at": [
+      "#i2 ¶10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k10",
+   "from": "i3",
+   "title": "Sampling 的 accept 規則：以 min(1, p ÷ q) 的機率收下",
+   "core": false,
+   "points": [
+    {
+     "id": "k10.1",
+     "type": "misconception",
+     "t": "Temperature 大於 0 時不能用「draft 等不等於 target 的選擇」決定收不收，因為 target 是照機率抽的，沒有唯一的選擇。",
+     "at": [
+      "#i3 ¶1"
+     ]
+    },
+    {
+     "id": "k10.2",
+     "type": "claim",
+     "t": "Sampling 時 exact（lossless）的意思是輸出的分佈不變：每一步輸出各個 token 的機率，和 target 自己抽的時候一樣。",
+     "at": [
+      "#i3 ¶1"
+     ]
+    },
+    {
+     "id": "k10.3",
+     "type": "mechanism",
+     "t": "Target 給 draft token 的機率 p 不低於 drafter 給的 q 時，這個 token 一定收下，因為 drafter 沒有多猜。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 ¶3"
+     ]
+    },
+    {
+     "id": "k10.4",
+     "type": "mechanism",
+     "t": "Target 給 draft token 的機率 p 低於 drafter 給的 q 時，只以 p ÷ q 的機率收下，把 drafter 多猜的那一部分退回去。",
+     "at": [
+      "#i3 ¶2",
+      "#i3 ¶4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k11",
+   "from": "i3-2",
+   "title": "Residual distribution：target 拒絕 draft 之後，從 p 比 q 多出來的部分補抽",
+   "core": true,
+   "points": [
+    {
+     "id": "k11.1",
+     "type": "misconception",
+     "t": "Target 拒絕 draft 之後直接照 p 再抽一次是錯的：drafter 猜過頭的 token 光靠收下就已經出現 p 那麼多，再照 p 抽，比例就會超過 p。",
+     "at": [
+      "#i3 ¶5"
+     ]
+    },
+    {
+     "id": "k11.2",
+     "type": "mechanism",
+     "t": "Drafter 沒猜夠的 token 光靠收下只出現 q 那麼多，還差 p − q，所以拒絕之後要補抽的是這個缺口。",
+     "at": [
+      "#i3 ¶5"
+     ]
+    },
+    {
+     "id": "k11.3",
+     "type": "mechanism",
+     "t": "Residual distribution 是每個 token 取 max(0, p − q)、再調成總和為 1 的機率表；target 拒絕 draft 時，這個位置的 token 從這張表抽。",
+     "at": [
+      "#i3 ¶5"
+     ]
+    },
+    {
+     "id": "k11.4",
+     "type": "mechanism",
+     "t": "p 和 q 的總和都是 1，所以 drafter 多猜的量和少猜的量永遠一樣多，收下的加上補抽的剛好等於 target 的分佈 p。",
+     "at": [
+      "#i3 ¶6",
+      "#i3 ¶7",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k11.5",
+     "type": "claim",
+     "t": "Drafter 再差，sampling 的輸出分佈也不會偏，只是拒絕的次數變多、速度變慢。",
+     "at": [
+      "#i3 ¶7"
+     ]
+    },
+    {
+     "id": "k11.6",
+     "type": "mechanism",
+     "t": "一個位置的 acceptance rate 是 p 和 q 重疊的部分：每個 token 取兩個機率裡小的那個，加起來。",
+     "at": [
+      "#i3 ¶8",
+      "#i3 圖1 內容"
+     ]
+    },
+    {
+     "id": "k11.7",
+     "type": "limit",
+     "t": "每個位置的 p 和 q 都不一樣、重疊也不一樣，所以一個 drafter 的 acceptance rate α 只能用很多個位置的平均來說。",
+     "at": [
+      "#i3 ¶8"
+     ]
+    },
+    {
+     "id": "k11.8",
+     "type": "mechanism",
+     "t": "Greedy 時一個位置的重疊不是 1 就是 0，所以 α 就是所有位置裡 drafter 的 top-1 和 target 相同的比例。",
+     "at": [
+      "#i3 ¶8"
+     ]
+    },
+    {
+     "id": "k11.9",
+     "type": "mechanism",
+     "t": "Speculative decoding 和一般的 rejection sampling 不同，拒絕時不重抽，而是從 residual distribution 補抽一次，所以每一輪一定有產出。",
+     "at": [
+      "#i3 註 n-rs ¶1",
+      "#i3 註 n-rs ¶2"
+     ]
+    },
+    {
+     "id": "k11.10",
+     "type": "evidence",
+     "t": "「這套 accept 規則的輸出仍然服從 p」的證明，在 Leviathan 等 2022 與 Chen 等 2023 兩篇提出這個做法的論文裡。",
+     "at": [
+      "#i3 註 n-rs ¶3"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k12",
+   "from": "i3-3",
+   "title": "Exact 的範圍：分佈相同，不保證逐字相同",
+   "core": false,
+   "points": [
+    {
+     "id": "k12.1",
+     "type": "claim",
+     "t": "Exact 的 speculative decoding 開或關是純粹的效能決定，不需要重跑品質評估。",
+     "at": [
+      "#i3 ¶9"
+     ]
+    },
+    {
+     "id": "k12.2",
+     "type": "misconception",
+     "t": "Exact 保證的是輸出的分佈相同，不是逐字相同。",
+     "at": [
+      "#i3 ¶9"
+     ]
+    },
+    {
+     "id": "k12.3",
+     "type": "limit",
+     "t": "Sampling 時同一個 prompt、同一個 seed，開和不開 speculative decoding 抽出來的字可能不一樣，因為亂數用在不同的地方；但兩邊都是照 target 的分佈抽的。",
+     "at": [
+      "#i3 ¶10"
+     ]
+    },
+    {
+     "id": "k12.4",
+     "type": "limit",
+     "t": "Verify 一次算多個位置，GPU 加總浮點數的順序可能和一次算一個位置不同，所以兩個 token 的機率很接近時，greedy 也可能挑到不同的 token。",
+     "at": [
+      "#i3 ¶11"
+     ]
+    },
+    {
+     "id": "k12.5",
+     "type": "misconception",
+     "t": "浮點數誤差造成的輸出不同不是 speculative decoding 特有的問題，batch 大小一變就會有同樣的現象。",
+     "at": [
+      "#i3 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k13",
+   "from": "i3-4",
+   "title": "Lossy speculative decoding：放寬 accept 規則換速度，輸出不再是 target 的分佈",
+   "core": false,
+   "points": [
+    {
+     "id": "k13.1",
+     "type": "limit",
+     "t": "Exact 的 accept 規則有代價：target 覺得也說得通、但不是它所選的 token，照樣會遭到拒絕。",
+     "at": [
+      "#i3 ¶12"
+     ]
+    },
+    {
+     "id": "k13.2",
+     "type": "mechanism",
+     "t": "Lossy speculative decoding 放寬 accept 規則來多收 draft：target 給的機率夠高就收，或由一個小的 classifier 判斷這次不一致不影響答案就收。",
+     "at": [
+      "#i3 ¶13"
+     ]
+    },
+    {
+     "id": "k13.3",
+     "type": "limit",
+     "t": "Lossy 換到速度的代價是輸出不再服從 target 的分佈，exact 才有的「不需要重跑品質評估」也跟著沒了。",
+     "at": [
+      "#i3 ¶13"
+     ]
+    },
+    {
+     "id": "k13.4",
+     "type": "claim",
+     "t": "開 lossy speculative decoding 要當成換了一個 model，用自己的品質評估重驗一次。",
+     "at": [
+      "#i3 ¶13"
+     ]
+    },
+    {
+     "id": "k13.5",
+     "type": "evidence",
+     "t": "「開 lossy 要當成換了一個 model」是本文的判斷。",
+     "at": [
+      "#i3 ¶13"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k15",
+   "from": "i4",
+   "title": "Acceptance rate α、draft 長度 k、成本比 c：speedup 式子的輸入",
+   "core": false,
+   "points": [
+    {
+     "id": "k15.1",
+     "type": "mechanism",
+     "t": "Acceptance rate α 是 target 收下一個 draft token 的機率，不只取決於 drafter 和 target 有多像，也看任務與 temperature。",
+     "at": [
+      "#i4 表1 列1 ‹是什麼›",
+      "#i4 表1 列1 ‹誰決定›"
+     ]
+    },
+    {
+     "id": "k15.2",
+     "type": "condition",
+     "t": "用 α 算 speedup 的式子假設每個位置的 acceptance rate 都一樣。",
+     "at": [
+      "#i4 表1 列1 ‹是什麼›"
+     ]
+    },
+    {
+     "id": "k15.3",
+     "type": "mechanism",
+     "t": "成本比 c 是 drafter 猜一個 token 的時間 ÷ target 跑一個 pass 的時間，由 drafter 的大小與來源決定；draft 長度 k 則是自己設定，或由 engine 在執行期決定。",
+     "at": [
+      "#i4 表1 列2 ‹誰決定›",
+      "#i4 表1 列3 ‹是什麼›",
+      "#i4 表1 列3 ‹誰決定›"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k16",
+   "from": "i4-2",
+   "title": "E 與 S：一輪期望產出幾個 token，除以一輪花的時間",
+   "core": false,
+   "points": [
+    {
+     "id": "k16.1",
+     "type": "mechanism",
+     "t": "Speedup 是一輪期望產出的 token 數 E ÷ 一輪的時間（c × k + 1）：以 target 的一個 pass 當單位，c × k 是猜 k 個 token 的時間，1 是 verify 的那個 pass。",
+     "at": [
+      "#i4 ¶3",
+      "#i4 ¶5",
+      "#i4 表2 列2 ‹式子›",
+      "#i4 表2 列3 ‹式子›"
+     ]
+    },
+    {
+     "id": "k16.2",
+     "type": "mechanism",
+     "t": "E = 1 + α + α² + … + α^k：要收下第 i 個 draft，前面的都要先收下，所以越後面的 draft 對產出的貢獻越小。",
+     "at": [
+      "#i4 ¶4",
+      "#i4 表2 列1 ‹式子›"
+     ]
+    },
+    {
+     "id": "k16.3",
+     "type": "mechanism",
+     "t": "E 的第一項 1 是一輪一定會出的那個 token：target 自己選的，或全對時的 bonus token。",
+     "at": [
+      "#i4 ¶4"
+     ]
+    },
+    {
+     "id": "k16.4",
+     "type": "condition",
+     "t": "Speedup 式子分母的 1 假設 verify k + 1 個 token 和平常 decode 1 個 token 一樣久，只有免費位置還夠用時才成立；位置不夠時它會大於 1。",
+     "at": [
+      "#i4 ¶5"
+     ]
+    },
+    {
+     "id": "k16.5",
+     "type": "evidence",
+     "t": "本文用同一組 α、k、c 的例子示範怎麼從 E 和一輪的時間算出 speedup，例子的成本比大約是一個 target 配一個小很多的 model。",
+     "at": [
+      "#i4 表2 列1 ‹α = 0.8、k = 4、c = 0.15›",
+      "#i4 表2 列2 ‹α = 0.8、k = 4、c = 0.15›",
+      "#i4 表2 列3 ‹α = 0.8、k = 4、c = 0.15›",
+      "#i4 ¶6"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k17",
+   "from": "i4-3",
+   "title": "k 的最佳點：E 有上限，draft 的成本線性成長",
+   "core": true,
+   "points": [
+    {
+     "id": "k17.1",
+     "type": "misconception",
+     "t": "Draft 長度 k 不是越長越好：過了最高點，多收到的 token 抵不過多猜的時間，speedup 反而下降。",
+     "at": [
+      "#i4 ¶8",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.2",
+     "type": "limit",
+     "t": "連續猜對很多個的機率很低，所以一輪期望產出的 token 數 E 有上限 1 ÷ (1 − α)，k 再長也超不過。",
+     "at": [
+      "#i4 ¶7"
+     ]
+    },
+    {
+     "id": "k17.3",
+     "type": "mechanism",
+     "t": "E 隨 k 加長越來越平，draft 的成本 c × k 卻一直等速增加，所以 speedup 會在某個 k 達到最高。",
+     "at": [
+      "#i4 ¶7",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.4",
+     "type": "claim",
+     "t": "Drafter 越貴（成本比 c 越大），最好的 draft 長度 k 越短。",
+     "at": [
+      "#i4 ¶8",
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.5",
+     "type": "claim",
+     "t": "Drafter 越貴（成本比 c 越大），就算用最好的 k，拿得到的 speedup 也越低。",
+     "at": [
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.6",
+     "type": "condition",
+     "t": "Draft 要花時間（c 大於 0）才有最好的 k；c 等於 0 時 speedup 隨 k 一路上升，只是越來越平、趨近上限。",
+     "at": [
+      "#i4 圖1 內容"
+     ]
+    },
+    {
+     "id": "k17.7",
+     "type": "evidence",
+     "t": "Speedup 對 k 的曲線是本文把 α 固定、代入式子算出來的。",
+     "at": [
+      "#i4 圖1 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k18",
+   "from": "i4-4",
+   "title": "Drafter 的大小：c 漲得比 α 快，便宜的 drafter 贏",
+   "core": false,
+   "points": [
+    {
+     "id": "k18.1",
+     "type": "mechanism",
+     "t": "Drafter 的 α 和 c 綁在一起：drafter 越大越像 target，α 越高，猜一個 token 也越貴。",
+     "at": [
+      "#i4 ¶9"
+     ]
+    },
+    {
+     "id": "k18.2",
+     "type": "misconception",
+     "t": "Drafter 越大、越準不代表越快：變大時 c 漲得比 α 快，speedup 反而下降，所以選 drafter 先看便宜，再看準。",
+     "at": [
+      "#i4 ¶9",
+      "#i4 ¶10",
+      "#i4 圖2 內容"
+     ]
+    },
+    {
+     "id": "k18.3",
+     "type": "claim",
+     "t": "Separate draft model 以外的各種 drafter，多數是在想辦法同時拿到兩邊：成本像最小的 model，α 像大的。",
+     "at": [
+      "#i4 ¶10"
+     ]
+    },
+    {
+     "id": "k18.4",
+     "type": "evidence",
+     "t": "Leviathan 等 2022 用 T5-XXL（11B）當 target、英翻德、batch 1 量到：greedy 時 T5-small（77M）、T5-base（250M）、T5-large（800M）的 acceptance rate 是 0.75、0.80、0.82，speedup 是 3.4、2.8、1.7 倍；temperature 1 時 acceptance rate 是 0.62、0.68、0.71，speedup 是 2.6、2.4、1.4 倍；T5-large 猜 1 個 token 的時間約是 T5-small 的 5.5 倍。",
+     "at": [
+      "#i4 圖2 說明",
+      "#i4 圖2 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k19",
+   "from": "i4-5",
+   "title": "Temperature 對 α 的影響：越高，α 越低",
+   "core": false,
+   "points": [
+    {
+     "id": "k19.1",
+     "type": "mechanism",
+     "t": "同一個 drafter，temperature 越高 α 越低：greedy 只要兩邊的 top-1 相同就收，機率表越平，drafter 連排在後面的 token 給多少機率都要像 target，才收得多。",
+     "at": [
+      "#i4 ¶11"
+     ]
+    },
+    {
+     "id": "k19.2",
+     "type": "limit",
+     "t": "要求輸出多樣的 workload（開放式寫作），speculative decoding 的收益比 temperature 0 的 workload（抽取、分類）小。",
+     "at": [
+      "#i4 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k20",
+   "from": "i4-6",
+   "title": "三個槓桿：拉高 E、壓低 c × k、讓分母的 1 維持 1",
+   "core": false,
+   "points": [
+    {
+     "id": "k20.1",
+     "type": "claim",
+     "t": "要提高 speculative decoding 的 speedup 只有三個地方能動：拉高一輪收下的 token 數 E、壓低 draft 的成本 c × k、讓 verify 維持一步的價錢。",
+     "at": [
+      "#i4 ¶12",
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k20.2",
+     "type": "mechanism",
+     "t": "拉高 E 靠更像 target 的 drafter、token tree 或放寬 accept 規則；壓低 c × k 靠重用 target 算好的中間結果、一個 pass 出 k 個、抄看過的文字。",
+     "at": [
+      "#i4 圖3 內容"
+     ]
+    },
+    {
+     "id": "k20.3",
+     "type": "limit",
+     "t": "E 和 c × k 由 drafter 和 verify 的設計決定，verify 的價錢卻由當下的負載決定，所以要維持一步的價錢，得讓 k 跟著負載調。",
+     "at": [
+      "#i4 圖3 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k22",
+   "from": "i5",
+   "title": "Drafter 的總覽：draft 的時間與各自的代價",
+   "core": false,
+   "points": [
+    {
+     "id": "k22.1",
+     "type": "misconception",
+     "t": "Drafter 不一定是一個小 model，也可以是接在 target 上的一小層（draft head）、一個 pass 填出一整段的 block drafter，或不跑 model、只查表的 retrieval draft。",
+     "at": [
+      "#i5 ¶1",
+      "#i5 ¶3",
+      "#i5 ¶4",
+      "#i5 ¶5"
+     ]
+    },
+    {
+     "id": "k22.2",
+     "type": "claim",
+     "t": "四類 drafter 花的 draft 時間由貴到便宜是 separate draft model、draft head、block drafter、retrieval draft。",
+     "at": [
+      "#i5 ¶1",
+      "#i5 圖1 內容"
+     ]
+    },
+    {
+     "id": "k22.3",
+     "type": "limit",
+     "t": "比較便宜的 draft 都要拿一樣東西去換：draft head 要針對 target 訓練，block drafter 越後面的 token 越不準，retrieval draft 要看過的文字裡有重複。",
+     "at": [
+      "#i5 ¶1",
+      "#i5 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k23",
+   "from": "i5-6",
+   "title": "Drafter 的選法：先看輸出有沒有重複，再看 target 有沒有現成的 draft head",
+   "core": true,
+   "points": [
+    {
+     "id": "k23.1",
+     "type": "claim",
+     "t": "選 drafter 先看輸出有沒有重複看過的文字，再看 target 有沒有現成的 draft head。",
+     "at": [
+      "#i5 ¶6"
+     ]
+    },
+    {
+     "id": "k23.2",
+     "type": "claim",
+     "t": "輸出大量重複 prompt 或以前的輸出時（改檔案、agent 呼叫 tool、結構化輸出），先試 retrieval draft，因為它不用訓練、不必多載 model。",
+     "at": [
+      "#i5 表1 列1 ‹你的情況›",
+      "#i5 表1 列1 ‹先試哪一種›",
+      "#i5 表1 列1 ‹理由›"
+     ]
+    },
+    {
+     "id": "k23.3",
+     "type": "claim",
+     "t": "Target 是社群已經替它訓練好 drafter 的開放 model 時，先試現成的 draft head 或 block drafter：它們對著這個 target 訓練所以 α 高，只花一小層或一個 pass 所以 c 低。",
+     "at": [
+      "#i5 表1 列2 ‹你的情況›",
+      "#i5 表1 列2 ‹先試哪一種›",
+      "#i5 表1 列2 ‹理由›"
+     ]
+    },
+    {
+     "id": "k23.4",
+     "type": "limit",
+     "t": "現成的 draft head 是對著 fine-tune 之前的 target 訓練的，用在 fine-tune 過的 target 上 α 會掉。",
+     "at": [
+      "#i5 表1 列3 ‹理由›"
+     ]
+    },
+    {
+     "id": "k23.5",
+     "type": "claim",
+     "t": "Target 是 fine-tune 過的 model 時，先用不必對著 target 訓練的 retrieval 或 separate draft model，量過 α 再決定要不要準備資料自己訓練 draft head。",
+     "at": [
+      "#i5 表1 列3 ‹你的情況›",
+      "#i5 表1 列3 ‹先試哪一種›",
+      "#i5 表1 列3 ‹理由›"
+     ]
+    },
+    {
+     "id": "k23.6",
+     "type": "claim",
+     "t": "Model 出廠就帶 draft head 時直接用它，因為它和 target 一起訓練。",
+     "at": [
+      "#i5 表1 列4 ‹你的情況›",
+      "#i5 表1 列4 ‹先試哪一種›",
+      "#i5 表1 列4 ‹理由›"
+     ]
+    },
+    {
+     "id": "k23.7",
+     "type": "evidence",
+     "t": "依情況選 drafter 的那張表是本文的整理。",
+     "at": [
+      "#i5 ¶6"
+     ]
+    },
+    {
+     "id": "k23.8",
+     "type": "evidence",
+     "t": "vLLM 的官方文件（2026-12 查，本文沒有實際跑）用 num_speculative_tokens 設 k，method 有 draft_model、ngram、suffix、eagle3、mtp、dflash；suffix 可以加開 enable_adaptive_verification 不驗湊數的 token，ngram 不支援；Dynamic Speculative Decoding 依同時的 request 數查表換 k，整批用同一個 k。",
+     "at": [
+      "#i5 註 n-vllm code1 說明",
+      "#i5 註 n-vllm code1 內容",
+      "#i5 註 n-vllm ¶1",
+      "#i5 註 n-vllm ¶2",
+      "#i5 註 n-vllm ¶3"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k24",
+   "from": "i5-1",
+   "title": "Separate draft model：設定最簡單，代價是第二份 weights 與 KV cache",
+   "core": false,
+   "points": [
+    {
+     "id": "k24.1",
+     "type": "claim",
+     "t": "Separate draft model 是設定最簡單的 drafter：拿同一個家族的小 model 來用，不必訓練，engine 加一行設定就能開。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.2",
+     "type": "limit",
+     "t": "Separate draft model 的代價是 GPU 記憶體多放一份 weights，每個 request 還要多維護一份 drafter 自己的 KV cache。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.3",
+     "type": "condition",
+     "t": "用 separate draft model 時，drafter 和 target 的 tokenizer 通常要相同，否則 token 要多一步轉換才對得上。",
+     "at": [
+      "#i5 ¶7"
+     ]
+    },
+    {
+     "id": "k24.4",
+     "type": "limit",
+     "t": "拿現成的小 model 當 drafter，acceptance rate 沒有保證，因為它是為了自己答得好而訓練的，不是為了和某個 target 一致。",
+     "at": [
+      "#i5 ¶8"
+     ]
+    },
+    {
+     "id": "k24.5",
+     "type": "mechanism",
+     "t": "現成小 model 的 acceptance rate 太低時可以用 distillation 補救：拿 target 的輸出當教材再訓練一次 drafter，把它的機率表往 target 拉近。",
+     "at": [
+      "#i5 ¶8"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k25",
+   "from": "i5-2",
+   "title": "重用 target 的 hidden state：drafter 縮成一層，要針對 target 訓練",
+   "core": false,
+   "points": [
+    {
+     "id": "k25.1",
+     "type": "mechanism",
+     "t": "Target 每一步本來就要算的 hidden state 裡，已經有「接下來大概要講什麼」的資訊，所以讀它來猜的 drafter 可以縮成一個很小的 draft head，不必另外跑一個完整的 model。",
+     "at": [
+      "#i5 ¶9",
+      "#i5 ¶10"
+     ]
+    },
+    {
+     "id": "k25.2",
+     "type": "mechanism",
+     "t": "Draft head 的 c 小，因為只跑一層而不是幾十層；α 高，因為它讀得到 target 內部的狀態，separate draft model 只讀得到文字。",
+     "at": [
+      "#i5 ¶11",
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k25.3",
+     "type": "limit",
+     "t": "Draft head 只有猜第 1 個 token 時有真的 hidden state 可讀；第 2 個以後 target 還沒算過，只能拿剛猜的 draft token 接著往下猜。",
+     "at": [
+      "#i5 ¶11",
+      "#i5 圖2 內容"
+     ]
+    },
+    {
+     "id": "k25.4",
+     "type": "limit",
+     "t": "Draft head 要對著這一個 target 訓練，target 換版本或 fine-tune 過就要重訓。",
+     "at": [
+      "#i5 ¶11"
+     ]
+    },
+    {
+     "id": "k25.5",
+     "type": "mechanism",
+     "t": "Draft head 可以在訓練 target 時一起訓練，也可以事後加：事後加時 target 的 weights 不動、只訓練 draft head，所以已經上線的 model 也能補一個。",
+     "at": [
+      "#i5 ¶12",
+      "#i5 ¶13",
+      "#i5 ¶14"
+     ]
+    },
+    {
+     "id": "k25.6",
+     "type": "misconception",
+     "t": "論文摘要裡最大的加速倍數不是上線後會得到的倍數：它是在最好的條件下量的，大 batch 與 production 的報告低得多，所以要看量測的條件。",
+     "at": [
+      "#i5 ¶15"
+     ]
+    },
+    {
+     "id": "k25.7",
+     "type": "evidence",
+     "t": "EAGLE-3（2025）在 batch 1 最高是不開的 6.5 倍；Meta（2025）用 EAGLE 類的 draft head，在大 batch 時是 baseline 的 1.4 到 2.0 倍，論文沒有定義 baseline；差距來自 batch 大和論文拿來比的程式沒有為 serving 最佳化，是本文的判斷。",
+     "at": [
+      "#i5 ¶15"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k26",
+   "from": "i5-3",
+   "title": "Block drafter：k 個 token 一個 pass 出完，後段的準確度較低",
+   "core": false,
+   "points": [
+    {
+     "id": "k26.1",
+     "type": "mechanism",
+     "t": "Block drafter 一個 pass 把一整段 token 同時填出來，層數多也只跑一次，所以 draft 的成本不隨 k 變；一次猜一個 token 的 drafter 則是 k 越長越貴。",
+     "at": [
+      "#i5 ¶16",
+      "#i5 ¶17"
+     ]
+    },
+    {
+     "id": "k26.2",
+     "type": "condition",
+     "t": "Block drafter 和 draft head 一樣讀 target 的 hidden state，要對著這一個 target 訓練才能用。",
+     "at": [
+      "#i5 ¶17"
+     ]
+    },
+    {
+     "id": "k26.3",
+     "type": "limit",
+     "t": "Block drafter 同時填的格子互相看不到，越後面的格子不知道的前文越多，也就越不準。",
+     "at": [
+      "#i5 ¶18"
+     ]
+    },
+    {
+     "id": "k26.4",
+     "type": "evidence",
+     "t": "DFlash（2026）的論文量到 5 層的 block drafter 猜 16 個 token，花的時間比只有一層的 EAGLE-3 猜 8 個還短。",
+     "at": [
+      "#i5 ¶16",
+      "#i5 ¶17"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k27",
+   "from": "i5-4",
+   "title": "Retrieval draft：從看過的文字抄，沒有 model、成本約 0",
+   "core": false,
+   "points": [
+    {
+     "id": "k27.1",
+     "type": "mechanism",
+     "t": "Retrieval draft 拿最後幾個 token 去看過的文字裡找相同的片段，照抄它後面接的字；只查表、不跑 model，所以 c 約等於 0，也沒有第二個 model 搶 GPU。",
+     "at": [
+      "#i5 ¶19",
+      "#i5 ¶20"
+     ]
+    },
+    {
+     "id": "k27.2",
+     "type": "condition",
+     "t": "Retrieval draft 的 α 完全看 workload 有多少重複，輸出要大量重複看過的文字才賺得多。",
+     "at": [
+      "#i5 ¶19",
+      "#i5 ¶20"
+     ]
+    },
+    {
+     "id": "k27.3",
+     "type": "limit",
+     "t": "Retrieval draft 沒有比對到時，有的 engine 會用重複的 token 湊滿 k 個，這些 token 送去驗一樣佔 verify 的位置，尖峰時要多花時間。",
+     "at": [
+      "#i5 ¶21"
+     ]
+    },
+    {
+     "id": "k27.4",
+     "type": "mechanism",
+     "t": "Retrieval draft 抄的來源有三種：這個 request 的 prompt、以前的 request 的輸出、呼叫端直接給的檔案；前兩種要先比對才知道抄哪一段，第三種不用。",
+     "at": [
+      "#i5 ¶22",
+      "#i5 ¶23",
+      "#i5 ¶24",
+      "#i5 ¶25"
+     ]
+    },
+    {
+     "id": "k27.5",
+     "type": "claim",
+     "t": "改檔案時由呼叫端給原檔當 draft，可以猜得最長：沒改到的行整段一個 pass 收下，只有改到的地方要逐 token 算，之後重新對上原檔再整段猜。",
+     "at": [
+      "#i5 ¶25",
+      "#i5 ¶26",
+      "#i5 圖3 內容"
+     ]
+    },
+    {
+     "id": "k27.6",
+     "type": "evidence",
+     "t": "Cursor（2024）拿原檔當 draft，讓 model 重寫整個檔案；vLLM 的 retrieval draft 沒比對到時會湊滿 k 個。",
+     "at": [
+      "#i5 ¶21",
+      "#i5 ¶25"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k29",
+   "from": "i6",
+   "title": "Chain 的弱點：第一個 draft 錯，後面全丟",
+   "core": true,
+   "points": [
+    {
+     "id": "k29.1",
+     "type": "limit",
+     "t": "Draft 是一條 chain 時，target 拒絕第一個 token，後面的都建立在它上面，只能全丟。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.2",
+     "type": "mechanism",
+     "t": "Drafter 常常是排第二名的候選才對，所以同一個位置多留一兩個候選、把 chain 變成 token tree，一個候選錯了還有另一條路可以走。",
+     "at": [
+      "#i6 ¶2",
+      "#i6 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.3",
+     "type": "claim",
+     "t": "拉高一輪收下的 token 數不一定要換更準的 drafter，也可以在 verify 這一邊做：一輪驗不只一條 draft。",
+     "at": [
+      "#i6 ¶1"
+     ]
+    },
+    {
+     "id": "k29.4",
+     "type": "mechanism",
+     "t": "整棵 token tree 只用一個 pass 驗：attention mask 讓每個 node 只讀得到 context 和自己的祖先，所以結果和把那條路徑單獨送進去一樣。",
+     "at": [
+      "#i6 ¶3",
+      "#i6 註 n-mask ¶1",
+      "#i6 註 n-mask 圖1 內容"
+     ]
+    },
+    {
+     "id": "k29.5",
+     "type": "claim",
+     "t": "Sampling 時 token tree 也有對應的 exact 規則，同一個位置放好幾個候選不會改變輸出的分佈。",
+     "at": [
+      "#i6 ¶3"
+     ]
+    },
+    {
+     "id": "k29.6",
+     "type": "limit",
+     "t": "Token tree 多留候選不是免費的：每多一個 node，verify 就多算一個 token。",
+     "at": [
+      "#i6 圖1 說明",
+      "#i6 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k30",
+   "from": "i6-3",
+   "title": "Tree 的大小：node 數就是 verify 的 token 數，預算和 chain 相同",
+   "core": false,
+   "points": [
+    {
+     "id": "k30.1",
+     "type": "claim",
+     "t": "Node 數相同的 tree 和 chain 花一樣多的 verify，差別是同樣的預算押在一條長的路上，還是分給幾條短的。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k30.2",
+     "type": "condition",
+     "t": "α 不高、drafter 常常差一名的時候，把 verify 的預算分散成 tree 才比較划算。",
+     "at": [
+      "#i6 ¶4"
+     ]
+    },
+    {
+     "id": "k30.3",
+     "type": "mechanism",
+     "t": "Drafter 給一個 token 的機率和 target 實際收下它的比例很接近，所以可以照這個機率分配 tree 的 node：有把握時長成一條長鏈，沒把握時長得寬。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    },
+    {
+     "id": "k30.4",
+     "type": "limit",
+     "t": "Token tree 能多大要看 verify 還有多少免費位置，batch 大了就要縮成幾個 node 的短鏈。",
+     "at": [
+      "#i6 ¶6"
+     ]
+    },
+    {
+     "id": "k30.5",
+     "type": "evidence",
+     "t": "「drafter 給的機率和 target 實際收下的比例很接近」是 EAGLE-2 的論文量到的。",
+     "at": [
+      "#i6 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k32",
+   "from": "i7",
+   "title": "每個留下的 token 的 FLOPs：是 plain decoding 的 (k + 1) ÷ E 倍",
+   "core": false,
+   "points": [
+    {
+     "id": "k32.1",
+     "type": "misconception",
+     "t": "Speculative decoding 沒有省運算，它是多做運算來換比較短的時間。",
+     "at": [
+      "#i7 ¶2"
+     ]
+    },
+    {
+     "id": "k32.2",
+     "type": "mechanism",
+     "t": "Verify 一輪算 k + 1 個位置、平均只留下 E 個，所以每個留下的 token 的 FLOPs 是 plain decoding 的 (k + 1) ÷ E 倍，α 越低白算越多。",
+     "at": [
+      "#i7 ¶2",
+      "#i7 圖1 內容"
+     ]
+    },
+    {
+     "id": "k32.3",
+     "type": "condition",
+     "t": "GPU 是 memory-bound、算力本來就閒著時，speculative decoding 多做的運算才不佔時間。",
+     "at": [
+      "#i7 ¶3",
+      "#i7 圖1 內容"
+     ]
+    },
+    {
+     "id": "k32.4",
+     "type": "limit",
+     "t": "GPU 是 compute-bound 時，開 speculative decoding 的 throughput 照 E ÷ (k + 1) 打折，只要 α 小於 1 就一定變慢，所以最好的 k 是 0。",
+     "at": [
+      "#i7 ¶3"
+     ]
+    },
+    {
+     "id": "k32.5",
+     "type": "misconception",
+     "t": "Compute-bound 時換更便宜的 drafter 救不回 throughput，因為打折的比值 E ÷ (k + 1) 裡沒有 draft 的成本 c。",
+     "at": [
+      "#i7 ¶3"
+     ]
+    },
+    {
+     "id": "k32.6",
+     "type": "evidence",
+     "t": "每個留下的 token 花幾倍運算的那張圖是照式子算的，只算 target 的運算，不含 drafter 自己的。",
+     "at": [
+      "#i7 圖1 說明",
+      "#i7 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k33",
+   "from": "i7-2",
+   "title": "Batch 與 k：batch × (k + 1) 超過 ridge point，speculation 開始搶 batch 的算力",
+   "core": true,
+   "points": [
+    {
+     "id": "k33.1",
+     "type": "mechanism",
+     "t": "開了 speculation，一步裡的 token 數是 batch × (k + 1)，超過 ridge point 之後，speculation 就開始搶 batch 的算力。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k33.2",
+     "type": "claim",
+     "t": "Batching 和 speculation 花的是同一批免費位置，換的東西不同：batching 換整張 GPU 的 throughput，speculation 換每個 request 的速度。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k33.3",
+     "type": "condition",
+     "t": "一步裡的免費位置還有剩時，batching 和 speculation 不衝突，兩個可以一起開。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k33.4",
+     "type": "limit",
+     "t": "免費位置用完之後，batching 和 speculation 是二選一：位置給了 draft，就不能給別的 request。",
+     "at": [
+      "#i7 ¶4"
+     ]
+    },
+    {
+     "id": "k33.5",
+     "type": "limit",
+     "t": "同一個 drafter、同一個 k，batch 小時比不開快，batch 變大後倍數一路縮小，大到遠超過 ridge point 時開了反而比不開慢。",
+     "at": [
+      "#i7 ¶5",
+      "#i7 圖2 內容"
+     ]
+    },
+    {
+     "id": "k33.6",
+     "type": "misconception",
+     "t": "Batch 太大時開 speculation 不是拿整台的 throughput 換每個 request 的速度：一輪拉長之後，每個 request 的速度和整張 GPU 的總量都比不開差。",
+     "at": [
+      "#i7 圖2 說明",
+      "#i7 圖2 內容"
+     ]
+    },
+    {
+     "id": "k33.7",
+     "type": "evidence",
+     "t": "不同 batch 下開與不開的比較圖是本文照同一組 α、k、c 算的理想值。",
+     "at": [
+      "#i7 ¶4",
+      "#i7 ¶5"
+     ]
+    },
+    {
+     "id": "k33.8",
+     "type": "evidence",
+     "t": "EAGLE-4 用 SGLang 在 B300 GPU 上量到，256 個 request 一起跑時 throughput 只有不開的 0.74 倍；後來加了高負載設定，這種時候整批改回一般的 decode，也就是 k = 0。",
+     "at": [
+      "#i7 ¶5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k34",
+   "from": "i7-3",
+   "title": "Ragged batch：一步裡每個 request 各用各的 k",
+   "core": false,
+   "points": [
+    {
+     "id": "k34.1",
+     "type": "claim",
+     "t": "同一個 batch 裡的 request 有的好猜、有的難猜，不必用同一個 draft 長度 k，難猜的可以設短，或設 0 照常 decode。",
+     "at": [
+      "#i7 ¶6",
+      "#i7 圖3 說明",
+      "#i7 圖3 內容"
+     ]
+    },
+    {
+     "id": "k34.2",
+     "type": "mechanism",
+     "t": "每個 request 可以各用各的 k，因為 engine 每一步把所有 request 的 token 接成一列送進 target 的一個 pass，每個 request 出 k + 1 個，算完再照各自的 token 數切開。",
+     "at": [
+      "#i7 ¶6",
+      "#i7 圖3 內容"
+     ]
+    },
+    {
+     "id": "k34.3",
+     "type": "limit",
+     "t": "每個 request 各用各的 k，model 算得出來，engine 不一定支援，有的整批只有一個 k，所以好猜、難猜的 request 混在一起時要先查 engine。",
+     "at": [
+      "#i7 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k35",
+   "from": "i7-4",
+   "title": "長 context：KV cache 的讀取讓大 batch 也有閒置算力",
+   "core": false,
+   "points": [
+    {
+     "id": "k35.1",
+     "type": "mechanism",
+     "t": "Decode 每一步還要讀每個 request 自己的 KV cache，同一個 request 的 k + 1 個 token 讀的是同一份，所以 context 越長，不隨 token 數變的時間越多，可以白塞的 token 也越多。",
+     "at": [
+      "#i7 ¶8",
+      "#i7 ¶9"
+     ]
+    },
+    {
+     "id": "k35.2",
+     "type": "misconception",
+     "t": "Batch 大不代表一定要關掉 speculation：context 夠長時，大 batch 的 GPU 還是 memory-bound，開了又划算。",
+     "at": [
+      "#i7 ¶9",
+      "#i7 圖4 內容"
+     ]
+    },
+    {
+     "id": "k35.3",
+     "type": "limit",
+     "t": "Context 變長時 drafter 的成本比 c 也會漲，因為小 model 和 target 的 KV cache 差距沒有 weights 的差距大，讀 KV cache 佔的時間越多，c 越高。",
+     "at": [
+      "#i7 ¶10"
+     ]
+    },
+    {
+     "id": "k35.4",
+     "type": "mechanism",
+     "t": "Drafter 在 draft 時只讀固定大小的一小份 KV cache、verify 時才讀完整的，draft 的成本就不會隨 context 變長而增加。",
+     "at": [
+      "#i7 ¶11"
+     ]
+    },
+    {
+     "id": "k35.5",
+     "type": "limit",
+     "t": "拿 target 自己當 drafter 時，每猜一個 token 都要讀一遍整份 weights，比小 model 貴，所以 context 短時開了反而慢。",
+     "at": [
+      "#i7 圖4 說明",
+      "#i7 圖4 內容"
+     ]
+    },
+    {
+     "id": "k35.6",
+     "type": "evidence",
+     "t": "Llama 的 1B 配 8B，drafter 的 weights 約是 target 的 15%，每個 token 的 KV cache 卻是 25%。",
+     "at": [
+      "#i7 ¶10"
+     ]
+    },
+    {
+     "id": "k35.7",
+     "type": "evidence",
+     "t": "MagicDec（2024）用 8 張 A100、Llama 3.1 8B、k = 2 量到，context 4K、8K、16K、32K 時的速度是不開的幾倍：batch 32 是 0.90、0.95、0.99、1.22，batch 64 是 0.81、1.03、1.05、1.28，batch 128 是 0.76、0.93、1.10、1.35。",
+     "at": [
+      "#i7 ¶11",
+      "#i7 圖4 說明",
+      "#i7 圖4 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k36",
+   "from": "i7-5",
+   "title": "MoE：verify 的 token 各自挑 expert，要讀的 weights 變多",
+   "core": false,
+   "points": [
+    {
+     "id": "k36.1",
+     "type": "mechanism",
+     "t": "MoE model 的每個 token 只用其中幾組 expert，verify 的 k + 1 個 token 各挑各的，要讀的 weights 比 decode 1 個 token 多，verify 就不再是一步的價錢。",
+     "at": [
+      "#i7 ¶12",
+      "#i7 圖5 內容"
+     ]
+    },
+    {
+     "id": "k36.2",
+     "type": "limit",
+     "t": "在 MoE model 上一直開著 speculation 可能比不開慢，而且收益跟著任務變：同一個 model、同樣的 k，有的任務變快，有的變慢。",
+     "at": [
+      "#i7 ¶13"
+     ]
+    },
+    {
+     "id": "k36.3",
+     "type": "condition",
+     "t": "MoE 開 speculation 吃虧主要在小 batch；batch 大了，一步裡本來就有很多 token、多數 expert 本來就要讀，verify 多讀的就少了。",
+     "at": [
+      "#i7 ¶14"
+     ]
+    },
+    {
+     "id": "k36.4",
+     "type": "misconception",
+     "t": "Dense model 開 speculation 的經驗不能套到 MoE model：小 batch 是 dense model 最賺的地方，卻是 MoE 最吃虧的地方，所以開之前要先量。",
+     "at": [
+      "#i7 ¶14"
+     ]
+    },
+    {
+     "id": "k36.5",
+     "type": "evidence",
+     "t": "Cascade（2025）在幾個 MoE model 上量到，verify 的時間變成 2 到 3 倍，一直開著 speculation 最壞的情況 request 花的時間變成 1.5 倍；同一個 Mixtral、同樣的 k，寫 code 的 request 變快，做數學的變慢。",
+     "at": [
+      "#i7 ¶13"
+     ]
+    },
+    {
+     "id": "k36.6",
+     "type": "evidence",
+     "t": "Cascade 量的是 batch 1；「batch 大了之後 MoE 的 verify 多讀的 expert 就少」是本文的推論。",
+     "at": [
+      "#i7 ¶14"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k38",
+   "from": "i8",
+   "title": "Goodput：一輪收下的 token ÷ 一輪的時間",
+   "core": false,
+   "points": [
+    {
+     "id": "k38.1",
+     "type": "limit",
+     "t": "寫死在設定裡的 k 一定在某些時候是錯的，因為 α 隨 request 變、batch 隨時間變：照尖峰設，離峰時太保守；照離峰設，尖峰時幫倒忙。",
+     "at": [
+      "#i8 ¶1"
+     ]
+    },
+    {
+     "id": "k38.2",
+     "type": "mechanism",
+     "t": "挑 k 用的 goodput 是這一輪所有 request 收下的 token 數相加，除以這一輪實際花的 draft 加 verify 時間；被拒絕的 draft 不算產出，拉長的時間卻算在分母裡。",
+     "at": [
+      "#i8 ¶2"
+     ]
+    },
+    {
+     "id": "k38.3",
+     "type": "claim",
+     "t": "執行期挑 k 要看 goodput 而不是 speedup 的式子：式子假設 verify 永遠是一步的時間，goodput 用量到的時間，batch、context 長度、MoE 的影響都算在裡面。",
+     "at": [
+      "#i8 ¶2"
+     ]
+    },
+    {
+     "id": "k38.4",
+     "type": "evidence",
+     "t": "用 goodput 當挑 k 的目標，是 SmartSpec（2024，後來的版本叫 TurboSpec）的做法。",
+     "at": [
+      "#i8 ¶2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k39",
+   "from": "i8-2",
+   "title": "Goodput loop：每一輪估 α、E 與一輪的時間 T，再挑 k",
+   "core": false,
+   "points": [
+    {
+     "id": "k39.1",
+     "type": "mechanism",
+     "t": "Goodput loop 每一輪用最近幾輪實際收下的比例估 α，再替每個候選的 k 估期望收下的 token 數和一輪的時間，挑 goodput 最高的 k 來跑，跑完用實際收下的數量更新 α。",
+     "at": [
+      "#i8 圖1 內容",
+      "#i8 圖1 說明"
+     ]
+    },
+    {
+     "id": "k39.2",
+     "type": "condition",
+     "t": "能在跑之前就挑好 k，前提是一輪會收下幾個 token 和一輪要花多久都可以事先估出來。",
+     "at": [
+      "#i8 ¶3"
+     ]
+    },
+    {
+     "id": "k39.3",
+     "type": "mechanism",
+     "t": "Goodput loop 永遠把 k = 0 列為候選，所以負載高到 speculation 會賠的時候，它自己會把 speculation 關掉。",
+     "at": [
+      "#i8 圖1 內容"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k40",
+   "from": "i8-3",
+   "title": "最佳的 k：隨 batch 變大而縮小，尖峰時是 0",
+   "core": false,
+   "points": [
+    {
+     "id": "k40.1",
+     "type": "claim",
+     "t": "最好的 k 隨 batch 變大而縮小，因為 batch 越大，k 越早把一步撐過 ridge point；batch 本身就超過 ridge point 時，任何大於 0 的 k 都比不開差。",
+     "at": [
+      "#i8 ¶4",
+      "#i8 圖2 內容"
+     ]
+    },
+    {
+     "id": "k40.2",
+     "type": "limit",
+     "t": "一個固定的 k 沒辦法同時適合小 batch 的離峰和大 batch 的尖峰：要嘛 k 跟著負載變，要嘛尖峰時關掉。",
+     "at": [
+      "#i8 ¶5"
+     ]
+    },
+    {
+     "id": "k40.3",
+     "type": "evidence",
+     "t": "不同 batch 下最好的 k 是本文的估算，條件是 Llama 3 8B、H200 和同一組 α、c。",
+     "at": [
+      "#i8 圖2 說明"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k41",
+   "from": "i8-4",
+   "title": "開或關：依 batch、context 長度、輸出的重複程度、model 的種類判斷",
+   "core": true,
+   "points": [
+    {
+     "id": "k41.1",
+     "type": "claim",
+     "t": "同時的 request 少、要每個人出字快時，開 speculative decoding，用 model 猜的 drafter，k 可以設長，因為一步的 token 數遠低於 ridge point，多驗的位置不多花時間。",
+     "at": [
+      "#i8 表1 列1 ‹Workload›",
+      "#i8 表1 列1 ‹判斷›",
+      "#i8 表1 列1 ‹依據›"
+     ]
+    },
+    {
+     "id": "k41.2",
+     "type": "condition",
+     "t": "負載時高時低時可以開 speculative decoding，前提是 k 能隨負載變，因為固定的 k 在尖峰會把一步撐過 ridge point。",
+     "at": [
+      "#i8 表1 列2 ‹Workload›",
+      "#i8 表1 列2 ‹判斷›",
+      "#i8 表1 列2 ‹依據›"
+     ]
+    },
+    {
+     "id": "k41.3",
+     "type": "limit",
+     "t": "Engine 不能讓 k 隨負載變時，要照尖峰的 batch 決定：尖峰 batch 中等就設小的 k，大到連小的 k 都比不開慢，尖峰時就要關掉。",
+     "at": [
+      "#i8 表1 列2 ‹判斷›"
+     ]
+    },
+    {
+     "id": "k41.4",
+     "type": "claim",
+     "t": "長時間滿載、batch 過了 ridge point、目標是整台的 throughput 時，關掉 speculative decoding，因為每個白算的位置都在搶別的 request 的時間。",
+     "at": [
+      "#i8 表1 列3 ‹Workload›",
+      "#i8 表1 列3 ‹判斷›",
+      "#i8 表1 列3 ‹依據›"
+     ]
+    },
+    {
+     "id": "k41.5",
+     "type": "misconception",
+     "t": "Retrieval draft 幾乎不花 draft 的時間，滿載時還是要關：它只省 draft，verify 的位置照樣要佔。",
+     "at": [
+      "#i8 表1 列3 ‹判斷›",
+      "#i8 表1 列3 ‹依據›"
+     ]
+    },
+    {
+     "id": "k41.6",
+     "type": "claim",
+     "t": "Context 有幾萬個 token、輸出常重複前文的 agent，先開 retrieval draft：重複的文字讓 draft 幾乎免費，長 context 讓 verify 留在 memory-bound。",
+     "at": [
+      "#i8 表1 列4 ‹Workload›",
+      "#i8 表1 列4 ‹判斷›",
+      "#i8 表1 列4 ‹依據›"
+     ]
+    },
+    {
+     "id": "k41.7",
+     "type": "condition",
+     "t": "長 context 的 agent 在滿載時，用 model 猜的 drafter 也可能重新划算，但要量過才知道。",
+     "at": [
+      "#i8 表1 列4 ‹判斷›"
+     ]
+    },
+    {
+     "id": "k41.8",
+     "type": "condition",
+     "t": "MoE model、同時的 request 少時，要先量再決定開不開，而且依任務分開看，因為 verify 要多讀 expert，有的任務會變慢。",
+     "at": [
+      "#i8 表1 列5 ‹Workload›",
+      "#i8 表1 列5 ‹判斷›",
+      "#i8 表1 列5 ‹依據›"
+     ]
+    },
+    {
+     "id": "k41.9",
+     "type": "limit",
+     "t": "Speculative decoding 只加速 decode、不動 prefill，所以 TTFT 不會改善，在意 TTFT 的要找別的辦法。",
+     "at": [
+      "#i8 ¶7"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k42",
+   "from": "i8-5",
+   "title": "上線前後要量的三個數字：每輪收下幾個、verify 的時間、尖峰的 throughput",
+   "core": false,
+   "points": [
+    {
+     "id": "k42.1",
+     "type": "claim",
+     "t": "Speculative decoding 上線前後要用自己的真實流量量，不用 benchmark 的 prompt。",
+     "at": [
+      "#i8 ¶8"
+     ]
+    },
+    {
+     "id": "k42.2",
+     "type": "mechanism",
+     "t": "每輪平均收下的 token 數遠低於 k，表示 drafter 和 workload 不合或 temperature 太高，要先換 drafter 或調低 k。",
+     "at": [
+      "#i8 ¶9"
+     ]
+    },
+    {
+     "id": "k42.3",
+     "type": "mechanism",
+     "t": "Verify 的 pass 比不開時的一步明顯變長，表示一步已經過了 ridge point，或 MoE 多讀了 expert。",
+     "at": [
+      "#i8 ¶10"
+     ]
+    },
+    {
+     "id": "k42.4",
+     "type": "misconception",
+     "t": "只量離峰會得到論文上的漂亮數字，決定開不開要看尖峰：拿尖峰時每個 request 和整台的 tok/s 都和不開時比，尖峰比較差就讓 k 降到 0 或關掉。",
+     "at": [
+      "#i8 ¶11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "k43",
+   "from": "i9",
+   "title": "查閱：drafter、tree、lossy、執行期控制的方法，與符號",
+   "core": false,
+   "points": [
+    {
+     "id": "k43.1",
+     "type": "limit",
+     "t": "各篇 speculative decoding 論文報告的加速數字，量測的條件不同，不能拿來互相比較。",
+     "at": [
+      "#i9 ¶1"
+     ]
+    },
+    {
+     "id": "k43.2",
+     "type": "limit",
+     "t": "Lossy 的方法可以放寬 draft 的單位、什麼算一致、誰來驗、accept 的檢定、拒絕之後的複審，不管放寬哪一個都會改變輸出的分佈，要用自己的 eval 重驗。",
+     "at": [
+      "#i9 ¶4",
+      "#i9 註 n-lossy 表1 列1 ‹放寬哪裡›",
+      "#i9 註 n-lossy 表1 列2 ‹放寬哪裡›",
+      "#i9 註 n-lossy 表1 列3 ‹放寬哪裡›",
+      "#i9 註 n-lossy 表1 列4 ‹放寬哪裡›",
+      "#i9 註 n-lossy 表1 列5 ‹放寬哪裡›"
+     ]
+    },
+    {
+     "id": "k43.3",
+     "type": "evidence",
+     "t": "各篇 drafter 自己報告的數字：DistillSpec 比沒有 distill 過的 speculative decoding 再快 10–45%；DeepSeek-V3 的 MTP 多猜的 1 個 token，acceptance rate 是 85–90%，每秒的 token 數是不開的 1.8 倍；DFlash 的速度是不開的 6 倍以上；DSpark 在同樣的 throughput 下每個使用者比 MTP 快 60–85%。支援 OpenAI Predicted Outputs 的 model 都已 deprecated，停用日是 2027-01-14。",
+     "at": [
+      "#i9 註 n-drafters 表1 列2 ‹一句話›",
+      "#i9 註 n-drafters 表1 列8 ‹年›",
+      "#i9 註 n-drafters 表1 列9 ‹一句話›",
+      "#i9 註 n-drafters 表1 列10 ‹年›",
+      "#i9 註 n-drafters 表1 列14 ‹年›"
+     ]
+    },
+    {
+     "id": "k43.4",
+     "type": "evidence",
+     "t": "執行期控制的方法自己報告的數字：SmartSpec 的平均 request latency 最多是不開的 3.2 分之一；Cascade 和不開比最壞慢 5%，throughput 比固定的 k 多 7–14%。",
+     "at": [
+      "#i9 註 n-control 表1 列1 ‹一句話›",
+      "#i9 註 n-control 表1 列3 ‹一句話›"
+     ]
+    }
+   ]
+  }
+ ],
+ "unit": [
+  {
+   "id": "k2a",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "只有一個人在用一個 8B 的 model。Model 寫回答時一次出一個 token，一步 4 ms，這段時間運算電路有 99% 在等資料。假設能讓同一步一次算 4 個 token，這一步大約要多久？",
+   "choices": [
+    {
+     "t": "還是約 4 ms：weights 只讀一遍，4 個 token 共用",
+     "ok": true
+    },
+    {
+     "t": "約 16 ms：4 個 token 各要把整份 weights 重讀一遍",
+     "why": "一步出一個 token 時，每一步確實各讀一遍。但 4 個 token 放進同一步，weights 讀進來一次就能給 4 個用，不必重讀。"
+    },
+    {
+     "t": "約 8 ms：讀取共用，運算量變成 4 倍，要多等一陣子",
+     "why": "運算確實變成 4 倍；運算比讀取還久時，就會拖長這一步。這裡運算原本只佔 1% 的時間，變 4 倍也只有 4%，而且是一邊讀一邊算，塞得進等資料的空檔。"
+    }
+   ],
+   "key": [
+    "這一步的時間由讀 weights 決定，這種狀態叫 memory-bound。運算電路本來就在等，多算幾個 token 幾乎不花時間，speculative decoding 用的就是這份閒置的算力。"
+   ],
+   "covers": [
+    "k2.2",
+    "k2.3"
+   ],
+   "closed_ok": "常識或推理：題幹說 99% 在等資料，多算 3 個 token 的運算可以忽略，weights 只讀一遍"
+  },
+  {
+   "id": "k2b",
+   "ks": "k2",
+   "kind": "choice",
+   "q": "GPU 做 decode（一次產生一個 token）時，運算電路大半閒著。Batching 已經用這份閒置的算力，把很多個 request 併成一步。再開 speculative decoding，多用的算力拿去算什麼？",
+   "choices": [
+    {
+     "t": "同一個 request 後面的幾個 token，只有一個人用時也會變快",
+     "ok": true
+    },
+    {
+     "t": "更多別人的 request 的 token，同一步能服務更多人",
+     "why": "這是把 batch 再加大，換到的是整台機器的產出。Speculative decoding 塞進這一步的，是同一個 request 接下來的 token，只有一個人用時也有用。"
+    },
+    {
+     "t": "同一個 token 的好幾種寫法，再挑品質最好的那個",
+     "why": "多抽幾個答案再挑，是另一種做法：多花時間換品質。Speculative decoding 的輸出和原本一樣，換到的是時間。"
+    }
+   ],
+   "key": [
+    "兩者用同一份閒置的算力，差在塞誰的 token：batching 塞別的 request，speculative decoding 塞同一個 request 的後面幾個，輸出和原本一樣。"
+   ],
+   "covers": [
+    "k2.1",
+    "k2.4"
+   ],
+   "closed_ok": "常識或推理：懂領域：speculative decoding 驗的是同一個 request 後面的 token"
+  },
+  {
+   "id": "k3a",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "同事在一張 GPU 上量 decode：一步裡約 200 個 token 以內，時間都一樣，超過才變長。你的服務和他的只差一個地方。哪一種差別，最可以直接沿用 200 這個數字？",
+   "choices": [
+    {
+     "t": "同架構的 model，weights 大一倍；GPU 和 context 長度相同",
+     "ok": true
+    },
+    {
+     "t": "GPU 的記憶體頻寬高一倍，算力不變；model 和 context 長度相同",
+     "why": "頻寬高一倍，讀 weights 的時間減半，運算更早追上，這個數字大約降到 100。算力也跟著高一倍時，才可以沿用。"
+    },
+    {
+     "t": "Context 從一千個 token 變成六萬個；model 和 GPU 相同",
+     "why": "Context 短的時候，每一步主要在讀 weights。變成幾萬個 token 之後，每一步還要讀很長的 KV cache，讀取的時間變長，這個數字會跟著變。"
+    }
+   ],
+   "key": [
+    "這個轉折點叫 ridge point，是讀 weights 和運算一樣久時的 token 數，等於算力 ÷ 記憶體頻寬。Weights 大一倍，讀得久一倍，每個 token 的運算也多一倍，兩邊抵消。"
+   ],
+   "covers": [
+    "k3.3",
+    "k3.4",
+    "k3.7"
+   ],
+   "closed_ok": "常識或推理：推導：轉折點 = 讀的時間 ÷ 每個 token 的運算時間，weights 大一倍兩邊都乘二，比例不變"
+  },
+  {
+   "id": "k3b",
+   "ks": "k3",
+   "kind": "choice",
+   "q": "一張 GPU 做 decode，一步裡約 200 個 token 以內，時間都一樣。現在一步裡有 150 個 request，各算 1 個 token。想讓每個 request 在同一步多算幾個 token，又不拖長這一步，空位夠嗎？",
+   "choices": [
+    {
+     "t": "不太夠：剩下約 50 個位置，要給 150 個 request 分",
+     "ok": true
+    },
+    {
+     "t": "很夠：剩下約 50 個位置，每個 request 都能多算 50 個",
+     "why": "剩 50 個位置沒錯，但那是整個一步的總數，不是每個 request 各有 50 個。只有一個 request 要多算時，才能把 50 個都用掉。"
+    },
+    {
+     "t": "很夠：每個 request 有 200 個位置，現在各只用了 1 個",
+     "why": "200 是一步裡全部 token 的總數，不是每個 request 的額度。只有一個 request 時，它才獨享這 200 個。"
+    }
+   ],
+   "key": [
+    "轉折點以內的空位，就是 speculative decoding 一步裡能用的預算，但要和 batching 一起分。150 個 request 分 50 個，平均不到 1 個。"
+   ],
+   "covers": [
+    "k3.5",
+    "k3.6"
+   ],
+   "closed_ok": "常識或推理：200 − 150 = 50，150 個 request 分不到各一個"
+  },
+  {
+   "id": "k3p",
+   "ks": "k3",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一張 GPU 跑 8B 的 model 做 decode。實測一步的時間：一步裡的 token 在 200 個以內，都是 4 ms；超過之後，時間隨 token 數等比例變長。這個服務一步裡大約有 60 個 token。要換一張 GPU，三張的價錢一樣，哪一張讓一步縮短最多？",
+   "choices": [
+    {
+     "t": "記憶體頻寬多六成、算力多一成的那張",
+     "ok": true
+    },
+    {
+     "t": "記憶體頻寬多一成、算力多六成的那張",
+     "why": "讀取快一成，一步縮到約 3.6 ms。一步裡的 token 多到運算比讀取久時，它最划算。60 個 token 離 200 還很遠，多出來的算力大多閒著。"
+    },
+    {
+     "t": "記憶體頻寬和算力都多三成的那張",
+     "why": "讀取快三成，一步縮到約 3.1 ms；一步裡的 token 數忽多忽少時，它最穩。這裡固定 60 個左右，時間只由讀取決定，多買的算力用不到。"
+    }
+   ],
+   "key": [
+    "看一步裡的 token 在轉折點的哪一邊。60 個在平的那一段，一步的時間就是讀 weights 的時間；頻寬多六成，一步縮到約 2.5 ms。"
+   ],
+   "covers": [
+    "k3.1",
+    "k3.2"
+   ],
+   "closed_ok": "常識或推理：60 < 200，瓶頸在記憶體頻寬，選頻寬加最多的"
+  },
+  {
+   "id": "k3q",
+   "ks": "k3",
+   "kind": "choice",
+   "flip": "f1",
+   "q": "一張 GPU 跑 8B 的 model 做 decode。實測一步的時間：一步裡的 token 在 200 個以內，都是 4 ms；超過之後，時間隨 token 數等比例變長。這個服務一步裡大約有 600 個 token。要換一張 GPU，三張的價錢一樣，哪一張讓一步縮短最多？",
+   "choices": [
+    {
+     "t": "記憶體頻寬多六成、算力多一成的那張",
+     "why": "一步從約 12 ms 縮到約 11 ms。一步裡的 token 少、時間都花在讀 weights 時，它最划算。600 個 token 已經超過 200，weights 讀完了，運算還沒做完。"
+    },
+    {
+     "t": "記憶體頻寬多一成、算力多六成的那張",
+     "ok": true
+    },
+    {
+     "t": "記憶體頻寬和算力都多三成的那張",
+     "why": "一步從約 12 ms 縮到約 9 ms；一步裡的 token 數忽多忽少時，它最穩。這裡固定 600 個左右，時間只由運算決定，多買的頻寬用不到。"
+    }
+   ],
+   "key": [
+    "看一步裡的 token 在轉折點的哪一邊。600 個過了轉折點，一步的時間是運算的時間；算力多六成，一步從約 12 ms 縮到約 7.5 ms。"
+   ],
+   "covers": [
+    "k3.1",
+    "k3.2"
+   ],
+   "closed_ok": "常識或推理：600 > 200，瓶頸在算力，選算力加最多的"
+  },
+  {
+   "id": "k4a",
+   "ks": "k4",
+   "kind": "choice",
+   "q": "CPU 遇到 if，不等條件算完，先猜一邊往下執行；猜錯就丟掉重做，程式的結果不變。Speculative decoding 借用這一招：便宜的 model 先猜後面幾個 token，再由大 model 對答案。兩邊要解決的是哪一個共同的困難？",
+   "choices": [
+    {
+     "t": "下一步的輸入，要等上一步算完才知道",
+     "ok": true
+    },
+    {
+     "t": "每一步的運算太多，要先分一些給別人做",
+     "why": "運算太多時，會分工或加算力。CPU 等 if、decode 等上一個 token，當時運算電路都閒著：不是算不完，是還不知道要算什麼。"
+    },
+    {
+     "t": "每一步的結果可能有錯，要多核對一次",
+     "why": "核對是為了抓出猜錯的；不猜，就不用核對。大 model 自己一步一步寫時沒有這個問題，它的困難是只能等。"
+    }
+   ],
+   "key": [
+    "Decode 的第 6 步要用第 5 個 token 當輸入，所以就算一步裡有空位，後面的 token 也不能直接塞進來。先猜出來，輸入就有了；猜錯就丟掉，結果和不猜一樣，差別只有時間。"
+   ],
+   "covers": [
+    "k4.1",
+    "k4.2",
+    "k4.3"
+   ],
+   "closed_ok": "常識或推理：題幹兩邊都是「不等結果先猜」，共同困難就是下一步依賴上一步"
+  },
+  {
+   "id": "k6a",
+   "ks": "k6",
+   "kind": "choice",
+   "q": "服務要用 70B 的回答，旁邊放一個 8B 幫忙加速。每一步都挑機率最高的 token。8B 先往下猜 4 個 token，70B 跑一次，在每個位置算出自己會選什麼：前 2 個和 8B 一樣，第 3 個不同。這一輪送出去的是什麼？",
+   "choices": [
+    {
+     "t": "前 2 個，加上 70B 在第 3 個位置選的 token",
+     "ok": true
+    },
+    {
+     "t": "前 2 個，加上 8B 在第 3 個位置重猜的 token",
+     "why": "8B 只提供猜測，輸出以 70B 為準。70B 在第 3 個位置已經算好自己的選擇，不必再等 8B 猜一次。"
+    },
+    {
+     "t": "前 2 個，加上 70B 在第 3、第 4 個位置選的 token",
+     "why": "70B 確實也算了第 4 個位置，但那是接在 8B 猜錯的第 3 個 token 後面算的。前 3 個都猜對時，第 4 個位置的結果才能用。"
+    }
+   ],
+   "key": [
+    "輸出以 target（這裡的 70B）為準，drafter（8B）只負責猜。由左到右比對，第一個不一致的位置改用 target 的 token，後面的丟掉。"
+   ],
+   "covers": [
+    "k6.1",
+    "k6.2",
+    "k6.3"
+   ],
+   "closed_ok": "常識或推理：懂演算法：收到第一個不同為止，換成大 model 的那一個"
+  },
+  {
+   "id": "k7a",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "每一步都挑機率最高的 token。目前的文字是 The cat sat，小 model 接著猜了 on、the、sofa、and。大 model 跑一次，在 5 個位置各選出 on、the、mat、and、then。這一輪收下哪些？",
+   "choices": [
+    {
+     "t": "on、the、mat，共三個",
+     "ok": true
+    },
+    {
+     "t": "on、the、mat、and，共四個",
+     "why": "第 4 個位置兩邊都是 and，看起來又對上了。但大 model 的這個 and 是接在 sofa 後面算的，真正的前文是 mat。前面的 token 都猜對時，後面的位置才能用。"
+    },
+    {
+     "t": "on、the，共兩個",
+     "why": "這兩個是猜對的，但第 3 個位置也有收穫：on、the 都對，所以大 model 在這裡選的 mat，就是它自己一步一步寫會選的 token，可以直接用。"
+    }
+   ],
+   "key": [
+    "每個位置的結果都帶一個前提：前面猜的都對。第一個不一致的位置，前提還成立，收大 model 的 mat；再往後的位置接在 sofa 後面，前提不成立，全部丟掉。"
+   ],
+   "covers": [
+    "k7.3",
+    "k7.4",
+    "k7.5"
+   ],
+   "closed_ok": "常識或推理：逐位比對，on、the 相同，sofa 換成 mat，後面作廢"
+  },
+  {
+   "id": "k7b",
+   "ks": "k7",
+   "kind": "choice",
+   "q": "大 model 平常跑一次只產出 1 個 token，因為要等這個 token 出來，才能算下一個。Speculative decoding 卻讓大 model 跑一次，就驗完 4 個猜好的 token。為什麼驗的時候不必一個等一個？",
+   "choices": [
+    {
+     "t": "4 個 token 都已經有了，每個位置可以同時往下算",
+     "ok": true
+    },
+    {
+     "t": "大 model 只檢查小 model 給的機率高不高，不必自己算",
+     "why": "小 model 很有把握，只表示它自己這樣想，不表示大 model 也會這樣選。大 model 在每個位置都要自己算一次，才知道一不一樣。"
+    },
+    {
+     "t": "大 model 只算第 4 個位置，對了就表示前面 3 個也對",
+     "why": "平常一次出一個 token，確實只要最後一個位置的結果。但第 4 個位置算的是「前面都對時的下一個」，沒有檢查前面對不對，每個位置都要各算出一個才能比。"
+    }
+   ],
+   "key": [
+    "Transformer 對送進去的每個位置都會算出下一個 token，而且一起算。4 個猜好的 token 接在上一個 token 後面送進去，跑一次就拿到 5 個位置的結果；平常只送 1 個，就只拿到 1 個。"
+   ],
+   "covers": [
+    "k7.1",
+    "k7.2"
+   ],
+   "closed_ok": "常識或推理：輸入已經都知道，就能像 prefill 一樣平行算"
+  },
+  {
+   "id": "k7p",
+   "ks": "k7",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "大 model 每一步挑機率最高的 token，一個 10 ms。開 speculative decoding 後，drafter 先猜，和大 model 選的一樣才收。三個 drafter 每輪平均出幾個、一輪共花多久（含大 model 驗的時間）：1B 是 3.0 個、14 ms，3B 是 3.4 個、22 ms，8B 是 3.8 個、34 ms。服務寫的是直接上線的程式碼，錯一個字就編譯不過。要出字快，又不能讓錯變多，選哪一個？",
+   "choices": [
+    {
+     "t": "用最小的 1B 當 drafter",
+     "ok": true
+    },
+    {
+     "t": "用中間的 3B 當 drafter",
+     "why": "每輪多收 0.4 個，出字也比不開快一半多。Drafter 變大、花的時間卻沒有跟著變長時，它才划算。這裡一輪要 22 ms，每秒約 155 個，不是三個裡最多的。"
+    },
+    {
+     "t": "用最準的 8B 當 drafter",
+     "why": "它最常猜中，每輪收得最多，出字也比不開快一點。猜的時間短到可以不管時，最準的才最好。這裡一輪要 34 ms；猜錯的本來就會被大 model 換掉，猜得準不會讓程式碼少錯。"
+    }
+   ],
+   "key": [
+    "輸出的每個 token 都是大 model 自己會選的，drafter 只影響一輪收幾個。所以只比每秒收到幾個：1B 約 214 個，最多。"
+   ],
+   "covers": [
+    "k7.6",
+    "k7.7"
+   ],
+   "closed_ok": "常識或推理：算得出來：3.0/14 每 ms 出字最多，3.4/22、3.8/34 都比較慢"
+  },
+  {
+   "id": "k7q",
+   "ks": "k7",
+   "kind": "choice",
+   "flip": "f2",
+   "q": "大 model 每一步挑機率最高的 token，一個 10 ms。開 speculative decoding 後，drafter 先猜，和大 model 選的一樣才收。三個 drafter 每輪平均出幾個、一輪共花多久（含大 model 驗的時間）：1B 是 3.0 個、14 ms，3B 是 3.4 個、22 ms，8B 是 3.8 個、34 ms。服務寫的是行銷文案的草稿，之後還有人會改。要出字快，又不能讓錯變多，選哪一個？",
+   "choices": [
+    {
+     "t": "用最小的 1B 當 drafter",
+     "ok": true
+    },
+    {
+     "t": "用中間的 3B 當 drafter",
+     "why": "每輪多收 0.4 個，出字也比不開快一半多。Drafter 變大、花的時間卻沒有跟著變長時，它才划算。這裡一輪要 22 ms，每秒約 155 個，不是三個裡最多的。"
+    },
+    {
+     "t": "用最準的 8B 當 drafter",
+     "why": "它最常猜中，每輪收得最多，出字也比不開快一點。猜的時間短到可以不管時，最準的才最好。這裡一輪要 34 ms，每秒只有約 112 個；猜得準也不會讓文案寫得更好。"
+    }
+   ],
+   "key": [
+    "寫錯的後果嚴不嚴重，不影響這個選擇：不管用哪個 drafter，輸出都和大 model 自己寫的一樣，差別只有快慢。所以還是看每秒收到幾個。"
+   ],
+   "covers": [
+    "k7.6",
+    "k7.7"
+   ],
+   "same": "輸出的每個 token 都是大 model 的選擇，drafter 準不準只影響速度，所以任務容不容許錯，不影響選哪個 drafter。",
+   "closed_ok": "常識或推理：算得出來：同 k7p，1B 的 3.0/14 最快"
+  },
+  {
+   "id": "k8a",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "Speculative decoding 的一輪，先讓小 model 猜 4 個 token，再由大 model 跑一次驗完。大 model 平常跑一次出 1 個 token。和平常比，最差的一輪和最好的一輪各是什麼樣子？",
+   "choices": [
+    {
+     "t": "最差出 1 個，還多花了猜的時間；最好出 5 個",
+     "ok": true
+    },
+    {
+     "t": "最差出 0 個，大 model 這一次白跑；最好出 4 個",
+     "why": "第一個就猜錯時，大 model 在那個位置自己選的 token 還是能用，所以至少有 1 個。4 個全對時，最後一個位置也算好了下一個 token，可以多收 1 個。"
+    },
+    {
+     "t": "最差出 1 個，花的時間和平常相同；最好出 4 個",
+     "why": "至少有 1 個沒錯，但小 model 猜的時間已經花掉，這一輪比平常久。4 個全對時，最後一個位置也算好了下一個 token，可以多收 1 個。"
+    }
+   ],
+   "key": [
+    "猜 k 個，一輪出 1 到 k + 1 個。最差時進度和平常的一步一樣，還多付猜的時間；全對時，最後一個位置多算出來的那個叫 bonus token。"
+   ],
+   "covers": [
+    "k8.1",
+    "k8.2",
+    "k8.3"
+   ],
+   "closed_ok": "常識或推理：最差第一個就錯，仍有大 model 自己的 1 個"
+  },
+  {
+   "id": "k8b",
+   "ks": "k8",
+   "kind": "choice",
+   "q": "一輪 speculative decoding 猜了 4 個 token，大 model 跑一次驗完，收下 2 個、丟掉 2 個。進下一輪之前，大 model 要先補做什麼？",
+   "choices": [
+    {
+     "t": "不用補做，收下的 2 個已經有 KV cache 可以接著用",
+     "ok": true
+    },
+    {
+     "t": "把收下的 2 個再跑一次，補上它們的 KV cache",
+     "why": "收下的 token 要有 KV cache，下一輪才接得下去，這點沒錯。但驗的那一次已經算好這 2 個位置，直接留著就能用。"
+    },
+    {
+     "t": "把丟掉的 2 個位置重算一遍，讓後面的 KV cache 接得起來",
+     "why": "丟掉的位置作廢就好，下一輪從收下的地方接著寫。前面的內容改過、後面還要留著時，才需要重算。"
+    }
+   ],
+   "key": [
+    "猜錯的損失只有丟掉的那幾個位置，不必重跑大 model，所以偶爾猜錯的代價很小。"
+   ],
+   "covers": [
+    "k8.4"
+   ],
+   "closed_ok": "常識或推理：驗的那一次已經算出收下的 token 的 KV，丟掉的截掉就好"
+  },
+  {
+   "id": "k10a",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "照機率抽 token 時，speculative decoding 由小 model 先抽一個，再決定收不收。甲 token：大 model 給的機率是 0.1，小 model 給 0.05。乙 token：大 model 給 0.5，小 model 給 0.8。照標準（exact）的規則，該怎麼收？",
+   "choices": [
+    {
+     "t": "甲每次都收，乙有時要退掉",
+     "ok": true
+    },
+    {
+     "t": "乙每次都收，甲有時要退掉",
+     "why": "乙的機率 0.5 確實比較高；每次都挑機率最高的 token 時，要的就是它。但小 model 給了 0.8，抽到它的次數會比大 model 多，得退掉一部分。"
+    },
+    {
+     "t": "甲和乙都有時要退，看大 model 給多少",
+     "why": "照大 model 的 0.1 和 0.5 來收，聽起來公平，但小 model 抽的時候已經篩過一次。該看的是小 model 有沒有多猜；沒有多猜的，不必再退。"
+    }
+   ],
+   "key": [
+    "比兩邊的機率：大 model 給的 p 不低於小 model 給的 q，就一定收；p 比較低，就以 p ÷ q 的機率收。乙是 0.5 ÷ 0.8，約 63% 會收，多猜的那部分退回去。"
+   ],
+   "covers": [
+    "k10.3",
+    "k10.4"
+   ],
+   "closed_ok": "常識或推理：懂 rejection sampling：收的機率 min(1, p/q)，甲 p>q 必收，乙 0.5/0.8"
+  },
+  {
+   "id": "k10b",
+   "ks": "k10",
+   "kind": "choice",
+   "q": "一個服務從 temperature 0 改成 0.8，還要繼續開 speculative decoding。原本的規則是：小 model 猜的 token，和大 model 機率最高的一樣才收。改成照機率抽之後，新的規則要保住什麼？",
+   "choices": [
+    {
+     "t": "每個 token 出現的機率，和大 model 自己抽時一樣",
+     "ok": true
+    },
+    {
+     "t": "每個收下的 token，都是大 model 當時機率最高的那個",
+     "why": "Temperature 0 時要保住的就是這個。照機率抽時，大 model 自己也常抽到第二、第三名；只留第一名，輸出就變回 temperature 0 的樣子。"
+    },
+    {
+     "t": "每一輪收下的 token 數，和 temperature 0 時一樣多",
+     "why": "收得多，速度才快，上線後也該量它。但 temperature 變高，收下的本來就會變少；規則要先保證輸出沒有變樣，再談快慢。"
+    }
+   ],
+   "key": [
+    "照機率抽時，大 model 沒有唯一的選擇，不能再比「一不一樣」。要保住的換成分佈：每一步各個 token 的機率，和大 model 自己抽時相同。做得到的叫 exact，也叫 lossless。"
+   ],
+   "covers": [
+    "k10.1",
+    "k10.2"
+   ],
+   "closed_ok": "常識或推理：exact 的定義就是輸出分佈和大 model 自己抽時一樣"
+  },
+  {
+   "id": "k11a",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "同一個位置抽 1,000 次。大 model 的機率：cat 0.5、dog 0.3、rat 0.2。小 model 的機率：cat 0.2、dog 0.7、rat 0.1。小 model 抽到的 cat、rat 都收下；dog 抽到 700 次，收 300 次。退掉的 400 次要各補一個 token，輸出才會符合大 model 的機率。怎麼補？",
+   "choices": [
+    {
+     "t": "補成 cat 300 次、rat 100 次",
+     "ok": true
+    },
+    {
+     "t": "補成 cat 200 次、dog 120 次、rat 80 次",
+     "why": "這是照大 model 的機率再抽一次；沒有小 model 先猜時，這樣抽才對。這裡 dog 已經收了 300 次，剛好是它該有的量，再補 120 次就太多了。"
+    },
+    {
+     "t": "補成 cat 286 次、rat 114 次",
+     "why": "不再補 dog 是對的；剩下的照大 model 的 5 比 2 分，看起來也合理。但 cat 已經收了 200 次、rat 收了 100 次，要看各自還差多少，不是看機率的比例。"
+    }
+   ],
+   "key": [
+    "每個 token 補的是缺口：大 model 的機率減小 model 的機率，小於 0 的當 0，再調成總和為 1，這張表叫 residual distribution。兩邊的機率總和都是 1，所以多猜的 400 次，剛好等於少猜的 300 加 100 次。"
+   ],
+   "covers": [
+    "k11.1",
+    "k11.2",
+    "k11.3",
+    "k11.4"
+   ],
+   "num_choices_ok": "要算才分得出懂不懂補缺口；兩個錯的選項各對應一種算錯：照 p 整個重抽、排除 dog 之後照 p 的比例分。",
+   "closed_ok": "常識或推理：目標 cat 500、dog 300、rat 200，減掉已收的 200、300、100，差 300 和 100"
+  },
+  {
+   "id": "k11b",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "一個照機率抽 token 的服務，為了省記憶體，把 drafter 換成小很多的 model。收不收的規則照標準（exact）的做法，沒有改。現在猜十個 token，有七個遭到拒絕。使用者會看到什麼？",
+   "choices": [
+    {
+     "t": "用字的習慣沒變，出字變慢，每一輪仍會前進",
+     "ok": true
+    },
+    {
+     "t": "用字的習慣沒變，但常常要重抽，有時會卡住不動",
+     "why": "統計上一般的 rejection sampling，拒絕之後會整個重抽，可能連抽很多次。這裡拒絕之後只補抽一次，每一輪至少出 1 個 token。"
+    },
+    {
+     "t": "用字漸漸偏向小 model，出字的速度倒是沒有變慢",
+     "why": "放寬規則、把不該收的也收下時，用字才會偏。標準的規則把多猜的退掉、少猜的補上；drafter 變差，影響的是收下幾個。"
+    }
+   ],
+   "key": [
+    "Drafter 再差，輸出的分佈也不會偏，只是拒絕變多、速度變慢。拒絕時不重抽，直接補抽一個 token，所以每一輪都有產出。"
+   ],
+   "covers": [
+    "k11.5",
+    "k11.9"
+   ],
+   "closed_ok": "常識或推理：分佈由規則保證，換 drafter 只影響速度"
+  },
+  {
+   "id": "k11c",
+   "ks": "k11",
+   "kind": "choice",
+   "q": "工程師挑了一個位置，照大 model 和 drafter 的機率表，算出那裡猜的 token 有 95% 會收下，就拿 0.95 去估每輪能收幾個。上線後流量和 temperature 都沒變，收下的卻遠比估計的少。最可能漏了什麼？",
+   "choices": [
+    {
+     "t": "別的位置收下的機率不同，要取很多位置的平均",
+     "ok": true
+    },
+    {
+     "t": "拒絕之後補抽的那個 token，也要算進收下的比例",
+     "why": "補抽的 token 確實會出現在輸出裡，算一輪總共出幾個時要加上。但漏了它，實際會比估計的多，解釋不了變少。"
+    },
+    {
+     "t": "Drafter 猜一個 token 的時間，也要算進這個比例",
+     "why": "猜的時間決定一輪多久，估出字速度時要算進去。但這裡少的是收下的個數，猜得快或慢都不會改變它。"
+    }
+   ],
+   "key": [
+    "每個位置的兩張機率表都不一樣，有的地方幾乎都收，有的地方常常退。說一個 drafter 的 acceptance rate 是多少，指的是很多個位置的平均。"
+   ],
+   "covers": [
+    "k11.7"
+   ],
+   "closed_ok": "常識或推理：題幹說只挑了一個位置就拿去估，缺的就是平均"
+  },
+  {
+   "id": "k11p",
+   "ks": "k11",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一個服務每一步都挑機率最高的 token（temperature 0），要開 speculative decoding。三個 drafter 一樣快，每輪都猜 4 個。用真實流量量兩個平均值：第一名（機率最高的 token）和大 model 相同的比例、整張機率表和大 model 重疊的部分。甲是 0.9 和 0.6，乙是 0.6 和 0.9，丙都是 0.75。用哪一個，出字最快？",
+   "choices": [
+    {
+     "t": "甲，第一名最常相同的那個",
+     "ok": true
+    },
+    {
+     "t": "乙，整張表最接近的那個",
+     "why": "整張表都接近，連第二、第三名的機率也像；照機率抽 token 時，它收下的最多。這裡只看第一名，它有四成會對不上，一輪平均約出 2.3 個。"
+    },
+    {
+     "t": "丙，兩項都在中間的那個",
+     "why": "兩項都不差；服務有時照機率抽、有時不抽時，它最穩。這裡每一步都只看第一名，它有四分之一會對不上，一輪平均約出 3.1 個，還不是最多。"
+    }
+   ],
+   "key": [
+    "看 token 是怎麼選出來的。每一步都挑第一名時，兩邊的第一名相同就收，不同就退，所以收下的比例就是第一名相同的比例；甲一輪平均約出 4.1 個。"
+   ],
+   "covers": [
+    "k11.8"
+   ],
+   "closed_ok": "常識或推理：temperature 0 只比第一名是否相同，看 0.9"
+  },
+  {
+   "id": "k11q",
+   "ks": "k11",
+   "kind": "choice",
+   "flip": "f3",
+   "q": "一個服務每一步都照機率抽 token（temperature 1），要開 speculative decoding。三個 drafter 一樣快，每輪都猜 4 個。用真實流量量兩個平均值：第一名（機率最高的 token）和大 model 相同的比例、整張機率表和大 model 重疊的部分。甲是 0.9 和 0.6，乙是 0.6 和 0.9，丙都是 0.75。用哪一個，出字最快？",
+   "choices": [
+    {
+     "t": "甲，第一名最常相同的那個",
+     "why": "第一名最常猜對；每一步只挑第一名時，它收下的最多。照機率抽時，第一名猜對還不夠：給得太高的那部分要退掉，它只收得下六成，一輪平均約出 2.3 個。"
+    },
+    {
+     "t": "乙，整張表最接近的那個",
+     "ok": true
+    },
+    {
+     "t": "丙，兩項都在中間的那個",
+     "why": "兩項都不差；服務有時照機率抽、有時不抽時，它最穩。這裡每一步都照機率抽，它收得下四分之三，一輪平均約出 3.1 個，還不是最多。"
+    }
+   ],
+   "key": [
+    "看 token 是怎麼選出來的。照機率抽時，收下的比例是兩張表重疊的部分：每個 token 取兩邊機率小的那個，加起來。第一名同不同不是重點；乙一輪平均約出 4.1 個。"
+   ],
+   "covers": [
+    "k11.6"
+   ],
+   "closed_ok": "常識或推理：照機率抽時收下的機率等於兩張表重疊的面積，看 0.9 的重疊"
+  },
+  {
+   "id": "k12a",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "聊天服務照機率抽 token，開了標準（exact）的 speculative decoding。測試人員用同一個 prompt、同一個 seed 各跑一次，開和不開寫出來的字不同，要求先關掉。你怎麼回？",
+   "choices": [
+    {
+     "t": "不用關：兩邊的分佈相同，逐字不同是正常的",
+     "ok": true
+    },
+    {
+     "t": "先關掉：seed 相同字卻不同，代表規則寫錯了",
+     "why": "同一個程式、同樣的設定重跑，seed 相同時該得到一樣的字，那時字不同才要查 bug。開了 speculative decoding，亂數用在不同的地方，抽出來的字就可能不同。"
+    },
+    {
+     "t": "不用關，但要重跑品質評估，確認新的分佈夠好",
+     "why": "放寬了收不收的規則、分佈真的變了時，就要重跑。標準的規則讓每一步各個 token 的機率和原本一樣，沒有新的分佈要評估。"
+    }
+   ],
+   "key": [
+    "Exact 保證的是分佈相同，不是逐字相同。所以開或關只是效能的決定，不需要重跑品質評估。"
+   ],
+   "covers": [
+    "k12.1",
+    "k12.2",
+    "k12.3"
+   ],
+   "closed_ok": "常識或推理：exact 保證的是分佈不是逐字，亂數用的地方不同"
+  },
+  {
+   "id": "k12b",
+   "ks": "k12",
+   "kind": "choice",
+   "q": "每一步都挑機率最高的 token 的服務，開了標準（exact）的 speculative decoding。一萬題裡有 3 題的輸出和不開時不同，都是從某個位置開始分岔，那裡前兩名 token 的機率只差一點點。最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "浮點數加總的順序不同，換了 batch 大小也會這樣",
+     "ok": true
+    },
+    {
+     "t": "收不收的規則寫錯，把小 model 的 token 放進來了",
+     "why": "規則寫錯時，輸出會常常不同，連大 model 很有把握的位置也會出錯。這裡只有 3 題，而且都在兩個 token 幾乎平手的地方。"
+    },
+    {
+     "t": "亂數用在不同的地方，抽到的 token 就跟著不同",
+     "why": "照機率抽 token 時，這是最常見的原因。這裡每一步都挑機率最高的，沒有用到亂數。"
+    }
+   ],
+   "key": [
+    "驗的時候一次算好幾個位置，GPU 加總的順序和一次算一個不同，結果差一點點；兩個 token 幾乎平手時，就可能挑到另一個。這不是 speculative decoding 特有的，batch 大小一變也會發生。"
+   ],
+   "covers": [
+    "k12.4",
+    "k12.5"
+   ],
+   "closed_ok": "常識或推理：temperature 0 沒有亂數，差異極少又都在前兩名接近的地方，是浮點誤差"
+  },
+  {
+   "id": "k13a",
+   "ks": "k13",
+   "kind": "choice",
+   "q": "文案服務每一步都挑機率最高的 token，開了標準（exact）的 speculative decoding。紀錄顯示，很多退掉的 token，大 model 其實也給了 0.4 左右的機率，只是輸給 0.5 的第一名。團隊想把這種字直接收下來，要動哪裡？",
+   "choices": [
+    {
+     "t": "放寬收的規則，大 model 給的機率夠高就收",
+     "ok": true
+    },
+    {
+     "t": "把每輪猜的 token 加多，讓這種字多幾次機會",
+     "why": "猜的 token 大多收得下時，加長可以多收。這種字退掉的原因是它不是第一名；猜再多次，第二名一樣會退。"
+    },
+    {
+     "t": "把 drafter 換成更像大 model 的，第一名猜得更準",
+     "why": "這樣會更常猜到第一名，收下的變多，輸出也不變，是正規的改法。但猜到第二名時照樣會退，這種字還是收不下來。"
+    }
+   ],
+   "key": [
+    "標準的規則會退掉說得通的第二名，這是它的代價。放寬規則的做法叫 lossy：大 model 給的機率夠高就收，或用一個小的 classifier 判斷這次不一致影不影響答案。"
+   ],
+   "covers": [
+    "k13.1",
+    "k13.2"
+   ],
+   "closed_ok": "常識或推理：大 model 也覺得可以的字想直接收，就是放寬接受規則"
+  },
+  {
+   "id": "k13b",
+   "ks": "k13",
+   "kind": "choice",
+   "q": "團隊替 speculative decoding 加了一個小的 classifier：小 model 猜的和大 model 選的不一樣時，由它判斷影不影響答案，不影響就照樣收下。出字快了三成。上線之前，最不能省的是哪一步？",
+   "choices": [
+    {
+     "t": "用自己的品質評估重驗，當成換了一個 model",
+     "ok": true
+    },
+    {
+     "t": "量每一輪平均收下幾個 token，確認真的有變多",
+     "why": "這個數字說明為什麼變快，要再調設定時用得到。但這樣收，改變的是輸出的分佈，從收下的個數看不出答案有沒有變差。"
+    },
+    {
+     "t": "比對同一個 seed 的輸出，確認逐字都和原本相同",
+     "why": "想查程式有沒有改到輸出時，常會這樣比。但照機率抽時，標準的規則開了也會逐字不同；這樣收之後更不會相同，比不出答案是好是壞。"
+    }
+   ],
+   "key": [
+    "標準的規則讓分佈和大 model 一樣，才不必重跑品質評估。像這樣放寬（lossy）之後，這個好處就沒有了：收進來的有大 model 自己不會選的字。"
+   ],
+   "covers": [
+    "k13.3",
+    "k13.4"
+   ],
+   "closed_ok": "常識或推理：不再是 exact，輸出已經變了，要當新 model 驗品質"
+  },
+  {
+   "id": "k15a",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "同一組 drafter 和大 model。翻譯服務在 temperature 0 開 speculative decoding，快了 2 倍多。同樣的設定搬到小說續寫、temperature 1，只快 1.3 倍。要修正估計，最該先重量哪一個？",
+   "choices": [
+    {
+     "t": "每個猜的 token 有多少機率收下",
+     "ok": true
+    },
+    {
+     "t": "Drafter 猜一個 token 要多久",
+     "why": "換了 drafter 的大小或種類時，先量它。這裡兩個 model 都沒換，猜一個 token 佔的時間比例大致不變。"
+    },
+    {
+     "t": "每一輪設定要猜幾個 token",
+     "why": "這是自己設的，不用量。收下的機率弄清楚之後，才輪到重新挑它；這裡設定照搬，沒有變過。"
+    }
+   ],
+   "key": [
+    "收下的機率（acceptance rate，記作 α）不只看兩個 model 有多像，也看任務和 temperature，換了服務就要重量。猜一個 token 的成本由 drafter 的大小與來源決定。"
+   ],
+   "covers": [
+    "k15.1",
+    "k15.3"
+   ],
+   "closed_ok": "常識或推理：設定都沒變，變的是任務和 temperature，影響的是接受率"
+  },
+  {
+   "id": "k15b",
+   "ks": "k15",
+   "kind": "choice",
+   "q": "有人用一個平均值估 speculative decoding 的速度：假設每個位置猜的 token 都有同樣的機率（例如 0.8）收下，再一個一個連乘。哪一種流量，會讓這個假設最站不住？",
+   "choices": [
+    {
+     "t": "照抄 JSON 格式的段落，和自由寫說明的段落交錯出現",
+     "ok": true
+    },
+    {
+     "t": "都是同一種翻譯，但句子有長有短，主題也不太一樣",
+     "why": "句子長短影響總共要寫多少。同一種任務裡，每個位置好不好猜差得不多，用平均值估還算準；整批換成另一種任務時，才要重量。"
+    },
+    {
+     "t": "都是照抄表單的欄位，同時的 request 忽多忽少",
+     "why": "Request 數影響一步要算多少 token、花多久。都是照抄，每個位置收下的機率差不多；要估尖峰的速度時，才要另外量時間。"
+    }
+   ],
+   "key": [
+    "Speedup 的式子把每個位置收下的機率當成一樣。照抄的段落幾乎都收，自由發揮的段落常常第一個就退，用一個平均值代進去，兩種段落都估不準。"
+   ],
+   "covers": [
+    "k15.2"
+   ],
+   "closed_ok": "常識或推理：接受率在段落間差很多時，獨立同分布的假設最不成立"
+  },
+  {
+   "id": "k16a",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "每個猜的 token 有 0.5 的機率收下，一輪猜 2 個。小 model 猜一個 token 的時間，是大 model 跑一次的 0.25 倍；驗 2 個和平常的一步一樣久。和不開 speculative decoding 比，出字大約快幾倍？",
+   "choices": [
+    {
+     "t": "約 1.2 倍：一輪平均出 1.75 個，花 1.5 步的時間",
+     "ok": true
+    },
+    {
+     "t": "約 1.3 倍：一輪平均出 2 個，花 1.5 步的時間",
+     "why": "1 + 0.5 + 0.5 = 2，把第二個也當成有五成機率收下。第二個要等第一個收下才算數，機率是 0.5 × 0.5 = 0.25。"
+    },
+    {
+     "t": "約 0.5 倍：一輪平均出 0.75 個，花 1.5 步的時間",
+     "why": "0.5 + 0.25 = 0.75，只算了收下的 token。每一輪大 model 自己還會出 1 個，全部猜錯時也有。"
+    }
+   ],
+   "key": [
+    "一輪平均出 E = 1 + 0.5 + 0.25 = 1.75 個，花 0.25 × 2 + 1 = 1.5 步，相除約 1.17 倍。開頭的 1 是大 model 每輪自己出的那個；後面的項越來越小，因為前面的都要先收下。"
+   ],
+   "covers": [
+    "k16.1",
+    "k16.2",
+    "k16.3"
+   ],
+   "num_choices_ok": "要算才分得出懂不懂 E 的連乘和開頭的 1；兩個錯的選項各對應一種算錯：把第二個也當成五成收下、漏了大 model 每輪自己出的 1 個。",
+   "closed_ok": "常識或推理：1 + 0.5 + 0.25 = 1.75，時間 1 + 2×0.25 = 1.5，約 1.17 倍"
+  },
+  {
+   "id": "k16b",
+   "ks": "k16",
+   "kind": "choice",
+   "q": "有人這樣估 speculative decoding 的速度：一輪平均出幾個 token ÷（猜的時間 + 大 model 驗一次的時間），驗一次的時間用平常的一步來算。離峰時估得很準。流量的種類不變，要拿它估人數多很多倍的尖峰，哪一項最靠不住？",
+   "choices": [
+    {
+     "t": "驗一次的時間，人多時可能比平常的一步長",
+     "ok": true
+    },
+    {
+     "t": "一輪平均出的 token 數，人多時可能比離峰少",
+     "why": "任務或 temperature 變了，它就會變。流量的種類沒變，每個猜的 token 收下的機率，和旁邊有多少人無關。"
+    },
+    {
+     "t": "猜的時間，人多時可能也會跟著拖長很多",
+     "why": "小 model 也會被很多人一起用，drafter 很大時要先查這一項。但它每一步每人只算 1 個 token，離塞滿一步還很遠。"
+    }
+   ],
+   "key": [
+    "式子把驗 k + 1 個 token 當成和平常算 1 個一樣久，這要一步裡的免費位置夠用才成立。人多、位置用完時，驗一次就會超過平常的一步。"
+   ],
+   "covers": [
+    "k16.4"
+   ],
+   "closed_ok": "常識或推理：人多時一步的 token 超過空位，驗的時間變長"
+  },
+  {
+   "id": "k17a",
+   "ks": "k17",
+   "kind": "choice",
+   "q": "查表的 drafter 猜 token 幾乎不花時間，大 model 驗的位置也還有很多空的。每個猜的 token 有 0.8 的機率收下。有人把一輪猜的 token 從 8 個加到 100 個，期待一輪能收到幾十個。會怎樣？",
+   "choices": [
+    {
+     "t": "不會變慢，但一輪平均仍然收不到 5 個",
+     "ok": true
+    },
+    {
+     "t": "不會變慢，一輪平均大約可以收到 80 個",
+     "why": "100 × 0.8 = 80，是把每個 token 當成各自獨立收下。實際上前面退掉一個，後面就全部丟掉；收下的機率非常接近 1 時，才收得到那麼長。"
+    },
+    {
+     "t": "先變快再變慢，猜太多時抵不過多花的時間",
+     "why": "猜 token 要花時間時，就會這樣。這裡猜和驗都不多花時間，加長只是越來越沒用，不會賠。"
+    }
+   ],
+   "key": [
+    "連續猜對很多個的機率很低，所以一輪的產出有上限：1 ÷（1 − 0.8）= 5 個。猜不花時間時，加長不會變慢，只是越來越接近這個上限。"
+   ],
+   "covers": [
+    "k17.2",
+    "k17.6"
+   ],
+   "closed_ok": "常識或推理：幾何級數上限 1/(1−0.8) = 5"
+  },
+  {
+   "id": "k17b",
+   "ks": "k17",
+   "kind": "choice",
+   "q": "兩個 drafter 猜得一樣準，甲猜一個 token 的時間是乙的 3 倍。同事說：「一輪猜幾個可以調，兩邊各自調到最好，甲就追得上乙。」對嗎？",
+   "choices": [
+    {
+     "t": "不對，各自調到最好之後，還是乙比較快",
+     "ok": true
+    },
+    {
+     "t": "對，各自調到最好之後，兩邊就一樣快",
+     "why": "猜的時間短到可以忽略時，貴三倍也看不出差別。只要猜要花時間，甲在它最好的那個長度上，乙用同樣的長度就已經比較快了。"
+    },
+    {
+     "t": "對，甲只要一輪多猜幾個，就補得回來",
+     "why": "多猜確實會讓每輪多收幾個。但甲每多猜一個，都要多付三倍的時間；猜得一樣準，乙多猜同樣的數量也收得一樣多。"
+    }
+   ],
+   "key": [
+    "猜得一樣準時，不管猜幾個，貴的那個每一輪都比較久，所以它的最高點也比較低。收下的機率是 0.8 時，猜一個要一步的 5%，最高約 3.1 倍；要 15%，只有約 2.1 倍。"
+   ],
+   "covers": [
+    "k17.5"
+   ],
+   "closed_ok": "常識或推理：同樣長度下乙都不比甲慢，乙的最佳值一定更好"
+  },
+  {
+   "id": "k17p",
+   "ks": "k17",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "要替一個服務設定 speculative decoding 一輪猜幾個 token。每個猜的 token 有 0.8 的機率收下，第一個錯的後面全部丟掉。不管猜幾個，大 model 驗一次都是 10 ms，和平常的一步一樣。小 model 猜一個 token 要 0.1 ms。哪一種長度，出字最快？",
+   "choices": [
+    {
+     "t": "短：猜 1 個就送去驗",
+     "why": "很少白猜，出字約是不開的 1.8 倍。第一個就常常猜錯時，短的最好。這裡八成會收下，多猜幾個又幾乎不花時間，只猜 1 個太保守。"
+    },
+    {
+     "t": "中：猜 4 個再送去驗",
+     "why": "約是不開的 3.2 倍，已經很快。猜一個 token 要花不少時間時，它最合適。這裡多猜 12 個只要 1.2 ms，還能多收約 1.5 個。"
+    },
+    {
+     "t": "長：猜 16 個再送去驗",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看猜一個 token 有多貴。一輪收到的 token 有上限（這裡是 5 個），猜的時間卻一直增加。猜一個只要一步的 1%，就值得猜很長，約是不開的 4.2 倍。"
+   ],
+   "covers": [
+    "k17.3",
+    "k17.4"
+   ],
+   "closed_ok": "常識或推理：算過：1.8/10.1、3.36/10.4、4.89/11.6，猜 16 個最高"
+  },
+  {
+   "id": "k17q",
+   "ks": "k17",
+   "kind": "choice",
+   "flip": "f4",
+   "q": "要替一個服務設定 speculative decoding 一輪猜幾個 token。每個猜的 token 有 0.8 的機率收下，第一個錯的後面全部丟掉。不管猜幾個，大 model 驗一次都是 10 ms，和平常的一步一樣。小 model 猜一個 token 要 1.5 ms。哪一種長度，出字最快？",
+   "choices": [
+    {
+     "t": "短：猜 1 個就送去驗",
+     "why": "很少白猜，出字約是不開的 1.6 倍。第一個就常常猜錯時，短的最好。這裡八成會收下，只猜 1 個，每 11.5 ms 平均只出 1.8 個。"
+    },
+    {
+     "t": "中：猜 4 個再送去驗",
+     "ok": true
+    },
+    {
+     "t": "長：猜 16 個再送去驗",
+     "why": "每輪平均出的最多，約 4.9 個，也比不開快。猜一個 token 幾乎不花時間時，它最好。這裡多猜的 12 個要多花 18 ms，比驗一次還久，平均只多收約 1.5 個。"
+    }
+   ],
+   "key": [
+    "看猜一個 token 有多貴。一輪收到的 token 有上限（這裡是 5 個），猜的時間卻一直增加。猜一個要一步的 15%，過了四、五個就不划算，最好約是不開的 2.1 倍。"
+   ],
+   "covers": [
+    "k17.1",
+    "k17.3",
+    "k17.4"
+   ],
+   "closed_ok": "常識或推理：算過：1.8/11.5、3.36/16、4.89/34，猜 4 個最高"
+  },
+  {
+   "id": "k18a",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "服務用 1B 的小 model 猜 token，一輪猜 5 個，猜的時間佔一輪的三分之一。有人提議換成 3B：每個猜的 token 收下的機率從 0.75 升到 0.80，猜一個 token 的時間變成 3 倍。出字會怎樣？",
+   "choices": [
+    {
+     "t": "變慢：多收到的 token，抵不過多花的時間",
+     "ok": true
+    },
+    {
+     "t": "變快：猜得更準，每一輪收到的 token 變多",
+     "why": "每輪確實多收，約從 3.3 個變成 3.7 個。猜的時間沒有變長時，換成準的就會變快。這裡猜的時間變成 3 倍，一輪要多花六成多的時間。"
+    },
+    {
+     "t": "差不多：多收到的 token，剛好抵掉多花的時間",
+     "why": "收下的機率升得夠多時，才可能打平。這裡每輪只多收一成多，一輪的時間卻多了六成多，抵不掉。"
+    }
+   ],
+   "key": [
+    "約從不開的 2.2 倍掉到 1.5 倍。Drafter 變大，猜得只準一點，時間卻漲得快，所以先看便宜，再看準。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.2"
+   ],
+   "closed_ok": "常識或推理：算過：3.29/1.5 = 2.19，3.69/2.5 = 1.48"
+  },
+  {
+   "id": "k18b",
+   "ks": "k18",
+   "kind": "choice",
+   "q": "用小 model 猜 token 有個兩難：model 越大，猜得越像大 model，猜一個也越貴。下面三種新的 drafter，都和現有的幾個小 model 比，它們有大有小。哪一種是真的繞過了這個兩難？",
+   "choices": [
+    {
+     "t": "猜得像最大的那個小 model 一樣準，花的時間像最小的",
+     "ok": true
+    },
+    {
+     "t": "猜得比最大的那個小 model 還準，花的時間也更長",
+     "why": "猜的時間佔一輪的比例很小時，這樣可能划算。但準和貴還是綁在一起，只是往大的那一頭再走一步。"
+    },
+    {
+     "t": "花的時間比最小的那個小 model 還短，猜得也更不準",
+     "why": "輸出很好猜、準確度掉不多時，便宜的很划算。但這是再往小的那一頭走一步，還是拿準確度換時間。"
+    }
+   ],
+   "key": [
+    "另載小 model 以外的 drafter，多數都在想辦法同時拿到兩邊：成本像最小的 model，收下的機率像大的。讀到新的做法，兩個數字要一起看。"
+   ],
+   "covers": [
+    "k18.1",
+    "k18.3"
+   ],
+   "closed_ok": "常識或推理：從題幹推：兩難是「準就貴」，只有又準又便宜才算繞過"
+  },
+  {
+   "id": "k19a",
+   "ks": "k19",
+   "kind": "choice",
+   "q": "同一個大 model、同一個 drafter 要服務兩個產品。甲從發票抽欄位，每一步挑機率最高的字；乙續寫小說，temperature 1，照機率抽字。先在哪一個開 speculative decoding，收益比較大？",
+   "choices": [
+    {
+     "t": "甲：只要兩邊的第一名相同就收，比較容易收下",
+     "ok": true
+    },
+    {
+     "t": "乙：很多字都說得通，猜哪一個都比較容易收下",
+     "why": "說得通的字多，聽起來更容易中。但收不收，看的是兩邊給的機率合不合；機率攤得越平，連第二、第三名要給多少都得像，才收得多。"
+    },
+    {
+     "t": "差不多：兩個 model 都沒換，收下的比例不會變",
+     "why": "任務和 temperature 都一樣時，收下的比例才差不多。這裡兩樣都不同，同一個 drafter 收下的比例會差很多。"
+    }
+   ],
+   "key": [
+    "同一個 drafter，temperature 越高，收下的比例越低。要求輸出多樣的 workload，收益比 temperature 0 的抽取、分類小。"
+   ],
+   "covers": [
+    "k19.1",
+    "k19.2"
+   ],
+   "closed_ok": "常識或推理：抽欄位在 temperature 0，內容好猜，接受率高"
+  },
+  {
+   "id": "k20a",
+   "ks": "k20",
+   "kind": "choice",
+   "q": "Speculative decoding 一輪猜 4 個 token。離峰時，猜 4 個共要 1 ms，大 model 驗要 10 ms，平均出 3.4 個。尖峰時，猜還是 1 ms，也還是出 3.4 個，驗卻要 25 ms，比不開還慢。先改哪裡，最能救尖峰？",
+   "choices": [
+    {
+     "t": "讓每輪猜的數量跟著負載變，尖峰時縮短",
+     "ok": true
+    },
+    {
+     "t": "同一個位置多放幾個候選一起驗，讓每輪多收幾個",
+     "why": "驗的位置還有空時，這樣做能多收。這裡驗一次已經要 25 ms，再多驗幾個候選，這一步只會更長。"
+    },
+    {
+     "t": "換成跑一次就猜完 4 個的 drafter，省下猜的時間",
+     "why": "猜的時間佔一輪的大半時，先換它。這裡一輪 26 ms，猜只佔 1 ms，全部省掉也看不太出來。"
+    }
+   ],
+   "key": [
+    "能動的只有三處：一輪收幾個、猜的時間、驗的時間。前兩個由 drafter 和驗法的設計決定；驗的時間由當下的負載決定，要維持一步的時間，就得讓猜的數量跟著負載調。"
+   ],
+   "covers": [
+    "k20.1",
+    "k20.2",
+    "k20.3"
+   ],
+   "closed_ok": "常識或推理：尖峰時變慢的是驗，縮短才減少驗的位置"
+  },
+  {
+   "id": "k22a",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "一個服務原本另載一個小 model 來猜 token。現在改成只查表：拿最後幾個 token，去看過的文字裡找相同的片段，照抄後面接的字。不必再跑第二個 model，猜的時間幾乎歸零。換來的代價是什麼？",
+   "choices": [
+    {
+     "t": "輸出很少重複看過的文字時，幾乎猜不中",
+     "ok": true
+    },
+    {
+     "t": "一次填好一整段，越後面的 token 越不準",
+     "why": "這是一次同時填好一整段的 drafter 要付的代價：各個位置互相看不到。查表是照抄找到的片段，準不準看內容有沒有重複。"
+    },
+    {
+     "t": "大 model 一換版本，就要重新訓練才能用",
+     "why": "這是接在大 model 上的 draft head 要付的代價，它要對著那一個 model 訓練。查表沒有訓練任何東西，大 model 換了照樣能用。"
+    }
+   ],
+   "key": [
+    "Drafter 不一定是一個小 model，也可以是接在大 model 上的一小層、一次填好一整段的 block drafter，或只查表。每一種都拿一樣東西去換比較便宜的猜測。"
+   ],
+   "covers": [
+    "k22.1",
+    "k22.3"
+   ],
+   "closed_ok": "常識或推理：查表靠重複的文字，沒有重複就猜不中"
+  },
+  {
+   "id": "k22b",
+   "ks": "k22",
+   "kind": "choice",
+   "q": "三種 drafter 現在每輪都猜 4 個 token：另載的小 model 和接在大 model 上的一小層，都是一次猜 1 個；block drafter 是跑一次就同時填好一整段。把每輪加到 16 個，哪一種猜的時間增加最多？",
+   "choices": [
+    {
+     "t": "另載的小 model",
+     "ok": true
+    },
+    {
+     "t": "接在大 model 上的一小層",
+     "why": "它也是一次猜 1 個，次數同樣變成 4 倍。但每次只跑一層；小 model 也只有一兩層時，兩者才會差不多。"
+    },
+    {
+     "t": "同時填好一整段的 block drafter",
+     "why": "一次要填 16 個，看起來工作最多。但它只跑一次，猜的時間幾乎不隨長度變；加長之後要擔心的是準確度。"
+    }
+   ],
+   "key": [
+    "一次猜 1 個的，猜幾個就要跑幾次，差別在每次跑多大。猜的時間由貴到便宜是：另載的小 model、接在大 model 上的一小層、block drafter、查表。"
+   ],
+   "covers": [
+    "k22.1",
+    "k22.2"
+   ],
+   "closed_ok": "常識或推理：逐個猜的時間跟長度成正比，獨立小 model 每個又最貴"
+  },
+  {
+   "id": "k23a",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "大 model 是常見的開放 model，用公司的資料 fine-tune 過。社群替原版訓練過 draft head（接在大 model 上的一小層，讀它內部的狀態來猜 token）。輸出很少重複看過的文字。這週想先開 speculative decoding，怎麼做最穩？",
+   "choices": [
+    {
+     "t": "先另載同家族的小 model，量過收下的比例再決定",
+     "ok": true
+    },
+    {
+     "t": "直接載社群替原版訓練的 draft head，省下訓練",
+     "why": "大 model 沒有改過時，這是很好的起點。Fine-tune 之後，它內部的狀態變了，照原版訓練的 draft head 會更常猜錯。"
+    },
+    {
+     "t": "先準備資料，替 fine-tune 過的 model 訓練一個",
+     "why": "量過發現收下的太少、流量又大時，就值得做。現在還不知道不訓練夠不夠用，這週又要開，先花這筆工太早。"
+    }
+   ],
+   "key": [
+    "看 drafter 是對著哪一個 model 訓練的。查表和另載的小 model 不必對著大 model 訓練，fine-tune 過也能先用；量過收下的比例，再決定要不要自己訓練 draft head。"
+   ],
+   "covers": [
+    "k23.4",
+    "k23.5"
+   ],
+   "closed_ok": "常識或推理：fine-tune 過 draft head 會失準，這週來不及訓練，沒有重複文字所以不查表，剩下另載小 model 量過再說"
+  },
+  {
+   "id": "k23b",
+   "ks": "k23",
+   "kind": "choice",
+   "q": "服務換成一個新的開放 model，沒有改過，出廠就附 draft head（訓練時就帶著的一小層，專門猜後面的 token）。輸出多半是新的內容。舊服務一直用另載的 1B 小 model 來猜。新服務先用哪一種 drafter？",
+   "choices": [
+    {
+     "t": "Model 出廠就附的那個 draft head，直接開來用",
+     "ok": true
+    },
+    {
+     "t": "沿用舊服務的 1B 小 model，設定都已經調好了",
+     "why": "新的 model 沒有附 draft head，又和 1B 同家族時，沿用很省事。但那些設定是配舊的 model 調的，換了之後要重調，還要多佔一份記憶體。"
+    },
+    {
+     "t": "收集自己的流量，替新的 model 訓練一個小 model",
+     "why": "自己 fine-tune 過大 model、附的猜不準了，才值得花這筆工。這裡的 model 沒有改過，可以先不訓練就開始。"
+    }
+   ],
+   "key": [
+    "出廠就附的 draft head 是和大 model 一起訓練的，猜得準，又只有一小層，不必多載一個 model。"
+   ],
+   "covers": [
+    "k23.6"
+   ],
+   "closed_ok": "常識或推理：沒改過又出廠就附，零成本而且對得上"
+  },
+  {
+   "id": "k23p",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "服務跑一個常見的開放 model，沒有改過，社群有替它訓練好的 draft head（接在大 model 上的一小層，用來猜 token）。同時的 request 很少，GPU 記憶體也夠。使用者給一個檔案，model 照要求改幾行，再把整個檔案輸出一次。要出字最快，先試哪一種 drafter？",
+   "choices": [
+    {
+     "t": "查表：從 prompt 裡找相同的片段照抄",
+     "ok": true
+    },
+    {
+     "t": "Draft head：讀大 model 的狀態來猜",
+     "why": "猜得準，猜的時間又短；輸出多半是新寫的內容時，它最快。這裡輸出九成以上和原檔一樣，它還是得一個一個猜，一輪給不了那麼長。"
+    },
+    {
+     "t": "另載小 model：用同家族的 1B 往下猜",
+     "why": "不必訓練，加一行設定就能開；大 model 被 fine-tune 過時，可以先試它。這裡每猜一個 token 都要跑一次 1B，一輪給不了太長。"
+    }
+   ],
+   "key": [
+    "先看輸出有沒有重複看過的文字。整個檔案只改幾行，照抄的幾乎都會收下，又不必跑 model，一次可以給很長一段。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.2"
+   ],
+   "closed_ok": "常識或推理：整個檔案幾乎照抄，查表最快"
+  },
+  {
+   "id": "k23q",
+   "ks": "k23",
+   "kind": "choice",
+   "flip": "f5",
+   "q": "服務跑一個常見的開放 model，沒有改過，社群有替它訓練好的 draft head（接在大 model 上的一小層，用來猜 token）。同時的 request 很少，GPU 記憶體也夠。使用者給一個檔案，model 用自己的話寫一篇說明，偶爾引用幾行。要出字最快，先試哪一種 drafter？",
+   "choices": [
+    {
+     "t": "查表：從 prompt 裡找相同的片段照抄",
+     "why": "引用原檔的那幾行會整段收下，猜也不花時間；輸出大多照抄時，它最快。這裡大部分是新寫的句子，多數時候找不到相同的片段。"
+    },
+    {
+     "t": "Draft head：讀大 model 的狀態來猜",
+     "ok": true
+    },
+    {
+     "t": "另載小 model：用同家族的 1B 往下猜",
+     "why": "不必訓練，加一行設定就能開；大 model 被 fine-tune 過時，可以先試它。這裡大 model 沒有改過，1B 只讀得到文字，猜得比較不準，每猜一個也比較貴。"
+    }
+   ],
+   "key": [
+    "先看輸出有沒有重複看過的文字；沒有，再看有沒有現成的 draft head。它對著這個 model 訓練，猜得準，每猜一個又只跑一小層。"
+   ],
+   "covers": [
+    "k23.1",
+    "k23.3"
+   ],
+   "closed_ok": "常識或推理：多半是新內容，查表沒用"
+  },
+  {
+   "id": "k24a",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "8B 的服務，GPU 記憶體幾乎用滿：放完 weights，剩下的都拿來放每個 request 的 KV cache。現在另載一個 1B 的小 model 來猜 token，記憶體會怎麼變？",
+   "choices": [
+    {
+     "t": "多一份 1B 的 weights，每個 request 也多一份 KV cache",
+     "ok": true
+    },
+    {
+     "t": "多一份 1B 的 weights，KV cache 和 8B 共用",
+     "why": "1B 是另一個完整的 model，每一層算出來的東西和 8B 不同，讀不了 8B 的 KV cache。兩邊其實是同一個 model 的不同部分時，才可能共用。"
+    },
+    {
+     "t": "每個 request 多一份 KV cache，weights 借 8B 的",
+     "why": "拿大 model 自己的前幾層來猜，是另一種做法，那時才不必多放 weights。這裡另外載了 1B，它的 weights 要整份放進去。"
+    }
+   ],
+   "key": [
+    "小 model 也是一個 transformer，weights 和 KV cache 都要自己的一份。記憶體已經滿時，能同時服務的 request 會變少。"
+   ],
+   "covers": [
+    "k24.2"
+   ],
+   "closed_ok": "常識或推理：獨立 model 有自己的 weights，也要自己的 KV cache，不能共用"
+  },
+  {
+   "id": "k24b",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "服務另載一個同家族的 1B 來猜 token。這個 1B 自己的評測分數不錯，猜的 token 卻只有一半會收下。猜的時間已經佔一輪的三成，不能再長。先做哪一個？",
+   "choices": [
+    {
+     "t": "拿大 model 的輸出當教材，再訓練這個 1B",
+     "ok": true
+    },
+    {
+     "t": "換成別家評測分數更高的 1B，答得更正確",
+     "why": "要直接用小 model 回答時，才該看分數。分數高表示它自己答得好，不表示會和這個大 model 選一樣的字；別家的 model 連切 token 的方式都可能不同。"
+    },
+    {
+     "t": "換成同家族的 3B，讓它更接近大 model 一點",
+     "why": "更大的通常猜得更像；猜的時間還很短時，可以考慮。這裡猜的時間不能再長，3B 猜一個 token 要的時間卻是 1B 的好幾倍。"
+    }
+   ],
+   "key": [
+    "現成的小 model 是為了自己答得好而訓練的，猜得像不像大 model 沒有保證。拿大 model 的輸出再訓練它，叫 distillation：model 沒有變大，機率表往大 model 靠近。"
+   ],
+   "covers": [
+    "k24.4",
+    "k24.5"
+   ],
+   "closed_ok": "常識或推理：要更像大 model 又不能更慢，就是 distillation"
+  },
+  {
+   "id": "k24c",
+   "ks": "k24",
+   "kind": "choice",
+   "q": "團隊今天就想開 speculative decoding，沒有時間訓練，記憶體還有空，輸出也很少重複看過的文字。要替手上的 8B model 挑一個現成的 drafter，先拿哪一個？",
+   "choices": [
+    {
+     "t": "同家族的 1B，切 token 的方式和手上的 8B 相同",
+     "ok": true
+    },
+    {
+     "t": "別家更快的 0.5B，切 token 的方式不同",
+     "why": "猜得快是好處；切 token 的方式也相同時，值得試。不同的話，它猜的 token 要多一步轉換，才對得上 8B 的。"
+    },
+    {
+     "t": "社群替另一個 8B 訓練的 draft head",
+     "why": "手上的正好是那一個 8B 時，它又準又便宜。Draft head 讀的是它那個 model 內部的狀態，換一個 model 就要重新訓練。"
+    }
+   ],
+   "key": [
+    "同家族的小 model 是設定最簡單的 drafter：不必訓練，engine 加一行設定就能開。前提是兩邊的 tokenizer（切 token 的程式）相同。"
+   ],
+   "covers": [
+    "k24.1",
+    "k24.3"
+   ],
+   "closed_ok": "常識或推理：tokenizer 要一樣，draft head 綁定特定的大 model"
+  },
+  {
+   "id": "k25a",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "接在大 model 上的 draft head 只有一層，比獨立的 1B 小得多。猜下一個 token 時，它卻比 1B 準；一輪要連續猜好幾個時，從第 2 個起，這個優勢就變小。哪一個原因，兩件事都解釋得了？",
+   "choices": [
+    {
+     "t": "猜第 1 個時讀得到大 model 剛算好的狀態，之後沒有",
+     "ok": true
+    },
+    {
+     "t": "只有一層，記不住太遠的內容，猜得越長忘得越多",
+     "why": "一層的容量確實小，獨立跑時會比 1B 差。但這樣就解釋不了，為什麼猜第 1 個時它反而比較準。"
+    },
+    {
+     "t": "一輪的 token 是同時填好的，後面的看不到前面的",
+     "why": "一次同時填好一整段的 block drafter 才是這樣，它也是越後面越不準。Draft head 是一個接一個猜，看得到自己前面猜了什麼。"
+    }
+   ],
+   "key": [
+    "大 model 每一步本來就會算出 hidden state（最後一層輸出的向量），裡面已經有接下來要講什麼的資訊，所以只跑一層也猜得準。第 2 個以後的位置，大 model 還沒算過，只能拿剛猜的 token 接著猜。"
+   ],
+   "covers": [
+    "k25.1",
+    "k25.2",
+    "k25.3"
+   ],
+   "closed_ok": "常識或推理：懂 EAGLE 類的 draft head：第一個吃得到大 model 的 hidden state，之後是自己估的"
+  },
+  {
+   "id": "k25b",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "一個開放 model 已經上線，現在想替它加一個 draft head（接在它上面的一小層，用來猜 token）。之後每個月會用新資料 fine-tune 這個 model。訓練的工作要怎麼排？",
+   "choices": [
+    {
+     "t": "現在只訓練 draft head；之後每次 fine-tune 都要重訓它",
+     "ok": true
+    },
+    {
+     "t": "現在只訓練 draft head；之後 fine-tune 都不用再動它",
+     "why": "大 model 一直不變時，訓練一次就夠。Fine-tune 之後，它的 hidden state 變了，draft head 還照舊的猜，會越來越常猜錯。"
+    },
+    {
+     "t": "現在連大 model 一起重訓；之後 fine-tune 都不用再動它",
+     "why": "要從頭訓練一個新的 model 時，可以帶著 draft head 一起訓練。已經上線的 model 不必動 weights，只訓練那一小層就能補上；之後大 model 變了，一起訓練過也沒有用。"
+    }
+   ],
+   "key": [
+    "Draft head 可以事後加，大 model 的 weights 不動；代價是它只認得這一個大 model，大 model 換版本或 fine-tune 過，就要重訓。"
+   ],
+   "covers": [
+    "k25.4",
+    "k25.5"
+   ],
+   "closed_ok": "常識或推理：draft head 讀大 model 的狀態，model 變了就要重訓"
+  },
+  {
+   "id": "k25c",
+   "ks": "k25",
+   "kind": "choice",
+   "q": "一篇論文的摘要寫，某種 draft head 讓出字最多快 6 倍。你的服務整天同時有一、兩百個 request。讀到這個數字，最合理的下一步是什麼？",
+   "choices": [
+    {
+     "t": "查它量測時同時幾個 request，再用自己的負載量",
+     "ok": true
+    },
+    {
+     "t": "先打對折，當成快 3 倍，估算要多少台機器",
+     "why": "打折比照抄保守。但同時的 request 多時，可能連 2 倍都沒有；該折多少要看量測的條件，不是一個固定的比例。"
+    },
+    {
+     "t": "確認 model 大小和論文的相近，相近就照著用",
+     "why": "Model 的大小會影響結果，所以值得看。但就算 model 一樣，同時跑 1 個 request 和 200 個，倍數也會差很多。"
+    }
+   ],
+   "key": [
+    "摘要裡最大的倍數，是在最好的條件下量的，常常是一次只跑一個 request。大 batch 和 production 的報告低得多，例如 1.4 到 2 倍。"
+   ],
+   "covers": [
+    "k25.6"
+   ],
+   "closed_ok": "常識或推理：論文的倍數通常在 batch 1 量，負載高時會縮水"
+  },
+  {
+   "id": "k26a",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "Block drafter 跑一次，就把一整段 token 同時填出來。把一段從 4 個加長到 16 個，猜的時間和準確度會怎麼變？",
+   "choices": [
+    {
+     "t": "時間幾乎不變，但越後面的 token 越不準",
+     "ok": true
+    },
+    {
+     "t": "時間變成大約 4 倍，但每個 token 一樣準",
+     "why": "一次猜一個 token 的 drafter，時間才會跟著個數變長。Block drafter 一次填完，填 4 個和填 16 個都只跑一次。"
+    },
+    {
+     "t": "時間幾乎不變，而且每個 token 都一樣準",
+     "why": "如果每一格都看得到前面填了什麼，就會接近這樣。但同時填，表示填第 16 格時，不知道前 15 格填了什麼。"
+    }
+   ],
+   "key": [
+    "猜的成本不隨長度變，代價是後段的準確度：越後面的格子，不知道的前文越多。"
+   ],
+   "covers": [
+    "k26.1",
+    "k26.3"
+   ],
+   "closed_ok": "常識或推理：題幹說一次填出整段所以時間不變"
+  },
+  {
+   "id": "k26b",
+   "ks": "k26",
+   "kind": "choice",
+   "q": "團隊找到一個現成的 block drafter（跑一次就填好一整段 token），是別人替另一個大 model 訓練的。它有好幾層，也有自己的 KV cache，看起來像一個獨立的小 model。能直接拿來配自己的大 model 嗎？",
+   "choices": [
+    {
+     "t": "不能，它要讀大 model 的狀態，得對著自己的重新訓練",
+     "ok": true
+    },
+    {
+     "t": "可以，它有自己的 KV cache，和另載的小 model 一樣獨立",
+     "why": "另載的小 model 只讀文字，才能換著配。有自己的 KV cache，不代表不靠別人：block drafter 的輸入裡有大 model 的 hidden state。"
+    },
+    {
+     "t": "可以，兩個大 model 切 token 的方式相同，就能直接接上",
+     "why": "換另載的小 model 時，先查的就是切 token 的方式。Block drafter 還讀大 model 的 hidden state，換了一個 model，讀到的就不是同一種東西。"
+    }
+   ],
+   "key": [
+    "Block drafter 和 draft head 一樣，接在大 model 上、讀它的 hidden state，要對著那一個 model 訓練才能用。"
+   ],
+   "covers": [
+    "k26.2"
+   ],
+   "closed_ok": "常識或推理：懂 DFlash 類的做法：條件是目標 model 的 hidden state"
+  },
+  {
+   "id": "k27a",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "查表的 drafter 拿最後幾個 token，去 prompt 裡找相同的片段，照抄後面接的字。使用者貼上一份二十頁的合約。哪一個任務，用它加速最多？",
+   "choices": [
+    {
+     "t": "找出和付款有關的條文，照原文逐條列出來",
+     "ok": true
+    },
+    {
+     "t": "用白話寫一頁說明，講這份合約對我有什麼風險",
+     "why": "說明裡會引用條號和幾句原文，那些地方抄得到。但大部分是新寫的句子，prompt 裡沒有相同的片段可以抄。"
+    },
+    {
+     "t": "把整份合約翻譯成英文，保留條號和格式",
+     "why": "條號和公司名稱抄得到。但翻出來的英文沒有在 prompt 裡出現過，大部分還是要大 model 自己寫。"
+    }
+   ],
+   "key": [
+    "查表不跑 model，猜幾乎不花時間，也不跟大 model 搶 GPU。能快多少，看輸出有多少是看過的文字；照抄得越多，賺得越多。"
+   ],
+   "covers": [
+    "k27.1",
+    "k27.2"
+   ],
+   "closed_ok": "常識或推理：照原文列出來就是照抄，翻譯和白話都不重複原文"
+  },
+  {
+   "id": "k27b",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "服務開了查表的 drafter，每輪設定猜 8 個 token。只有少數 request 的輸出會重複 prompt，其他的多半找不到相同的片段。離峰時沒事，尖峰時整台比不開還慢。先查哪裡？",
+   "choices": [
+    {
+     "t": "找不到片段時，engine 有沒有湊滿 8 個送去驗",
+     "ok": true
+    },
+    {
+     "t": "要查的文字越來越長，每次比對花掉多少時間",
+     "why": "拿很多以前的輸出來比對時，值得看這一項。但查表不用 GPU 跑 model，比對慢的話，離峰時也會一起變慢。"
+    },
+    {
+     "t": "找到片段的那些 request，照抄的有多少遭到退掉",
+     "why": "片段常常找得到、抄了又常常錯時，先查它。這裡找得到片段的只有少數 request，全部抄錯也佔不了多少。"
+    }
+   ],
+   "key": [
+    "找不到片段時，有的 engine 就不猜，有的仍用重複的 token 湊滿。湊數的和猜錯的一樣，送去驗就佔位置；離峰有空位看不出來，尖峰就要多花時間。"
+   ],
+   "covers": [
+    "k27.3"
+   ],
+   "closed_ok": "常識或推理：尖峰才變慢代表驗的位置太多，找不到片段卻補滿 8 個最可疑"
+  },
+  {
+   "id": "k27c",
+   "ks": "k27",
+   "kind": "choice",
+   "q": "程式編輯器讓 model 改檔案：每次只改一個地方，再輸出整個 800 行的檔案。編輯器手上有原檔，prompt 裡也有。要用照抄的方式替 model 猜後面的 token，哪一種來源一次能猜得最長？",
+   "choices": [
+    {
+     "t": "由編輯器把原檔交給 engine，整段當成猜測",
+     "ok": true
+    },
+    {
+     "t": "在 prompt 裡比對最後幾個 token，找到再抄",
+     "why": "呼叫的人沒辦法先給內容時，這是最方便的做法，原檔也抄得到。但每一輪都要先比對，才知道從哪裡抄起，每次往下抄的也比較短。"
+    },
+    {
+     "t": "在以前的輸出裡比對相同的片段，找到再抄",
+     "why": "同樣格式的輸出一再出現時，它很好用，比對得越長也抄得越長。這個檔案的內容不一定在以前的輸出裡，也要先比對才找得到。"
+    }
+   ],
+   "key": [
+    "呼叫的人最清楚輸出會像什麼。沒改到的行整段驗一次就收下，只有改到的那一行由大 model 逐個寫，之後重新對上原檔，再整段猜。"
+   ],
+   "covers": [
+    "k27.4",
+    "k27.5"
+   ],
+   "closed_ok": "常識或推理：原檔幾乎就是輸出，整段給出來最長，不必靠比對"
+  },
+  {
+   "id": "k29a",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "照機率抽 token 的服務，原本每輪猜一條 token。現在改成猜一棵樹（token tree）：同一個位置多留一兩個候選，各自往下長。大 model 驗的時候，要多付的代價是什麼？",
+   "choices": [
+    {
+     "t": "每多放一個候選，驗的時候就多算一個 token",
+     "ok": true
+    },
+    {
+     "t": "每多長一條分支，大 model 驗的時候就要多跑一次",
+     "why": "每條分支分開送去驗，才會這樣。實際上整棵樹排成一列，跑一次就驗完，每個候選只讀得到自己那條路上的前文。"
+    },
+    {
+     "t": "每個位置候選越多，輸出的分佈就離大 model 越遠",
+     "why": "從幾個候選裡隨便挑一個順眼的，才會偏掉。樹也有對應的 exact 規則，照規則收，分佈和大 model 自己抽時一樣。"
+    }
+   ],
+   "key": [
+    "樹跑一次就驗完，輸出的分佈也不變，但不是免費的：樹上有幾個候選，驗的時候就算幾個 token。"
+   ],
+   "covers": [
+    "k29.4",
+    "k29.5",
+    "k29.6"
+   ],
+   "closed_ok": "常識或推理：樹用 attention mask 一次驗完，代價是多幾個 token 的位置"
+  },
+  {
+   "id": "k29b",
+   "ks": "k29",
+   "kind": "choice",
+   "q": "一輪猜一條 5 個 token，由左到右驗。現在還多得出 1 個位置，可以挑一個地方，把小 model 的第二名也放上去一起驗。每個地方，小 model 猜對第一名的機會都差不多。放在哪裡，平均能多收最多？",
+   "choices": [
+    {
+     "t": "最前面，和第 1 個 token 並排",
+     "ok": true
+    },
+    {
+     "t": "正中間，和第 3 個 token 並排",
+     "why": "小 model 特別常在中間猜錯時，放這裡最好。這裡每個地方猜對的機會差不多，而前兩個都收下，才輪得到這個候選。"
+    },
+    {
+     "t": "最後面，和第 5 個 token 並排",
+     "why": "前面 4 個都收下時，它能讓這一輪更長。但 4 個都收下的機會最小，多數時候還沒輪到它，前面就已經斷了。"
+    }
+   ],
+   "key": [
+    "前面的 token 一退，接在後面的全部要丟，所以第 1 個錯得最傷。在那裡留第二名，第一名錯了還有另一條路可以走。"
+   ],
+   "covers": [
+    "k29.1",
+    "k29.2"
+   ],
+   "closed_ok": "常識或推理：第 1 個位置一定會走到，後面的要前面都對才用得到"
+  },
+  {
+   "id": "k29p",
+   "ks": "k29",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "同時的 request 很少，多驗十幾個 token 也不花時間。現在每輪猜一條 8 個 token，小 model 跑一次要大 model 一步的 5%；猜一棵樹時，同一層的位置一次跑完，第一名和第二名也一起排出來。小 model 的第一名，有四成和大 model 選的相同；不同的時候，大 model 選的有七成是小 model 的第二名。哪一個改法，讓出字變快最多？",
+   "choices": [
+    {
+     "t": "改猜三層的樹，每個位置都留前兩名",
+     "ok": true
+    },
+    {
+     "t": "換一樣快、第一名猜中六成五的小 model",
+     "why": "第一名更常猜中，整條走得更遠，約是不開的 2.0 倍（現在是 1.2 倍）。猜錯時連第二名也不對，就該換它。這裡大 model 要的 token 多半已經排在第二名，只是沒有送去驗。"
+    },
+    {
+     "t": "把一條 8 個 token，縮短成一條 3 個",
+     "why": "少花猜的時間，約是不開的 1.4 倍（現在是 1.2 倍）。猜一個 token 很貴時，先縮短。這裡猜得很便宜，縮短之後，第一個就猜錯的機會還是六成。"
+    }
+   ],
+   "key": [
+    "看第一名猜錯時，對的是不是就在第二名。七成是，所以多留第二名，每個位置就有八成多收得下，約是不開的 2.6 倍，不必換小 model。"
+   ],
+   "covers": [
+    "k29.2",
+    "k29.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：前兩名合起來每層猜中 0.4+0.6×0.7＝0.82，三層平均約 3.04 個字、花 1.15 步，約 2.6 倍"
+  },
+  {
+   "id": "k29q",
+   "ks": "k29",
+   "kind": "choice",
+   "flip": "f6",
+   "q": "同時的 request 很少，多驗十幾個 token 也不花時間。現在每輪猜一條 8 個 token，小 model 跑一次要大 model 一步的 5%；猜一棵樹時，同一層的位置一次跑完，第一名和第二名也一起排出來。小 model 的第一名，有四成和大 model 選的相同；不同的時候，大 model 選的有一成是小 model 的第二名。哪一個改法，讓出字變快最多？",
+   "choices": [
+    {
+     "t": "改猜三層的樹，每個位置都留前兩名",
+     "why": "偶爾第二名會中，猜的時間也少了，約是不開的 1.5 倍（現在是 1.2 倍）。猜錯時對的常常就在第二名，它才最好。這裡多驗的第二名，十個有九個還是錯。"
+    },
+    {
+     "t": "換一樣快、第一名猜中六成五的小 model",
+     "ok": true
+    },
+    {
+     "t": "把一條 8 個 token，縮短成一條 3 個",
+     "why": "少花猜的時間，約是不開的 1.4 倍（現在是 1.2 倍）。猜一個 token 很貴時，先縮短。這裡猜得很便宜，縮短之後，第一個就猜錯的機會還是六成。"
+    }
+   ],
+   "key": [
+    "看第一名猜錯時，對的是不是就在第二名。只有一成時，多留第二名只讓每個位置收得下的機會從四成升到四成六；要收得多，得猜得更準，約是不開的 2.0 倍。"
+   ],
+   "covers": [
+    "k29.2",
+    "k29.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：前兩名合起來只有 0.46，樹約 1.77/1.15＝1.5 倍"
+  },
+  {
+   "id": "k30a",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "驗的時候，一個 request 分到 6 個位置，可以排成一條長的，也可以分成幾條短的。這一輪，小 model 給前三名的機率是 0.36、0.33、0.20，後面的位置看起來也差不多。怎麼排，平均能收下最多？",
+   "choices": [
+    {
+     "t": "第一個位置多放幾個候選，每條路排短一點",
+     "ok": true
+    },
+    {
+     "t": "照第一名一路往下猜，排成 6 個的一條長鏈",
+     "why": "小 model 很有把握時，例如第一名有 0.95，長鏈收得最多。這裡第一名只有 0.36，六成多的機會一開始就斷，後面 5 個都白驗。"
+    },
+    {
+     "t": "第一名和它的下一個各放一個，剩下的先空著",
+     "why": "同時的 request 很多、位置要讓給別人時，才會這樣省。這裡 6 個位置已經分給這個 request，空著就浪費了。"
+    }
+   ],
+   "key": [
+    "小 model 給的機率，和實際收下的比例很接近，所以可以照它分位置：有把握時長成一條長鏈，沒把握時長得寬。"
+   ],
+   "covers": [
+    "k30.2",
+    "k30.3"
+   ],
+   "closed_ok": "常識或推理：前三名機率接近，合起來 0.89"
+  },
+  {
+   "id": "k30b",
+   "ks": "k30",
+   "kind": "choice",
+   "q": "一步裡約 200 個 token 以內，時間不變。離峰時只有 1 個 request，每輪猜一棵 40 個候選的樹。尖峰時一步裡有 100 個 request，希望這一步不要變長，樹該怎麼改？",
+   "choices": [
+    {
+     "t": "每個 request 縮到只剩 1 個候選左右",
+     "ok": true
+    },
+    {
+     "t": "候選總數維持 40 個，改排成一條長鏈",
+     "why": "小 model 很有把握時，改成長鏈能多收。但驗的花費只看候選的總數，40 個的鏈和 40 個的樹一樣貴，100 個 request 加起來要四千多個。"
+    },
+    {
+     "t": "候選總數維持 40 個，樹一次就能驗完",
+     "why": "跑一次就驗完沒錯，只有 1 個 request 時也真的不花時間。但跑這一次的時間看總共幾個 token，100 個 request 加起來要四千多個。"
+    }
+   ],
+   "key": [
+    "樹能多大，看驗的位置還剩多少。每個 request 本來就要 1 個位置，100 個 request 再各猜 1 個，剛好 200 個。"
+   ],
+   "covers": [
+    "k30.1",
+    "k30.4"
+   ],
+   "closed_ok": "常識或推理：200 ÷ 100 = 2，扣掉本來的 1 個，剩 1 個候選"
+  },
+  {
+   "id": "k32a",
+   "ks": "k32",
+   "kind": "choice",
+   "q": "只有幾個人在用的服務開了 speculative decoding，出字快了將近一倍。監控卻顯示，平均每送出一個 token，大 model 的運算量變成 1.5 倍。這正常嗎？",
+   "choices": [
+    {
+     "t": "正常：丟掉的 token 也算過，用的是閒著的算力",
+     "ok": true
+    },
+    {
+     "t": "不正常：出字快了將近一倍，運算量應該跟著減少",
+     "why": "換成比較小的 model 時，才會又快、運算又少。這裡大 model 沒有變小，驗過又丟掉的也要算；快是因為一步出了好幾個。"
+    },
+    {
+     "t": "不正常：多出來的運算，代表猜錯後有重跑大 model",
+     "why": "猜錯之後如果要重跑，運算確實會變多。但收下的結果可以直接接著用；猜 4 個時一輪驗 5 個位置，平均只留下 3.4 個，就是 1.5 倍。"
+    }
+   ],
+   "key": [
+    "Speculative decoding 沒有省運算，是多做運算換比較短的時間。猜 k 個、平均留下 E 個，每個 token 的運算就是（k + 1）÷ E 倍，收下的比例越低，白算越多。算力閒著時，白算的才不佔時間。"
+   ],
+   "covers": [
+    "k32.1",
+    "k32.2",
+    "k32.3"
+   ],
+   "closed_ok": "常識或推理：丟掉的 token 也算過，人少時算力本來閒著"
+  },
+  {
+   "id": "k32b",
+   "ks": "k32",
+   "kind": "choice",
+   "q": "一台機器滿載，一步的時間已經和運算量成正比。開了 speculative decoding，一輪猜 4 個，整台每秒的產出比不開少。有兩個改進案：甲把每個猜的 token 收下的機率從 0.8 提高到 0.95，乙讓猜的時間變成零。哪一個能讓產出超過不開？",
+   "choices": [
+    {
+     "t": "兩個都還不行，只是賠得少一點",
+     "ok": true
+    },
+    {
+     "t": "甲可以，收得夠多就賺得回來",
+     "why": "算力有空檔時，提高到 0.95 會快很多。這裡驗 5 個位置、平均留下 4.5 個，還是有白算的，產出約是不開的九成。"
+    },
+    {
+     "t": "乙可以，猜不花時間就沒成本",
+     "why": "猜的時間佔一輪的大半時，乙很有用。這裡就算猜不花時間，驗 5 個位置、只留下 3.4 個，產出也只有不開的六成多。"
+    }
+   ],
+   "key": [
+    "算力用完時，每個丟掉的位置都在佔別的 token 的時間，產出照 E ÷（k + 1）打折。只要有猜的 token 會退掉，就比不開少，所以這時最好是不猜。這個比值裡沒有猜的成本，猜再便宜也一樣。"
+   ],
+   "covers": [
+    "k32.4",
+    "k32.5"
+   ],
+   "closed_ok": "常識或推理：算過：0.95 時一輪出 4.52 個、付 5 個的運算，還是賠"
+  },
+  {
+   "id": "k33a",
+   "ks": "k33",
+   "kind": "choice",
+   "q": "一步裡約 200 個 token 以內，時間不變。服務平常同時有 30 個 request，一步各出 1 個 token。現在開 speculative decoding，每個 request 多驗 4 個，平均一輪出 3.4 個；猜的時間很短。有人擔心，這是犧牲整台的產出換個人的速度。實際會怎樣？",
+   "choices": [
+    {
+     "t": "每個 request 變快，整台的產出也跟著變多",
+     "ok": true
+    },
+    {
+     "t": "每個 request 變快，但整台的產出變少",
+     "why": "一步裡塞不下、多驗的會擠掉別的 request 時，才要擔心。這裡一步是 30 × 5 = 150 個，還在 200 以內，沒有人被擠掉。"
+    },
+    {
+     "t": "每個 request 一樣快，整台的產出變多",
+     "why": "把空位拿去多收 request，才是這樣。這裡空位給了同一個 request 的後面幾個 token，所以個人也會變快。"
+    }
+   ],
+   "key": [
+    "空位還有剩時，batching 和 speculative decoding 不衝突，可以一起開：前者把位置分給更多 request，換整台的產出；後者把位置分給同一個 request，換個人的速度。"
+   ],
+   "covers": [
+    "k33.1",
+    "k33.2",
+    "k33.3"
+   ],
+   "closed_ok": "常識或推理：30 × 5 = 150 < 200，一步沒變長，個人和整台一起變快"
+  },
+  {
+   "id": "k33b",
+   "ks": "k33",
+   "kind": "choice",
+   "q": "一步裡約 200 個 token 以內，時間不變。團隊晚上測 speculative decoding，每個 request 多驗 4 個 token，同時有 15 個 request，出字是不開的 2.1 倍。白天同時的 request 會慢慢增加到 250 個，設定不改。倍數會怎麼變？",
+   "choices": [
+    {
+     "t": "越來越小，到白天最忙時比不開還慢",
+     "ok": true
+    },
+    {
+     "t": "越來越小，最忙時和不開一樣快",
+     "why": "多驗的只用得到空位時，才會停在一樣快。白天 250 個 request 本身就超過 200，多驗的每一個都要別人等。"
+    },
+    {
+     "t": "大致不變，兩邊慢下來的一樣多",
+     "why": "收下的比例確實沒變。但不開時，250 個 request 一步只算 250 個；開了要算 1,250 個，兩邊慢下來的程度差很多。"
+    }
+   ],
+   "key": [
+    "一步的 token 數是 request 數 ×（猜的數量 + 1）。空位用完之後，位置給了猜的 token，就不能給別的 request；250 個 request 時，大約只剩不開的 0.6 倍。"
+   ],
+   "covers": [
+    "k33.1",
+    "k33.4",
+    "k33.5"
+   ],
+   "closed_ok": "常識或推理：250 × 5 = 1250，付 5 倍時間只出 3.4 個，比不開慢"
+  },
+  {
+   "id": "k33p",
+   "ks": "k33",
+   "kind": "choice",
+   "flip": "f7",
+   "q": "一步裡約 200 個 token 以內，時間不變，超過就等比例變長。服務整天同時有 250 個 request，都開了 speculative decoding：每輪猜 4 個，平均出 3.4 個，猜的時間佔一輪的一成。主管要整台機器每秒產出的 token 最多。Request 數不會變，只能改一個，改哪個最好？",
+   "choices": [
+    {
+     "t": "整個關掉，每一步照常出 1 個",
+     "ok": true
+    },
+    {
+     "t": "每輪少猜一點，從 4 個減到 2 個",
+     "why": "每輪少驗一半猜的 token，約比現在快兩成。同時的 request 少很多、一輪 3 個位置剛好塞得下時，它最好。這裡 250 個 request 本身就超過 200，多驗 2 個還是在搶位置。"
+    },
+    {
+     "t": "換成一樣準、不花時間的 drafter",
+     "why": "省下猜的那一成時間，約比現在快一成。驗的位置還有空、時間都花在猜的時候，先換它。這裡時間都花在驗，每個 request 還是要算 5 個位置。"
+    }
+   ],
+   "key": [
+    "看一步裡的 token 有沒有超過 200。250 個 request 已經超過，猜的 token 都在搶別人的運算；關掉之後，整台的產出約多六成五。"
+   ],
+   "covers": [
+    "k33.1",
+    "k33.4"
+   ],
+   "closed_ok": "常識或推理：算過：不開 250/1.25"
+  },
+  {
+   "id": "k33q",
+   "ks": "k33",
+   "kind": "choice",
+   "flip": "f7",
+   "q": "一步裡約 200 個 token 以內，時間不變，超過就等比例變長。服務整天同時有 250 個 request，都開了 speculative decoding：每輪猜 4 個，平均出 3.4 個，猜的時間佔一輪的一成。主管要每個使用者看到的字出得最快。Request 數不會變，只能改一個，改哪個最好？",
+   "choices": [
+    {
+     "t": "整個關掉，每一步照常出 1 個",
+     "ok": true
+    },
+    {
+     "t": "每輪少猜一點，從 4 個減到 2 個",
+     "why": "每輪少驗一半猜的 token，約比現在快兩成。同時的 request 少很多、一輪 3 個位置剛好塞得下時，它最好。這裡 250 個 request 本身就超過 200，多驗 2 個還是在搶位置。"
+    },
+    {
+     "t": "換成一樣準、不花時間的 drafter",
+     "why": "省下猜的那一成時間，約比現在快一成。驗的位置還有空、時間都花在猜的時候，先換它。這裡時間都花在驗，每個 request 還是要算 5 個位置。"
+    }
+   ],
+   "key": [
+    "要整台的產出，還是要個人的速度，不影響這個判斷：一步超過 200 之後，猜的 token 拖長每一輪，兩個數字一起變差，關掉之後也一起變好，都約多六成五。空位還有剩時，猜才換得到個人的速度。"
+   ],
+   "covers": [
+    "k33.4",
+    "k33.6"
+   ],
+   "same": "Request 數不變時，整台的產出就是個人的速度乘上 250，兩個一起升降；決定輸贏的是一步有沒有超過 200 個 token。",
+   "closed_ok": "常識或推理：request 數固定，每個人的速度就是整台產出除以 250，答案和上一題一樣是關掉"
+  },
+  {
+   "id": "k34a",
+   "ks": "k34",
+   "kind": "choice",
+   "q": "同一個 batch 裡，有的 request 在照抄程式碼，很好猜；有的在寫詩，常常猜錯。工程師想讓前者每輪猜 6 個、後者只猜 1 個，但同事說，大 model 一次跑的 request，token 數要一樣。這個想法行得通嗎？",
+   "choices": [
+    {
+     "t": "行得通，各自的 token 接成一列；要先查 engine 支不支援",
+     "ok": true
+    },
+    {
+     "t": "行不通，一次跑的 request 要排成整齊的表，長度得一樣",
+     "why": "把每個 request 排成一列、短的補空白的做法，才有這個限制。現在的 engine 把所有 token 接成一長列，算完再照各自的數量切開。"
+    },
+    {
+     "t": "行得通，寫詩的也補滿 6 個，送進去的長度才會一樣長",
+     "why": "補滿也送得進去，但寫詩的每輪要多驗 5 個沒用的 token，正是想省掉的。每個 request 可以各出各的數量，不必補。"
+    }
+   ],
+   "key": [
+    "Model 算得出來，不代表 engine 做得到，有的 engine 整批只有一個數字。好猜和難猜的 request 混在一起時，先查這一點。"
+   ],
+   "covers": [
+    "k34.1",
+    "k34.2",
+    "k34.3"
+   ],
+   "closed_ok": "常識或推理：懂 engine：現在的 continuous batching 可以把不同長度接成一列"
+  },
+  {
+   "id": "k35a",
+   "ks": "k35",
+   "kind": "choice",
+   "q": "一組 GPU 跑聊天服務，同時的 request 很多、context 很短，開 speculative decoding 反而慢，所以關掉了。現在改跑 agent，同時的 request 一樣多，每個的 context 變成幾萬個 token。要不要再試一次？",
+   "choices": [
+    {
+     "t": "要：每一步多讀很多 KV cache，運算又有空檔了",
+     "ok": true
+    },
+    {
+     "t": "不用：同時的 request 一樣多，空檔一樣用完了",
+     "why": "Context 一樣短時，這個判斷沒錯。但每一步還要讀每個 request 的 KV cache，context 變長，讀取的時間就變長，運算反而要等。"
+    },
+    {
+     "t": "不用：context 越長，多驗一個就要多讀越多",
+     "why": "每個 request 的 KV cache 確實變大了。但同一個 request 多驗的幾個 token，讀的是同一份 KV cache，不必每個都重讀一次。"
+    }
+   ],
+   "key": [
+    "讀 KV cache 的時間和猜幾個無關。Context 越長，一步裡「不隨 token 數變的時間」越多，能白塞的 token 也越多，所以 request 多不代表一定要關。"
+   ],
+   "covers": [
+    "k35.1",
+    "k35.2"
+   ],
+   "closed_ok": "常識或推理：懂 MagicDec：長 context 的 decode 主要在讀 KV cache，運算又閒下來"
+  },
+  {
+   "id": "k35b",
+   "ks": "k35",
+   "kind": "choice",
+   "q": "8B 的服務用 1B 來猜 token。Context 從兩千個 token 變成六萬個之後，猜的 token 收下的比例沒變，猜的時間在一輪裡佔的比例卻變高了。最可能的原因是什麼？",
+   "choices": [
+    {
+     "t": "1B 的 KV cache 省得不多，現在主要在讀它",
+     "ok": true
+    },
+    {
+     "t": "1B 也要先讀完整份 prompt，每一輪都多這一段",
+     "why": "開頭確實要先處理一次 prompt，第一個字會晚一點。但只做一次，之後每輪讀的是存好的 KV cache，不會每輪都多這一段。"
+    },
+    {
+     "t": "8B 驗得變快了，猜的時間看起來就比較多",
+     "why": "驗變快時，猜佔的比例確實會變高。但 context 變長，8B 每一步也要讀更多 KV cache，只會變慢，不會變快。"
+    }
+   ],
+   "key": [
+    "例如 Llama 的 1B 配 8B：weights 約是 8B 的 15%，每個 token 的 KV cache 卻是 25%。Context 越長，時間越花在讀 KV cache，猜一個 token 的相對成本就往 25% 靠。"
+   ],
+   "covers": [
+    "k35.3"
+   ],
+   "closed_ok": "常識或推理：小 model 的 KV cache 沒有按 weights 的比例縮小，長 context 時讀它佔大頭"
+  },
+  {
+   "id": "k35c",
+   "ks": "k35",
+   "kind": "choice",
+   "q": "有一種做法不用小 model：大 model 自己先猜，猜的時候只讀固定大小的一小份 KV cache，驗的時候才讀完整的。這個做法用在哪一種服務，最可能賺？",
+   "choices": [
+    {
+     "t": "Context 有幾萬個 token，同時的 request 很多",
+     "ok": true
+    },
+    {
+     "t": "Context 有幾千個 token，同時的 request 很多",
+     "why": "Request 多時，用小 model 猜也可能不划算。但這個做法每猜一個，都要把大 model 的整份 weights 讀一遍；context 短，少讀的 KV cache 抵不過這個成本。"
+    },
+    {
+     "t": "Context 有幾千個 token，同時只有一兩個 request",
+     "why": "同時的人少，驗的位置很空，這時配一個便宜的小 model 很划算。這個做法每猜一個都要讀整份 weights，context 短時，猜一個和自己寫一個差不多久。"
+    }
+   ],
+   "key": [
+    "猜的時候只讀固定的一小份 KV cache，成本就不隨 context 變長；context 越長，自己寫一步越久，猜就相對便宜。Context 短時，光是讀整份 weights 就太貴，開了反而慢。"
+   ],
+   "covers": [
+    "k35.4",
+    "k35.5"
+   ],
+   "closed_ok": "常識或推理：省的是讀 KV cache，context 越長、request 越多，KV 佔的比例越高"
+  },
+  {
+   "id": "k36a",
+   "ks": "k36",
+   "kind": "choice",
+   "q": "Dense model 的服務同時只有幾個人用，一輪猜 7 個 token，快了將近兩倍。換成 MoE model（每個 token 只用其中幾組 weights，叫 expert），設定照舊：寫程式的 request 變快，解數學的卻比不開慢。接下來怎麼做最合理？",
+   "choices": [
+    {
+     "t": "依任務分開設定，解數學的先關掉",
+     "ok": true
+    },
+    {
+     "t": "把一輪猜的數量加長，讓解數學的也多收幾個",
+     "why": "猜的大多收得下時，加長可以多收。解數學的收得少，加長的多半會丟掉，驗一次卻可能又更久。"
+    },
+    {
+     "t": "換成更準的小 model，兩種都照舊開著",
+     "why": "猜得更準，兩種任務都會多收；收下的普遍偏少時，值得試。但準的也比較貴，解數學的能不能翻成賺還不知道，照舊開著就是先賠。"
+    }
+   ],
+   "key": [
+    "驗的時候要讀的 weights 變多，收下的夠多才抵得過，所以同一個 MoE model、同樣的設定，有的任務變快、有的變慢。Dense model 的經驗不能直接套用，要先依任務量過。"
+   ],
+   "covers": [
+    "k36.2",
+    "k36.4"
+   ],
+   "closed_ok": "常識或推理：兩種任務方向相反，就分開設定"
+  },
+  {
+   "id": "k36b",
+   "ks": "k36",
+   "kind": "choice",
+   "q": "MoE model 的每個 token 只用其中幾組 weights（叫 expert）。離峰同時有 2、3 個 request，尖峰有 200 個，每個 request 都多驗幾個猜的 token。和不開時的一步比，哪個時段要讀的 weights 增加最多倍？",
+   "choices": [
+    {
+     "t": "離峰：平常一步只讀少數 expert，多驗的常挑到別組",
+     "ok": true
+    },
+    {
+     "t": "尖峰：同時的 token 最多，全部加起來挑到的 expert 最多",
+     "why": "總共要讀的確實是尖峰最多。但 200 個 request 平常一步就已經用到大部分的 expert，多驗的 token 挑到的，多半本來就要讀。"
+    },
+    {
+     "t": "兩個時段一樣：每個 token 用的 expert 組數是固定的",
+     "why": "每個 token 用幾組是固定的，但很多 token 會挑到同一組，讀一次就能共用。人越多，新的 token 越難挑到還沒讀的。"
+    }
+   ],
+   "key": [
+    "MoE 在 speculative decoding 吃虧，主要在小 batch；dense model 最賺的地方，正好也是小 batch。驗 8 個 token 時，每個 token 各挑各的 expert，要讀的 weights 可以到平常一步的三倍多。"
+   ],
+   "covers": [
+    "k36.1",
+    "k36.3"
+   ],
+   "closed_ok": "常識或推理：人多時 expert 幾乎全讀過了，再多驗不增加"
+  },
+  {
+   "id": "k38a",
+   "ks": "k38",
+   "kind": "choice",
+   "q": "服務同時的 request 數整天差不多。團隊在測試時，把每輪猜幾個 token 調到最好的值，寫死在設定裡。上午多半是改程式，下午多半是寫文案。這樣夠嗎？",
+   "choices": [
+    {
+     "t": "不夠：兩種 request 收下的比例不同，該猜的長度也不同",
+     "ok": true
+    },
+    {
+     "t": "夠：request 數不變，多驗的 token 就一直不會多花時間",
+     "why": "同時的人數會大起大落時，先擔心的就是這件事。這裡人數固定，但寫文案常常猜錯，照改程式的長度猜，只是白花時間。"
+    },
+    {
+     "t": "夠：測試時取的是平均最好的值，兩邊的誤差會抵消",
+     "why": "兩種 request 差不多好猜時，用平均值還可以。差得多時不會抵消：一邊猜太短、少賺，另一邊猜太長、白花時間，兩邊都吃虧。"
+    }
+   ],
+   "key": [
+    "最好的長度看兩件事：收下的比例隨 request 變，同時的 request 數隨時間變。寫死的數字，總有些時候是錯的。"
+   ],
+   "covers": [
+    "k38.1"
+   ],
+   "closed_ok": "常識或推理：從題幹推：題幹特地說 request 數不變、上午下午的工作不同，會變的只剩收下的比例，最好的長度就跟著變"
+  },
+  {
+   "id": "k38b",
+   "ks": "k38",
+   "kind": "choice",
+   "q": "線上量到某一刻的結果，全部 request 加起來算。每輪不猜：出 60 個 token、花 4 ms。每輪猜 2 個：出 120 個、花 6 ms。每輪猜 4 個：出 160 個、花 10 ms。離線的式子假設驗一次和平常的一步一樣久，算出來猜 4 個最好。這一刻該猜幾個？",
+   "choices": [
+    {
+     "t": "猜 2 個，每毫秒產出的 token 最多",
+     "ok": true
+    },
+    {
+     "t": "猜 4 個，每一輪產出的 token 最多",
+     "why": "驗一次的時間不會變長時，式子算的才準，猜 4 個也真的最好。這裡一輪從 6 ms 變成 10 ms，每毫秒只出 16 個。"
+    },
+    {
+     "t": "不猜，每一輪花掉的時間最短",
+     "why": "負載高到猜了反而每毫秒出得更少時，才該選它。這裡不猜時，每毫秒只出 15 個。"
+    }
+   ],
+   "key": [
+    "看 goodput：一輪收下的 token ÷ 這一輪實際花的時間。猜 2 個是每毫秒 20 個，最高。退掉的 token 不算產出，它拉長的時間卻算進去，所以同時的 request 數、context 長度、MoE 的影響都在裡面。"
+   ],
+   "covers": [
+    "k38.2",
+    "k38.3"
+   ],
+   "closed_ok": "常識或推理：60/4 = 15、120/6 = 20、160/10 = 16"
+  },
+  {
+   "id": "k39a",
+   "ks": "k39",
+   "kind": "choice",
+   "q": "Engine 每一輪都重新決定每個 request 要猜幾個 token，根據是這個 request 最近幾輪收下的比例。有一個 request 先照抄一大段程式碼，接著轉成自由寫說明。Engine 會怎麼反應？",
+   "choices": [
+    {
+     "t": "先照舊猜長，退掉的變多之後，才改成猜短",
+     "ok": true
+    },
+    {
+     "t": "照開頭猜的長度，一直維持到這個 request 寫完",
+     "why": "整個 request 只在開頭估一次時，才會這樣。這裡每一輪都用剛收下的數量更新估計，長度會跟著變。"
+    },
+    {
+     "t": "一轉成寫說明，那一輪就馬上改成猜短一點",
+     "why": "先看過要寫什麼、再決定長度，才做得到。這裡的根據是跑過的那幾輪，要先真的退掉一些，估計才會下降。"
+    }
+   ],
+   "key": [
+    "每一輪用最近實際收下的比例估 α，再替每個候選的長度估會收幾個、花多久，挑每毫秒產出最多的來跑，跑完再用結果更新 α。"
+   ],
+   "covers": [
+    "k39.1"
+   ],
+   "closed_ok": "常識或推理：看的是最近幾輪的比例，一定落後，題幹直接推得出來"
+  },
+  {
+   "id": "k39b",
+   "ks": "k39",
+   "kind": "choice",
+   "q": "團隊寫了一個控制器，每一輪從不猜、猜 1、2、4、8 個裡面挑一個。它只估每個選擇會收到幾個 token，挑最多的那個。尖峰時同時的 request 很多，猜了反而慢。這時控制器會自己選「不猜」嗎？",
+   "choices": [
+    {
+     "t": "不會：沒有估時間，不猜看起來總是收得最少",
+     "ok": true
+    },
+    {
+     "t": "會：不猜已經在候選裡，負載一高就會輪到它",
+     "why": "把不猜放進候選，確實是能自己關掉的前提。但還要看得到猜會拖長一輪，它才有機會贏；這個控制器沒有估時間。"
+    },
+    {
+     "t": "會：尖峰時收下的比例會降低，不猜就會勝出",
+     "why": "收下的比例看任務和 temperature，人多不會讓它變低。就算比例很低，猜了還是不會收得比不猜少。"
+    }
+   ],
+   "key": [
+    "要估兩件事：一輪收下幾個、一輪花多久，挑相除最大的。這兩件都能在跑之前先估；再加上不猜也在候選裡，負載高到會賠時，它才會自己關掉。"
+   ],
+   "covers": [
+    "k39.2",
+    "k39.3"
+   ],
+   "closed_ok": "常識或推理：只比收到的個數，猜越多永遠不會更少，不猜永遠選不到"
+  },
+  {
+   "id": "k40a",
+   "ks": "k40",
+   "kind": "choice",
+   "q": "一步裡約 200 個 token 以內，時間不變。服務晚上同時約 15 個 request，白天約 250 個。Engine 每輪猜幾個 token，只能設一個固定的數字。晚上測出來猜 4 個最好，有人提議折衷，固定猜 2 個。效果會怎樣？",
+   "choices": [
+    {
+     "t": "晚上少賺一點，白天還是比不開慢",
+     "ok": true
+    },
+    {
+     "t": "晚上少賺一點，白天剛好和不開打平",
+     "why": "白天的 request 數剛好在空位邊緣時，才可能接近打平。這裡 250 個 request 已經超過 200，每個再多驗 2 個，一輪會拖長到三倍。"
+    },
+    {
+     "t": "晚上和白天都賺，只是都賺得比較少",
+     "why": "白天同時只有六十個左右時，就是這樣，猜 2 個還塞得下。這裡白天 250 個，不猜都已經超過 200。"
+    }
+   ],
+   "key": [
+    "同時的 request 越多，最好的長度越短；request 數本身就超過空位時，最好的是不猜。一個固定的數字顧不了兩頭：要嘛讓它跟著負載變，要嘛白天關掉。"
+   ],
+   "covers": [
+    "k40.1",
+    "k40.2"
+   ],
+   "closed_ok": "常識或推理：白天 250 × 3 = 750，付 3 倍時間最多出 3 個，實際更少，還是賠"
+  },
+  {
+   "id": "k41a",
+   "ks": "k41",
+   "kind": "choice",
+   "q": "三個服務都只有 5 個人同時在用，也都還沒開 speculative decoding（用小 model 先猜幾個 token，大 model 一次驗完）。哪一個最適合直接開，不必先按任務一種一種量過？",
+   "choices": [
+    {
+     "t": "Dense model，使用者嫌字出得太慢",
+     "ok": true
+    },
+    {
+     "t": "MoE model，使用者嫌字出得太慢",
+     "why": "同時的人少，看起來很適合。但 MoE 的每個 token 只用部分 weights，多驗幾個就要多讀，有的任務反而變慢；分任務量過、確定變快的再開。"
+    },
+    {
+     "t": "Dense model，使用者嫌第一個字太慢",
+     "why": "第一個字之前的時間，花在排隊和讀 prompt。Speculative decoding 只讓後面的字出得快，要從 prompt 太長或排隊那邊下手。"
+    }
+   ],
+   "key": [
+    "人少時，一步裡還有很多空位，多驗的 token 不多花時間，可以用 model 來猜、一輪猜 4 個以上。先確認慢的是後面的字，model 也不是 MoE。"
+   ],
+   "covers": [
+    "k41.1",
+    "k41.8",
+    "k41.9"
+   ],
+   "closed_ok": "常識或推理：懂這個領域：speculative decoding 省的是出字的時間，不是第一個字，A 先刪"
+  },
+  {
+   "id": "k41b",
+   "ks": "k41",
+   "kind": "choice",
+   "q": "批次處理的服務整天滿載，一步裡的 token 已經多到每多一個都要多花時間，目標是整台每秒的產出。有人說：「查表的 drafter 不跑 model，猜是免費的，開著不會吃虧。」你怎麼決定？",
+   "choices": [
+    {
+     "t": "關掉：猜是免費的，驗的位置還是要佔",
+     "ok": true
+    },
+    {
+     "t": "開著：找不到片段就不猜，不會比不開慢",
+     "why": "有空位時，這樣想沒錯。但找到片段、抄了又不對的 token 也要驗，滿載時每一個都在拖長這一步。"
+    },
+    {
+     "t": "開著：每輪只猜 1 個，浪費的位置很少",
+     "why": "浪費確實變少了，負載降下來、有空位時可以這樣開。滿載時，只要有些猜的會退掉，產出就還是比不開少。"
+    }
+   ],
+   "key": [
+    "滿載、目標是整台的產出時，每個白算的位置都在搶別的 request 的時間，最好是不猜。查表只省了猜的時間，省不了驗。"
+   ],
+   "covers": [
+    "k41.4",
+    "k41.5"
+   ],
+   "closed_ok": "常識或推理：從題幹推：題幹說每多一個 token 都要多花時間，猜免費但驗要佔位置，滿載時會拖累整台產出"
+  },
+  {
+   "id": "k41c",
+   "ks": "k41",
+   "kind": "choice",
+   "q": "Coding agent 的服務，context 有幾萬個 token，輸出常常照抄 prompt 裡的檔案，機器也常滿載。同事照聊天服務的經驗說：「滿載就把 speculative decoding 全關掉。」你會怎麼做？",
+   "choices": [
+    {
+     "t": "先開查表的，用 model 猜的量過再說",
+     "ok": true
+    },
+    {
+     "t": "照同事說的全部關掉，離峰時再打開",
+     "why": "Context 很短的聊天服務，滿載時這樣做是對的。這裡每一步要讀很長的 KV cache，滿載時運算可能還有空檔，全關就放掉了。"
+    },
+    {
+     "t": "用 model 猜的直接開，一輪猜 4 個",
+     "why": "人少的時候，可以這樣開。滿載時它要多花猜的時間，長 context 讓它可能重新划算，但沒量過不知道是賺還是賠。"
+    }
+   ],
+   "key": [
+    "輸出常照抄，查表幾乎不花時間就猜得中；context 長，每一步的時間主要在讀 KV cache，多驗的 token 還塞得進去。"
+   ],
+   "covers": [
+    "k41.6",
+    "k41.7"
+   ],
+   "closed_ok": "常識或推理：長 context 滿載時仍可能有運算空檔（k35a），輸出又常照抄，查表最安全"
+  },
+  {
+   "id": "k41p",
+   "ks": "k41",
+   "kind": "choice",
+   "flip": "f8",
+   "q": "一步裡約 200 個 token 以內，時間不變，超過就等比例變長。服務離峰同時約 15 個 request，尖峰約 65 個。每個猜的 token 有 0.8 的機率收下，猜一個要花平常一步 15% 的時間。Engine 不會自己調，只能寫死每輪猜幾個，或照時段開關。要尖峰時出字最快，選哪一種設定？",
+   "choices": [
+    {
+     "t": "整天都開，每輪固定猜 4 個 token",
+     "why": "離峰時最快，尖峰也約有不開的 1.5 倍。尖峰的人再少一點，一輪 5 個位置還塞得下時，它最好。這裡 65 × 5 = 325 個，已經超過 200，每一輪都拖長了。"
+    },
+    {
+     "t": "整天都開，每輪固定猜 2 個 token",
+     "ok": true
+    },
+    {
+     "t": "離峰時開、每輪猜 4 個，尖峰關掉",
+     "why": "離峰時最快，尖峰也不會比不開慢。尖峰的 request 數本身就超過 200 時，該這樣設。這裡尖峰才 65 個 request，關掉就讓一百多個空位白白閒著。"
+    }
+   ],
+   "key": [
+    "看尖峰的 request 數 ×（猜的數量 + 1）有沒有超過 200。65 × 3 = 195 個，剛好塞得下，尖峰約是不開的 1.9 倍。"
+   ],
+   "covers": [
+    "k41.2",
+    "k41.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：尖峰 65 個，每輪猜 2 個是 195 個 token、還在 200 以內，2.44 個字／1.3 步約 1.9 倍"
+  },
+  {
+   "id": "k41q",
+   "ks": "k41",
+   "kind": "choice",
+   "flip": "f8",
+   "q": "一步裡約 200 個 token 以內，時間不變，超過就等比例變長。服務離峰同時約 15 個 request，尖峰約 250 個。每個猜的 token 有 0.8 的機率收下，猜一個要花平常一步 15% 的時間。Engine 不會自己調，只能寫死每輪猜幾個，或照時段開關。要尖峰時出字最快，選哪一種設定？",
+   "choices": [
+    {
+     "t": "整天都開，每輪固定猜 4 個 token",
+     "why": "離峰時最快，約是不開的 2.1 倍。尖峰的人很少，一輪 5 個位置還塞得下時，它最好。這裡 250 × 5 = 1,250 個，尖峰只剩不開的六成。"
+    },
+    {
+     "t": "整天都開，每輪固定猜 2 個 token",
+     "why": "離峰約有不開的 1.9 倍，尖峰也比猜 4 個好。尖峰的人少很多，一輪 3 個位置剛好塞得下時，它最好。這裡 250 × 3 = 750 個，尖峰只有不開的七成多。"
+    },
+    {
+     "t": "離峰時開、每輪猜 4 個，尖峰關掉",
+     "ok": true
+    }
+   ],
+   "key": [
+    "看尖峰的 request 數 ×（猜的數量 + 1）有沒有超過 200。250 個 request 不猜就已經超過，多驗一個都要多花時間，尖峰最好的是不猜。"
+   ],
+   "covers": [
+    "k41.2",
+    "k41.3"
+   ],
+   "closed_ok": "常識或推理：算得出來：尖峰 250 個，不猜就已經超過 200，關掉約 1/1.25＝0.8"
+  },
+  {
+   "id": "k42a",
+   "ks": "k42",
+   "kind": "choice",
+   "q": "上線後量到：每輪猜 4 個 token，平均出 3.4 個（含大 model 自己出的 1 個）；猜的時間很短；大 model 驗一次的時間，是不開時一步的 3.2 倍。出字沒有明顯變快。先往哪裡查？",
+   "choices": [
+    {
+     "t": "一步裡的 token 是不是太多，或 MoE 多讀了 weights",
+     "ok": true
+    },
+    {
+     "t": "小 model 是不是和這批流量不合，要不要換一個試試",
+     "why": "平均只出 1 個多一點時，先查它，或把猜的數量調低。這裡猜 4 個，最多也只會出 5 個，平均 3.4 個已經猜得不錯。"
+    },
+    {
+     "t": "Temperature 是不是設得太高，讓猜的 token 常退掉",
+     "why": "Temperature 太高時，平均出的數量會接近 1 個，那時先查它。這裡一輪還出得了 3.4 個，退掉的不算多。"
+    }
+   ],
+   "key": [
+    "兩個數字各對一個原因。平均收下的遠低於猜的數量，是小 model 和 workload 不合，或 temperature 太高；驗一次明顯變長，是一步的 token 超過空位，或 MoE 多讀了 expert。"
+   ],
+   "covers": [
+    "k42.2",
+    "k42.3"
+   ],
+   "closed_ok": "常識或推理：平均出 3.4 個代表猜得準，問題在驗變成 3.2 倍，往一步的 token 數和 MoE 查"
+  },
+  {
+   "id": "k42b",
+   "ks": "k42",
+   "kind": "choice",
+   "q": "上線之前，團隊用公開 benchmark 的 prompt，在離峰時段測 speculative decoding，出字是不開的 2.2 倍。決定要不要上線之前，最該補哪一個測試？",
+   "choices": [
+    {
+     "t": "用自己的真實流量，在尖峰時和不開的比一次",
+     "ok": true
+    },
+    {
+     "t": "用自己的真實流量，在離峰時和不開的比一次",
+     "why": "真實流量收下的比例常和 benchmark 不同，這一半補對了。但離峰有很多空位，本來就容易好看，看不出人多時會不會賠。"
+    },
+    {
+     "t": "用同一份 benchmark，在尖峰時和不開的比一次",
+     "why": "人多時會不會賠，這一半補對了。但 benchmark 的 prompt 好不好猜，和你的使用者不一樣，收下的比例可能差很多。"
+    }
+   ],
+   "key": [
+    "用真實流量，看尖峰；每個 request 的速度和整台的產出都要比。尖峰比不開差，就讓猜的數量能降到 0，或在尖峰關掉。"
+   ],
+   "covers": [
+    "k42.1",
+    "k42.4"
+   ],
+   "closed_ok": "常識或推理：流量不是自己的、時段也不是最壞的，兩個都要補"
+  },
+  {
+   "id": "k43a",
+   "ks": "k43",
+   "kind": "choice",
+   "q": "兩篇論文各改進 speculative decoding。甲用便宜版的大 model 來驗：只讀一部分 KV cache，寫快 4 倍。乙照完整的大 model 驗，寫快 2.5 倍。兩篇的 GPU 和同時的 request 數都不同。要選一個上線，先做什麼？",
+   "choices": [
+    {
+     "t": "兩個都在自己的服務上量速度，甲還要另外驗品質",
+     "ok": true
+    },
+    {
+     "t": "先選寫得比較快的甲，上線前再用自己的評估驗品質",
+     "why": "甲確實要驗品質，這一半是對的。但兩篇的量測條件不同，倍數不能互相比；在你的服務上，可能是乙比較快。"
+    },
+    {
+     "t": "兩個都在自己的服務上量速度，品質都不必另外再驗",
+     "why": "自己量速度是對的。但只有照完整的大 model 驗，輸出的分佈才和原本一樣；用便宜版的來驗，輸出會變。"
+    }
+   ],
+   "key": [
+    "各篇的加速倍數，條件不同，不能互相比。不管放寬哪一處（猜的單位、什麼算一致、誰來驗、收的門檻、退掉之後再審一次），輸出的分佈都會變，要用自己的評估重驗。"
+   ],
+   "covers": [
+    "k43.1",
+    "k43.2"
+   ],
+   "closed_ok": "常識或推理：條件不同要自己量速度，甲不是 exact 所以要另外驗品質"
+  }
+ ],
+ "integration": [
+  {
+   "id": "x1",
+   "ks": [
+    "k7",
+    "k17",
+    "k18"
+   ],
+   "after": "i4",
+   "q": "程式碼補全的服務，每一步都挑機率最高的 token，開了 speculative decoding：1B 的小 model 先猜，一輪猜 5 個，再由大 model 驗。有人提了兩個改動：「寫程式錯一個字都不行，小 model 換成更準的 8B 比較安全。猜得準了，就順便把一輪加長到 16 個。」這兩個理由各成不成立？你會建議怎麼改？",
+   "key": [
+    "輸出的每個 token 都是大 model 自己會選的，小 model 猜錯的會換掉，所以換成更準的 8B 不會讓程式碼少錯，只影響一輪收幾個",
+    "8B 猜得比較準，但猜一個 token 的時間漲得更多，整體可能反而變慢；選 drafter 先看便宜，再看準",
+    "加長不一定更快：一輪能收到的 token 有上限，猜的時間卻一直增加，過了最好的長度就變慢",
+    "猜一個 token 越貴，最好的長度越短，所以換成 8B 又加長，兩個改動互相衝突；建議留著便宜的 1B，再用式子或實測挑長度"
+   ]
+  },
+  {
+   "id": "x2",
+   "ks": [
+    "k3",
+    "k16",
+    "k19"
+   ],
+   "after": "i4",
+   "q": "離線測試時，用翻譯、temperature 0、一次只跑一個 request，speculative decoding 讓出字快 2.1 倍。現在要搬到寫行銷文案的服務：temperature 1，尖峰時一步裡已經有 180 個 request。這張 GPU 一步裡約 200 個 token 以內，時間不變。尖峰時還能指望 2.1 倍嗎？哪些量會變，往哪個方向變？",
+   "key": [
+    "不能指望：收到的 token 變少，一輪的時間變長，兩邊都讓倍數變小",
+    "Temperature 變高、任務變開放，每個猜的 token 收下的機率變低，一輪平均收到的 token 變少",
+    "空位要和 batching 一起分：180 個 request 已經用掉大半，只剩約 20 個",
+    "每個 request 再多驗幾個，一步裡的 token 就超過 200，驗一次不再和平常的一步一樣久；離線時一次只跑一個 request，看不出這件事"
+   ]
+  },
+  {
+   "id": "x3",
+   "ks": [
+    "k12",
+    "k13",
+    "k20"
+   ],
+   "after": "i4",
+   "q": "服務當初開標準的 speculative decoding 時，團隊沒有重跑品質評估，上線後也沒出事。現在想再快一點，提案是放寬收的規則：大 model 給的機率夠高就收，不必是它會選的那一個。提案寫著「上次沒重跑評估也沒事，這次照辦」。這個類推哪裡不成立？不想碰品質的話，還可以從哪裡加速？",
+   "key": [
+    "標準的規則讓輸出的分佈和大 model 自己產生的一樣，所以開或關只影響速度，上次不必重跑評估",
+    "放寬之後，會收下大 model 自己不會選的 token，輸出的分佈變了，要當成換了一個 model，用自己的評估重驗",
+    "不碰品質的加速有三個方向，說出任一個就算：用更像大 model 的 drafter 或 token tree，讓一輪多收幾個；壓低猜的時間；讓猜的數量跟著負載調，驗一次維持一步的時間"
+   ]
+  },
+  {
+   "id": "x4",
+   "ks": [
+    "k27",
+    "k33",
+    "k35",
+    "k42"
+   ],
+   "after": "i8",
+   "q": "公司的聊天服務在尖峰開 speculative decoding，結果變慢，之後就規定所有服務滿載時都不准開。現在 coding agent 的服務要上線：context 常有五萬個 token，每次改檔都把整個檔案重新輸出一遍，機器也常滿載。這條規定該不該套用到 agent？要開的話，從哪一種 drafter 開始，怎麼確認值得？",
+   "key": [
+    "聊天服務變慢，是因為 request 數 ×（猜的數量 + 1）超過一步裡的空位，多驗的 token 搶了別的 request 的運算",
+    "Agent 的 context 長，每一步要讀很長的 KV cache，這段時間不隨多驗幾個變長，request 多時運算還可能有空檔，所以不能直接套用這條規定",
+    "改檔的輸出大多照抄原檔，先用查表，或直接拿原檔當猜測：猜幾乎不花時間，沒改到的行整段收下",
+    "用 agent 自己的真實流量，在尖峰和不開的比，每個 request 的速度和整台的產出都要看；比不開差，就在尖峰關掉"
+   ]
+  },
+  {
+   "id": "x5",
+   "ks": [
+    "k33",
+    "k36",
+    "k38",
+    "k39"
+   ],
+   "after": "i8",
+   "q": "服務從 dense model 換成 MoE model，speculative decoding 沿用寫死的設定，每輪猜 4 個。結果離峰（同時 2、3 個 request）和尖峰（同時 300 個）都比不開慢。同事說：「都是大 model 驗得太久，同一個原因。」你同意嗎？要怎麼讓系統自己處理這兩種情況？",
+   "key": [
+    "不同意：兩個時段驗一次都變久，但原因不同",
+    "離峰：平常一步只讀少數 expert，多驗的 token 各挑各的，要讀的 weights 變多",
+    "尖峰：request 數 ×（猜的數量 + 1）遠超過一步裡的空位，多驗的 token 搶了別的 request 的運算；這時多數 expert 本來就要讀，多讀的反而少",
+    "每一輪用收下的 token ÷ 實際花的時間（goodput）來挑猜幾個，兩種變慢都會算進去",
+    "「不猜」要在候選裡，猜了會賠的時候，系統才會自己關掉"
+   ]
+  },
+  {
+   "id": "x6",
+   "ks": [
+    "k7",
+    "k17",
+    "k23",
+    "k25"
+   ],
+   "after": "i8",
+   "q": "服務用社群訓練好的 draft head（接在大 model 上的一小層，用來猜 token），一輪猜 5 個，平均出 3.6 個。上週用公司的資料 fine-tune 大 model 之後，平均只出 1.7 個，驗一次的時間沒變。甲說：「猜得這麼差會拖累品質，先把大 model 退回去。」乙說：「把一輪加長，收下的就補回來了。」你怎麼判斷？接下來該做什麼？",
+   "key": [
+    "原因：draft head 是對著 fine-tune 之前的大 model 訓練的，大 model 變了，收下的機率就掉",
+    "甲不成立：輸出以大 model 為準，猜得差只讓一輪收得少，不影響品質，不必為此退回",
+    "乙不成立：收下的機率低，常常一開始就斷，加長的多半丟掉，還要多花猜的時間；該做的是先調短",
+    "對著新的大 model 重訓 draft head；在那之前，先用不必對著大 model 訓練的 drafter（查表，或同家族的小 model）"
+   ]
+  }
+ ]
+}
+</script>
 <script src="app.js?v=20261225g"></script>
 <script src="code.js"></script>
 <script src="calc.js"></script>

@@ -30,7 +30,7 @@ James：「針對現在課程所有內容章節 審核重要性 告訴我有沒�
 
 - Agent Pitfalls 顯示的章號比 id 少一（原第 1 章併進導讀，沒有重編 id）。
 - Agent Safety 的 `triage.sh` 只實際跑了讀 issue 與 model 判 label 兩步；`--bare` 加 API key 與會改到 issue 的那一步沒跑，圖說照實寫了。
-- Multi-GPU Parallelism 還沒有題庫；從 Kernel Optimization 跟著內容搬過去的 4 節 6 題加一題整合題先存在 `guide/quiz_parked/l12b-from-l10b.json`，`datacenter` 這個觀念暫時沒有題。
+- （做完了）Multi-GPU Parallelism 的題庫 2026-12-28 建好，從 Kernel Optimization 跟著內容搬過去的 4 節 6 題收回 5 題、整合題 x7 改寫後也收回，暫存檔已刪；`datacenter` 這個觀念有題了。
 - 搬到 Extending Claude Code 的六題換了題號（`l02b` 的 `moved_from` 已經指到 `l02`，沿用舊題號會相撞），在 Plugin Case Studies 答過的紀錄不會帶過去。
 - Agent Benchmarks 4.5〈報分數要附〉沒有紅字：範本搬到 Building Evals 之後，這一節只剩兩個問句和一張清單表，沒有一句是結論。
 
@@ -489,7 +489,7 @@ L9–L11 沒有舊頁面，直接寫成 v7。三堂由三個 subagent 同時寫�
 - needs-source：L15 三條（DualMap hash 取 context 的哪一段、LRU 與其他 policy 比的指標、eviction 顆粒的方向）、L12 一條（帶一塊 prefill 的一步比只有 decode 的一步長多少）。
 - 沒有實際跑過的指令都在圖說標了（這個環境沒有 GPU）。
 - 新頁之間多數只連到頁面，沒有補到小節的錨點；L9、L10、L10b、L1 寫「後面的講次會講」的地方還沒改成連到新堂。
-- 題庫、DAG 節點、每堂開頭的元件關聯圖（2026-12-20 起在 L1–L10 試做，樣式未定）都還沒做。
+- 每堂開頭的元件關聯圖（2026-12-20 起在 L1–L10 試做，樣式未定）還沒做；DAG 節點 2026-12-23、題庫 2026-12-28 補上。
 
 ## L8c、L8d、L13b（2026-12-21～22，沒有 slides，從 readings 寫）
 
