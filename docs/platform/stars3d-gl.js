@@ -43,6 +43,7 @@ void main() {
   c += vec3(.80, .42, .16) * pow(smoothstep(.50, .72, f), 3.) * band * smoothstep(.42, .62, q.x);
   c += vec3(.016, .007, .022) * smoothstep(.45, .7, q.y) * band;
   c *= mix(.12, 1.2, smoothstep(.34, .60, lane));
+  c /= 1. + max(c.r, max(c.g, c.b)) * 8.;      // 轉到哪個方向都要讀得到星和字，亮的雲壓下來
   o = vec4(c, 1.);
 }`],
   sky: [FULL, `${HEAD}
@@ -73,7 +74,9 @@ void main() {
   float th = S.x, across = S.y, px = length(fwidth(Q)), age = noise(vec3(Q.xz * 7., Q.y * 7.)), fine = noise(vec3(th * 26., across * half_ * 900., R * 7. + S.z));
   vec3 side = normalize(vec3(P.x, 0., P.z)); n = normalize(n + side * (fine - .5) * .16 + (age - .5) * .10);
   float groove = 0., glow = 0.;
-  if (S.z < .5) {
+  bool under = abs(S.z - 4.) < .5;      // 底面也有刻度和進度，只是不刻字
+  if (S.z < .5 || under) {
+    if (under) across = -across;
     float y = across * half_;
     groove = 1. - smoothstep(0., px * 1.3, abs(abs(y) - half_ * .8) - .0012);
     if (kind > .5) {
@@ -84,7 +87,7 @@ void main() {
       if (kind > 1.5) {
         // 內側的刻度是進度；外側刻著各區的主題，選中的那一區發光
         float s = fract(th / TAU + .1) * 5.; int si = int(floor(s)); float on = 1. - smoothstep(-.003, .003, fract(s) - prog[si]);
-        float word = texture(words, vec2(th / TAU + .1, (across + .30) / 1.08)).r * step(-.30, across) * step(across, .78);
+        float word = texture(words, vec2(th / TAU + .1, (across + .30) / 1.08)).r * step(-.30, across) * step(across, .78) * (under ? 0. : 1.);
         groove = max(groove, 1. - smoothstep(0., px * 1.3, abs(y + half_ * .34) - .0008));
         glow = max(tick * on * 1.5, word * (.06 + .52 * pick[si])); groove = max(groove, word * .9);
       }
@@ -195,6 +198,12 @@ export const move = (x, y, z, k = 1) => new Float32Array([k, 0, 0, 0, 0, k, 0, 0
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// 繞著 to 看。elev 是高度：90° 正上方、0 平視、負的在底下，超過 90° 就翻過頂。右和上直接由角度算，正上方、正下方也不會翻掉
+export function orbit(elev, side, dist, to) {
+  const c = Math.cos(elev), s = Math.sin(elev), sx = Math.sin(side), cx = Math.cos(side), back = [c * sx, s, c * cx], right = [cx, 0, -sx], up = [-s * sx, c, -s * cx];
+  const eye = to.map((v, i) => v + back[i] * dist), dot = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+  return { eye, right, up, back, view: new Float32Array([right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0, dot(right), dot(up), dot(back), 1]) };
+}
 
 /* ---- 形狀 ---- */
 function ringMesh(R, w, h) {      // 斷面是削角的長方形，繞一圈
@@ -311,9 +320,10 @@ export function makeEngine(canvas, { rings, height, dots, strip }) {
   function draw(s) {
     const { VP, eye, model, t } = s, view = [W, H], base = { VP, eye, t };
     target(big); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
-    use('sky', { R: s.right, U: s.up, F: s.front, lens: s.lens }); bind(0, nebula.t, 'tex'); full();
+    const turned = (v) => [0, 4, 8].map((c) => model[c] * v[0] + model[c + 1] * v[1] + model[c + 2] * v[2]);      // 星雲和遠方的星跟著盤一起轉，看起來才是人繞著它走
+    use('sky', { R: turned(s.right), U: turned(s.up), F: turned(s.front), lens: s.lens }); bind(0, nebula.t, 'tex'); full();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    use('dots', { ...base, px: s.px, far: 1 }); gl.bindVertexArray(M.far.vao); gl.drawArrays(gl.POINTS, 0, dots.far.length / 8);
+    use('dots', { t, VP: mul(mul(VP, move(...eye)), model), eye: [0, 0, 0], px: s.px, far: 1 }); gl.bindVertexArray(M.far.vao); gl.drawArrays(gl.POINTS, 0, dots.far.length / 8);
 
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     rings.forEach((r, i) => { use('ring', { VP, eye, M: s.rings[i], kind: r.kind, R: r.R, half_: r.w, heat: s.heat, core: s.core.slice(0, 3), 'prog[0]': s.prog, 'pick[0]': s.pick }); bind(0, words, 'words'); gl.bindVertexArray(M.rings[i].vao); gl.drawElements(gl.TRIANGLES, M.rings[i].n, gl.UNSIGNED_INT, 0); });
