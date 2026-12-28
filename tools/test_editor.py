@@ -242,6 +242,15 @@ def main():
         fixed = page.evaluate("""() => { const h = document.createElement('h3');
           h.innerHTML = '<span class="idea-no">2 新的章名</span>'; return window.__cs2680ed.cleanHtml(h); }""")
         check(fixed == '<span class="idea-no">2</span>新的章名', f"title text typed into span.idea-no is moved after it on save ({fixed})")
+        # 2d-2. B, 重 and 紅 pressed on the same words save as one <strong> (2026-12-28: L7 #i2-3 broke the CI)
+        for nest in ('<b><strong><span style="color: var(--key)">紅字</span></strong></b>', '<strong><b>紅字</b></strong>',
+                     '<span style="color: var(--key)"><strong>紅字</strong></span>'):
+            fixed = page.evaluate("""s => { const p = document.createElement('p'); p.innerHTML = '前文' + s + '後文';
+              return window.__cs2680ed.cleanHtml(p); }""", nest)
+            check(fixed == "前文<strong>紅字</strong>後文", f"nested red tags are saved as one <strong> ({fixed})")
+        fixed = page.evaluate("""() => { const p = document.createElement('p'); p.innerHTML = '<b><span style="color: var(--key)">紅字</span></b>';
+          return window.__cs2680ed.cleanHtml(p); }""")
+        check(fixed == '<b><span style="color: var(--key)">紅字</span></b>', f"B plus 紅 without 重 is left as it is ({fixed})")
         h3 = page.locator("main .idea h3").first
         h3.scroll_into_view_if_needed()
         h3.click()

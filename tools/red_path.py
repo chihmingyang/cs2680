@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The scan path of a page: what a reader sees who only reads h3, <b> lead-ins and red marks (<strong>).
 
-A red mark is there so the reader catches the learning point fast: the one sentence of a section worth
-remembering when everything else is forgotten (STYLE_ARTICLE 6c, 2026-12-25). Reading only this path is how
-to check that.
+A red mark is the sentence James says aloud at that sub-heading when he teaches from the page (STYLE_ARTICLE 6c,
+2026-12-28); it is also the one sentence of a section worth remembering when everything else is forgotten.
+Reading only this path aloud, as a lecture script, is how to check that.
 
 Red marks are placed AFTER the readability review (STYLE_ARTICLE 6c, skill mark-red): the review
 rewrites sentences, so marks placed earlier end up on text that no longer exists. This script is the
@@ -12,7 +12,7 @@ gate and the working view for that step:
   1. gate    a group (tldr or chapter) whose review status is not ok is refused: review it first
              (tools/review_status.py). --force prints it anyway, for looking only.
   2. path    per group: the h3, then every <b> lead-in with the red marks that follow it.
-             Read it top to bottom without the article: can you rebuild the chapter's argument?
+             Say it top to bottom without the article: does it work as a lecture script?
   3. flags   - a <b> lead-in with no red mark before the next one (the question has no answer)
              - a red mark that leans on context (右邊、上圖、第 N 章、它、這兩個 …)
              - a red mark that is only a number (mark what the number means)

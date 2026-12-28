@@ -1040,7 +1040,7 @@
           <div class="idea" id="i6">
             <h3><span class="idea-no">6</span>KV cache quantization：FP8 與低於 8 bit 的做法</h3>
             <div class="prose">
-              <p>第 1 章的第三個量化對象是 KV cache：每個 request 到目前為止每個 token 的 K、V，decode 的每一步都要讀。它解的瓶頸和 weights 不同：weights 的大小是固定的，KV cache 跟著 context 長度（一個 request 累積了幾個 token）和同時服務的 request 數成長。這一章回答什麼時候要量化它、用哪一種。</p>
+              <p>第 1 章的第三個量化對象是 KV cache：每個 request 到目前為止每個 token 的 K、V，decode 的每一步都要讀。它解的瓶頸和 weights 不同：<strong>weights 的大小是固定的，KV cache 跟著 context 長度和同時服務的 request 數成長</strong>（context 長度是一個 request 累積了幾個 token）。這一章回答什麼時候要量化它、用哪一種。</p>
               <p id="i6-1"><b>KV cache 的大小：context 一長就超過 weights。</b>每個 token 要在 KV cache 裡存固定個數的數字。Llama 3.1 70B（「導讀」那種 70B 的 model）是 163,840 個，算法在 Inference Basics〈<a href="l09.html#i7-1">每 token KV cache 的算法</a>〉。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>Llama 3.1 70B、BF16</th></tr></thead>
@@ -1049,7 +1049,7 @@
                   <tr><td>全部的 KV cache</td><td class="eq">每個 token 的 KV cache × request 數 × 每個 request 的 token 數</td><td class="eq">0.33 MB × 8 個 request × 32,768 個 token ≈ 86 GB</td></tr>
                 </tbody>
               </table></div>
-              <p><strong>「每個數字的 bytes」是 quantization 能動的那一項</strong>：</p>
+              <p><strong>KV cache 的大小，quantization 只動得了「每個數字的 bytes」這一項</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 196" role="img" aria-label="堆疊橫條圖，兩列，Llama 3.1 70B、8 個 request、每個 32K token，標題是 context 一長，KV cache 比 weights 還大，改存 FP8 才放得下。一條虛線標在 141 GB，是一張 H200 的記憶體。第一列的 KV cache 用 BF16：FP8 的 weights 是 70 GB，KV cache 是 86 GB，比 weights 還大，合計 156 GB，超出 15 GB，放不下，超出的那一段是深紅色。第二列的 KV cache 改用 FP8：weights 還是 70 GB，KV cache 是 43 GB，合計 113 GB，放得下，還剩 28 GB。">
@@ -1080,8 +1080,8 @@
               <figcaption>條件是 Llama 3.1 70B、8 個 request、各 32K token，兩列的 weights 都是 FP8。</figcaption>
             </figure>
               <p id="i6-2"><b>FP8 KV cache：大小減半，throughput 提高。</b>KV cache 存的是 activations，做法和 4.5 一樣：每個 token 的 K、V 算出來之後，除以 scale、轉成 FP8（E4M3）再寫進 cache；decode 用的時候乘回 scale。換到兩樣：<strong>同樣的記憶體放得下兩倍的 token</strong>，可以多收幾個 request 或讓 context 更長，整台每秒產生的 token（throughput）也變多；decode 每一步要讀的 KV cache 也少一半（context 長的時候 decode 慢在讀 KV cache，見 GPU Basics〈<a href="l10.html#i3-4">Context 長度對 decode 的影響</a>〉）。FP8 是 float 的 grid，照第 2 章的理由，品質的風險低。</p>
-              <p>在 vLLM（常用的開源 serving engine，也就是把 model 跑成線上服務的軟體）上是一個獨立的啟動參數（<code>--kv-cache-dtype fp8</code>），weights 換成 FP8 的版本，KV cache 也不會跟著變。Scale 要另外事先估。文件只寫了第一樣好處，沒有說單一個 request 的 decode 會變快，所以第二樣要自己量。開了之後照 5.3 用自己的任務驗收一次。</p>
-              <p><span class="anchor" id="i6-3"></span>再往下到 4 bit、2 bit，又回到 outlier 的問題，要照 K、V 各自的 outlier 分組定 scale（KIVI、KVQuant 這兩個方法，見最後的〈查閱〉）。vLLM 的 <a href="https://docs.vllm.ai/en/stable/configuration/engine_args/" target="_blank" rel="noopener"><code>--kv-cache-dtype</code></a> 和 llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noopener"><code>--cache-type-k</code></a> 已經有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。本文的判斷是：<strong>KV cache 佔滿記憶體時先開 FP8</strong>，還是不夠，再試更低的 bit 數，或減少 KV cache 本身的做法（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</p>
+              <p>在 vLLM（常用的開源 serving engine，也就是把 model 跑成線上服務的軟體）上是一個獨立的啟動參數（<code>--kv-cache-dtype fp8</code>），<strong>weights 換成 FP8 的版本，KV cache 也不會跟著變</strong>。Scale 要另外事先估。文件只寫了第一樣好處，沒有說單一個 request 的 decode 會變快，所以第二樣要自己量。開了之後照 5.3 用自己的任務驗收一次。</p>
+              <p class="h-minor"><b>低於 8 bit：又回到 outlier 的問題。</b><span class="anchor" id="i6-3"></span>Bit 數再往下降，格點變少，<strong>outlier 會把一般的值擠到只剩一兩個格點</strong>（第 2 章），就要像第 3 章的 group scale 那樣分組定 scale，K 和 V 各用各的分法（KIVI、KVQuant 這兩個方法，見最後的〈查閱〉）。vLLM 的 <a href="https://docs.vllm.ai/en/stable/configuration/engine_args/" target="_blank" rel="noopener"><code>--kv-cache-dtype</code></a> 和 llama.cpp 的 <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noopener"><code>--cache-type-k</code></a> 已經有 4 bit 的選項，但有的限定 GPU 型號，品質也掉得更多。本文的判斷是：<strong>KV cache 佔滿記憶體時先開 FP8</strong>，還是不夠，再試更低的 bit 數，或減少 KV cache 本身的做法（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</p>
             </div>
           </div>
           <div class="idea" id="i7">

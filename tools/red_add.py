@@ -15,13 +15,16 @@ marks.json 是一個 list，每一條：
 所以這支只會插入 <strong> 與 </strong>（表的格子裡原本整個用 <b> 標的字，把 <b> 換成 <strong>），而且不寫進下面這些地方：
   已經在 <strong>、<b>、<a>、<code>、<pre>、<th>、<summary>、<figcaption>、標題、<svg> 裡；題庫（<script id="quiz">）之後；
   James 自己標的紅色 span（color: var(--key)）裡。
-一處超過 30 個單位（中文字數加英文詞數）也不收：6c 規定紅字是短語。
+一處超過 RED_LONG（45）個單位（中文字數加英文詞數）也不收：6c 規定紅字是一句講得出口的話。
 寫檔之前比對一次：拿掉 <strong> 之後，頁面和原本一模一樣。
 """
 import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_article import RED_LONG  # noqa: E402
 
 BAD = ("strong", "b", "a", "code", "pre", "th", "summary", "figcaption", "h1", "h2", "h3", "h4", "svg", "script", "style")
 CJK = re.compile(r"[㐀-鿿豈-﫿]")
@@ -71,8 +74,8 @@ def main():
                 why = "after 之後找不到 mark（要照原始 HTML 一字不差）"
             elif mark.count("<") != mark.count(">") or len(re.findall(r"<[a-zA-Z]", mark)) != len(re.findall(r"</", mark)):
                 why = "mark 裡的標籤沒有成對"
-            elif units(mark) > 30:
-                why = f"太長（{units(mark)} 個單位，上限 30）：只標短語"
+            elif units(mark) > RED_LONG:
+                why = f"太長（{units(mark)} 個單位，上限 {RED_LONG}）：只標一句"
             else:
                 st = open_tags(html, i)
                 hit = next((n for n, _ in st if n in BAD), None)

@@ -149,6 +149,7 @@ RED_MAX = 2                  # red marks under one sub-heading (STYLE_ARTICLE 6c
 # section keeps 2 marks however long it is. L7 6.1 had 738 units, 2 marks, and passed every check. The fix for a
 # long gap is a new p.h-minor (two topics under one heading), not a third mark.
 RED_GAP = 250
+RED_LONG = 45                # a mark is one sentence said aloud in a lecture (6c, 2026-12-28); longer is two
 SUBHEAD = re.compile(r"^i\d+-\d+$")
 
 
@@ -454,8 +455,9 @@ def main():
     if over:
         print(f"  warn: 紅字太多的小節 {len(over)} 個（6c：每個小標最多 {RED_MAX} 處）：" + "、".join(over))
     if sparse:
-        print(f"  warn: 紅字間隔太長的小節 {len(sparse)} 個（6c：連續超過 {RED_GAP} 字沒有紅字或圖表，先看該不該切小標）："
-              + "、".join(sparse))
+        # a problem, not a warning, since 2026-12-28: as a warning it stood on 35 sections through every review
+        problems.append(f"紅字間隔太長的小節 {len(sparse)} 個（6c：連續超過 {RED_GAP} 字沒有紅字或圖表，先看該不該切小標）："
+                        + "、".join(sparse))
     # 2026-11-20 (James：導讀不限三處): tldr wants at least 3
     if per.get("tldr", 0) < 3:
         print(f"  warn: tldr has {per.get('tldr', 0)} red marks (want at least 3)")
@@ -471,7 +473,7 @@ def main():
         if units(re.sub(r"<[^>]+>", "", body)) >= 120 and "<strong" not in body and "var(--key)" not in body:
             print(f"  warn: 查閱區塊 #{g.group(1)} 沒有紅字（6c：每個區塊至少一處）")
     for m in p.strongs:
-        if units(m["text"]) > 30:
+        if units(m["text"]) > RED_LONG:
             print(f"  warn: long red mark ({units(m['text'])}): {m['text'][:40]}")
     for line, txt in inline_lists(html):
         print(f"  warn: line {line}: {txt.count('；') + 1} items joined by ；, use ul/ol: {txt[:40]}")

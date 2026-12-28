@@ -246,6 +246,13 @@
       }
       if (style && !keepStyle) n.removeAttribute('style');
     });
+    /* B, 重 and 紅 pressed on the same words nest three tags that look like one: keep the <strong>
+       (check_article.py rejects a red mark inside a <b>) */
+    var RED = 'b,strong,span[style*="--key"]';
+    Array.prototype.slice.call(box.querySelectorAll('strong')).forEach(function (n) {
+      while (n.parentNode !== box && n.parentNode.matches(RED) && n.parentNode.textContent === n.textContent) unwrap(n.parentNode);
+      Array.prototype.slice.call(n.querySelectorAll(RED)).forEach(unwrap);
+    });
     /* elements left empty by a split or a delete */
     Array.prototype.slice.call(box.querySelectorAll('b,strong,em,u,mark,span,code,a,figcaption')).reverse().forEach(function (n) {
       if (!n.textContent && !n.querySelector('img,svg,br') && !n.id && !n.classList.contains('anchor')) n.parentNode.removeChild(n);

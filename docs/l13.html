@@ -690,7 +690,7 @@ vllm serve &lt;target-model&gt; \
                 </div>
               </details>
               <p id="i5-1"><b>Separate draft model：設定最簡單，代價是第二份 weights 與 KV cache。</b>拿同一個家族的小 model 當 drafter，例如 8B 配 1B。好處是不必訓練，engine 加一行設定就能開。代價有三個。GPU 記憶體要多放一份 weights。Drafter 也是 transformer，每個 request 要多維護一份它自己的 KV cache。<strong>兩個 model 的 tokenizer（把文字切成 token 的程式）通常要相同</strong>，否則 token 要多一步轉換才對得上。</p>
-              <p><strong>α 也沒有保證：現成的小 model 是為了自己答得好而訓練的</strong>，不是為了和某個 target 一致。補救的辦法是 distillation，拿 target 的輸出當教材再訓練一次 drafter，把它的機率表往 target 拉近（DistillSpec 這篇論文的做法，數字在〈查閱〉）。</p>
+              <p><strong>Acceptance rate（α）也沒有保證：現成的小 model 是為了自己答得好而訓練的</strong>，不是為了和某個 target 一致。補救的辦法是 distillation，拿 target 的輸出當教材再訓練一次 drafter，把它的機率表往 target 拉近（DistillSpec 這篇論文的做法，數字在〈查閱〉）。</p>
               <p id="i5-2"><b>重用 target 的 hidden state：drafter 縮成一層，要針對 target 訓練。</b>Target 每算完一個位置，會得到一個 hidden state，也就是最後一層輸出的向量，下一個 token 就是從它選出來的。這個向量裡已經有「接下來大概要講什麼」的資訊，而且 target 每一步本來就要算，不用另外花錢。</p>
               <p>所以可以不用另一個完整的 model，改成在 target 上面多接一個很小的 draft head（通常只有一層 transformer，weights 和 KV cache 也只多這一層的份），讀同一個 hidden state 來猜：</p>
             <figure class="diagram">
@@ -749,18 +749,18 @@ vllm serve &lt;target-model&gt; \
                 <li><b>事後加。</b>Target 的 weights 不動，只訓練 draft head（Medusa、EAGLE 這兩篇論文的做法）。做 serving 的人可以替已經上線的 model 補一個。</li>
                 <li><b>一起訓練。</b>訓練 target 時就帶著它。DeepSeek-V3 的 multi-token prediction（簡稱 MTP）是這樣，它只多猜 1 個 token。</li>
               </ul>
-              <p>實際的收益要看是在什麼條件下量的。<strong>論文摘要裡最大的那個數字是最好的條件</strong>；大 batch 與 production 的報告低得多。EAGLE 的後續版本 <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">EAGLE-3</a>（2025）在 batch 1 最高是不開的 6.5 倍，<a href="https://arxiv.org/abs/2508.08192" target="_blank" rel="noopener">Meta</a>（2025）用 EAGLE 類的 draft head，在大 batch 時是 baseline 的 1.4 到 2.0 倍（論文沒有寫是每個 request 的速度，還是整台機器的 throughput）。本文的判斷是有兩個原因：batch 大（第 7 章），以及論文拿來比的程式沒有為 serving 最佳化，倍數容易偏大。</p>
+              <p><strong>論文寫的加速倍數要看量測的條件：摘要裡最大的那個，是在最好的條件下量的</strong>；大 batch 與 production 的報告低得多。EAGLE 的後續版本 <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">EAGLE-3</a>（2025）在 batch 1 最高是不開的 6.5 倍，<a href="https://arxiv.org/abs/2508.08192" target="_blank" rel="noopener">Meta</a>（2025）用 EAGLE 類的 draft head，在大 batch 時是 baseline 的 1.4 到 2.0 倍（論文沒有定義 baseline，也沒有寫是每個 request 的速度，還是整台機器的 throughput）。差這麼多，本文的判斷是有兩個原因：batch 大（第 7 章），以及論文拿來比的程式沒有為 serving 最佳化，倍數容易偏大。</p>
               <p id="i5-3"><b>Block drafter：k 個 token 一個 pass 出完，後段的準確度較低。</b>前兩類的 drafter 多半一次猜一個 token，k 個要跑 k 次，所以成本是 c × k，k 越長越貴。Block drafter 一個 pass 把一整段（叫一個 block，例如 16 個 token）同時填出來，做法借自 diffusion language model：先放好空格，一次全部填上。<strong>成本從 c × k 變成 drafter 的一個 pass，不隨 k 變</strong>（<a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">DFlash</a> 這篇論文的做法，2026）。</p>
               <p>Block drafter 有好幾層，每層有自己的 KV cache，但只跑一次：論文量到 5 層的 drafter 猜 16 個 token，花的時間比只有一層的 EAGLE-3 猜 8 個還短。它和 draft head 一樣接在 target 上：讀 target 的 hidden state，也要對著這一個 target 訓練。</p>
               <p>代價是同時填的格子互相看不到。填第 8 格時不知道前 7 格填了什麼；越後面的格子，不知道的前文越多，也就越不準。</p>
-              <p id="i5-4"><b>Retrieval draft：從看過的文字抄，沒有 model、成本約 0。</b>很多輸出是看過的文字的重複：改一個檔案，九成以上的行不變；agent 反覆用同樣格式的 JSON 呼叫 tool；回答整段引用 prompt 裡的文件。這時拿最後幾個 token 去看過的文字裡找相同的片段，把它後面接的字當成 draft 就好。</p>
+              <p id="i5-4"><b>Retrieval draft：從看過的文字抄，沒有 model、成本約 0。</b>很多輸出是看過的文字的重複：改一個檔案，九成以上的行不變；agent 反覆用同樣格式的 JSON 呼叫 tool；回答整段引用 prompt 裡的文件。這時<strong>拿最後幾個 token 去看過的文字裡找相同的片段，把它後面接的字當成 draft 就好</strong>。</p>
               <p>比對只是查表，c 約等於 0，也沒有第二個 model 來搶 GPU。<strong>α 完全看 workload 有多少重複</strong>：改得越少，賺得越多。</p>
               <p>沒有比對到時，有的 engine 就不 draft，照常 decode；有的仍用重複的 token 湊滿 k 個。湊數的 token 和猜錯的一樣，送去驗就佔了 verify 的位置，尖峰時要多花時間（第 7 章）。vLLM 是湊滿的那一種（怎樣才不驗湊數的，收在〈Drafter 的選法〉的查閱註）。</p>
-              <p>Retrieval 比對的「看過的文字」有三種來源：</p>
+              <p class="h-minor"><b>抄的來源：prompt、以前的輸出、呼叫端給的檔案。</b>前兩種要先比對，才找得到抄哪一段；第三種直接給：</p>
               <ul>
                 <li><b>這個 request 的 prompt。</b>叫 n-gram lookup 或 prompt lookup：拿最後 n 個 token 在 prompt 裡找。</li>
                 <li><b>以前的 request 的輸出。</b>把歷史輸出建成 suffix tree（一種可以快速找「以這幾個 token 開頭的後續」的索引），比對得越長，draft 就給得越長。</li>
-                <li><b>呼叫端直接給。</b>改檔案時，呼叫的人最清楚輸出會像什麼。AI 程式編輯器 <a href="https://cursor.com/blog/instant-apply" target="_blank" rel="noopener">Cursor</a>（2024）拿原檔當 draft，讓 model 重寫整個檔案。</li>
+                <li><b>呼叫端直接給。</b><strong>改檔案時，呼叫的人最清楚輸出會像什麼</strong>。AI 程式編輯器 <a href="https://cursor.com/blog/instant-apply" target="_blank" rel="noopener">Cursor</a>（2024）拿原檔當 draft，讓 model 重寫整個檔案。</li>
               </ul>
               <p>第三種猜得最長。沒改到的行和原檔一樣，draft 幾乎都會收下，所以可以一次給一整段：</p>
               <figure class="diagram">

@@ -530,11 +530,9 @@ E   at client.ts:88
               </details>
               <p><strong>五項的共同點，是把原本交給 model 判斷的事改成由 harness 保證</strong>。<strong>預算要寫在 harness，不能只寫在 prompt</strong>，因為 prompt 裡的「最多試三次」model 不一定會守。</p>
               <p id="i2-3"><span class="anchor" id="i1-6"></span><b>專用 tool 對只給 bash：證據不一致，看資料有沒有固定的結構。</b>第 1 章五條原則裡「專用」這一條有反例：有的證據支持專用 tool，有的支持只給 bash（最常用的一種 shell），而且各有條件（四個來源收在下面的<a class="tm" href="#n-bash-evidence">查閱註</a>）。</p>
-              <p><b>本文的判斷（2026-12）：</b>要看的是資料有沒有固定的結構（schema），shell 本身沒有問題。專用 tool 的好處來自把結構做進介面（第 1 章的 <code>search_orders</code>）：資料有 schema，介面才有東西可以替 model 先定好；沒有 schema，專用的搜尋、讀檔 tool 多給的是三樣：輸出格式、唯讀可以自動放行、上一節的 timeout 和輸出上限。所以分兩種資料看：</p>
-              <ul>
-                <li><b>沒有固定結構的資料，例如 repo 裡的程式碼。</b>2024 年的 SWE-agent（GPT-4 Turbo）量到專用 tool 比較好；2026 年有兩個例子沒有給數字，卻都往 shell 走：Claude Code 把搜尋交給 Bash tool；工程師 Philipp Schmid 把自己 harness 的 tool 砍到只剩 bash 和看圖的 tool，說表現差不多或更好。他的解釋是 model 已經從公開的程式碼學會 shell 指令的用法。所以本文的推論是，用現在的 model 時，<strong>先只給 shell，不夠用再加專用 tool</strong>（怎樣算不夠用，見下一節的讀檔和改檔）；shell 要加上上一節的五項保護。</li>
-                <li><b>有固定結構的資料，例如資料庫裡的表。</b><strong>給 model 一個查詢用的專用 tool</strong>（<code>run_sql</code>，或更窄的 <code>search_orders</code>），方向上比讓它用 bash 翻檔案省 token、也比較準。但唯一的數字來自 Vercel 的一次實驗，作者後來修掉裡面的 bug，沒有公布新數字，所以要在自己的資料上量。</li>
-              </ul>
+              <p>本文的判斷（2026-12）是看資料有沒有固定的結構（schema），因為專用 tool 的好處來自把結構做進介面（第 1 章的 <code>search_orders</code>）：<strong>資料有 schema，介面才能先替 model 把結構定好，model 不必猜</strong>。沒有 schema 的資料，專用的搜尋、讀檔 tool 沒有結構可以定，多給的只有執行上的方便，例如輸出格式固定、唯讀可以自動放行。</p>
+              <p class="h-minor"><b>沒有固定結構的資料：先只給 shell，例如 repo 裡的程式碼。</b>2024 年的 SWE-agent（GPT-4 Turbo）量到專用 tool 比較好；2026 年有兩個例子沒有給數字，卻都往 shell 走：Claude Code 把搜尋交給 Bash tool；工程師 Philipp Schmid 把自己 harness 的 tool 砍到只剩 bash 和看圖的 tool，說表現差不多或更好。他的解釋是 model 已經從公開的程式碼學會 shell 指令的用法。所以本文的推論是，<strong>用現在的 model 時，先只給 shell，不夠用再加專用 tool</strong>（怎樣算不夠用，見下面〈<a href="#i2-2">專用的 read、edit tool</a>〉）；shell 要加上〈<a href="#i2-1">Shell tool 的五項保護</a>〉。</p>
+              <p class="h-minor"><b>有固定結構的資料：給專用 tool，例如資料庫裡的表。</b><strong>給 model 一個查詢用的專用 tool，會比把同一份資料存成檔案、讓它用 bash 去翻更省 token，也更準</strong>；專用 tool 可以是 <code>run_sql</code>，或更窄的 <code>search_orders</code>。這個方向來自 Vercel 與 Braintrust 的一次實驗：同一份資料，下 SQL 的那組贏過用 bash 翻檔案的那組。作者後來修掉實驗裡的 bug，說差距縮小很多，但沒有公布新數字，所以差多少要在自己的資料上量。</p>
               <details class="gloss" id="n-bash-evidence">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">專用 tool 對只給 bash 的四個來源：SWE-agent、Vercel、Schmid、Claude Code，各比了什麼</span></summary>
                 <div class="gloss-body prose">
@@ -550,7 +548,7 @@ E   at client.ts:88
                   <p>Vercel 的文章給的理由是：資料有清楚的 schema 時，SQL 是最直接的路；bash 那一組的 agent 不知道自己在翻的 JSON 檔是什麼結構，補上說明有進步，還是追不上 SQL。</p>
                 </div>
               </details>
-              <p id="i2-2"><b>專用的 read、edit tool：比 shell 多了限制行數、唯讀免檢查、看得見的錯誤。</b>讀檔和改檔 shell 都做得到，但有三個地方不夠用，harness 包在外面也只補得了一部分，所以要加專用的 read、edit tool：</p>
+              <p id="i2-2"><b>專用的 read、edit tool：比 shell 多了限制行數、唯讀免檢查、看得見的錯誤。</b>上面說先只給 shell，不夠用再加；最先不夠用的是讀檔和改檔。這兩件事 shell 都做得到，但有三個地方不夠用，harness 包在外面也只補得了一部分，所以要加專用的 read、edit tool：</p>
               <ul>
                 <li><b>輸出。</b>Read tool 可以限制只讀幾行、附上行號；<code>cat</code> 一次印出整個檔案，太長時只能等 harness 的輸出上限截斷或存檔。</li>
                 <li><b>安全。</b><strong>唯讀的 tool 在工作目錄裡可以自動放行，shell 指令要先檢查</strong>，因為它可能是 <code>rm</code>。</li>

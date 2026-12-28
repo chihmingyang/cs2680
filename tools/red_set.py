@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_article import RED_MAX, SUBHEAD, VOID, units  # noqa: E402
+from check_article import RED_LONG, RED_MAX, SUBHEAD, VOID, units  # noqa: E402
 
 TOK = re.compile(r"<!--.*?-->|<[^>]+>|&#?\w+;|[^<&]|[<&]", re.S)
 TAG = re.compile(r"<(/?)([a-zA-Z0-9]+)")
@@ -208,8 +208,8 @@ def main():
             r = locate(sec, mark, src)
             if isinstance(r, str):
                 whys.append(f"{r}：{mark[:40]}")
-            elif units(mark) > 30:
-                whys.append(f"太長（{units(mark)}，上限 30）：{mark[:40]}")
+            elif units(mark) > RED_LONG:
+                whys.append(f"太長（{units(mark)}，上限 {RED_LONG}）：{mark[:40]}")
             elif ancestors_bad(src, r[0]):
                 whys.append(f"位置在 <{ancestors_bad(src, r[0])[0]}> 裡：{mark[:40]}")
             else:

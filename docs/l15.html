@@ -157,7 +157,7 @@
           <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>Agent 流量：context 重複、有 tool pause、call 互相依賴、GPU 之外有狀態</h3>
             <div class="prose">
-              <p>這一堂講 serving 層：agent 外面替它跑 model、跑 tool 的那些程式。它有三個零件。Replica 是一份 model，加上把它跑成線上服務的 engine（vLLM、SGLang 這類程式）和它的 GPU；同一個 model 通常開好幾台 replica。Router 站在 replica 前面，決定每個 request 送到哪一台。Sandbox 是跑 tool 的環境。<a href="l12.html">Batching &amp; Scheduling</a> 講一台 replica 的 engine 裡面怎麼排 request、怎麼管 KV cache；這一堂往外一層，看好幾台 replica 服務 agent 時，哪些預設會失準。</p>
+              <p>這一堂講 serving 層：agent 外面替它跑 model、跑 tool 的那些程式。它有三個零件。Replica 是一份 model，加上把它跑成線上服務的 engine（vLLM、SGLang 這類程式）和它的 GPU；同一個 model 通常開好幾台 replica。Router 站在 replica 前面，決定每個 request 送到哪一台。Sandbox 是跑 tool 的環境。<a href="l12.html">Batching &amp; Scheduling</a> 講一台 replica 的 engine 裡面怎麼排 request、怎麼管 KV cache；<strong>這一堂往外一層，看好幾台 replica 服務 agent 時，哪些預設會失準</strong>。</p>
               <ul>
                 <li><b>Call 與 request。</b>Agent 呼叫 model 一次，在 agent 這邊叫一個 call，engine 收到的是一個 request。</li>
                 <li><b>Turn。</b>一個 call，加上它後面跑的那一次 tool（<a href="l08.html">Cost &amp; Prefix Cache</a> 把這樣一圈叫 step；這一堂跟著 serving 的論文叫 turn）。跑一次 tool 叫一個 tool call，不算在 call 裡。</li>
@@ -180,7 +180,7 @@
                   </table></div>
                 </div>
               </details>
-              <p id="i1-1"><b>Chat serving 的假設：context 短、下一個 request 隔很久、request 獨立、工作都在 model 裡。</b>聊天的流量有四個性質，serving 層的預設都靠它們成立。Agent 把四個都換掉：</p>
+              <p id="i1-1"><b>Chat serving 的假設：context 短、下一個 request 隔很久、request 獨立、工作都在 model 裡。</b><strong>聊天的流量有四個性質，serving 層的預設都靠它們成立，agent 把四個都換掉</strong>：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>聊天的假設</th><th>Agent 的實際</th><th>聊天時代的預設，換成 agent 哪裡不對</th></tr></thead>
                 <tbody>
@@ -696,7 +696,7 @@ Content-Type: application/json
             <h3><span class="idea-no">5</span>KV cache 放不下時：admission control、metastability、eviction</h3>
             <div class="prose">
               <p>上一章只看一個 session 等 tool 的那幾秒，它的 KV cache 要不要多留一會。這一章看整台 replica：所有 session 的 KV cache 加起來放不下時，先看上游的問題，一開始要不要收這麼多 session（admission）；再看一定要丟（evict）時丟誰。</p>
-              <p id="i5-3"><b>Admission control：少收幾個 session，throughput 反而高。</b><strong>Eviction 再聰明，也只是在決定誰來重算</strong>。同時在跑的 session 的 context 加起來超過 GPU 記憶體太多時，每個 session 回來都發現自己的 KV cache 有一部分不在，GPU 的時間花在重算剛丟掉的東西上，整台 replica 每秒輸出的 token 數（throughput）反而下降。<a href="l01.html">Systems Overview</a> 引過一份量測（Systems Overview〈<a href="l01-more.html#i8-4">KV cache 塞滿</a>〉）：</p>
+              <p id="i5-3"><b>Admission control：少收幾個 session，throughput 反而高。</b>Eviction 再聰明，也只是在決定誰來重算。<strong>同時跑的 session 太多，GPU 記憶體放不下它們的 context，GPU 的時間就花在重算剛丟掉的 KV cache</strong>：每個 session 回來都發現自己的 KV cache 有一部分不在，整台 replica 每秒輸出的 token 數（throughput）反而下降。<a href="l01.html">Systems Overview</a> 引過一份量測（Systems Overview〈<a href="l01-more.html#i8-4">KV cache 塞滿</a>〉）：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>同時在跑的 session</th><th>Prefix cache hit rate</th><th>每個 session 的輸出速度</th><th>合計（本文相乘）</th></tr></thead>
                 <tbody>
@@ -704,7 +704,7 @@ Content-Type: application/json
                   <tr><td>20 個</td><td>16.78%</td><td>16.96 tok/s</td><td>約 339 tok/s</td></tr>
                 </tbody>
               </table></div>
-              <p>多收 5 個 session，throughput 反而少了四分之一。這個現象叫 thrashing，名字來自作業系統：process 要的記憶體超過實體記憶體，系統忙著換頁，什麼都做不完。解法也一樣，少跑幾個：管制同時收進來的 session 數，叫 admission control。</p>
+              <p><strong>多收 5 個 session，throughput 反而少了四分之一，這個現象叫 thrashing</strong>，名字來自作業系統：process 要的記憶體超過實體記憶體，系統忙著換頁，什麼都做不完。解法也一樣，少跑幾個：管制同時收進來的 session 數，叫 admission control。</p>
               <details class="gloss" id="n-admission-offline">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">離線批次的 admission control：借 TCP congestion control，用回饋調同時在跑的 session 數</span></summary>
                 <div class="gloss-body prose">
@@ -720,7 +720,7 @@ Content-Type: application/json
                   <p>這個做法等 hit rate 掉了才縮小 window。離線時晚一點還來得及：任務都在自己手上，先不放新的，在場的做完就空出來（本文的推論）。</p>
                 </div>
               </details>
-              <p id="i5-4"><b>Metastability：surge 過後 load 降回來了，服務卻回不來。</b><a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">BASIN 這篇論文</a>在 SGLang 上重現了「導讀」的情況：流量加倍 10 分鐘，之後一個小時裡，達到 SLO 的 session 完成數（goodput）比沒有這次 surge 時少約 88%，即使流量（load）早就回到原本撐得住的水準。拖住系統的是 surge 留下來、還沒做完的 session：把它們清掉之後，服務在幾分鐘內恢復。</p>
+              <p id="i5-4"><b>Metastability：surge 過後 load 降回來了，服務卻回不來。</b><a href="https://arxiv.org/abs/2611.02543" target="_blank" rel="noopener">BASIN 這篇論文</a>在 SGLang 上重現了「導讀」的情況：流量加倍 10 分鐘，之後一個小時裡，達到 SLO 的 session 完成數（goodput）比沒有這次 surge 時少約 88%，即使流量（load）早就回到原本撐得住的水準。這種故障叫 metastable failure：<strong>觸發的原因消失了，壞狀態卻留著</strong>。在這裡，<strong>拖住系統的是 surge 留下來、還沒做完的 session</strong>：把它們清掉之後，服務在幾分鐘內恢復。</p>
               <p>所有還沒結束的 session（等 tool 的也算）的 context 加起來，叫 working set；GPU 記憶體放得下多少 token 的 KV cache，下面叫 cache 容量：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -787,14 +787,20 @@ Content-Type: application/json
               </div>
               <figcaption>依 BASIN 論文的量測。</figcaption>
             </figure>
-              <p>Hit rate 先慢慢降、再一口氣掉，可以從 LRU 推出來。記憶體滿了，LRU 先丟最久沒用到的 KV cache，也就是閒置最久的 session 的那幾份；很快就回來的 session，KV cache 一直是剛用過的，輪不到它。所以 working set 超過容量之後，先 miss 的是久久才回來一次的少數 session，hit rate 只降一點（到這裡是本文的推論）。Working set 再大，同一段時間裡用到的 KV cache 更多，一份 KV cache 從用過到被丟的時間就更短，短到一般的 session 還沒回來就被丟，多數 call 都要整段重算；重算讓每個 session 做得更久，在場的更多，working set 又更大（BASIN 的解釋）。論文把兩倍附近那一掉叫 cache cliff。越過它之後，上面那個迴路自己維持。這種「觸發的原因消失了、壞狀態卻留著」的故障叫 metastable failure。兩倍是這一份部署量到的位置，換一個部署會不同，要自己量。</p>
-              <p>過了 cliff，大部分的 context 要重算，每分鐘做完離開的 session 比平常流量每分鐘進來的還少。這時才開始擋，要連平常的流量也擋掉一部分，在場的才會變少。所以收 session 的上限不訂在 cliff，訂在 working set 不超過 cache 容量（上圖的 1 倍）：每個 session 的 context 會長到多少只能估，容量到 cliff 之間這一段（上圖的黃區）留給估不準的部分。BASIN 用三件事守住這個上限：</p>
+              <p class="h-minor"><b>Cache cliff：hit rate 先慢慢降，再一口氣掉。</b>這個形狀可以從 LRU 推出來。記憶體滿了，LRU 先丟閒置最久的 session 的 KV cache；很快就回來的 session，KV cache 是剛用過的，輪不到它。所以 working set 剛超過容量時，先 miss 的是久久才回來一次的少數 session，hit rate 只降一點（到這裡是本文的推論）。再往上，<strong>session 收得越多，KV cache 從用過到被丟的時間越短，短到一般的 session 還沒回來就被丟</strong>，多數 call 都要整段重算；重算讓每個 session 做得更久，在場的更多，working set 又更大（BASIN 的解釋）。論文把 working set 到容量兩倍附近的那一掉叫 cache cliff；越過它之後，上面那個迴路自己維持。兩倍是這一份部署量到的位置，換一個部署會不同，要自己量。</p>
+              <p class="h-minor"><b>收 session 的上限：訂在 cache 容量，不訂在 cliff。</b><strong>過了 cliff，大部分的 context 要重算，每分鐘做完離開的 session 比平常流量每分鐘進來的還少</strong>。這時才開始擋，要連平常的流量也擋掉一部分，在場的才會變少。所以收 session 的上限不訂在 cliff，訂在 working set 不超過 cache 容量（上圖的 1 倍）。<strong>每個 session 的 context 會長到多少只能估，容量到 cliff 之間這一段，留給估不準的部分</strong>（上圖的黃區）。</p>
+              <p class="h-minor"><b>BASIN 的做法：估大小、排順位、先排隊。</b>估大小和排隊守住上限，排順位讓收進來的快點做完、空出位置：</p>
               <ul>
                 <li><b>上限用記憶體算，context 照會長到的最大值算。</b>Context 每個 turn 都在長，收的時候放得下不代表之後放得下。所以收一個 session 之前，用同類 session 過去的紀錄估它的 context 最長會到多少。這個估計值加上已收的每個 session 的估計值，不超過 cache 容量才收。</li>
-                <li><b>已經收進來的 session 之間，大致先到的先跑完。</b>Session 結束才釋出記憶體。大家輪流各跑一點，誰都不結束，就沒有位置收新的。所以每個 session 一來就定好順位，之後不變：先到的在前，上一點估出來的最大 context 比較小的往前調一些，因為它佔得少、做完得快，位置空得早（這個理由是本文補的）。第 3 章「用得少的 session 先跑」會照每個 session 已經用掉多少一直重排，大家輪流跑；那是記憶體還有餘裕時的排法，working set 接近 cache 容量時照這一條（本文的判斷）。</li>
-                <li><b>放不下的先在 router 前面排隊。</b>排隊的 session 一個 call 都不送進 engine，不佔 KV cache，有位置才照同一個順位放行；隊伍一直消不掉，才拒收（load shedding），讓 harness 晚一點再送。要是收進來讓它們慢慢跑，它們的 context 就算進 working set，把它推向 cliff。</li>
+                <li><b>已經收進來的 session 之間，大致先到的先跑完。</b>Session 結束才釋出記憶體。<strong>大家輪流各跑一點，誰都不結束，就沒有位置收新的</strong>。所以每個 session 一來就定好順位，之後不變：先到的在前，上一點估出來的最大 context 比較小的往前調一些，因為它佔得少、做完得快，位置空得早（這個理由是本文補的）。第 3 章「用得少的 session 先跑」會照每個 session 已經用掉多少一直重排，大家輪流跑；那是記憶體還有餘裕時的排法，working set 接近 cache 容量時照這一條（本文的判斷）。</li>
+                <li><b>放不下的先在 router 前面排隊。</b><strong>排隊的 session 一個 call 都不送進 engine，不佔 KV cache</strong>，有位置才照同一個順位放行；隊伍一直消不掉，才拒收（load shedding），讓 harness 晚一點再送。要是收進來讓它們慢慢跑，它們的 context 就算進 working set，把它推向 cliff。</li>
               </ul>
-              <p>本文的判斷是，對固定幾張 GPU 的 on-prem 部署，這一節是整堂最該帶走的，有三件事可以直接做。第一，<strong>同時服務幾個 session 的上限，用 KV cache 的記憶體預算算</strong>：上面的 cache 容量，除以每個 session 會長到的最大 context（不是現在的長度）。<a href="l09.html">Inference Basics</a> 的例子放得下 43 萬 token，每個 session 最長到 80K 的話，一台 replica 就是 5 個。不能看 GPU 使用率，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的。第二，超過上限的 session 先在 router 排隊，排太久才回 429（要求稍後重試），不送進 engine。第三，<strong>把 prefix cache hit rate 放上監控，剛開始往下走就先不放新的 session 進來</strong>，不要等到 cliff。</p>
+              <p class="h-minor"><b>On-prem 可以直接做的：訂上限、排隊、監控。</b>On-prem（機器在自己的機房）的 GPU 張數固定，流量超過容量時不能臨時加機器，只能少收幾個 session，所以整堂最該帶走的是這一章（本文的判斷）。把上面的做法簡化，有三件事可以直接做：</p>
+              <ol>
+                <li><b>訂上限。</b><strong>同時服務幾個 session，上限用 KV cache 的記憶體預算算，不看 GPU 使用率</strong>：上面的 cache 容量，除以每個 session 會長到的最大 context（不是現在的長度）。<a href="l09.html">Inference Basics</a> 的例子放得下 43 萬 token，每個 session 最長到 80K 的話，一台 replica 就是 5 個。GPU 使用率不能用，因為 thrashing 時 GPU 忙著重算，使用率一樣是滿的。</li>
+                <li><b>排隊。</b>做法同上：超過上限的在 router 前面等，不送進 engine；隊伍一直消不掉才拒收，回 429（要求稍後重試）。</li>
+                <li><b>監控 hit rate。</b><strong>把 prefix cache hit rate 放上監控，剛開始往下走就先不放新的 session 進來</strong>，不要等到 cliff。</li>
+              </ol>
               <p id="i5-1"><b>Eviction：LRU 是好的基礎，丟的時候從每個閒置 session 的尾端各丟一點。</b>Admission 管住收幾個之後，記憶體還是有滿的時候，這時要決定丟誰。上一章說 LRU 在 tool pause 的那幾秒會丟錯對象，那是 recency（上次使用的時間）在一個特定時刻失準，TTL 補的就是那一段。</p>
               <p><a href="https://arxiv.org/abs/2609.28870" target="_blank" rel="noopener">一份研究</a>拿 production trace（聊天與 agent 都有）重播了多種比 LRU 精巧的 eviction policy，結論是 LRU 的表現和它們差不多，但離事後才算得出來的最佳解還有一段距離。Recency 有效的原因是：還在跑的 session 隔一小段時間就回來一次；超過平常的間隔還沒回來的，多半已經結束。所以<strong>最久沒用的，最可能是不會再回來的</strong>。</p>
               <details class="gloss" id="n-lru-blind">

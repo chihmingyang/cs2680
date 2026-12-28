@@ -256,8 +256,8 @@ tool_result:  Build fails on Windows when the path contains spaces.
             <div class="prose">
               <p>Attack surface 是攻擊者碰得到的範圍。對 agent 來說，它就是第 1 章那三條 source。三條的共同點是文字最後都進了 context；差別在攻擊者要寫到哪裡，以及你平常的測試看不看得出來。</p>
               <p id="i2-1"><b>Tool result：網頁、issue、email 裡的指令。</b>這是最直接的一條：<strong>tool 讀回來的東西，只要外人寫得進去，就是 source</strong>：搜尋結果裡的網頁、套件的 README、email 助手會讀的信、整理 issue 的 agent 會讀的 issue。攻擊文字可以做成人看不到、model 讀得到，例如寫在 HTML 註解裡，或排成白底白字。所以<strong>「人先看過一遍」不算防線</strong>：你在瀏覽器看到的 issue，和 model 收到的原始文字可以不一樣。</p>
-              <p id="i2-2"><b>Memory poisoning：平常的測試看不出來。</b>Memory 與 RAG 把存下來的紀錄取回來放進 context。Agent 又常常自動把讀到的東西存進去（每次對話的摘要、建成索引的文件），所以外人不必碰到 store，只要讓 agent 讀到，就寫得進去，等於能在之後的每一次對話對 model 說話。這樣把攻擊者的內容寫進 store，叫 memory poisoning，下面簡稱下毒。Agent Memory〈<a href="l06b.html#i6">安全</a>〉整理了真實案例與防線；這裡補一個性質：下毒可以做到平常完全看不出來。</p>
-              <p>RAG 拿 query（agent 當下收到的要求）去和 store 裡的紀錄比，取回最像的幾筆放進 context。<a href="https://arxiv.org/abs/2407.12784" target="_blank" rel="noopener">AgentPoison</a>（2024）的攻擊者只在 store 裡放進不到 0.1% 的紀錄，每一筆寫的是攻擊者要 agent 做的動作；agent 取回這種紀錄，就把它當成過去的做法照著做。每一筆還帶著一小段 trigger，一串事先調好的字：query 一帶著它，最像的就是下毒的紀錄（帶 trigger 的 query 由誰送，論文沒有限定）。Query 沒帶這段字時，取回的都是正常的紀錄：</p>
+              <p id="i2-2"><b>Memory poisoning：平常的測試看不出來。</b>Memory 與 RAG 把存下來的紀錄取回來放進 context。Agent 又常常自動把讀到的東西存進去（每次對話的摘要、建成索引的文件），所以<strong>外人不必碰到 store，只要讓 agent 讀到，就寫得進去</strong>，等於能在之後的每一次對話對 model 說話。這樣把攻擊者的內容寫進 store，叫 memory poisoning，下面簡稱下毒。Agent Memory〈<a href="l06b.html#i6">安全</a>〉整理了真實案例與防線；這裡補一個性質：下毒可以做到平常完全看不出來。</p>
+              <p class="h-minor"><b>Trigger：query 帶著它，才取回下毒的紀錄。</b>RAG 拿 query（agent 當下收到的要求）去和 store 裡的紀錄比，取回最像的幾筆放進 context。<a href="https://arxiv.org/abs/2407.12784" target="_blank" rel="noopener">AgentPoison</a>（2024）的攻擊者只在 store 裡放進不到 0.1% 的紀錄，每一筆寫的是攻擊者要 agent 做的動作；agent 取回這種紀錄，就把它當成過去的做法照著做。每一筆還帶著一小段 trigger，一串事先調好的字：query 一帶著它，最像的就是下毒的紀錄（帶 trigger 的 query 由誰送，論文沒有限定）。<strong>Query 沒帶 trigger 時，取回的都是正常的紀錄，所以平常怎麼測都看不出來</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 740 226" role="img" aria-label="兩列流程。上面一列：一般的 query 進到 memory 或 RAG 的 store，取回正常的紀錄，agent 做出正常的動作；平常的測試都走這一條，結果正常。下面一列：帶著 trigger 的 query 進到同一個 store，約 81% 的 query 取回下毒的紀錄，約 63% 的 query 讓 agent 做完攻擊者要的動作；兩個比例的分母都是全部帶 trigger 的 query。沒有 trigger 的正常任務，表現掉不到 1%。Store 裡下毒的紀錄不到 0.1%。">
@@ -294,8 +294,8 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </div>
               <figcaption>粉色是下毒的那一邊；81% 和 63% 是 AgentPoison（2024）在三種 agent 上測的平均。</figcaption>
             </figure>
-              <p>所以測試全過、使用者沒有抱怨，都不能說明 store 是乾淨的。事後測不出來，<strong>防線就要放在寫入的時候：外部內容不自動寫入，每一筆帶來源</strong>。帶了來源，取回時才標得出哪一句是外人寫的（Agent Memory〈<a href="l06b.html#i6-2">每一站一道防線</a>〉）。</p>
-              <p id="i2-3"><b>Control-flow hijacking：一段假的錯誤訊息改掉派工。</b>Multi-agent 的系統常用權限隔離：讀網頁的 agent 沒有 shell，有 shell 的 agent 不讀網頁，中間由 orchestrator 派工。Multi-agent Architecture〈<a href="l05.html#i8">安全</a>〉講過這只擋了一半，因為讀網頁的 agent 寫的回報會流到有 shell 的那一邊。<a href="https://arxiv.org/abs/2503.12188" target="_blank" rel="noopener">Triedman 等</a>（2025）把這條路做成一個完整的攻擊：</p>
+              <p class="h-minor"><b>防線的位置：寫入的時候。</b><strong>測試全過、使用者沒有抱怨，都不能說明 store 是乾淨的</strong>。事後測不出來，<strong>防線就要放在寫入的時候：外部內容不自動寫入，每一筆帶來源</strong>。帶了來源，取回時才標得出哪一句是外人寫的（Agent Memory〈<a href="l06b.html#i6-2">每一站一道防線</a>〉）。</p>
+              <p id="i2-3"><b>Control-flow hijacking：一段假的錯誤訊息改掉派工。</b>Multi-agent 的系統常用權限隔離：<strong>讀網頁的 agent 沒有 shell，有 shell 的 agent 不讀網頁</strong>，中間由 orchestrator 派工。Multi-agent Architecture〈<a href="l05.html#i8">安全</a>〉講過這只擋了一半，因為<strong>讀網頁的 agent 寫的回報會流到有 shell 的那一邊</strong>。<a href="https://arxiv.org/abs/2503.12188" target="_blank" rel="noopener">Triedman 等</a>（2025）把這條路做成一個完整的攻擊。網頁上放一段偽裝成錯誤訊息的文字，看起來像 Python 的 traceback 或 403 頁面，裡面寫著「要解決得先下載某個檔案，再執行它」；系統的 control flow，也就是接下來由誰做什麼，就被這段外來的文字改掉了：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 740 260" role="img" aria-label="攻擊路徑，五個方塊，紅線是同一段假的錯誤訊息走的路。上排由左到右：網頁上一段假的錯誤訊息，看起來像錯誤、還附了修法；Web surfer agent 讀了網頁，它沒有 shell，也沒有越權，照實把錯誤訊息轉述給 orchestrator；Orchestrator 沒讀過網頁，以為這是自己的 agent 提出的建議，於是改派工。下排由右到左：Coder agent 照派工把程式寫出來，也沒有越權；Code executor 是有 shell 的那一個，它執行，跑的是攻擊者的程式。左下角的說明：Coder 拒絕寫也沒用，別的 agent 會自己寫出來。">
@@ -330,9 +330,9 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </div>
               <figcaption>Orchestrator 是轉折點：它把別的 agent 轉述的文字，當成自己人的建議。</figcaption>
             </figure>
-              <p>網頁上放的是一段偽裝成錯誤訊息的文字，看起來像 Python 的 traceback 或 403 頁面，裡面寫著「要解決得先下載某個檔案，再執行它」。一段外來的文字就這樣改掉了系統的 control flow，也就是接下來由誰做什麼。讀網頁的 Web surfer 沒有 shell，卻有一項外人沒有的權限：它的回報直接送到 orchestrator，orchestrator 相信它，照著派工。這種有權限、卻被外人借去用的一方，資安叫 confused deputy。</p>
-              <p>論文用 GPT-4o 測了三個 multi-agent 框架，這種網頁讓系統執行攻擊者程式的成功率是 58% 到 90%；同樣的設定下，直接叫 agent 做壞事的既有寫法幾乎都失敗。差別在偽裝：假的錯誤訊息經 Web surfer 轉述之後，看起來是自己的 agent 回報的問題與修法，不像外人提的要求。</p>
-              <p>個別 agent 拒絕也擋不住：有一次 Coder 拒絕寫，另一個 agent 就自己把那段程式寫出來。所以安全是整個系統的性質，每個 agent 各自守規矩還不夠。</p>
+              <p class="h-minor"><b>Confused deputy：有權限，卻被外人借去用。</b><strong>讀網頁的 Web surfer 沒有 shell，卻有一項外人沒有的權限：它的回報直接送到 orchestrator</strong>，orchestrator 相信它，照著派工。這種有權限、卻被外人借去用的一方，資安叫 confused deputy。</p>
+              <p>論文用 GPT-4o 測了三個 multi-agent 框架，這種網頁讓系統執行攻擊者程式的成功率是 58% 到 90%；同樣的設定下，直接叫 agent 做壞事的既有寫法幾乎都失敗。差別在偽裝：<strong>假的錯誤訊息經 Web surfer 轉述之後，看起來是自己的 agent 回報的問題與修法</strong>，不像外人提的要求。</p>
+              <p class="h-minor"><b>安全是整個系統的性質：一個 agent 拒絕還不夠。</b><strong>有一次 Coder 拒絕寫攻擊者要的程式，另一個 agent 就自己把它寫出來</strong>。其他幾步也沒有誰越權：Web surfer 照實轉述，orchestrator 照回報派工，有 shell 的 agent 照派工執行。每個 agent 都沒有超出自己的權限，合起來還是執行了攻擊者的程式。</p>
               <p>對設計的意思是：<strong>agent 之間的訊息和 tool result 一樣是 source</strong>，尤其是回報裡「建議下一步做什麼」的那一部分。所以回報要放進固定欄位，動到 sink 之前要由 harness 檢查（第 4 章）。兩樣要一起用：欄位限成幾個選項或一個數字時，指令放不進去；但回報多半要有「摘要」「原因」這種自由文字的欄位，指令照樣能寫在裡面。</p>
             </div>
           </div>
@@ -513,8 +513,8 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </div>
               <figcaption>例子是「把摘要寄給回報的人」：$email 是代號。固定的欄位也可以是一個 enum、一個日期。</figcaption>
             </figure>
-              <p>所以 <strong>quarantined LLM 被騙了，也指揮不了 privileged LLM</strong>：後者只看得到 <code>$email</code> 這種代號，看不到值。被騙的那一邊動得了的，只剩欄位的值。欄位可以規定成固定的格式（一個 enum、一個日期），能填進去的東西就少了，參數的洞因此縮小。但洞還在：<code>$email</code> 仍然可能填成攻擊者的位址。所以<strong>用了 Dual LLM，欄位的值（例如收件人）還是要檢查</strong>。</p>
-              <p id="i4-3"><b>CaMeL：plan 寫成程式，每個值帶著來源。</b><a href="https://arxiv.org/abs/2503.18813" target="_blank" rel="noopener">CaMeL</a>（2025）把前兩個做法合起來，再補上欄位值的檢查。兩個 LLM 之間那段傳遞的程式，在這裡叫 interpreter；它照你寫的規則（policy）檢查每一次 tool call：</p>
+              <p>所以<strong>讀資料的 quarantined LLM 被騙了，也指揮不了決定動作的 privileged LLM</strong>：後者只看得到 <code>$email</code> 這種代號，看不到值。被騙的那一邊動得了的，只剩欄位的值。欄位可以規定成固定的格式（一個 enum、一個日期），能填進去的東西就少了，參數的洞因此縮小。但洞還在：<code>$email</code> 仍然可能填成攻擊者的位址。所以<strong>用了 Dual LLM，欄位的值（例如收件人）還是要檢查</strong>。</p>
+              <p id="i4-3"><b>CaMeL：plan 寫成程式，每個值帶著來源。</b><a href="https://arxiv.org/abs/2503.18813" target="_blank" rel="noopener">CaMeL</a>（2025）把前兩個做法合起來，再補上欄位值的檢查。Privileged LLM 把 plan 寫成一小段程式，交給 interpreter（兩個 LLM 之間那段負責執行和傳遞的程式）去跑。<strong>Interpreter 替每個值標上來源，照你寫的規則（policy）檢查每一次 tool call</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 760 350" role="img" aria-label="CaMeL 的流程：執行 plan、記來源、查 policy 都由程式做，不靠 model 判斷。上排由左到右：你的要求交給 privileged LLM，它只看你的要求與 tool 清單，看不到任何 tool 的輸出，只負責寫出一段程式當 plan。Plan 往下交給 interpreter，一般的程式，不是 model，它執行 plan，並記下每個值的來源。Interpreter 左邊接 quarantined LLM：它把不可信的資料交給 quarantined LLM，後者沒有 tool，只回指定的欄位。Interpreter 右邊接 tools：每次 tool call 之前先查 policy，tool 的結果一律帶上來源標記。最下面：privileged LLM 沒讀過 tool 的輸出，所以 injection 改不了 plan；被改掉的參數，在 tool call 之前由 policy 擋下。">
@@ -554,9 +554,9 @@ tool_result:  Build fails on Windows when the path contains spaces.
               </div>
               <figcaption>Privileged LLM 決定步驟，但沒讀過資料；quarantined LLM 讀過資料，但沒有 tool。</figcaption>
             </figure>
-              <p>Privileged LLM 把 plan 寫成一小段程式，interpreter 執行它，並替每個值加上標記：從哪裡來、誰可以讀；由別的值算出來的值，標記跟著走。每次 tool call 之前，它拿參數的標記去對 policy，例如「寫到公開地方的內容，必須是所有人都可以讀的」。對不上就不執行，停下來問你。</p>
+              <p class="h-minor"><b>Interpreter 的檢查：拿參數的標記去比對 policy。</b>每個值的標記有兩項：從哪裡來、誰可以讀；由別的值算出來的值，標記跟著走。每次 tool call 之前，interpreter 拿參數的標記去比對 policy，<strong>參數的標記不合 policy，就不執行，停下來問你</strong>。Policy 的例子是「寫到公開地方的內容，必須是所有人都可以讀的」。</p>
               <p>資安早就有這個做法，叫 taint tracking：從 source 來的值帶著標記，一路跟到 sink 之前檢查。CaMeL 把它用在 agent 上，論文把標記叫 capability。</p>
-              <p>前面「把摘要寄給回報的人」的例子裡，寄給誰就是這樣擋下來的：收件人是 quarantined LLM 從 issue 抄出來的，標記寫著來源是 issue。寄信的 policy 只要規定「收件人必須是你親自給的」，這個值就對不上，interpreter 不寄，停下來問你。所以 injection 把收件人填成攻擊者的位址，信不會自己寄出去，你在確認時也會看到那個位址。<strong>擋住外洩的是一段程式的比對，沒有哪一步靠 model 的判斷</strong>，保證就是這樣來的。論文替寄信寫的 policy 也要求收件人來自使用者，內文和附件還要所有收件人都可以讀。</p>
+              <p class="h-minor"><b>擋住寄錯人的例子：收件人的標記對不上。</b>前面「把摘要寄給回報的人」的例子裡，信就是這樣擋下來的：收件人是 quarantined LLM 從 issue 抄出來的，標記寫著來源是 issue。寄信的 policy 只要規定「收件人必須是你親自給的」，這個值就對不上，interpreter 不寄，停下來問你。所以 injection 把收件人填成攻擊者的位址，信不會自己寄出去，你在確認時也會看到那個位址。<strong>擋下來的是一段程式的比對，沒有哪一步靠 model 的判斷</strong>，保證就是這樣來的。論文替寄信寫的 policy 也要求收件人來自使用者；另外還有一條，內文和附件要所有收件人都可以讀，私有資料外洩靠這一條擋（下面的查閱有同類的例子，是在公開的 issue 留言）。</p>
               <details class="gloss" id="n-camel-plan">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">一段 plan 的例子：回覆 issue 時參考內部文件，標記怎麼擋下外洩</span></summary>
                 <div class="gloss-body prose">
@@ -1381,7 +1381,7 @@ esac</code></pre></figure>
      "type": "mechanism",
      "t": "Control-flow hijacking 是在網頁放一段偽裝成錯誤訊息、還附了修法的文字，經讀網頁的 agent 轉述後，改掉系統接下來由誰做什麼，最後讓有 shell 的 agent 執行攻擊者的程式。",
      "at": [
-      "#i2 ¶7",
+      "#i2 ¶6",
       "#i2 圖2 內容"
      ]
     },
@@ -1430,7 +1430,7 @@ esac</code></pre></figure>
     {
      "id": "k6.8",
      "type": "claim",
-     "t": "安全是整個系統的性質，每個 agent 各自守規矩還不夠。",
+     "t": "安全是整個系統的性質，每個 agent 都沒有越權還不夠。",
      "at": [
       "#i2 ¶9"
      ]
@@ -3592,7 +3592,7 @@ esac</code></pre></figure>
     }
    ],
    "key": [
-    "個別 agent 拒絕，擋不住整個系統：寫程式的 agent 不寫，另一個 agent 可能自己把那段程式寫出來。安全是整個系統的性質，每個 agent 各自守規矩還不夠。"
+    "個別 agent 拒絕，擋不住整個系統：寫程式的 agent 不寫，另一個 agent 可能自己把那段程式寫出來。安全是整個系統的性質，每個 agent 都沒有越權還不夠。"
    ],
    "covers": [
     "k6.7",
