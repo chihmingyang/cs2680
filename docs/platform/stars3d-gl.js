@@ -25,6 +25,17 @@ float noise(vec3 x) {
 }
 float fbm(vec3 p) { float a = .5, s = 0.; for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 17.3; a *= .5; } return s; }`;
 
+// 攤平：球從南極打開，貼到過球心的平面上。F 是攤開了多少，G 是靠到平面版的位置多少，span 是球面的弧長換成圓盤的半徑。和 stars3d.js 的 unroll 同一條式子，那邊改了這裡要跟著改
+const UNROLL = `
+uniform float F, G, span;
+vec3 unroll(vec3 q) {
+  float l = max(1e-4, length(q)), down = acos(clamp(q.y / l, -1., 1.)), k = 1. - F, c = mix(span, 1., k * k), a = down * k, lift = (l - 1.) * mix(1., .3, F);
+  vec2 d = q.xz / max(1e-5, length(q.xz));
+  float rad = c * (k > .001 ? sin(a) / k : down) + sin(a) * lift, y = k - c * (k > .001 ? (1. - cos(a)) / k : 0.) + cos(a) * lift;
+  return vec3(d.x * rad, y, d.y * rad);
+}
+vec3 lay(vec3 q, vec2 f) { return F <= 0. ? q : mix(unroll(q), vec3(f.x, (max(1e-4, length(q)) - 1.) * .3, f.y), G); }`;
+
 const FULL = `${HEAD}
 out vec2 uv; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); uv = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 
@@ -54,14 +65,14 @@ void main() {
 }`],
   // 遠方的星和球裡、球外的星塵
   dots: [`${HEAD}
-layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform mat4 VP; uniform vec3 eye; uniform float t, px, far; out vec3 c;
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform mat4 VP; uniform vec3 eye; uniform float t, px, far, F; out vec3 c;
 void main() {
   vec3 p = a.xyz; float s = a.w;
   if (far > .5) { p = eye + p * 30.; s *= px; }
   else { float w = t * b.w, r = length(p.xz); p.xz = mat2(cos(w), sin(w), -sin(w), cos(w)) * p.xz; p.y += sin(t * .25 + r * 9. + a.w * 40.) * .02; }
   gl_Position = VP * vec4(p, 1.);
   if (far < .5) s *= px * 5. / gl_Position.w;
-  gl_PointSize = max(1.4, s); c = b.rgb * (.65 + .35 * sin(t * (.6 + fract(a.w * 91.) * 1.4) + a.x * 50.)) * min(1., s / 1.4);
+  gl_PointSize = max(1.4, s); c = b.rgb * (.65 + .35 * sin(t * (.6 + fract(a.w * 91.) * 1.4) + a.x * 50.)) * min(1., s / 1.4) * (1. - .8 * F * (1. - far) * step(length(a.xyz), 1.25));
 }`, `${HEAD}
 in vec3 c; out vec4 o; void main() { float d = length(gl_PointCoord - .5) * 2.; o = vec4(c * pow(max(0., 1. - d), 1.6), 0.); }`],
   // 黃銅環。兩面都刻刻度；最外圈的刻度是各區的進度，亮到哪裡就是點亮多少。stand 是每一區在畫面的上半還是下半，字照它轉正
@@ -105,7 +116,7 @@ void main() {
   // 玻璃球：線條刻在表面。畫兩次，先畫背面、再畫正面；正面那一層會把球裡和背面的東西壓暗
   globe: [`${HEAD}
 layout(location=0) in vec3 a; uniform mat4 VP, M; out vec3 Q, P; void main() { Q = a; vec4 w = M * vec4(a, 1.); P = w.xyz; gl_Position = VP * w; }`, `${HEAD}${ENV}
-in vec3 Q, P; out vec4 o; uniform float edge[3]; uniform float pick[5]; uniform float prog[5]; uniform vec3 eye; uniform float show, t, near, heat;
+in vec3 Q, P; out vec4 o; uniform float edge[3]; uniform float pick[5]; uniform float prog[5]; uniform vec3 eye; uniform float show, t, near, heat, fade;
 float ln(float d, float px, float w) { return 1. - smoothstep(w, w + px * 1.4, abs(d)); }
 float grid(float x, float cell, float px) { return ln((abs(fract(x / cell + .5) - .5)) * cell, px, .0004) * clamp(1.15 - 3.2 * px / cell, 0., 1.); }
 void main() {
@@ -131,13 +142,29 @@ void main() {
   c += (env(reflect(-v, n * sign(nv)), .22) * (.018 + .22 * rim) + vec3(.20, .34, .62) * pow(1. - abs(nv), 5.) * .22 + gold * heat * pow(1. - abs(nv), 4.) * .16) * front;
   c += vec3(1., .7, .35) * exp(-sq((down - show) * 16.)) * step(show, 3.2) * .8;
   c *= mix(.30, 1., front);
-  o = vec4(c, mix(.22, .40 + .25 * rim, front));
+  o = vec4(c, mix(.22, .40 + .25 * rim, front)) * fade;
+}`],
+  // 盤面：攤平之後墊在星下面。五個扇形、三圈，選中的那一區亮一點；把後面的星雲壓暗，哪顆亮哪顆沒亮才分得清楚
+  plate: [`${HEAD}
+uniform mat4 VP, M; uniform float R; out vec3 Q; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; Q = vec3(p.x, 0., p.y) * R * 1.02; gl_Position = VP * M * vec4(Q, 1.); }`, `${HEAD}
+in vec3 Q; out vec4 o; uniform float edge[3]; uniform float pick[5]; uniform float prog[5]; uniform float fade, R;
+float ln(float d, float px, float w) { return 1. - smoothstep(w, w + px * 1.4, abs(d)); }
+void main() {
+  float r = length(Q.xz), th = atan(Q.x, -Q.z), px = length(fwidth(Q.xz)) * .7;
+  if (r > R) discard;
+  float s = fract(.1 - th / TAU) * 5.; int si = int(floor(s)); float f = fract(s), seam = min(f, 1. - f) / 5. * TAU * r, L = 0.;
+  for (int i = 0; i < 2; i++) L += .5 * (ln(r - edge[i] - .022, px, .0006) + ln(r - edge[i] + .022, px, .0006));
+  L += .9 * ln(r - R + .014, px, .0008) + .5 * ln(r - R + .034, px, .0005) + .6 * ln(r - .085, px, .0006);
+  float S = ln(seam, px, .0008) * step(.085, r), on = pick[si], lit = prog[si];
+  vec3 gold = vec3(1., .60, .22), c = gold * L * (.05 + .10 * on) + gold * S * (.10 + .08 * on);
+  c += gold * on * (.008 + .028 * sq(r / R)) + gold * lit * .012 * sq(r / R);
+  o = vec4(c, .62 * (1. - smoothstep(R - .05, R, r))) * fade;
 }`],
   // 水晶：一顆星。亮了從裡面發光
   gem: [`${HEAD}
 layout(location=0) in vec3 a; layout(location=1) in vec3 n; layout(location=2) in vec3 e; layout(location=3) in vec4 pos; layout(location=4) in vec4 col; layout(location=5) in vec4 opt;
-uniform mat4 VP; uniform float t; out vec3 P, N, E; flat out vec4 C; flat out vec4 O;
-void main() { float w = t * .35 * opt.y + opt.x; mat3 Y = mat3(cos(w), 0, -sin(w), 0, 1, 0, sin(w), 0, cos(w)); P = pos.xyz + Y * a * pos.w; N = Y * n; E = e; C = col; O = opt; gl_Position = VP * vec4(P, 1.); }`, `${HEAD}${ENV}
+uniform mat4 VP; uniform mat3 tip; uniform float t; out vec3 P, N, E; flat out vec4 C; flat out vec4 O;
+void main() { float w = t * .35 * opt.y + opt.x; mat3 Y = tip * mat3(cos(w), 0, -sin(w), 0, 1, 0, sin(w), 0, cos(w)); P = pos.xyz + Y * a * pos.w; N = Y * n; E = e; C = col; O = opt; gl_Position = VP * vec4(P, 1.); }`, `${HEAD}${ENV}
 in vec3 P, N, E; flat in vec4 C; flat in vec4 O; out vec4 o; uniform vec3 eye;
 void main() {
   vec3 n = normalize(N), v = normalize(eye - P), r = reflect(-v, n); float nv = max(dot(n, v), 0.), fr = pow(1. - nv, 3.);
@@ -149,9 +176,9 @@ void main() {
 }`],
   // 連線：朝著鏡頭的光帶，繞到球背面的暗下去。reach 是光走到哪裡，flow 是線上有沒有流動的光
   link: [`${HEAD}
-layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in vec4 m; layout(location=3) in vec4 c; uniform mat4 VP; uniform vec2 view; uniform vec3 eye; out vec4 C; out vec4 D;
-void main() { vec4 p = VP * vec4(a, 1.), q = VP * vec4(b, 1.); vec2 d = normalize((q.xy / q.w - p.xy / p.w) * view + 1e-5); gl_Position = p; gl_Position.xy += vec2(-d.y, d.x) * m.x * m.z / view * p.w; C = c; D = m;
-  C.rgb *= mix(.13, 1., smoothstep(-.10, .22, (dot(a / max(length(a), .3), eye) - 1.) / (length(eye) - 1.))); }`, `${HEAD}
+layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in vec4 m; layout(location=3) in vec4 c; layout(location=4) in vec4 e; uniform mat4 VP; uniform vec2 view; uniform vec3 eye; out vec4 C; out vec4 D;${UNROLL}
+void main() { vec4 p = VP * vec4(lay(a, e.xy), 1.), q = VP * vec4(lay(b, e.zw), 1.); vec2 d = normalize((q.xy / q.w - p.xy / p.w) * view + 1e-5); gl_Position = p; gl_Position.xy += vec2(-d.y, d.x) * m.x * m.z / view * p.w; C = c; D = m;
+  C.rgb *= mix(mix(.13, 1., smoothstep(-.10, .22, (dot(a / max(length(a), .3), eye) - 1.) / (length(eye) - 1.))), 1., F); }`, `${HEAD}
 in vec4 C; in vec4 D; out vec4 o; uniform float t;
 void main() {
   float s = abs(D.x), u = D.y; if (u > C.a) discard;
@@ -257,6 +284,7 @@ export function makeEngine(canvas, { rings, dots, strip }) {
       const l = now.at[k] ??= gl.getUniformLocation(now.p, k);
       if (typeof v === 'number') gl.uniform1f(l, v);
       else if (v.length === 16) gl.uniformMatrix4fv(l, false, v);
+      else if (v.length === 9) gl.uniformMatrix3fv(l, false, v);
       else if (k.endsWith('[0]')) gl.uniform1fv(l, v);
       else gl[`uniform${v.length}fv`](l, v);
     }
@@ -283,7 +311,7 @@ export function makeEngine(canvas, { rings, dots, strip }) {
     rings: rings.map((r) => solid(ringMesh(r.R, r.w, r.h), [[0, 3], [1, 3], [2, 3]])), globe: solid(ballMesh(112, 72), [[0, 3]]), ball: solid(ballMesh(32, 20), [[0, 3]]),
     gem: mesh([{ data: gemMesh(), parts: [[0, 3], [1, 3], [2, 3]] }, { parts: [[3, 4], [4, 4], [5, 4]], each: true }]),
     quad: mesh([{ parts: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 2]], each: true }]),
-    link: mesh([{ parts: [[0, 3], [1, 3], [2, 4], [3, 4]] }]), hot: mesh([{ parts: [[0, 3], [1, 3], [2, 4], [3, 4]] }]),
+    link: mesh([{ parts: [[0, 3], [1, 3], [2, 4], [3, 4], [4, 4]] }]), hot: mesh([{ parts: [[0, 3], [1, 3], [2, 4], [3, 4], [4, 4]] }]),
     far: mesh([{ data: dots.far, parts: [[0, 4], [1, 4]] }]), dust: mesh([{ data: dots.dust, parts: [[0, 4], [1, 4]] }]), none: gl.createVertexArray(),
   };
   const count = { link: 0, hot: 0 };
@@ -322,20 +350,21 @@ export function makeEngine(canvas, { rings, dots, strip }) {
     const turned = (v) => [0, 4, 8].map((c) => model[c] * v[0] + model[c + 1] * v[1] + model[c + 2] * v[2]);      // 星雲和遠方的星跟著球一起轉，看起來才是人繞著它走
     use('sky', { R: turned(s.right), U: turned(s.up), F: turned(s.front), lens: s.lens }); bind(0, nebula.t, 'tex'); full();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    use('dots', { t, VP: mul(mul(VP, move(...eye)), model), eye: [0, 0, 0], px: s.px, far: 1 }); gl.bindVertexArray(M.far.vao); gl.drawArrays(gl.POINTS, 0, dots.far.length / 8);
+    use('dots', { t, VP: mul(mul(VP, move(...eye)), model), eye: [0, 0, 0], px: s.px, far: 1, F: 0 }); gl.bindVertexArray(M.far.vao); gl.drawArrays(gl.POINTS, 0, dots.far.length / 8);
 
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     rings.forEach((r, i) => { use('ring', { VP, eye, M: s.rings[i], kind: r.kind, R: r.R, half_: r.w, heat: s.heat, core: s.core.slice(0, 3), 'prog[0]': s.prog, 'pick[0]': s.pick, 'stand[0]': s.stand }); bind(0, words, 'words'); gl.bindVertexArray(M.rings[i].vao); gl.drawElements(gl.TRIANGLES, M.rings[i].n, gl.UNSIGNED_INT, 0); });
     use('core', { ...base, at: s.core, heat: s.heat }); gl.bindVertexArray(M.ball.vao); gl.drawElements(gl.TRIANGLES, M.ball.n, gl.UNSIGNED_INT, 0);
-    use('gem', base); gl.bindVertexArray(M.gem.vao); fill(M.gem.bufs[1], s.gems); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, s.gems.length / 12);
+    use('gem', { ...base, tip: s.tip }); gl.bindVertexArray(M.gem.vao); fill(M.gem.bufs[1], s.gems); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, s.gems.length / 12);
 
     gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(M.globe.vao);
-    for (const near of [0, 1]) { use('globe', { ...base, M: model, 'edge[0]': s.edge, 'pick[0]': s.pick, 'prog[0]': s.prog, show: s.show, heat: s.heat, near }); gl.drawElements(gl.TRIANGLES, M.globe.n, gl.UNSIGNED_INT, 0); }
+    if (s.glass > .001) for (const near of [0, 1]) { use('globe', { ...base, M: model, 'edge[0]': s.edge, 'pick[0]': s.pick, 'prog[0]': s.prog, show: s.show, heat: s.heat, near, fade: s.glass }); gl.drawElements(gl.TRIANGLES, M.globe.n, gl.UNSIGNED_INT, 0); }
+    if (s.plate.fade > .001) { use('plate', { VP, M: model, R: s.plate.R, 'edge[0]': s.plate.edge, 'pick[0]': s.pick, 'prog[0]': s.prog, fade: s.plate.fade }); gl.bindVertexArray(M.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     gl.blendFunc(gl.ONE, gl.ONE);
-    use('link', { VP: mul(VP, model), view, t, eye: turned(eye) });
+    use('link', { VP: mul(VP, model), view, t, eye: turned(eye), F: s.flat, G: s.settle, span: s.span });
     for (const k of ['link', 'hot']) if (count[k]) { gl.bindVertexArray(M[k].vao); gl.drawArrays(gl.TRIANGLES, 0, count[k]); }
-    use('dots', { ...base, VP: mul(VP, model), px: s.px, far: 0 }); gl.bindVertexArray(M.dust.vao); gl.drawArrays(gl.POINTS, 0, dots.dust.length / 8);
+    use('dots', { ...base, VP: mul(VP, model), px: s.px, far: 0, F: s.flat }); gl.bindVertexArray(M.dust.vao); gl.drawArrays(gl.POINTS, 0, dots.dust.length / 8);
     use('quad', base); gl.bindVertexArray(M.quad.vao); fill(M.quad.bufs[0], s.quads); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.quads.length / 15);
 
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
@@ -348,5 +377,5 @@ export function makeEngine(canvas, { rings, dots, strip }) {
     target(null); use('final', { t, mid: s.mid }); bind(0, flat.t, 'tex'); bind(1, chain[0].t, 'glow'); full();
     gl.activeTexture(gl.TEXTURE0);
   }
-  return { gl, resize, draw, letter, links(k, data) { count[k] = data.length / 14; if (count[k]) fill(M[k].bufs[0], data); } };
+  return { gl, resize, draw, letter, links(k, data) { count[k] = data.length / 18; if (count[k]) fill(M[k].bufs[0], data); } };
 }

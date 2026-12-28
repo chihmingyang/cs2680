@@ -5,7 +5,7 @@ import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { arrange, el, label, mark, nameOf } from './tree.js';
-import { makeStars } from './stars3d.js?v=7';
+import { makeStars } from './stars3d.js?v=8';
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」
@@ -226,7 +226,7 @@ try {
   course = link(await (await fetch(new URL('./course-data.json', import.meta.url))).json());
   live = course.nodes.filter((n) => n.sections.length);
   $('map').hidden = $('realm').hidden = false;
-  stars = makeStars($('map'), course, { pick: (id) => (id && id !== open ? show(id) : shut()), turn });
+  stars = makeStars($('map'), course, { pick: (id) => (id && id !== open ? show(id) : shut()), turn, views: true });
   let width = 0;
   new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== width) { width = w; drawn.forEach(wire); } }).observe($('realm'));
   document.fonts?.ready.then(() => drawn.forEach(wire));   // 字型換上來，名字的高度會變

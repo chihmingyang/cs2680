@@ -2,12 +2,13 @@
 // 星在球面的哪裡在 globe.js；怎麼畫在 stars3d-gl.js；讀螢幕的人和鍵盤走下面的格子與清單。
 import { STATE, look } from './progress.js';
 import { el, label } from './tree.js';
-import { makeStars as makeFlat } from './stars.js';
-import { bandsOf, middle, path, placeOnGlobe, polar, wordAt } from './globe.js?v=1';
-import { cross, makeEngine, mul, orbit, spin, unit } from './stars3d-gl.js?v=5';
+import { makeStars as makeFlat, place, ringsOf } from './stars.js';
+import { bandsOf, dir, middle, path, placeOnGlobe, polar, wordAt, wrap } from './globe.js?v=1';
+import { cross, makeEngine, move, mul, orbit, spin, unit } from './stars3d-gl.js?v=6';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 27 * RAD, LEVEL = 14 * RAD, LIFT = 1.04, INTRO = 2400, GLIDE = 3.6;      // LEVEL：正面從多高看；LIFT：星浮在球面外一點點
+const DISC = 1.07, UNFOLD = 1.25, VIEW = 'cs2680.map.view';      // 攤平：圓盤比球大多少（要放得進外圈裡）、攤開花幾秒、記住上次選的看法
 const GOLD = [1, .6, .2], WARM = [1, .8, .5], BLUE = [.24, .5, 1], RED = [1, .27, .1];
 // 還沒亮的星長什麼樣子：[顏色, 大小, 水晶自己的光, 光暈大小, 光暈濃淡]。做過的看得出來、做得越多越大越亮，沒做過的退到後面；星芒只給真的亮了的。got 是離點亮走了多少（0 到 1）
 const UNLIT = {
@@ -29,8 +30,10 @@ function makeDots() {
   return { far: new Float32Array(far), dust: new Float32Array(dust) };
 }
 
-export function makeStars(root, course, { pick, turn }) {
+export function makeStars(root, course, { pick, turn, views = false }) {
   const tabs = course.tabs, nodes = course.nodes.filter((n) => n.sections.length), at = placeOnGlobe(nodes, tabs), pos = new Map([...at].map(([id, p]) => [id, p.at.map((v) => v * LIFT)])), LAYERS = bandsOf(nodes, tabs), wide = TAU / tabs.length;
+  // 平面的看法：和 stars.js 同一套排法，五個扇形、由內到外是基礎、進階、專家。左右反過來，才接得上從北極往下看的球
+  const RIMS = ringsOf(nodes, tabs), level = new Map([...place(nodes, tabs)].map(([id, p]) => [id, [-p.x * DISC, .012, p.y * DISC]])), SPAN = .955 * DISC / LAYERS.at(-1).to;
   const canvas = el('canvas', { className: 'st-front', aria: { hidden: 'true' } });
   // 兩個黃銅環貼著球面，是三層的交界；DIAL 是刻著主題和進度的外圈，套在球外面、一直對著鏡頭，所以不會擋到星；再外面兩個大環像渾天儀；中間兩個小環繞著光核
   const DIAL = 2, RINGS = [
@@ -64,6 +67,9 @@ export function makeStars(root, course, { pick, turn }) {
   let active = performance.now(), W = 0, H = 0, scale = 1, box = null, states = null, todo = null, tab = 0, over = null, held = null, hold = new Set(), grow = [], done = null, stale = true, seen = true, asked = false, born = 0, last = 0, busy = 0;
   let yaw = null, pitch = null, lean = null, loose = false, keep = false, gyro = null, side = 1, flip = 1, drag = null, dragged = false, gaze = [0, 0], cam = null, sight = null, VP = null, model = null, screen = new Map(), glow = tabs.map(() => 0), full = tabs.map(() => 0), want = tabs.map(() => 0), slow = [], locked = false, calmer = 1;
   const home = (i) => Math.PI - middle(i, tabs);      // 轉到這個角度，第 i 區正對著鏡頭
+  let flatOn = false, spread = 0, F = 0, G = 0, mid = [0, 0];      // F：攤開了多少（0 是球，1 是平面）；G：靠到平面版的位置多少
+  try { flatOn = views && localStorage.getItem(VIEW) === 'flat'; } catch { /* 不能存就每次從球開始 */ }
+  if (flatOn) spread = F = G = 1;
   let aim = 0, facing = null;      // facing：正在看的那顆星轉到正面的角度；自己拖過就不再管它
   const near0 = (a, to) => a + Math.round((to - a) / TAU) * TAU;      // 同一個方向，走近的那一邊轉過去
   // lean 是 null 就是在正面的高度，拖過之後記著拖到哪裡
@@ -89,11 +95,24 @@ export function makeStars(root, course, { pick, turn }) {
     buttons[tab].focus();
   });
 
-  /* ---- 連線：從前置沿著球面拱到後面的觀念 ---- */
-  function arc(out, a, b, color, width, reach = 1.01, flow = 0) {
-    const p = path(a, b), N = Math.hypot(...b.map((x, i) => x - a[i])) > .9 ? 36 : 16, v = (t, s) => { const q = p(t), n = p(t + .01); out.push(...q, ...n, s, t, width, flow, ...color, reach); };
+  /* ---- 攤平：球從南極打開，貼到過球心的平面上。和 stars3d-gl.js 的 UNROLL 同一條式子，那邊改了這裡要跟著改 ---- */
+  function unroll(q) {
+    const l = Math.max(1e-4, Math.hypot(...q)), down = Math.acos(clamp(q[1] / l, -1, 1)), h = Math.max(1e-5, Math.hypot(q[0], q[2])), k = 1 - F, c = mix(SPAN, 1, k * k), a = down * k, lift = (l - 1) * mix(1, .3, F);
+    const rad = c * (k > .001 ? Math.sin(a) / k : down) + Math.sin(a) * lift;
+    return [q[0] / h * rad, k - c * (k > .001 ? (1 - Math.cos(a)) / k : 0) + Math.cos(a) * lift, q[2] / h * rad];
+  }
+  // q 是球上的位置，f 是平面版的位置
+  const lay = (q, f) => (F ? unroll(q).map((v, i) => mix(v, i === 1 ? (Math.max(1e-4, Math.hypot(...q)) - 1) * .3 : f[i], G)) : q);
+  const spot0 = (id) => lay(pos.get(id), level.get(id));
+  // 星所在的那一面朝哪裡：球面是往外，攤平之後是朝上
+  const normal = (p) => (F ? unit(unit(p).map((v, i) => mix(v, +(i === 1), F))) : unit(p));
+
+  /* ---- 連線：從前置沿著球面拱到後面的觀念；攤平之後是盤面上的直線。ia 是 null 就從球心出發 ---- */
+  function arc(out, ia, ib, color, width, reach = 1.01, flow = 0) {
+    const a = ia ? pos.get(ia) : [0, 0, 0], b = pos.get(ib), fa = ia ? level.get(ia) : [0, 0, 0], fb = level.get(ib), on = (t) => [mix(fa[0], fb[0], t), 0, mix(fa[2], fb[2], t)];
+    const p = path(a, b), N = Math.hypot(...b.map((x, i) => x - a[i])) > .9 ? 36 : 16, v = (t, s) => { const q = p(t), n = p(t + .01), f = on(t), g = on(t + .01); out.push(...q, ...n, s, t, width, flow, ...color, reach, f[0], f[2], g[0], g[2]); };
     for (let i = 0; i < N; i++) { const s = i / N, e = (i + 1) / N; v(s, -1); v(s, 1); v(e, -1); v(e, -1); v(s, 1); v(e, 1); }
-    return p;
+    return (t) => lay(p(t), on(t));
   }
   const tone = (c, k) => c.map((v) => v * k);
   const thinned = () => 1 - .45 * nodes.filter((n) => lit(n.id)).length / nodes.length;      // 滿盤都亮時收一點，才看得到水晶
@@ -101,8 +120,8 @@ export function makeStars(root, course, { pick, turn }) {
     const out = [], dim = held ? .3 : 1;
     for (const n of nodes) for (const d of near(n.id)) {
       const on = lit(n.id) && lit(d) && !hold.has(n.id) && !hold.has(d), mine = at.get(n.id).tab === tab;
-      if (on) arc(out, pos.get(d), pos.get(n.id), tone(GOLD, .85 * dim * thinned()), 3.4, 1.01, .2 + order.get(n.id) * .37 % 1);
-      else arc(out, pos.get(d), pos.get(n.id), tone([.42, .52, .68], (mine ? .13 : .06) * dim), 2.2);
+      if (on) arc(out, d, n.id, tone(GOLD, .85 * dim * thinned()), 3.4, 1.01, .2 + order.get(n.id) * .37 % 1);
+      else arc(out, d, n.id, tone([.42, .52, .68], (mine ? .13 : .06) * dim), 2.2);
     }
     gpu.links('link', new Float32Array(out));
     stale = false;
@@ -125,13 +144,16 @@ export function makeStars(root, course, { pick, turn }) {
   }
   function aimAt(dt, now) {
     const k = calm() ? 1 : 1 - Math.exp(-dt * 4.2), t = calm() ? 1 : ease((now - born) / INTRO);
-    pitch ??= LEVEL; gyro ??= [yaw, pitch];
+    pitch ??= flatOn ? Math.PI / 2 : LEVEL; gyro ??= [yaw, pitch];
     // 點亮時一路轉過去，正在看的星也轉到正面
-    const now1 = grow.findLast((g) => now > g.t - 650) ?? grow[0], [ty, tp] = now1 ? turned(now1.id) : facing ?? [aim, lean ?? LEVEL];
-    if (!drag?.live) { const g = calm() ? 1 : 1 - Math.exp(-dt * GLIDE); yaw += (ty - yaw) * g; pitch += (tp - pitch) * g; }      // 正拖著就由手決定
+    const now1 = grow.findLast((g) => now > g.t - 650) ?? grow[0], [ty, tp] = flatOn ? [aim, near0(Math.PI / 2, pitch)] : now1 ? turned(now1.id) : facing ?? [aim, lean ?? LEVEL], g = calm() ? 1 : 1 - Math.exp(-dt * GLIDE);      // 攤平：從正上方看，全部都在眼前，不必再把哪一顆轉到正面
+    if (!drag?.live) yaw += (ty - yaw) * g;      // 正拖著就由手決定
+    if (!drag?.live || flatOn) pitch += (tp - pitch) * g;
     gyro = [yaw, pitch].map((v, i) => gyro[i] + (v - gyro[i]) * (calm() ? 1 : 1 - Math.exp(-dt * 2.4)));
-    const m = spin('y', -yaw), s = held ? pos.get(held) : null;
-    const wanted = { nod: -gaze[1] * .06, swing: gaze[0] * .08, dist: box.dist * (held ? (box.small ? .8 : .6) : 1), y: held ? (box.small ? box.y / H - box.rise : .42) : box.y / H, to: s ? [(m[0] * s[0] + m[8] * s[2]) * .72, s[1] * .72, (m[2] * s[0] + m[10] * s[2]) * .72] : [0, 0, 0] };
+    const m = spin('y', -yaw), s = held ? spot0(held) : null;
+    // 攤平之後電腦上再推近一點，星和星隔得開；看一顆星時不推近，整張圖退到說明欄上面，還是全部看得到
+    const near1 = .72 * (1 - F);
+    const wanted = { nod: -gaze[1] * .06, swing: gaze[0] * .08, dist: box.dist * (held ? mix(box.small ? .8 : .6, box.small ? 1 : 1.14, F) : box.small ? 1 : 1 - .08 * F), y: held ? (box.small ? box.y / H - box.rise : mix(.42, .39, F)) : box.y / H, to: s ? [(m[0] * s[0] + m[8] * s[2]) * near1, s[1] * near1, (m[2] * s[0] + m[10] * s[2]) * near1] : [0, 0, 0] };
     if (!cam) cam = { ...wanted, to: [...wanted.to] };
     for (const key of ['nod', 'swing', 'dist', 'y']) cam[key] += (wanted[key] - cam[key]) * k;
     cam.to = cam.to.map((v, i) => v + (wanted.to[i] - v) * k);
@@ -149,6 +171,7 @@ export function makeStars(root, course, { pick, turn }) {
   function turned(id) { const { down, along } = polar(pos.get(id)); return [near0(Math.PI - along, yaw), near0((Math.PI / 2 - down) * .8 + 13 * RAD, pitch)]; }
   // 1 是正對著鏡頭，0 是球的邊緣，負的在背面
   const fore = (p) => { const e = sight.eye; return ((p[0] * e[0] + p[1] * e[1] + p[2] * e[2]) / Math.hypot(...p) - 1) / (Math.hypot(...e) - 1); };
+  const fore2 = (p) => mix(fore(p), 1, F);      // 攤平之後沒有背面
   const world = ([x, y, z]) => [model[0] * x + model[8] * z, y, model[2] * x + model[10] * z];
   const project = ([x, y, z], m = VP) => { const w = m[3] * x + m[7] * y + m[11] * z + m[15]; return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * W, (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * H, w]; };
 
@@ -163,6 +186,8 @@ export function makeStars(root, course, { pick, turn }) {
     if (!born) born = now;
     if (yaw === null) yaw = aim - (still ? 0 : 1.6);
     if (!rest) adapt(raw);
+    const goal = +flatOn;
+    if (spread !== goal) { spread = still ? goal : clamp(spread + Math.sign(goal - spread) * dt / UNFOLD, 0, 1); F = soft(spread); G = soft((F - .3) / .7); }
     const c = aimAt(dt, now), t = still ? 12 : now / 1000, k = still ? 1 : 1 - Math.exp(-dt * 5);
     glow = glow.map((v, i) => v + ((i === tab ? 1 : 0) - v) * k);
     full = full.map((v, i) => v + (want[i] - v) * (still ? 1 : 1 - Math.exp(-dt * 1.6)));
@@ -173,50 +198,54 @@ export function makeStars(root, course, { pick, turn }) {
     const part = nodes.filter((n) => lit(n.id) && !hold.has(n.id)).length / nodes.length, thin = 1 - .55 * part, focus = held ?? over, kin = focus ? new Set([focus, ...ups(focus), ...below.get(focus)]) : null;
     screen = new Map();
     nodes.forEach((n, i) => {
-      const p = world(pos.get(n.id)), s = project(p), f = fore(p), clear = soft((f + .10) / .32), kind = look(states.get(n.id)), on = lit(n.id) && !hold.has(n.id), g = grow.find((x) => x.id === n.id), late = g ? soft((now - g.t - 800) / 700) : 0;
+      const p = world(spot0(n.id)), s = project(p), f = fore2(p), clear = soft((f + .10) / .32), kind = look(states.get(n.id)), on = lit(n.id) && !hold.has(n.id), g = grow.find((x) => x.id === n.id), late = g ? soft((now - g.t - 800) / 700) : 0;
       s.push(f); screen.set(n.id, s);
-      const pop = still ? 1 : ease((now - born - 500 - polar(p).down * 380) / 900), dim = (kin && !kin.has(n.id) ? (held ? .35 : .7) : 1) * mix(on ? .42 : .22, 1, clear), shine = on ? 1 : late, beat = still ? 1 : .88 + .12 * Math.sin(t * 1.7 + i * 2.4);
-      const me = n.id === focus || n.id === todo, s0 = states.get(n.id), was = hold.has(n.id) ? 'none' : kind, [tint, size0, light, halo, haze] = shine ? [GOLD, .032] : UNLIT[was === 'none' && me ? 'look' : was](clamp(s0.ok / s0.need, 0, 1));
+      const pop = still ? 1 : ease((now - born - 500 - polar(pos.get(n.id)).down * 380) / 900), dim = (kin && !kin.has(n.id) ? (held ? .35 : .7) : 1) * mix(on ? .42 : .22, 1, clear), shine = on ? 1 : late, beat = still ? 1 : .88 + .12 * Math.sin(t * 1.7 + i * 2.4);
+      const me = n.id === focus || n.id === todo, s0 = states.get(n.id), was = hold.has(n.id) ? 'none' : kind, [tint, size0, light0, halo0, haze0] = shine ? [GOLD, .032] : UNLIT[was === 'none' && me ? 'look' : was](clamp(s0.ok / s0.need, 0, 1));
+      // 攤平是為了一眼分出亮和沒亮：做到一半的收暗，遠看才不會和亮了的混在一起
+      const half = was === 'part' && !shine ? F : 0, light = light0 * (1 - .5 * half), halo = halo0 * (1 - .3 * half), haze = haze0 * (1 - .6 * half);
       const big = size0 * (n.id === held ? 1.7 : me ? 1.35 : 1) * (box.small ? 1.35 : 1) * pop;
       gems.push(p[0], p[1] + (still ? 0 : Math.sin(t * .8 + i) * .004), p[2], big, ...tint, (shine ? (.9 + 1.1 * thin) * shine : light) * dim * beat, i * 1.7, shine ? 1 : .4, 0, 0);
       if (shine) { face(p, .125 * pop * beat, GOLD, .62 * dim * shine * thin, 0); face(p, (kind === 'max' ? .17 : .135) * pop * beat, WARM, .75 * dim * shine * thin * clear, 1); }
       else if (halo) face(p, halo * pop, tint, haze * dim, 0);
       if (g && late) { face(p, .5 * (.3 + late), GOLD, Math.sin(late * Math.PI) * .6, 0); face(p, .62 * late, WARM, Math.sin(late * Math.PI) * 1.2, 1); flat(face, p, .05 + late * .32, GOLD, (1 - late) * .9); }
-      if (on && !still) for (let q = 0; q < 2; q++) { const v = (t * (.05 + i % 5 * .008) + q * .5 + i * .137) % 1; const h = 1 + v * .17; face([p[0] * h + Math.sin(v * 7 + i) * .022, p[1] * h + Math.cos(v * 5 + i) * .014, p[2] * h + Math.cos(v * 6 + i * 2) * .022], .0075, WARM, Math.sin(v * Math.PI) * 1.1 * dim, 0); }
+      if (on && !still) for (let q = 0, n1 = normal(p).map((x, j) => x * .177 + c.up[j] * .09 * F); q < 2; q++) { const v = (t * (.05 + i % 5 * .008) + q * .5 + i * .137) % 1; face([p[0] + n1[0] * v + Math.sin(v * 7 + i) * .022, p[1] + n1[1] * v + Math.cos(v * 5 + i) * .014, p[2] + n1[2] * v + Math.cos(v * 6 + i * 2) * .022], .0075, WARM, Math.sin(v * Math.PI) * 1.1 * dim, 0); }
     });
     if (todo && !grow.length) {    // 下一步：一道光柱從球面升起，球面上一圈圈往外的光
-      const p = world(pos.get(todo)), v = still ? .4 : t / 2.6 % 1, a = (held && held !== todo ? .3 : 1) * mix(.12, 1, soft((fore(p) + .1) / .32)), n = unit(p), up = unit(n.map((x, i) => x * .5 + c.up[i])), u = still ? 1 : ease((now - born - 1500) / 900);
+      const p = world(spot0(todo)), v = still ? .4 : t / 2.6 % 1, a = (held && held !== todo ? .3 : 1) * mix(.12, 1, soft((fore2(p) + .1) / .32)), n = normal(p), up = unit(n.map((x, i) => x * .5 + c.up[i])), u = still ? 1 : ease((now - born - 1500) / 900);
       quads.push(...p.map((x, i) => x + up[i] * .28 * u), ...tone(c.right, .075), ...tone(up, .28 * u), ...WARM, 1.15 * a, 2, 1);
       flat(face, p, .03 + .10 * v, WARM, (1 - v) * 1.5 * a * u); flat(face, p, .03 + .10 * ((v + .5) % 1), WARM, (1 - (v + .5) % 1) * 1.5 * a * u);
       face(p, .13, WARM, .8 * a * u, 1);
     }
     if (focus) {                   // 金線：要先懂的。藍線：學會之後接得下去的
-      for (const d of ups(focus)) arc(hot, pos.get(d), pos.get(focus), tone(WARM, 1.1), 3.8, 1.01, .5);
-      for (const d of below.get(focus)) arc(hot, pos.get(focus), pos.get(d), tone(BLUE, 1.25), 3.4, 1.01, .5);
-      flat(face, world(pos.get(focus)), .055, WARM, 1.2);
+      for (const d of ups(focus)) arc(hot, d, focus, tone(WARM, 1.1), 3.8, 1.01, .5);
+      for (const d of below.get(focus)) arc(hot, focus, d, tone(BLUE, 1.25), 3.4, 1.01, .5);
+      flat(face, world(spot0(focus)), .055, WARM, 1.2);
     }
     for (const g of grow) {        // 剛亮的：光從前置走過來，到了才亮
       const v = clamp((now - g.t) / 900, 0, 1); if (!v) continue;
-      const src = near(g.id)[0] ?? ups(g.id)[0], from = src ? pos.get(src) : [0, 0, 0], p = arc(hot, from, pos.get(g.id), tone(WARM, 1.6 * (1 - soft((now - g.t - 1100) / 500))), 5, v);
+      const src = near(g.id)[0] ?? ups(g.id)[0], p = arc(hot, src ?? null, g.id, tone(WARM, 1.6 * (1 - soft((now - g.t - 1100) / 500))), 5, v);
       if (v < 1) face(world(p(v)), .16, WARM, 1.6, 1);
     }
     gpu.links('hot', new Float32Array(hot));
-    const beat = still ? 0 : Math.sin(t * .9) * .05, heat = (.10 + part * .65 + beat * part + (grow.length ? .25 : 0)) * calmer, core = [0, 0, 0, .085 * (.55 + .45 * calmer)];      // 亮得越多，球心越亮
-    face([0, 0, 0], .42 + .42 * part, GOLD, (.16 + .34 * heat) * calmer, 0);
+    const beat = still ? 0 : Math.sin(t * .9) * .05, heat = (.10 + part * .65 + beat * part + (grow.length ? .25 : 0)) * calmer, small = 1 - .45 * F, core = [0, 0, 0, .085 * (.55 + .45 * calmer) * small];      // 亮得越多，球心越亮。攤平時收小，才不會蓋住中心那一圈基礎的星
+    face([0, 0, 0], (.42 + .42 * part) * small, GOLD, (.16 + .34 * heat) * calmer * small, 0);
 
     // 環：開場時從散開的角度轉到定位
     const open = 1 - c.t, around = spin('y', -gyro[0]), rings = RINGS.map((r, i) => {
-      if (r.tilt) return mul(mul(spin('y', r.core ? 0 : gyro[0] - yaw), spin('z', (r.tilt[1] + open * 90 + (still || r.core ? 0 : Math.sin(t * .13 + i) * 5)) * RAD)), mul(spin('x', (r.tilt[0] + open * 120 + (still || r.core ? 0 : Math.cos(t * .11 + i) * 6)) * RAD + (r.core ? 0 : LEVEL - gyro[1])), spin('y', (still ? 0 : t * r.v) + i)));
+      if (r.tilt) return mul(mul(mul(spin('y', r.core ? 0 : gyro[0] - yaw), spin('z', (r.tilt[1] + open * 90 + (still || r.core ? 0 : Math.sin(t * .13 + i) * 5)) * RAD)), mul(spin('x', (r.tilt[0] + open * 120 + (still || r.core ? 0 : Math.cos(t * .11 + i) * 6)) * RAD + (r.core ? 0 : LEVEL - gyro[1])), spin('y', (still ? 0 : t * r.v) + i))), move(0, 0, 0, r.core ? small : 1));
       if (i === DIAL) return mul(spin('x', flip * Math.PI / 2 - gyro[1] - open * 2.2), around);
-      const m = mul(spin('z', open * (1.4 + i)), model); m[13] = r.y; return m;
+      // 兩層的交界：攤平時跟著球面一起打開，變成盤面上的兩個圈
+      const e = lay(dir(LAYERS[i].edge, 0).map((v) => v * 1.006), [0, 0, -RIMS[i].edge * DISC]), m = mul(mul(spin('z', open * (1.4 + i)), model), move(0, 0, 0, Math.hypot(e[0], e[2]) / r.R)); m[13] = e[1]; return m;
     }), stand = tabs.map((_, i) => -Math.cos(gyro[0] - home(i)) * Math.sign(flip));
-    gpu.draw({ VP, eye: c.eye, right: c.right, up: c.up, front: c.back.map((v) => -v), lens: c.lens, model, t, px: canvas.height / H, mid: [box.x / W, 1 - box.y / H], rings, core, heat, gems: new Float32Array(gems), quads: new Float32Array(quads), pick: glow, prog: full, stand, edge: LAYERS.map((x) => x.edge), show: still ? 3.3 : 3.3 * ease((now - born - 250) / 1900) });
+    gpu.draw({ VP, eye: c.eye, right: c.right, up: c.up, front: c.back.map((v) => -v), lens: c.lens, model, t, px: canvas.height / H, mid: [box.x / W, 1 - box.y / H], rings, core, heat, gems: new Float32Array(gems), quads: new Float32Array(quads), pick: glow, prog: full, stand, edge: LAYERS.map((x) => x.edge), flat: F, settle: G, span: SPAN, glass: 1 - soft(F / .55), plate: { fade: soft((F - .45) / .55), R: 1.085, edge: RIMS.map((x) => x.edge * DISC) }, tip: tipped(F), show: still ? 3.3 : 3.3 * ease((now - born - 250) / 1900) });
     write(now);
 
     if (grow.length && now > grow.at(-1).t + 1700) { grow = []; hold = new Set(); stale = true; tally(); done?.(); done = null; }
     if (!still || stale) wake();
   }
-  const flat = (face, p, s, color, a) => { const n = unit(p), x = unit(cross(n, Math.abs(n[1]) > .9 ? [0, 0, 1] : [0, 1, 0])); face(n.map((v) => v * 1.012), s, color, a * mix(.15, 1, soft((fore(p) + .1) / .32)), 3, x, cross(n, x)); };      // 貼著球面的光圈
+  const flat = (face, p, s, color, a) => { const n = normal(p), x = unit(cross(n, Math.abs(n[1]) > .9 ? [0, 0, 1] : [0, 1, 0])), sink = mix(.028, .006, F); face(p.map((v, i) => v - n[i] * sink), s, color, a * mix(.15, 1, soft((fore2(p) + .1) / .32)), 3, x, cross(n, x)); };      // 貼著球面（攤平時是盤面）的光圈
+  const tipped = (f) => { const m = spin('x', -f * Math.PI / 2); return new Float32Array([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]); };      // 水晶倒向畫面上方多少
   function wake() { if (!asked && seen) { asked = true; requestAnimationFrame(frame); } }
   // 跑不順就降解析度。降了沒有比較順就不再降（例如手機的省電模式本來就只有 30 格）
   function adapt(raw) {
@@ -235,19 +264,24 @@ export function makeStars(root, course, { pick, turn }) {
     if (!canvas.offsetParent) return;      // 連續模式把星盤收起來的那一格
     const c = canvas.getBoundingClientRect(), h = canvas.offsetParent.getBoundingClientRect(), ox = c.left - h.left, oy = c.top - h.top, turning = Math.min(1, Math.abs((facing?.[0] ?? aim) - yaw) * 5), cell = root.getBoundingClientRect().left - c.left, free = box.small ? 0 : words0.getBoundingClientRect().top - c.top - 60;
     // 區名繞在外圈的外面，位置跟著外圈：正對著人的那一區在最下面
+    switcher.hidden = !!held && !box.small;      // 看一顆星時圖往上讓，區名會排到右上角，切換鈕先收起來
+    const shy = views && !switcher.hidden ? switcher.getBoundingClientRect() : null;
     const [mx, my, far] = project([0, 0, 0]), px = H / 2 / Math.tan(FOV / 2) / far, out = px * 1.25;
+    mid = [mx, my];
     buttons.forEach((b, i) => {
       const q = yaw - home(i), sx = -Math.sin(q), sy = Math.cos(q) * flip, hw = b.offsetWidth / 2 + 4, hh = b.offsetHeight / 2 - 4;
       const y0 = my + sy * (out + hh), lo = box.small ? 0 : cell - (y0 < free ? 120 : 24), x = clamp(mx + sx * (out + hw), lo + hw, W - hw), inner = Math.max(0, Math.abs(x - mx) - hw);
       // 窄螢幕兩側沒有空位，靠邊之後往上或往下讓到外圈外面
       const room = Math.sqrt(Math.max(0, out * out - inner * inner)) + hh, y = my + (Math.abs(sy) * (out + hh) < room ? clamp(sy / .28, -1, 1) * room : y0 - my), top = clamp(y, box.small ? 22 : 74, H - 26);
-      spot(b, x + ox, top + oy);
+      const hit = shy && x + hw > shy.left - c.left && x - hw < shy.right - c.left && top - hh - 8 < shy.bottom - c.top;      // 右上角是「球｜平面」，區名讓到它下面
+      spot(b, x + ox, (hit ? shy.bottom - c.top + hh + 10 : top) + oy);
       b.style.opacity = held && (box.small || Math.hypot(x - mx - sx * (out + hw), top - y) > 6) ? 0 : '';      // 鏡頭推近時，已經在畫面外的區不留名字；手機上會壓到上面的字，全部收起來
     });
-    const lines = LAYERS.map((x) => { const p = world(wordAt(x, tab, tabs).map((v) => v * 1.03)); return [...project(p), fore(p)]; });
-    words.forEach((w, i) => { spot(w, lines[i][0] + ox, lines[i][1] + oy); w.style.opacity = held || drag?.live ? 0 : (1 - turning) * soft((lines[i][3] - .05) / .2); });      // 轉到邊緣和背面就不寫
+    // 攤平時層名寫在第三、四區的交界上，平面版的排法在那裡留了位置
+    const seam = middle(Math.floor(tabs.length / 2) + .5, tabs), lines = LAYERS.map((x, i) => { const r = (RIMS[i].from + RIMS[i].to) / 2 * DISC, p = world(lay(wordAt(x, tab, tabs).map((v) => v * 1.03), [Math.sin(seam) * r, 0, -Math.cos(seam) * r])); return [...project(p), fore2(p)]; });
+    words.forEach((w, i) => { spot(w, lines[i][0] + ox, lines[i][1] + oy); w.style.opacity = held || drag?.live ? 0 : (1 - turning * (1 - F)) * soft((lines[i][3] - .05) / .2) * (2 * F - 1) ** 2; });      // 轉到邊緣和背面就不寫；正在攤開或收回去時也不寫
     const id = over ?? (box.small ? null : todo), quiet = !id || held || grow.length || (!over && (turning > .3 || screen.get(id)[3] < .15 || (!calm() && last - born < INTRO))) || drag?.live;
-    back.hidden = !loose; hint.hidden = !!held; if (loose) hint.remove();      // 拖過一次就知道怎麼轉了，不再提示
+    back.hidden = !loose || flatOn; hint.hidden = !!held || flatOn; if (loose) hint.remove();      // 拖過一次就知道怎麼轉了，不再提示
     tag.hidden = !!quiet;
     if (quiet) return;
     const key = `${id}${over ? 1 : 0}`;
@@ -263,7 +297,8 @@ export function makeStars(root, course, { pick, turn }) {
     for (const [k, p] of screen) { const d = Math.hypot(p[0] - x, p[1] - y), front = p[3] > -.02, v = d + (front ? 0 : 30); if (d < (front ? 26 : 14) && v < gap) { gap = v; id = k; } }      // 透過玻璃也點得到背面的星，但正面的優先
     return id;
   }
-  function seize(e) { drag = { ...drag, live: true, x: e.clientX, y: e.clientY, yaw, pitch, at: e.timeStamp, v: [0, 0] }; dragged = loose = true; facing = null; over = null; canvas.setPointerCapture?.(drag.id); canvas.style.cursor = 'grabbing'; }
+  const around = (e) => { const b = canvas.getBoundingClientRect(); return Math.atan2(e.clientX - b.left - mid[0], e.clientY - b.top - mid[1]); };      // 手在盤心的哪個方向
+  function seize(e) { drag = { ...drag, live: true, x: e.clientX, y: e.clientY, yaw, pitch, at: e.timeStamp, v: [0, 0], ang: around(e), sum: 0 }; dragged = true; if (!flatOn) loose = true; facing = null; over = null; canvas.setPointerCapture?.(drag.id); canvas.style.cursor = 'grabbing'; }
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button || !sight) return;
     if (drag && e.pointerId !== drag.id) { if (e.pointerType === 'touch' && !drag.live) drag.two = true; return; }      // 第二根手指：上下也由星盤接手，不捲頁面
@@ -277,7 +312,8 @@ export function makeStars(root, course, { pick, turn }) {
     if (!drag.live) { const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y); if ((e.pointerType !== 'touch' || drag.two ? Math.hypot(dx, dy) : dx) < 6) return; seize(e); }
     // 手指按著的那一點跟著手走；翻過頂之後左右是反的
     const k = 1.05 / box.R, way = Math.cos(drag.pitch) < 0 ? 1 : -1, y0 = yaw, p0 = pitch, dt = Math.max(1, e.timeStamp - drag.at) / 1000;
-    yaw = drag.yaw + way * (e.clientX - drag.x) * k; pitch = drag.pitch + (e.clientY - drag.y) * k;
+    if (flatOn) { const a = around(e); drag.sum += wrap(a - drag.ang); drag.ang = a; yaw = drag.yaw - drag.sum; }      // 攤平：像轉盤，繞著盤心轉
+    else { yaw = drag.yaw + way * (e.clientX - drag.x) * k; pitch = drag.pitch + (e.clientY - drag.y) * k; }
     drag.v = [yaw - y0, pitch - p0].map((d, i) => mix(drag.v[i], d / dt, Math.min(1, dt * 18))); drag.at = e.timeStamp;
     wake();
   });
@@ -287,9 +323,9 @@ export function makeStars(root, course, { pick, turn }) {
     if (!was.live) return;
     // 放手後順著慢慢停，停在哪裡就留在哪裡
     const slip = calm() || e.timeStamp - was.at > 80 ? [0, 0] : was.v.map((v) => clamp(v / GLIDE, -.8, .8));
-    aim = yaw + slip[0]; lean = pitch + slip[1];
+    aim = yaw + slip[0]; if (!flatOn) lean = pitch + slip[1];
     // 轉到正面的那一區就是選中的；正在看一顆星、或從兩極看，就不換
-    const low = Math.cos(lean), i = ((Math.round((aim - home(0) + (low < 0 ? Math.PI : 0)) / wide) % tabs.length) + tabs.length) % tabs.length;
+    const low = flatOn ? 1 : Math.cos(lean), i = ((Math.round((aim - home(0) + (low < 0 ? Math.PI : 0)) / wide) % tabs.length) + tabs.length) % tabs.length;
     if (i !== tab && !held && Math.abs(low) > .4) { keep = true; turn(i); keep = false; }
     wake();
   };
@@ -300,8 +336,20 @@ export function makeStars(root, course, { pick, turn }) {
     if (id !== over) { over = id; canvas.style.cursor = id ? 'pointer' : ''; wake(); }
   });
   canvas.addEventListener('pointerleave', () => { over = null; wake(); });
-  canvas.addEventListener('click', (e) => { if (dragged) { dragged = false; return; } const id = nearest(e); if (e.pointerType !== 'mouse') over = null; keep = loose; pick(id); keep = false; });      // 自己轉過角度的，點星不把角度轉回去
+  canvas.addEventListener('click', (e) => { if (dragged) { dragged = false; return; } const id = nearest(e); if (e.pointerType !== 'mouse') over = null; keep = loose || flatOn; pick(id); keep = false; });      // 自己轉過角度的，點星不把角度轉回去
   back.addEventListener('click', () => front(tab));
+
+  /* ---- 球｜平面：攤平之後全部的星一次看得到 ---- */
+  const kinds = ['球', '平面'].map((name, i) => { const b = el('button', { type: 'button', textContent: name, aria: { pressed: !!i === flatOn } }); b.addEventListener('click', () => view(!!i)); return b; });
+  function view(v) {
+    if (v === flatOn) return;
+    flatOn = v; kinds.forEach((b, i) => b.setAttribute('aria-pressed', !!i === v)); hero.classList.toggle('is-flat', v);
+    if (!v && !loose) front(tab);      // 在平面上轉過盤，回到球時選中的那一瓣還是正對著人
+    try { localStorage.setItem(VIEW, v ? 'flat' : 'globe'); } catch { /* 存不了就不記 */ }
+    wake();
+  }
+  const switcher = el('div', { className: 'st-mode', aria: { role: 'group', label: '星圖的看法' } }, ...kinds);
+  if (views) { hero.append(switcher); hero.classList.toggle('is-flat', flatOn); }      // 放在第一屏的右上角，手機上和「我的學習」同一列
 
   document.fonts?.load('500 47px "EB Garamond"').then(() => { gpu.letter(); wake(); }, () => {});
   for (const e of ['pointermove', 'pointerdown', 'keydown', 'scroll', 'focus']) addEventListener(e, () => { active = performance.now(); }, { passive: true });
