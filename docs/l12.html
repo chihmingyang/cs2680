@@ -198,7 +198,7 @@
               <p id="i1-1"><b>Web request 與 LLM request 的對照：幾十毫秒、stateless，對上幾秒到幾分鐘、帶著 state。</b>一個 web request 通常在 5 到 50 ms 內做完，server 不替它留任何東西，下一個 request 送到哪一台機器都一樣。LLM request 分成兩段。Prompt 的 token 一進來就全部知道，engine 一步把它們算完，這一段叫 prefill。<strong>回答的 token 要等上一個算出來才知道下一個，只能一步算一個</strong>，這一段叫 decode：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 292" role="img" aria-label="上下兩段。上面是 web request：一個灰色的小方塊 handler，5 到 50 毫秒做完，做完什麼都不留；server 不留 state，下一個 request 送到哪一台都一樣。下面是 LLM request 的時間軸：先是灰色的 queue，再是一個黃色的寬方塊 prefill，一步算完整段 prompt，compute-bound，缺的是運算能力；後面接一串青色的小方塊，每一個是一步 decode，一步產生一個 token，memory-bound，缺的是記憶體頻寬，最後一格是深紅色的問號，表示要幾步事先不知道。時間軸下面是粉色的階梯，代表這個 request 的 KV cache：從 prefill 開始佔著 GPU 記憶體，prefill 結束時有 prompt 那麼多，之後每一步 decode 再高一階，request 結束才釋放。">
+                <svg viewBox="0 0 720 292" role="img" aria-label="上下兩段。上面是 web request：一個灰色的小方塊 handler，5 到 50 毫秒做完，做完什麼都不留；server 不留 state，下一個 request 送到哪一台都一樣。下面是 LLM request 的時間軸：先是灰色的 queue，再是一個黃色的寬方塊 prefill，一步算完整段 prompt，compute-bound，缺的是運算能力；後面接一串青色的小方塊，每一個是一步 decode，一步產生一個 token，memory-bound，缺的是記憶體頻寬，最後一格是深紅色的問號，表示要幾步事先不知道。時間軸下面是粉色的階梯，代表這個 request 的 KV cache：從 prefill 開始佔著 GPU 記憶體，prefill 結束時有 prompt 那麼多，之後每一步 decode 再高一階，request 還在跑就都要留著。">
                   <defs><marker id="l12v-req-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12v-req-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="20" y="20" class="dg-h">Web request：做完就結束，什麼都不留</text>
                   <rect x="20" y="32" width="76" height="34" rx="4" class="dg-n-n"/>
@@ -253,7 +253,7 @@
                   <rect x="550" y="226" width="34" height="52" class="dg-n-d"/>
                   <rect x="584" y="223" width="34" height="55" class="dg-n-d"/>
                   <rect x="618" y="220" width="34" height="58" class="dg-n-d"/>
-                  <text x="652" y="213" text-anchor="end" class="dg-c">每一步多一格，request 結束才釋放</text>
+                  <text x="652" y="213" text-anchor="end" class="dg-c">每一步多一格，request 還在跑就都要留著</text>
                   <text x="94" y="247" class="dg-c">從 prefill 開始佔著 GPU 記憶體</text>
                 </svg>
               </div>
@@ -1489,7 +1489,7 @@ histogram_quantile(0.99,
     {
      "id": "k2.3",
      "type": "mechanism",
-     "t": "一個 request 的 KV cache 從 prefill 開始佔著 GPU 記憶體，prefill 結束時有 prompt 那麼多，之後每一步 decode 再長一點，到 request 結束才釋放。",
+     "t": "一個 request 的 KV cache 從 prefill 開始佔著 GPU 記憶體，prefill 結束時有 prompt 那麼多，之後每一步 decode 再長一點；request 還在跑就都要留著。",
      "at": [
       "#i1 圖1 內容"
      ]
@@ -2915,11 +2915,11 @@ histogram_quantile(0.99,
     },
     {
      "t": "慢慢變少：已經送出去的 token 用不到了，可以先把它們的收回來",
-     "why": "Request 還在跑的時候不能先收：後面每一步都要讀前面所有 token 的 KV cache。要等這個 request 結束，它的那一份才釋放。"
+     "why": "Request 還在跑的時候不能先收：後面每一步都要讀前面所有 token 的 KV cache。要等這個 request 結束或被暫停，它的那一份才收得回來。"
     }
    ],
    "key": [
-    "LLM request 分兩段：prompt 一步算完（prefill），回答一步只算一個 token（decode）。KV cache 從 prefill 開始佔記憶體，之後每一步再長一點，request 結束才釋放。所以現在放得下，不代表等一下也放得下。"
+    "LLM request 分兩段：prompt 一步算完（prefill），回答一步只算一個 token（decode）。KV cache 從 prefill 開始佔記憶體，之後每一步再長一點，request 還在跑就都要留著。所以現在放得下，不代表等一下也放得下。"
    ],
    "covers": [
     "k2.2",
