@@ -9,7 +9,7 @@ import { guessNext, nextUnit, queueOf, readFirst } from './run-plan.js';
 import { carry, cut } from './section.js';
 import { changed, put } from './qtext.js';
 
-const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=5';
+const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=6';
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，沒有可編輯的正文
 const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const plain = (t) => t.split('：')[0], names = (list) => list.map(nameOf).join('、');
@@ -212,8 +212,8 @@ async function finish() {
   $('run-prog').hidden = true; bar(null); say('');
   $('run-sky-h').textContent = '主線都亮了';
   $('run-sky-n').textContent = '基礎和進階的每一顆都點亮了。';
-  $('run-sky-p').textContent = '想再深入，從星盤的最外圈挑一顆。';
-  const go = el('a', { className: 'run-go is-gold', href: 'me.html', textContent: '看我的星盤' });
+  $('run-sky-p').textContent = '想再深入，從星圖的專家那一層挑一顆。';
+  const go = el('a', { className: 'run-go is-gold', href: 'me.html', textContent: '看我的星圖' });
   $('run-sky-act').replaceChildren(go);
   try { await openSky(); sky.update(states, null, 0); } catch (e) { console.error('[run]', e); }
   go.focus({ preventScroll: true });

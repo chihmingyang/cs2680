@@ -5,7 +5,7 @@ import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { arrange, el, label, mark, nameOf } from './tree.js';
-import { makeStars } from './stars3d.js?v=5';
+import { makeStars } from './stars3d.js?v=6';
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」
@@ -35,7 +35,7 @@ function paintSide(answers) {
   $('sum').replaceChildren('技能樹點亮 ', el('b', { textContent: live.filter(lit).length }), `／${live.length}，滿級 `, el('b', { textContent: live.filter((n) => look(states.get(n.id)) === 'max').length }));
   const box = $('next');
   if (!next) {
-    box.replaceChildren(el('h2', { className: 'is-long', textContent: '基礎和進階，有小測的都亮了' }), el('p', { textContent: `想再深入，從星盤的最外圈挑一個。${TUTOR ? '想確認自己真的懂，挑一節和 tutor 談。' : ''}` }));
+    box.replaceChildren(el('h2', { className: 'is-long', textContent: '基礎和進階，有小測的都亮了' }), el('p', { textContent: `想再深入，從星圖的專家那一層挑一個。${TUTOR ? '想確認自己真的懂，挑一節和 tutor 談。' : ''}` }));
     return;
   }
   const { node, section, kind } = next, s = states.get(node.id), title = nameOf(node);

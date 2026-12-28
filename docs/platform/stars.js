@@ -69,7 +69,7 @@ const INK = {
 export function makeStars(root, course, { pick, turn }) {
   const tabs = course.tabs, nodes = course.nodes.filter((n) => n.sections.length), at = place(nodes, tabs), RINGS = ringsOf(nodes, tabs), wide = 360 / tabs.length;
   const below = new Map(nodes.map((n) => [n.id, nodes.filter((x) => x.deps.includes(n.id)).map((x) => x.id)]));
-  const back = el('canvas', { aria: { hidden: 'true' } }), front = el('canvas', { className: 'st-front', aria: { hidden: 'true' } }), bar = el('div', { className: 'st-tabs', aria: { role: 'tablist', label: '星盤的五個區' } }), tag = el('div', { className: 'st-tag', hidden: true, aria: { hidden: 'true' } });
+  const back = el('canvas', { aria: { hidden: 'true' } }), front = el('canvas', { className: 'st-front', aria: { hidden: 'true' } }), bar = el('div', { className: 'st-tabs', aria: { role: 'tablist', label: '星圖的五個區' } }), tag = el('div', { className: 'st-tag', hidden: true, aria: { hidden: 'true' } });
   root.append(back, front, bar, tag);
   const rand = rng(9), dust = new Map(nodes.map((n) => [n.id, Array.from({ length: 20 }, () => { const a = rand() * 6.283, d = 3 + 12 * rand() * rand(); return [Math.cos(a) * d, Math.sin(a) * d, .35 + rand() * .6]; })]));
   let W = 0, H = 0, R = 0, k = 1, states = null, todo = null, tab = 0, over = null, held = null, hold = new Set(), grow = [], done = null, sparks = [], ink = INK.dark, bloom = null, seen = true, running = false;
