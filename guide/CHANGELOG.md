@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-28（**〈Retrieval & RAG〉的題庫建好**，James：「已上線，開始出題」）：第 1–6 章 30 節，每一節都有小測，共 108 題選擇題（8 組翻轉題、30 題圖表題）、6 題整合；第 7 章〈查閱〉不出題。`guide/quiz_waivers.tsv` 裡 `l04c` 待出題那一行刪掉，學習地圖的三個 RAG 節點開始有題目可以點亮。審查結果在 `guide/QUIZ.md`〈各堂題庫〉。
 - 2026-12-28（**和 Stanford CS329Z 比對後補四項**，James：「比較 https://cs329z.stanford.edu/ 跟我們差了什麼」，再把差異表的四列貼回來）：① 新的一堂選讀 `docs/l04c.html`〈Retrieval & RAG〉，六章，排在 Context Management 後面；② Self-evolving Harnesses 加第 7 章〈Fine-tuning〉（`#i8`）：文字改到底，才改 weights；③ Building Evals 的 LLM judge 從收合的名詞註搬到看得見的 `#i1-8`，補上順序偏誤與兩種問法；④ 隱私只寫了草稿，留在本機、不放進 repo（James：「隱私草稿不上」），等 AI Safety 動工時用。觀念圖加 4 個節點。取捨在 `guide/V7_DECISIONS.md`〈和 Stanford CS329Z 比對後補的四項〉。
 - 2026-12-28（**章號和章名同一行，章前留白縮小**，James：「數字跟文字要是同一行」「結尾的跟下一個章節的空格好像有點多」）：章號從 5.5rem 自成一行，改成和章名同一行、同字級（2.125rem，手機 1.75rem）。章前留白 7rem → 2rem（手機 5rem → 1.5rem，〈查閱〉3.5rem → 1.5rem），〈回到開頭〉跟著縮。手機連續模式拿掉自己的章號字級，跟課文頁一樣。只動 `styles.css`、`platform/run.css`，全站生效；規則在 STYLE_ARTICLE 第 4 節〈章的開場〉。
 - 2026-12-28（**Slide 筆記拿掉**，James：「我們已經不是在用 CS2680 了，已經全部都換掉了」「把所有的 slide 都拿掉」：表裡〈Slide 筆記〉那一列改成說明它 2026-12-28 從 repo 拿掉、舊筆記怎麼從 git 歷史讀。repo 根目錄 README 的來源聲明同一天刪掉，取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。）
