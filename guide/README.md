@@ -1,10 +1,10 @@
-# CS2680 讀書會站台：維護說明
+# Modern AI Systems 站台：維護說明
 
 更新紀錄在 `guide/CHANGELOG.md`。
 
 ## 這個 repo 管什麼
 
-- 讀書會站台「CS2680 觀念導讀」：https://chihmingyang.github.io/modern-ai-systems/
+- 站台「Modern AI Systems」：https://chihmingyang.github.io/modern-ai-systems/
 - 課程：Harvard CS2680 Modern AI Systems: Agents and System Optimizations（Fall 2026，Juncheng Yang）。課程沒有錄影，讀書會讀 slides。
 - 每一堂有兩段：核心觀念、原文出處。拿掉過的段：問題討論（2026-11-09）、動手試試（2026-11-17 James：「把動手試試拔掉，如果覺得動手試試題目不錯可以到整合題」，好的練習題搬成整合題，見 `guide/QUIZ.md`〈從動手試試搬來的題〉；拿掉前的內容在 git 歷史）。原文出處是 2026-11-13 起的名字（之前是延伸閱讀，摘要、導讀、等級都拿掉，只留標題與連結）。核心觀念依想法的重要性排，不照 slides 的順序，不寫頁碼（STYLE_ARTICLE 第 0 節），課程漏掉的主題查原始來源補上；正文不提 slides 怎麼寫、不標「本文補的」（2026-11-13，STYLE_ARTICLE 第 0 節，L1–L11 都已改，L11 在 2026-12-24）；核心觀念開頭的章節清單 `nav.map` 也拿掉（同日），直接進正文。名詞在正文裡解釋，或用收合註 `details.gloss`；題目放在每一節後面的小測（`guide/QUIZ.md`，目前只有 L6）。
 - 每一堂的章數與閱讀時間（2026-11-03）：L1 10 章 30 分（2026-12-10 review 後 9 章加查閱 30 分）、L2 10 章 35 分（2026-12-10 review 後 40 分；同日 James：「可以」，拆成 L2〈How Claude Code Works〉5 章 20 分與 L2b〈Extending Claude Code〉6 章 25 分）、L3 10 章 45 分（2026-12-10 拆成 L3〈Multi-agent Workflows〉8 章 35 分與 L3b〈Plugin Case Studies〉2 章 15 分）、L4 10 章 40 分（2026-12-10 review 後 45 分；2026-12-17 拆成 L4〈Context Management〉5 章 25 分與 L4b〈Tool Design & Prompting〉5 章 25 分）、L5 9 章 25 分、L6 10 章 30 分（2026-11-10 拆成 L6 可靠性 5 章 20 分、L6b memory 6 章 20 分；同日 L6b 補 Anthropic 的 agent memory 研究文後 30 分；2026-11-12 L6b 照記憶的四層重排成 7 章，同日拿掉兩段 Pokémon 的例子後 45 分）、L7 10 章 35 分（2026-11-27 拆成 L7〈Reading Agent Benchmarks〉7 章加查閱 40 分與 L7b〈Building Agent Evals〉2 章 15 分）、L8 10 章 35 分（2026-11-13 第 2、3 章精簡，主線字數淨少 16% 與 26%，顯示值仍是 35 分；2026-11-16 harness 架構拆成 L8b〈Harness Architecture〉4 章 7 分（2026-11-20 標題改成節點、整堂重審後 10 分），L8 剩 9 章 35 分〈Cost & Latency〉；其餘各章的精簡還沒做）；L9 10 章 40 分、L10 10 章 55 分（2026-11-26 review 後 50 分；2026-11-27 拆成 L10〈GPU Basics & Roofline〉5 章 25 分與 L10b〈Kernel Optimization〉5 章 30 分）、L11 10 章 35 分（2026-11-06；2026-12-24 拿掉課程的作業與統計，9 章加查閱 25 分）。為什麼這樣排、補了什麼、刪了什麼，見 `guide/V7_DECISIONS.md`；外部事實的來源、數字與查詢日期見 `guide/sources/lXX.md`。
@@ -40,7 +40,7 @@
 | 互動圖 | `docs/calc.js`、`figure.diagram[data-calc]` | 拖滑桿換假設、圖照算式重畫；HTML 裡是預設值的靜態圖。目前只有 L6 3.1（2026-11-09）。規則在 `STYLE_ARTICLE.md` 第 6 節〈互動圖〉。 有時間軸的叫動畫圖：播放、下一步、拖時間，靜態 SVG 是最後一格，由 `tools/anim_static.js` 從 `calc.js` 產生；L8 有五張（2026-11-19）：2.1 context 重送、3.1 prefix cache 比對、3.4 TTL 的帳、3.7 batch 與 KV cache、8.1 critical path；共用 `calc.js` 的 `makePlayer`，加新的一張只要寫 STYLE_ARTICLE 第 6 節列的四樣。 |
 | 立體圖 | `docs/calc3d.js`、`figure.diagram[data-calc]` | 第三個維度本身就是內容的圖，八張：L9 2.2、L10 3.3、3.5、4.2、4.3、L12b 1.3、L13b 1.1、1.5（2026-12-25）。播放與還原用 `calc.js` 的 `makePlayer`，頁面要先載入 `calc3d.js` 再載入 `calc.js`。規則在 `STYLE_ARTICLE.md` 第 6 節〈立體圖〉。 |
 | CI | `.github/workflows/verify.yml` | push 後對全站跑 `verify.sh all` 和 `test_editor.py`，只亮燈不擋（WORKFLOW J，2026-11-07）。`ask.yml` 是舊的「問 Claude」，2026-11-16 起頁面改成留言（WORKFLOW G），不再觸發它。 |
-| Slide 筆記 | `slides/lXX-notes.md` | 從 PDF 整理的逐頁筆記。Part II 起每堂一份。 |
+| Slide 筆記（2026-12-28 拿掉） | 原本在 `slides/lXX-notes.md` | 從 PDF 整理的逐頁筆記，加上 L8c／L8d、L13b 的 readings 清單。James：「我們已經不是在用 CS2680 了，已經全部都換掉了」「把所有的 slide 都拿掉」。`guide/sources/` 裡寫「以 `slides/lXX-notes.md` 為準」的地方是當時的紀錄，要對舊筆記用 `git show ee41891:slides/lXX-notes.md`；readings 的每一篇本來就逐篇記在 `guide/sources/l08c.md`、`l08d.md`、`l13b.md`。 |
 
 已停用（2026-10-19）：
 

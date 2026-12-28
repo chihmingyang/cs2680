@@ -22,7 +22,7 @@ James 的期待（2026-11-02、11-03）：
 ```bash
 # 在 repo 根目錄跑
 sed -n 1,80p guide/STYLE_ARTICLE.md          # 第 0 節是 v7 的規則
-cat slides/lXX-notes.md                       # 這堂 slides 的逐頁筆記（事實的來源）
+cat guide/sources/lXX.md                      # 這堂的來源紀錄（事實的出處；slide 筆記 2026-12-28 從 repo 拿掉）
 python3 -I tools/page_text.py docs/lXX.html   # 舊頁面的文字，圖印成 aria-label；頁面很大，不要整個 Read
 python3 -I - <<'EOF'                          # 目前頁面的章節與每章的小標
 import re; s = open('docs/lXX.html', encoding='utf-8').read()

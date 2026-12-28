@@ -1,6 +1,6 @@
 # v7 改寫簡報：給負責一堂的 subagent
 
-James 要把 CS2680 讀書會站台（https://chihmingyang.github.io/modern-ai-systems/ ）的每一堂改成 v7「依想法的重要性重組」。L5 已經改好，是範本，不重做。你只負責一堂。其他堂有別的 subagent 同時在改，跨頁的整合、commit、push 由主線做。
+James 要把 Modern AI Systems 站台（https://chihmingyang.github.io/modern-ai-systems/ ）的每一堂改成 v7「依想法的重要性重組」。L5 已經改好，是範本，不重做。你只負責一堂。其他堂有別的 subagent 同時在改，跨頁的整合、commit、push 由主線做。
 
 讀完新版的人要能判斷、能設計，不是記住 slides 的分類。James 的原話：「以最適合的方式吸收投影片的內容，不需要在文章特別寫投影片第幾頁講了什麼」；「看投影片很舒爽，我的文章字太多、圖相對少，講架構的地方不畫圖很奇怪」。他會問「決策的邏輯」：為什麼這樣排、為什麼補、為什麼刪。
 
@@ -15,7 +15,7 @@ James 要把 CS2680 讀書會站台（https://chihmingyang.github.io/modern-ai-s
 1. `.claude/skills/idea-first-lecture/SKILL.md`：流程。第 1–6 步照做；第 7 步（README、commit、push）由主線做。第 1 步的「照 WORKFLOW A 開工」已經做好，不要再 clone。第 4 步的組裝改用下面「組裝」這一節的工具，第 5 步的側欄由工具重建。
 2. `guide/STYLE_ARTICLE.md`：第 0 節（`sed -n 10,22p`）是 v7 規則，衝突時它優先。再讀第 4 節裡的名詞註 `details.gloss`、`a.tm`，第 5 節語言，第 6 節圖的 v6.0 畫法，第 6b 節 code snippet，第 6c 節紅字。更新紀錄在 `guide/CHANGELOG.md`，不用整份讀，用下面第 6 項的指令抓和這堂有關的部分。
 3. 範本：`python3 -I tools/page_text.py docs/l05.html s-ideas` 看文字與章法；markup 用 `Grep`／`Read` 看 `docs/l05.html` 的 `tldr`、`header.part-head`、`nav.map`、第 3、4 章。
-4. `slides/lXX-notes.md` 全文：事實的來源。
+4. `guide/sources/lXX.md` 全文：事實的出處。Slide 筆記 2026-12-28 從 repo 拿掉，要對舊筆記用 `git show ee41891:slides/lXX-notes.md`。
 5. 舊頁面：`python3 -I tools/page_text.py docs/lXX.html`（全文，圖印成 aria-label）。
 6. 這堂過去的決定（James 親自要求過的內容在這裡，不要默默丟掉）：
    ```bash

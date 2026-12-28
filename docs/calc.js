@@ -1,4 +1,4 @@
-/* CS2680 觀念導讀 — interactive figures (STYLE_ARTICLE 6〈互動圖〉).
+/* Modern AI Systems — interactive figures (STYLE_ARTICLE 6〈互動圖〉).
    A figure.diagram[data-calc="name"] keeps its static SVG in the HTML. That SVG
    is the default the text talks about, what readers without JS see, and what
    the checks, the review pack and the online editor read. Its div.calc

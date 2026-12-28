@@ -1,4 +1,4 @@
-/* CS2680 觀念導讀 — 維護者的線上編輯與留言。
+/* Modern AI Systems — 維護者的線上編輯與留言。
    app.js loads this file only after the maintainer opened a page with ?edit once,
    so members never download it. Design notes: guide/WORKFLOW.md section G.
 
@@ -16,7 +16,7 @@
   var BRANCH = 'main';
   var TOKEN_KEY = 'cs2680.ed.token';
   var TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=cs2680-web-editor' +
-    '&description=' + encodeURIComponent('CS2680 site in-page editor') +
+    '&description=' + encodeURIComponent('Modern AI Systems site in-page editor') +
     '&target_name=' + OWNER + '&expires_in=365&contents=write&issues=write';
 
   var fileName = location.pathname.split('/').pop() || 'index.html';

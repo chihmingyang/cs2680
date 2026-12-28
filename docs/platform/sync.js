@@ -1,8 +1,10 @@
 // 同步：把 localStorage 和雲端對齊。網路斷了就留在瀏覽器，下次開任何一頁再補送。
 import { PREFIX, scan, write, merge, same, dirtyIds, pageOf } from './merge.js';
+import { AT, lastOf, noteAt, readAt } from './where.js';
 
 const BASE = 'cs2680.sync.base';
 const OWNER = 'cs2680.sync.owner';
+const SLACK = 120000;   // 自己剛答的題，雲端記的時間會晚一點（等一秒才存，兩邊的時鐘也不會剛好一樣）：差兩分鐘以上才算別台裝置比較新
 
 // currentPage 是目前這一堂；'*' 是進度頁和連續模式，要全部的紀錄：第一次拿全部，之後只對有動過的那幾堂（連續模式每答一題就存一次）。
 export function createSync(storage, store, currentPage) {
@@ -13,7 +15,7 @@ export function createSync(storage, store, currentPage) {
   function clear() {
     const keys = [];
     for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
-    keys.filter((k) => k && (k.startsWith(PREFIX) || k === BASE || k === OWNER)).forEach((k) => storage.removeItem(k));
+    keys.filter((k) => k && (k.startsWith(PREFIX) || k === BASE || k === OWNER || k === AT)).forEach((k) => storage.removeItem(k));
   }
 
   // 同一個瀏覽器換了人：前一個人的紀錄不能併進這個人的帳號。
@@ -34,6 +36,10 @@ export function createSync(storage, store, currentPage) {
     if (!pages.size && !whole) return false;
     const only = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => whole || pages.has(pageOf(id))));
     const server = await store.pull(whole ? null : [...pages]);
+    if (whole) {      // 在別台裝置做得比較晚：「下一步」跟著換過去
+      const last = lastOf(server), mine = readAt(storage);
+      if (last && last.t > (mine?.t ?? 0) + SLACK) noteAt(storage, last.q, { t: last.t });
+    }
     const next = merge(only(base), only(local), server);
 
     const push = Object.keys(next).filter((id) => !same(next[id], server[id]));

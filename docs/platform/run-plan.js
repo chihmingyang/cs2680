@@ -11,14 +11,14 @@ function inside(node, answers) {
   return { node, ...s, kind: open ? 'read' : 'miss', section: open ?? node.sections.reduce((a, b) => (bad(b) > bad(a) ? b : a)) };
 }
 
-// stay：現在這一顆的代號。full：亮了還要繼續，做到每一節全對（滿級）。
-export function nextUnit(nodes, answers, stay = null, full = false) {
+// stay：現在這一顆的代號。full：亮了還要繼續，做到每一節全對（滿級）。here：讀者在地圖的哪裡，換下一顆時先找附近的（progress.js 的 nextStep）。
+export function nextUnit(nodes, answers, stay = null, full = false, here = null) {
   const node = nodes.find((n) => n.id === stay && n.sections.length);
   if (node) {
     const s = conceptState(node, answers);
     if (s.state !== 'ok' || (full && s.full < s.of)) return inside(node, answers);
   }
-  return nextStep(nodes, answers);
+  return nextStep(nodes, answers, here);
 }
 
 // 這一節還要做的題：沒做過的，和上次沒對的。
@@ -28,10 +28,10 @@ export const queueOf = ({ node, section }, answers) => section.questions.filter(
 export const readFirst = ({ node, section, kind }, answers) => kind === 'miss' || !section.questions.some(resultOf(node, answers));
 
 // 這一節做完之後會到哪裡，用來先把下一堂載好。
-export function guessNext(nodes, answers, unit, full = false) {
+export function guessNext(nodes, answers, unit, full = false, here = null) {
   const done = { ...answers };
   for (const q of unit.section.questions) done[`${unit.node.page}.${q}`] = { result: 'ok', draft: null };
-  return nextUnit(nodes, done, unit.node.id, full);
+  return nextUnit(nodes, done, unit.node.id, full, here);
 }
 
 /* ---- 追問：題庫標了 adaptive 的堂（樣品是 l06；規則在 cs2680 的 guide/QUIZ.md〈級別與追問〉）---- */

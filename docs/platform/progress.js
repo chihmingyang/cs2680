@@ -65,20 +65,25 @@ export function allStates(nodes, answers) {
   return out;
 }
 
-// 先基礎再進階。同一層裡先補漏（漏掉的常是後面的前置），再接著做到一半的，最後照閱讀順序往下。
-export function nextStep(nodes, answers) {
-  for (const band of [0, 1]) {
-    const items = nodes.filter((n) => n.band === band && n.sections.length).map((node) => ({ node, ...conceptState(node, answers) }));
-    const pick = ['miss', 'part', 'none'].map((s) => items.find((x) => x.state === s)).find(Boolean);
-    if (!pick) continue;
-    const result = (q) => answers[`${pick.node.page}.${q}`]?.result;
-    if (pick.state === 'miss') {
-      const bad = (s) => s.questions.filter((q) => result(q) === 'miss').length;
-      const section = pick.node.sections.reduce((a, b) => (bad(b) > bad(a) ? b : a));
-      return { kind: 'miss', ...pick, section };
-    }
-    const section = pick.node.sections.find((s) => s.questions.some((q) => !result(q)));
-    return { kind: Object.keys(answers).length ? 'read' : 'start', ...pick, section };
+// 下一步。here 是讀者現在在哪（where.js 的 hereOf）：開始了、還沒亮的那一顆先做完；接著留在同一棵樹，再同一區，這一區都亮了才換區。
+// 前置還沒亮的排在後面，但不會為了補前置把人帶到別區（2026-12-28 James：「我明明就是在念 evaluation，又跑到了 agent reliability」）。
+// 同一個範圍裡：先基礎再進階；同一層先補漏（漏掉的常是後面的前置），再接著做到一半的，最後照閱讀順序往下。
+// 沒有 here（全新的讀者）就是全站照這個順序。專家那一層不催。
+export function nextStep(nodes, answers, here = null) {
+  const states = allStates(nodes, answers), of = (n) => states.get(n.id).state;
+  const left = nodes.filter((n) => n.band < 2 && n.sections.length && of(n) !== 'ok'), open = left.filter((n) => of(n) !== 'none');
+  const inside = (list, themes) => (themes ? list.filter((n) => themes.includes(n.theme)) : []), [tree, area] = here?.near ?? [];
+  const first = (list) => {
+    for (const band of [0, 1]) for (const s of ['miss', 'part', 'ready', 'none']) { const n = list.find((x) => x.band === band && of(x) === s); if (n) return n; }
+    return null;
+  };
+  const stay = here?.node && here.node.sections.length && of(here.node) !== 'ok' ? here.node : null;
+  const node = stay ?? [inside(open, tree), inside(open, area), inside(left, tree), inside(left, area), open, left].map(first).find(Boolean);
+  if (!node) return null;
+  const result = (q) => answers[`${node.page}.${q}`]?.result, pick = { node, ...states.get(node.id) };
+  if (pick.state === 'miss') {
+    const bad = (s) => s.questions.filter((q) => result(q) === 'miss').length;
+    return { kind: 'miss', ...pick, section: node.sections.reduce((a, b) => (bad(b) > bad(a) ? b : a)) };
   }
-  return null;
+  return { kind: Object.keys(answers).length ? 'read' : 'start', ...pick, section: node.sections.find((s) => s.questions.some((q) => !result(q))) };
 }

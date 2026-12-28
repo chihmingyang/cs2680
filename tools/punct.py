@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize punctuation inside Chinese prose of CS2680 pages.
+"""Normalize punctuation inside Chinese prose of the site's pages.
 
 Usage: python3 -I punct.py FILE.html [FILE.html ...] [--dry]
 

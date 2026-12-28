@@ -1,4 +1,4 @@
-/* CS2680 觀念導讀 — code snippet colors, loaded on every page that has code
+/* Modern AI Systems — code snippet colors, loaded on every page that has code
    (lecture pages). No storage, no network. */
 /* Code snippets: IDE-style token colors. Each pre > code is plain text in the
    HTML; this reads its text once, splits it into tokens and rebuilds it with

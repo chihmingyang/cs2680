@@ -6,6 +6,8 @@
 ## README.md
 
 - 2026-12-28（**和 Stanford CS329Z 比對後補四項**，James：「比較 https://cs329z.stanford.edu/ 跟我們差了什麼」，再把差異表的四列貼回來）：① 新的一堂選讀 `docs/l04c.html`〈Retrieval & RAG〉，六章，排在 Context Management 後面；② Self-evolving Harnesses 加第 7 章〈Fine-tuning〉（`#i8`）：文字改到底，才改 weights；③ Building Evals 的 LLM judge 從收合的名詞註搬到看得見的 `#i1-8`，補上順序偏誤與兩種問法；④ 隱私只寫了草稿，留在本機、不放進 repo（James：「隱私草稿不上」），等 AI Safety 動工時用。觀念圖加 4 個節點。取捨在 `guide/V7_DECISIONS.md`〈和 Stanford CS329Z 比對後補的四項〉。
+- 2026-12-28（**Slide 筆記拿掉**，James：「我們已經不是在用 CS2680 了，已經全部都換掉了」「把所有的 slide 都拿掉」：表裡〈Slide 筆記〉那一列改成說明它 2026-12-28 從 repo 拿掉、舊筆記怎麼從 git 歷史讀。repo 根目錄 README 的來源聲明同一天刪掉，取捨在 `V7_DECISIONS.md`〈拿掉課程外殼〉。）
+- 2026-12-28（**「下一步」照著技能樹走；「照堂看」改成「照課文的順序看」**，James：「我明明就是在念 evaluation，又跑到了 agent reliability」「下面還有一些欄位，我沒有看得很懂」「兩項都上線」）：原本全站先找基礎的「要補」，別區有一顆就把人帶過去；現在從最後做的那一題往下找，先做完手上這一顆，再同一棵樹、同一區，整區的基礎和進階都亮了才換區並寫明原因。拿一份做到一半的進度把主線走完，換區 32 → 4 次；代價是有些星早於前置出現（8 → 25 顆），所以加提醒，從提醒去補前置的人補完會回到原本那一顆。最後做的那一題記在瀏覽器的 `cs2680.at`，登入的人換裝置用雲端最後一次作答的時間，資料庫沒改。「照課文的順序看」平常收著，補上原本沒列的 52 個專家觀念，加起來 145，和上面的星一樣多。點亮的規則和紀錄沒變。程式在 `learning-platform` 的 `web/progress.js`、`web/where.js`、`web/me.js`。
 - 2026-12-28（**網址改成 modern-ai-systems**，James：「現在的網址有辦法改嗎？ 例如 改成更 modern ai system related」「現在改名」）：GitHub repo 從 `cs2680` 改名成 `modern-ai-systems`，站台變成 https://chihmingyang.github.io/modern-ai-systems/ 。網域沒變，所以讀者瀏覽器裡的紀錄都在，`cs2680.` 開頭的 localStorage key 也不改（改了紀錄就讀不到）；本機資料夾照舊叫 `cs2680`。GitHub 會轉 git 與 Issues 的舊網址，不轉 Pages 的，舊連結 `/cs2680/…` 由另一個公開 repo `chihmingyang/chihmingyang.github.io` 轉到新網址的同一頁。**不要再開一個叫 `cs2680` 的 repo**，開了這兩種轉址都會斷。
 - 2026-12-28（**點擊之後找得到原位，和幾處手感**，James：「請你分析這個網站所有點擊的轉場動畫」「兩批一起改」「兩批都上線」；換堂淡入淡出他說不做）：原則是會讓人迷路的跳轉直接到，只有短距離才留動畫。`styles.css` 不再寫 `scroll-behavior: smooth`，頁內跳轉由 `app.js` 看距離決定，超過兩個螢幕就直接到、標題亮一下。名詞註的返回鍵回到原本那個詞，註裡有「回到剛才讀的地方」；換堂後側欄留在剛才點的位置；小測「錯在哪」寫在全部選項的下面，選項不會被推開；觀念 DAG 的說明固定在畫面下緣（`dag.py`）。平台：交卷直接看到分數，星亮了才寫「點亮了」，「下一顆」淡出，說明欄滑上來，按「繼續」之前先載好課文。
 - 2026-12-28（**全站 review 之後的小修：會學錯或已經過期的二十幾處**，James：「先做小修　修二十幾處會學錯或已過期的地方，其他七項先不動」）：首頁〈怎麼讀一堂〉三句改成現況（導讀是案例加問題、結論在〈回到開頭〉；每一堂都有小測；登入後作答會上傳），repo 的 `README.md` 不再講已經停用的討論串。說法相反的接上：Cost Levers 換 model 改成比差額、不直接比 c ÷ p；Cost & Prefix Cache「任何一項減半」補上「其他項不變時」；Harness Architecture 寫明「低開銷」指什麼；Agent Pitfalls 的任務狀態寫在 NOTES.md、不寫進 CLAUDE.md；Extending Claude Code 分清文件索引與目錄總覽；Multi-agent Workflows「原話照轉」接上〈派工〉的規格；Context Management 題 k10b 的解說補上「改過的對話可能收到 400」。數字與日期：Agent Benchmarks 的 Epoch 審查數改成 2026-12-28 的 37 個、16 個 Flawed，並補第三種防法（回報給人的出口）與 54%、76% 各是哪一組題；cache read 改成原價的 2.5% 到 10%；Speculative Decoding 統一寫 Llama 3.1 8B；Quantization 的單位統一成 TFLOP/s；Serving Systems for Agents 的 KV cache 補上 320 KiB；Batching 的查閱寫明算力為什麼和別堂不同；vLLM 文件的連結從 `latest`、`stable` 釘到 v0.34.0／v0.35.0（2026-12-28 逐頁打開過）；Gemini Carbon 的 cache write、Kernel Optimization 的 engine、Harness Architecture 的八個 harness 補上不會過期的寫法或查證日期；How Claude Code Works 補「加完 deny 規則自己試一次」。沒做、留給 James 決定的兩件：Multi-agent Architecture 頁首的三個時間（閱讀 25、查閱 4、全部展開 25）是「15 分以上四捨五入到 5 分」的規則算出來的，這次只把標籤從「前情註」改成「查閱」；Extending Claude Code 那幾個會過期的數值要不要移進查閱，是搬動不是小修。審查報告在 `guide/review_reports/smallfix-20261228/`。
@@ -236,6 +238,7 @@
 
 ## WORKFLOW.md
 
+- 2026-12-28（`slides/` 從 repo 拿掉：路徑表少一列；B 開頭加註，新的一堂照 B1 第 4 點從原文寫、readings 清單記在 `guide/sources/lXX.md` 開頭，B1 第 1–3 點與 B2 留作紀錄；`verify.sh` 不再從 slides 筆記讀頁數。）
 - 2026-12-28（I2 與 `mark-red`：加「紅字間隔太長」。名額用完、還有一大段沒有紅字時，停下來切小標，不放行；`red_path.py` 的提示與 `--scan` 多一欄，見下面 STYLE_ARTICLE）。
 - 2026-12-25（I：加〈砍過內容之後，只審接縫〉）：砍過之後壞的多半是留下來的那一句（指到不在了的東西、少了定義、少了條件），所以只印被砍處前後的單位來審，用 `tools/review_seams.py`；28 堂第一輪共 351 個 BLOCK，都在接縫上。
 - 2026-12-25（J：**`test_editor.py` 加進 CI**，James：「加進 CI」）：`verify.yml` 改成兩個平行的 job，編輯器壞了或測試過時，push 後兩分鐘內就看得到。只亮燈、不擋，和原本一樣。
@@ -281,6 +284,7 @@
 - 2026-10-21（討論改為每堂一串、只放基礎題）。
 
 ## STYLE_ARTICLE.md
+- 2026-12-28（第 2 節〈素材〉第 1、2 點：素材從 `slides/lXX-notes.md` 改成 `guide/sources/lXX.md`，因為 `slides/` 從 repo 拿掉；L1–L8 修改時以頁面為準。）
 - 2026-12-28（6c〈數量〉加一條：連續超過 250 字沒有紅字、圖、表、code 或新的小標，就是間隔太長，修法是切小標，不是加第 3 處；`check_article.py` 印 warn。原因：每個小標最多 2 處的上限不看長度，檢查又只抓「太多」和「一處都沒有」，所以長的小節剛好 2 處就過；可讀性審查的包是純文字，看不到紅字。加的當天全站還有 34 個小節超過。）
 - 2026-12-25（第 3 節第 6 點〈回到開頭〉加第 5 條：樣式和導讀同一套，條列的粗體判斷不放大。）
 - 2026-12-25（第 0 節〈精簡〉加第 10–12 點）：論文的內容分三種（機制留、特定 model 的分數只留結論和範圍、名單進收合的查閱）；同一個題目只在主場講完整；先整段刪、再整段收，最後才動句子。

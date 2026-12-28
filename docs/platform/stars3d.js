@@ -57,7 +57,7 @@ export function makeStars(root, course, { pick, turn, views = false }) {
   try { gpu = makeEngine(canvas, { rings: RINGS, dots: makeDots(), strip }); } catch (e) { console.error('[stars3d]', e); }
   if (!gpu) return makeFlat(root, course, { pick, turn });
 
-  const hero = root.parentElement, words0 = hero.querySelector('.st-next') ?? root, bar = el('div', { className: 'st-tabs', aria: { role: 'tablist', label: '星圖的五個區' } }), HINTS = matchMedia('(pointer: coarse)').matches ? ['左右滑轉一圈，兩指上下拖看兩極', '左右滑轉盤，兩指往上拖捲成球'] : ['拖曳可以從任何方向看', '左右拖轉盤，往上拖捲成球'], hint = el('p', { className: 'st-hint', textContent: HINTS[0] }), back = el('button', { type: 'button', className: 'st-back', textContent: '轉回正面', hidden: true }), tag = el('div', { className: 'st-tag', hidden: true, aria: { hidden: 'true' } });
+  const hero = root.parentElement, words0 = hero.querySelector('.st-next') ?? root, bar = el('div', { className: 'st-tabs', aria: { role: 'tablist', label: '星圖的五個區' } }), HINTS = matchMedia('(pointer: coarse)').matches ? ['左右滑轉一圈，兩指上下拖看兩極', '左右滑轉盤，兩指往上拖捲成球'] : ['拖曳可以從任何方向看', '左右拖轉盤，往上拖捲成球'], hint = el('p', { className: 'st-hint', textContent: HINTS[0] }), back = el('button', { type: 'button', className: 'st-back', textContent: views ? '轉回平面' : '轉回正面', hidden: true }), tag = el('div', { className: 'st-tag', hidden: true, aria: { hidden: 'true' } });
   const words = LAYERS.map((x) => el('span', { className: 'st-layer', textContent: x.name, aria: { hidden: 'true' } }));
   hero.classList.add('is-3d');
   root.append(canvas, ...words, bar, hint, back, tag);
@@ -347,7 +347,8 @@ export function makeStars(root, course, { pick, turn, views = false }) {
   });
   canvas.addEventListener('pointerleave', () => { over = null; wake(); });
   canvas.addEventListener('click', (e) => { if (dragged) { dragged = false; return; } const id = nearest(e); if (e.pointerType !== 'mouse') over = null; keep = loose || flatOn; pick(id); keep = false; });      // 自己轉過角度的，點星不把角度轉回去
-  back.addEventListener('click', () => front(tab));
+  // 「我的學習」平常是平面，轉過的球一按就攤回去；要把哪一區轉到正面，按那一區的名字。連續模式沒有平面，還是轉回正面
+  back.addEventListener('click', () => (views ? view(true) : front(tab)));
 
   /* ---- 球｜平面：攤平之後全部的星一次看得到 ---- */
   const kinds = ['球', '平面'].map((name, i) => { const b = el('button', { type: 'button', textContent: name, aria: { pressed: !!i === flatOn } }); b.addEventListener('click', () => view(!!i)); return b; });

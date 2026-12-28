@@ -1,11 +1,13 @@
-// 「我的學習」：左邊下一步，右邊主圖（view.js 決定用哪一版：球是 stars3d.js，畫不出來就用平面的 stars.js），下面是選中那一區的格子和照堂看的清單。
+// 「我的學習」：左邊下一步，右邊主圖（view.js 決定用哪一版：球是 stars3d.js，畫不出來就用平面的 stars.js），下面是技能樹（一列五個區、選中那一區的三棵樹），和照課文順序排的清單。
 // 進度的規則全部在 progress.js。
 import { config } from './config.js';
 import { scan } from './merge.js';
 import { play } from './motion.js';
 import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
-import { arrange, el, label, mark, nameOf } from './tree.js';
-import { makeStars } from './view.js?v=2';      // 讀者是球（stars3d.js）；管理者可以換成球之前的星盤
+import { el, label, mark, nameOf } from './tree.js';
+import { arrange } from './layout.js?v=1';       // 一棵樹裡每一格排在哪
+import { hereOf, readAt } from './where.js';
+import { makeStars } from './view.js?v=3';      // 讀者是球（stars3d.js）；管理者可以換成球之前的星盤
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」
@@ -20,6 +22,8 @@ const broken = (n) => (n.zh ?? n.name).split('|').flatMap((t, i) => (i ? [el('wb
 
 let course = null, states = new Map(), stars = null, live = [], user = null, next = null, tab = 0, chosen = false, open = null, from = null, drawn = [];
 const opened = new Map();        // 重畫時保留讀者打開的那幾堂
+const leafOf = new Map();        // 手機一次看一棵樹：讀者在每一區自己選了第幾棵。沒選過就看有「下一步」的那一棵
+let listOpen = false;            // 「照課文的順序看」平常收著
 const lit = (n) => states.get(n.id).state === 'ok', tabOf = (n) => course.tabs.findIndex((t) => t.themes.includes(n.theme));
 const share = (s) => (s.exam ? 100 : s.total ? Math.min(100, s.ok / s.total * 100) : 0);
 
@@ -31,7 +35,8 @@ function status(n) {
 
 /* ---- 左邊：進度與下一步 ---- */
 function paintSide(answers) {
-  next = nextStep(course.nodes, answers);
+  const here = hereOf(course, readAt(localStorage));
+  next = nextStep(course.nodes, answers, here);
   $('sum').replaceChildren('技能樹點亮 ', el('b', { textContent: live.filter(lit).length }), `／${live.length}，滿級 `, el('b', { textContent: live.filter((n) => look(states.get(n.id)) === 'max').length }));
   const box = $('next');
   if (!next) {
@@ -40,14 +45,18 @@ function paintSide(answers) {
   }
   const { node, section, kind } = next, s = states.get(node.id), title = nameOf(node);
   const after = live.filter((n) => n.deps.includes(node.id) && !lit(n) && n.deps.every((d) => d === node.id || lit(course.byId.get(d)) || states.get(d).state === 'bare'));
+  // 換到別區了要說為什麼；前置還沒亮只提醒，補完會回到這一顆
+  const areaName = (n) => course.tabs[tabOf(n)].name, moved = here && here.node.band < 2 && lit(here.node) && tabOf(here.node) !== tabOf(node);
+  const before = s.state === 'none' ? node.deps.map((d) => course.byId.get(d)).filter((d) => d.sections.length && !lit(d)) : [];
   const act = el('p', { className: 'st-act' }, el('a', { className: 'st-go st-run', href: runUrl(node) }, kind === 'start' ? '開始' : '繼續', el('span', { textContent: title })),
     el('a', { className: 'st-more', href: lessonUrl(node.page, section.from), textContent: '在課文裡讀這一節' }));
   if (kind === 'miss' && TUTOR) act.append(el('a', { className: 'st-more', href: `${lessonUrl(node.page)}?tutor=${section.id}#quiz-${section.id}`, textContent: '和 tutor 談這一節' }));
   box.replaceChildren(...[
-    el('p', { className: 'st-k', textContent: `下一步・${BANDS[node.band]}` }),
+    el('p', { className: 'st-k', textContent: `下一步・${areaName(node)}・${BANDS[node.band]}` }),
     el('h2', { lang: label(node).lang, className: title.length > 11 ? 'is-long' : '' }, ...broken(node)),
     el('div', { className: 'st-bar', aria: { hidden: 'true' } }, el('i', { style: { width: `${share(s)}%` } }), el('b', { style: { left: `${s.need / s.total * 100}%` } })),
-    el('p', { textContent: `${status(node)}。` }),
+    before.length ? el('p', {}, '要先懂的還沒亮：', ...before.flatMap((d, i) => [i ? '、' : '', el('a', { className: 'st-more', href: `${runUrl(d)}&back=${encodeURIComponent(node.id)}`, textContent: nameOf(d) })]), '。想先讀這一顆也可以。') : el('p', { textContent: `${status(node)}。` }),
+    moved ? el('p', { className: 'st-soft', textContent: `「${areaName(here.node)}」的基礎和進階都亮了，換到「${areaName(node)}」。` }) : null,
     el('p', { className: 'st-soft', textContent: `${kind === 'miss' ? '先補' : '這次讀'}〈${course.pages[node.page]}〉的「${plain(section.title)}」。${after.length ? `亮了就能學：${names(after.slice(0, 2))}${after.length > 2 ? ` 等 ${after.length} 個` : ''}。` : ''}` }),
     act].filter(Boolean));
   if (ahead !== runUrl(node)) { ahead = runUrl(node); (window.requestIdleCallback ?? setTimeout)(() => warm(ahead, node.page)); }
@@ -65,7 +74,7 @@ document.addEventListener('click', (e) => {
 });
 addEventListener('pageshow', () => document.querySelectorAll('.is-going').forEach((a) => a.classList.remove('is-going')));   // 按返回鍵回來，按鈕要恢復原樣
 
-/* ---- 下面：選中的那一區 ---- */
+/* ---- 下面：技能樹。上緣一列五個區，三棵樹；手機一次看一棵 ---- */
 function cell(n, line, p) {
   const s = states.get(n.id), b = el('button', { type: 'button', className: `st-n${n.id === next?.node.id ? ' is-next' : ''}`, data: { id: n.id, s: look(s) }, aria: { expanded: 'false', label: `${nameOf(n)}，${status(n)}` }, style: { 'grid-row': line(p.row), 'grid-column': p.col + 1 } },
     el('span', { className: 'st-o', style: { '--p': `${share(s)}%` } }, icon(n.icon)), el('span', { className: 'st-name', lang: label(n).lang }, ...broken(n)));
@@ -73,46 +82,115 @@ function cell(n, line, p) {
   b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') play(b.querySelector('.ti'), 'swing', { duration: 800, iterations: 2, direction: 'alternate' }); });
   return b;
 }
+// 最上面一列五個區：第一屏的最下面就看得到，往下捲時黏在頂列下面，不必回到球上才能換區
+function buildRealm() {
+  const bar = el('div', { className: 'st-pages', aria: { role: 'group', label: '技能樹的五個區' } }, el('span', { className: 'st-pages-k', textContent: '技能樹', aria: { hidden: 'true' } }),
+    ...course.tabs.map((t, i) => {
+      const b = el('button', { type: 'button' }, el('span', { textContent: t.name }), el('small'));
+      b.addEventListener('click', () => { if (i !== tab) turn(i); toTrees(); });
+      return b;
+    }));
+  $('realm').replaceChildren(bar, el('div', { className: 'st-body' }));
+}
+const barBottom = () => Math.floor(document.querySelector('.topbar').getBoundingClientRect().bottom);
+// 捲到技能樹的最上面，分頁列剛好貼在頂列下面。超過兩個螢幕就直接到，和內容站的頁內跳轉一樣
+function toTrees() {
+  const top = Math.round($('realm').getBoundingClientRect().top + scrollY - barBottom());
+  if (Math.abs(scrollY - top) > 1) scrollTo({ top, behavior: calm() || Math.abs(scrollY - top) > innerHeight * 2 ? 'auto' : 'smooth' });
+}
+const leafNow = () => leafOf.get(tab) ?? Math.max(0, course.tabs[tab].themes.indexOf(next?.node.theme));
+// 手機：換一棵樹看
+function setLeaf(i, jump = false) {
+  leafOf.set(tab, i);
+  const body = $('realm').lastChild;
+  body.querySelectorAll('.st-pick button').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+  body.querySelectorAll('.st-tree').forEach((s, k) => s.toggleAttribute('data-on', k === i));
+  rewire();
+  if (jump) toTrees();
+}
 function paintRealm() {
-  const t = course.tabs[tab], mine = live.filter((n) => tabOf(n) === tab), root = $('realm');
+  const t = course.tabs[tab], mine = live.filter((n) => tabOf(n) === tab), root = $('realm'), [bar, body] = root.children, leaf = leafNow();
+  const themes = t.themes.map((id) => course.themes.find((x) => x.id === id));
   drawn = [];
-  const trees = t.themes.map((id) => {
-    const theme = course.themes.find((x) => x.id === id), list = live.filter((n) => n.theme === id), bare = course.nodes.filter((n) => n.theme === id && !n.sections.length);
+  [...bar.querySelectorAll('button')].forEach((b, i) => {
+    const all = live.filter((n) => tabOf(n) === i);
+    b.setAttribute('aria-pressed', i === tab);
+    b.lastChild.textContent = `${all.filter(lit).length}／${all.length}`;
+  });
+  const on = bar.querySelector('[aria-pressed="true"]');
+  bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;      // 手機上這一列可以橫著捲：選中的那一區捲到中間
+  const trees = t.themes.map((id, k) => {
+    const theme = themes[k], list = live.filter((n) => n.theme === id), bare = course.nodes.filter((n) => n.theme === id && !n.sections.length);
     const { at, bands } = arrange(list), lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), grid = el('div', { className: 'st-grid' }, lines);
     const line = (r) => r + 2 + bands.findIndex((b) => r >= b.start && r < b.end);   // 每一層上面多一列放層名
     lines.setAttribute('aria-hidden', 'true');
     for (const b of bands) grid.append(el('div', { className: 'st-tier', style: { 'grid-row': line(b.start) - 1 } }, el('span', { textContent: BANDS[b.band] })));
     grid.append(...[...list].sort((a, b) => at.get(a.id).row - at.get(b.id).row || at.get(a.id).col - at.get(b.id).col).map((n) => cell(n, line, at.get(n.id))));
     if (list.length) drawn.push({ grid, lines, at });
-    return el('section', { className: 'st-tree', aria: { label: theme.name } },
+    // 手機：這一棵看完接下一棵，這一區的最後一棵接下一區
+    const after = k < themes.length - 1 ? [`下一棵：${themes[k + 1].name}`, () => { shut(); setLeaf(k + 1, true); }]
+      : tab < course.tabs.length - 1 ? [`下一區：${course.tabs[tab + 1].name}`, () => { turn(tab + 1); toTrees(); }] : null;
+    const onward = after && el('button', { type: 'button', className: 'st-onward', textContent: after[0] });
+    onward?.addEventListener('click', after[1]);
+    const tree = el('section', { className: 'st-tree', aria: { label: theme.name } },
       el('header', {}, el('h3', { textContent: theme.name, lang: 'en' }), list.length ? el('span', { textContent: `${list.filter(lit).length}／${list.length}` }) : null), list.length ? grid : null,
       bare.length ? el('details', { className: 'st-bare' }, el('summary', { textContent: `${list.length ? '另外 ' : ''}${bare.length} 個觀念還沒有小測，可以先讀` }),
-        el('ul', {}, ...bare.map((n) => el('li', {}, el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }))))) : null);
+        el('ul', {}, ...bare.map((n) => el('li', {}, el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }))))) : null, onward);
+    tree.toggleAttribute('data-on', k === leaf);
+    return tree;
   });
+  // 手機一次看一棵：三棵之間切換
+  const pick = el('div', { className: 'st-pick', aria: { role: 'group', label: `${t.name}的三棵樹` } }, ...themes.map((theme, k) => {
+    const list = live.filter((n) => n.theme === theme.id), b = el('button', { type: 'button', aria: { pressed: k === leaf } }, el('span', { textContent: theme.name, lang: 'en' }), el('small', { textContent: `${list.filter(lit).length}／${list.length}` }));
+    b.addEventListener('click', () => { if (!b.matches('[aria-pressed="true"]')) { shut(); setLeaf(k); } });
+    return b;
+  }));
   root.setAttribute('aria-labelledby', `st-tab-${tab}`);
-  root.replaceChildren(el('h2', { textContent: t.name }), el('p', { className: 'st-note', textContent: `點亮 ${mine.filter(lit).length}／${mine.length}。小測答對八成就亮；沒有上鎖，想先讀哪個都可以。` }), el('div', { className: 'st-trees' }, ...trees),
-    el('ul', { className: 'st-key' }, ...['ok', 'part', 'miss', 'ready', 'none'].map((s) => el('li', {}, el('i', { data: { s }, style: { '--p': '60%' } }), STATE[s])), el('li', { textContent: '外圈是答對的比例，雙圈是滿級' })));
-  drawn.forEach(wire);
+  body.replaceChildren(el('h2', { className: 'st-vh', textContent: t.name }),
+    el('p', { className: 'st-note', textContent: `點亮 ${mine.filter(lit).length}／${mine.length}。小測答對八成就亮；沒有上鎖，想先讀哪個都可以。` }),
+    el('ul', { className: 'st-key' }, ...['ok', 'part', 'miss', 'ready', 'none'].map((s) => el('li', {}, el('i', { data: { s }, style: { '--p': '60%' } }), STATE[s])), el('li', { textContent: '外圈是答對的比例，雙圈是滿級' })),
+    pick, el('div', { className: 'st-trees' }, ...trees));
+  rewire();
 }
-// 線走列與列、欄與欄之間的空隙，不穿過別格（和 tree.js 同一個走法）
+// 線走列與列、欄與欄之間的空隙，不穿過別格。橫的一步（layout.js 的 left）畫成同一列裡向右的箭頭。
 function wire({ grid, lines, at }) {
+  if (!grid.offsetParent) return;      // 手機上沒在看的那兩棵，換過來再畫
   const box = grid.getBoundingClientRect(), pos = new Map();
   for (const b of grid.querySelectorAll('.st-n')) {
     const o = b.firstChild.getBoundingClientRect(), t = b.lastChild.getBoundingClientRect();
-    pos.set(b.dataset.id, { x: o.left + o.width / 2 - box.left, top: o.top - box.top - 3, bottom: t.bottom - box.top + 4, w: b.getBoundingClientRect().width });
+    pos.set(b.dataset.id, { x: o.left + o.width / 2 - box.left, y: o.top + o.height / 2 - box.top, r: o.width / 2, top: o.top - box.top - 3, bottom: t.bottom - box.top + 4, w: b.getBoundingClientRect().width });
   }
   lines.replaceChildren(...[...at].filter(([, p]) => p.up).map(([id, p]) => {
     const a = pos.get(p.up), b = pos.get(id), up = at.get(p.up), mid = b.top - 9, on = lit(course.byId.get(p.up)) && lit(course.byId.get(id));
     let d = `M${a.x} ${a.bottom}V${mid}H${b.x}V${b.top}`;
-    if (p.row - up.row > 1) {
-      const floor = Math.max(...[...at].filter(([, q]) => q.row === up.row).map(([x]) => pos.get(x).bottom)), side = a.x + (b.x > a.x || (b.x === a.x && up.col === 0) ? 1 : -1) * a.w / 2;
+    if (p.left) {
+      const to = b.x - b.r - 9;
+      d = `M${a.x + a.r + 9} ${a.y}H${to}M${to - 5} ${a.y - 3.5}L${to} ${a.y}L${to - 5} ${a.y + 3.5}`;
+    } else if (p.row - up.row > 1) {
+      // 繞過中間幾列時走欄與欄之間的空隙；那個空隙有橫的箭頭就換另一邊，兩邊都有就走這棵樹的最外緣，不和箭頭交叉
+      const floor = Math.max(...[...at].filter(([, q]) => q.row === up.row).map(([x]) => pos.get(x).bottom)), way = b.x > a.x || (b.x === a.x && up.col === 0) ? 1 : -1;
+      const busy = (w) => [...at.values()].some((q) => q.left && q.row > up.row && q.row < p.row && q.col === up.col + (w > 0 ? 1 : 0));
+      const side = !busy(way) ? a.x + way * a.w / 2 : !busy(-way) ? a.x - way * a.w / 2 : a.x + way * a.w * (way > 0 ? 2.5 - up.col : up.col + .5);
       d = `M${a.x} ${a.bottom}V${floor + 5}H${side}V${mid}H${b.x}V${b.top}`;
     }
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d); path.dataset.lit = on;
+    path.setAttribute('d', d); path.dataset.lit = on; path.dataset.a = p.up; path.dataset.b = id;
     return path;
   }).sort((a, b) => (a.dataset.lit === 'true') - (b.dataset.lit === 'true')));   // 亮的線畫在上面
 }
+// 選中一格：它的前置、靠它的後續、連到它的線留著，其他的收暗。沒畫線的前置（一格只畫最近的那一條）也標得出來
+function relate(id) {
+  const root = $('realm'), n = id ? course.byId.get(id) : null;
+  root.classList.toggle('has-pick', !!n);
+  for (const b of root.querySelectorAll('.st-n')) {
+    const rel = !n ? '' : b.dataset.id === id ? 'self' : n.deps.includes(b.dataset.id) ? 'pre' : course.byId.get(b.dataset.id).deps.includes(id) ? 'post' : '';
+    if (rel) b.dataset.rel = rel; else delete b.dataset.rel;
+  }
+  for (const p of root.querySelectorAll('.st-grid path')) {
+    if (n && (p.dataset.a === id || p.dataset.b === id)) p.dataset.rel = 'on'; else delete p.dataset.rel;
+  }
+}
+function rewire() { drawn.forEach(wire); relate(open); }
 function turn(i) { chosen = true; tab = i; shut(); stars.update(states, next?.node, tab); paintRealm(); }
 
 /* ---- 說明欄：固定在畫面下緣 ---- */
@@ -120,7 +198,7 @@ const cellOf = (id) => $('realm').querySelector(`.st-n[data-id="${id}"]`);
 function shut(back = false) {
   if (!open) return;
   cellOf(open)?.setAttribute('aria-expanded', 'false');
-  open = null; $('item').hidden = true; stars.hold(null);
+  open = null; $('item').hidden = true; stars.hold(null); relate(null);
   if (back) from?.focus({ preventScroll: true });
 }
 // 同一個觀念在別堂也有小測：列出來、記得答對幾題，但不影響這顆亮不亮
@@ -132,30 +210,43 @@ function elsewhere(n) {
     return [i ? '、' : '', el('a', { className: 'st-more', href: lessonUrl(m.page, m.sections[0].from), textContent: course.pages[m.page] }), ` 答對 ${ok}／${qs.length} 題`];
   }));
 }
-function show(id, by = null) {
+function show(id, by = null, follow = false) {
   const n = course.byId.get(id), s = states.get(id), box = $('item');
   box.classList.toggle('is-up', !open);   // 從畫面下緣滑上來；已經開著、只是換一顆，就不再滑一次
   shut();
   if (tabOf(n) !== tab) turn(tabOf(n));
+  if (leafNow() !== course.tabs[tab].themes.indexOf(n.theme)) setLeaf(course.tabs[tab].themes.indexOf(n.theme));   // 手機：換到它那一棵
   open = id; from = by?.isConnected ? by : cellOf(id);
   cellOf(id)?.setAttribute('aria-expanded', 'true');
-  stars.hold(id);
+  stars.hold(id); relate(id);
   const big = el('div', { className: 'st-big' }, icon(n.icon)), close = el('button', { type: 'button', className: 'st-x', textContent: '×', aria: { label: '關掉說明' } });
   close.addEventListener('click', () => shut(true));
-  const deps = n.deps.map((d) => { const b = el('button', { type: 'button' }, mark(states.get(d)), el('span', label(course.byId.get(d)))); b.addEventListener('click', () => (states.get(d).state === 'bare' ? location.assign(lessonUrl(course.byId.get(d).page, course.byId.get(d).anchor)) : show(d))); return el('li', {}, b); });
+  const deps = n.deps.map((d) => { const b = el('button', { type: 'button' }, mark(states.get(d)), el('span', label(course.byId.get(d)))); b.addEventListener('click', () => (states.get(d).state === 'bare' ? location.assign(lessonUrl(course.byId.get(d).page, course.byId.get(d).anchor)) : show(d, null, true))); return el('li', {}, b); });
+  // 手機上說明欄要矮：按鈕緊跟在名字下面，英文說明先收成兩行，其餘按「更多」才展開（樣式在 me.css）
+  const claim = el('p', { className: 'st-claim', textContent: n.claim, lang: 'en' }), extra = [n.above ? el('p', { className: 'st-soft', textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null, elsewhere(n)].filter(Boolean);
+  const fold = el('button', { type: 'button', className: 'st-rest', textContent: '更多', aria: { expanded: 'false' } });
+  fold.addEventListener('click', () => { const more = box.classList.toggle('is-more'); fold.textContent = more ? '收起' : '更多'; fold.setAttribute('aria-expanded', more); });
+  box.classList.remove('is-more');
   box.setAttribute('aria-label', nameOf(n));
   box.replaceChildren(el('div', { className: 'st-in' }, big,
-    el('div', {}, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` }), el('p', { className: 'st-claim', textContent: n.claim, lang: 'en' }), n.above ? el('p', { className: 'st-soft', textContent: `後面有 ${n.above} 個觀念要靠它。` }) : null, elsewhere(n)),
-    el('div', { className: 'st-do' }, el('a', { className: 'st-go', href: look(s) === 'max' ? lessonUrl(n.page, n.anchor) : runUrl(n), textContent: look(s) === 'max' ? '讀這一節' : s.state === 'ok' ? '做到滿級' : '從這顆開始' }),
-      el('p', { className: 'st-soft' }, '在〈', el('a', { className: 'st-more', href: lessonUrl(n.page, n.anchor), textContent: course.pages[n.page] }), '〉'),
-      n.exams?.length && s.state !== 'ok' ? el('a', { className: 'st-more', href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null,
-      deps.length ? el('p', { className: 'st-soft', textContent: '要先懂' }) : null, deps.length ? el('ul', {}, ...deps) : null)), close);
+    el('div', { className: 'st-head' }, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` })),
+    el('div', { className: 'st-text' }, claim, fold, el('div', { className: 'st-extra' }, ...extra)),
+    el('div', { className: 'st-do' },
+      el('div', { className: 'st-first' }, el('a', { className: 'st-go', href: look(s) === 'max' ? lessonUrl(n.page, n.anchor) : runUrl(n), textContent: look(s) === 'max' ? '讀這一節' : s.state === 'ok' ? '做到滿級' : '從這顆開始' }),
+        el('p', { className: 'st-soft' }, '在〈', el('a', { className: 'st-more', href: lessonUrl(n.page, n.anchor), textContent: course.pages[n.page] }), '〉')),
+      el('div', { className: 'st-also' }, n.exams?.length && s.state !== 'ok' ? el('a', { className: 'st-more', href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null,
+        deps.length ? el('div', { className: 'st-deps' }, el('p', { className: 'st-soft', textContent: '要先懂' }), el('ul', {}, ...deps)) : null))), close);
   box.hidden = false;
+  fold.hidden = !(extra.length || claim.scrollHeight > claim.clientHeight + 1);   // 沒有更多可看就不放「更多」
   box.focus({ preventScroll: true });
   play(big.firstChild, 'turn', { duration: 3600, keep: true });
   if (by?.classList.contains('st-n')) {      // 不要讓說明欄蓋住剛點的格子
     const gap = by.getBoundingClientRect().bottom - (innerHeight - box.offsetHeight) + 24;
     if (gap > 0) scrollBy({ top: gap, behavior: calm() ? 'auto' : 'smooth' });
+  } else if (follow && cellOf(id)?.offsetParent && $('realm').getBoundingClientRect().top < innerHeight / 2) {
+    // 從說明欄的「要先懂」跳過來，人又正在看樹：那一格不在看得到的地方，就帶過去（分頁列和說明欄之間的中間）
+    const r = cellOf(id).getBoundingClientRect(), top = $('realm').firstChild.getBoundingClientRect().bottom + 12, bottom = innerHeight - box.offsetHeight - 12;
+    if (r.top < top || r.bottom > bottom) scrollBy({ top: r.top + r.height / 2 - (top + bottom) / 2, behavior: calm() ? 'auto' : 'smooth' });
   }
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) shut(true); });
@@ -183,30 +274,41 @@ function cheer() {
 $('lit').addEventListener('animationend', (e) => { if (e.target === $('lit')) $('lit').classList.remove('is-on'); });
 document.addEventListener('visibilitychange', cheer);
 
-/* ---- 照堂看 ---- */
+/* ---- 照課文的順序看：同一批觀念，換成一堂一堂排。平常收著 ---- */
+// 主線的堂，加上選讀的堂；專家那一層的觀念放在教它的那一堂，加起來和上面的星一樣多
+function lessonsOf(c) {
+  const mine = live.filter((n) => n.course === c.id), main = new Set(course.courses.flatMap((x) => x.lessons.map((l) => l.key)));
+  const more = Object.keys(course.pages).filter((p) => !main.has(p) && mine.some((n) => n.page === p));
+  return { mine, main: c.lessons.map((l) => ({ ...l, concepts: [...l.concepts, ...mine.filter((n) => n.page === l.key && !l.concepts.includes(n))] })),
+    more: more.map((key) => ({ key, title: course.pages[key], concepts: mine.filter((n) => n.page === key) })) };
+}
 function conceptList(list) {
   return el('ul', { className: 'me-con' }, ...list.map((n) => {
     const s = states.get(n.id), l = look(s);
     return el('li', {}, mark(s), el('a', { href: lessonUrl(n.page, n.anchor), ...label(n) }),
-      el('span', { className: 'me-s', data: { s: l }, textContent: l === 'none' ? '' : s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]}，答對 ${s.ok}／${s.total} 題` : STATE[l] }));
+      el('span', { className: 'me-s', data: { s: l }, textContent: s.exam && s.ok < s.need ? `${STATE[l]}，章考試過了` : ['ok', 'part', 'miss'].includes(l) ? `${STATE[l]} ${s.ok}／${s.total}` : STATE[l] }));
   }));
 }
 function lessonRow(c, lesson, openKey) {
-  const key = `${c.id}/${lesson.key}`;
-  if (!lesson.quiz) return el('li', { className: 'me-les is-bare' }, el('div', { className: 'me-row' }, el('a', { className: 'me-t', href: lessonUrl(lesson.key), textContent: lesson.title }), el('span', { className: 'me-n', textContent: '這一堂還沒有小測' })));
-  const count = (s) => lesson.concepts.filter((n) => states.get(n.id).state === s).length, d = el('details', { open: opened.get(key) ?? key === openKey });
+  const key = `${c.id}/${lesson.key}`, list = lesson.concepts.filter((n) => n.sections.length), miss = list.filter((n) => states.get(n.id).state === 'miss').length;
+  if (!list.length) return el('li', { className: 'me-les' }, el('div', { className: 'me-row' }, el('a', { className: 'me-t', href: lessonUrl(lesson.key), textContent: lesson.title }), el('span', { className: 'me-n', textContent: '還沒有小測' })));
+  const d = el('details', { open: opened.get(key) ?? key === openKey });
   d.addEventListener('toggle', () => opened.set(key, d.open));
-  d.append(el('summary', { className: 'me-row' }, el('span', { className: 'me-t', textContent: lesson.title }), el('span', { className: 'me-strip', aria: { hidden: 'true' } }, ...lesson.concepts.map((n) => mark(states.get(n.id)))),
-    el('span', { className: 'me-n', textContent: `亮了 ${count('ok')}／${lesson.concepts.length}${count('miss') ? `，${count('miss')} 個要補` : ''}` })), conceptList(lesson.concepts));
+  d.append(el('summary', { className: 'me-row' }, el('span', { className: 'me-t', textContent: lesson.title }),
+    el('span', { className: 'me-n' }, miss ? el('span', { className: 'me-s', data: { s: 'miss' }, textContent: `${miss} 個要補` }) : null, el('b', { textContent: `${list.filter(lit).length}／${list.length}` }))), conceptList(list));
   return el('li', { className: 'me-les' }, d);
 }
 function paintCourses() {
-  const openKey = next ? `${next.node.course}/${next.node.page}` : '';
-  $('courses').replaceChildren(el('h2', { className: 'me-h', textContent: '照堂看' }), ...course.courses.map((c) => el('section', { className: 'me-course', aria: { labelledby: `c-${c.id}` } },
-    el('div', { className: 'me-head' }, el('h3', { id: `c-${c.id}`, textContent: c.title }), el('span', { textContent: `給${c.audience}` })),
-    c.status === 'planned' ? el('p', { className: 'me-soon', textContent: `還沒寫。會講：${c.desc.split('：').slice(1).join('：') || c.desc}` })
-      : c.lessons.length === 1 ? conceptList(c.lessons[0].concepts)   // 只有一堂就不多包一層
-      : el('ol', { className: 'me-list' }, ...c.lessons.map((l) => lessonRow(c, l, openKey))))));
+  const openKey = next ? `${next.node.course}/${next.node.page}` : '', rows = (c, list) => el('ol', { className: 'me-list' }, ...list.map((l) => lessonRow(c, l, openKey)));
+  const box = el('details', { className: 'st-list', open: listOpen }, el('summary', {}, el('h2', { textContent: '照課文的順序看' }), el('span', { className: 'st-note', textContent: '和上面是同一批觀念、同一份進度，只是換成一堂一堂排。跟著課文讀的時候用這個找。' }), el('span', { className: 'st-fold', aria: { hidden: 'true' } })),
+    el('div', { className: 'st-trees' }, ...course.courses.map((c) => {
+      const { mine, main, more } = lessonsOf(c), head = el('header', {}, el('h3', { id: `c-${c.id}`, textContent: c.title, lang: 'en' }), mine.length ? el('span', { textContent: `${mine.filter(lit).length}／${mine.length}` }) : null);
+      return el('section', { className: 'st-tree', aria: { labelledby: `c-${c.id}` } }, head, el('p', { className: 'me-for', textContent: `給${c.audience}` }),
+        c.status === 'planned' ? el('p', { className: 'me-for', textContent: `還沒寫。會講：${c.desc.split('：').slice(1).join('：') || c.desc}` }) : main.length === 1 && !more.length ? conceptList(main[0].concepts) : rows(c, main),   // 只有一堂就不多包一層
+        more.length ? el('div', { className: 'st-tier' }, el('span', { textContent: '選讀的堂' })) : null, more.length ? rows(c, more) : null);
+    })));
+  box.addEventListener('toggle', () => { listOpen = box.open; });
+  $('courses').replaceChildren(box);
 }
 
 function paint({ synced = false } = {}) {
@@ -241,9 +343,11 @@ try {
   live = course.nodes.filter((n) => n.sections.length);
   $('map').hidden = $('realm').hidden = false;
   stars = makeStars($('map'), course, { pick: (id) => (id && id !== open ? show(id) : shut()), turn, views: true });
+  buildRealm();
+  const stick = () => $('realm').style.setProperty('--bar', `${barBottom()}px`);   // 分頁列黏在頂列下面：頂列多高由這裡量
   let width = 0;
-  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== width) { width = w; drawn.forEach(wire); } }).observe($('realm'));
-  document.fonts?.ready.then(() => drawn.forEach(wire));   // 字型換上來，名字的高度會變
+  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== width) { width = w; stick(); rewire(); } }).observe($('realm'));
+  document.fonts?.ready.then(() => { stick(); rewire(); });   // 字型換上來，名字的高度會變
   paint();
 } catch (e) {
   console.error('[me]', e);

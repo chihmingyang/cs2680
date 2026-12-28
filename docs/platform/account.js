@@ -3,6 +3,7 @@
 import { config } from './config.js';
 import { makeStore } from './store.js';
 import { createSync } from './sync.js';
+import { noteAt } from './where.js';
 
 const bar = document.querySelector('.topbar-inner');
 const HASH = 'cs2680.sync.hash';
@@ -107,7 +108,12 @@ function start() {
   });
   // 題庫寫 localStorage 不會發事件，所以點過、打過字之後比對一次有沒有變。
   const inQuiz = (e) => e.target.closest?.('.ks-quiz');
-  document.addEventListener('click', (e) => { if (inQuiz(e)) later(); });
+  document.addEventListener('click', (e) => {
+    if (!inQuiz(e)) return;
+    later();
+    const q = e.target.closest('.ksq-opt')?.closest('.ksq-item')?.id;      // q-<題號>：「下一步」從最後做的那一題往下找
+    if (q && page && page !== '*') noteAt(localStorage, `${page}.${q.slice(2)}`);
+  });
   document.addEventListener('input', (e) => { if (inQuiz(e)) later(); });
   window.addEventListener('answers:changed', later);   // 章考試交卷、連續模式答題：不在 .ks-quiz 裡
   document.addEventListener('visibilitychange', () => { if (document.hidden && user && sync.pending()) save(); });

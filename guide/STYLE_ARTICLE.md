@@ -101,8 +101,8 @@
 
 ## 2. 素材
 
-1. Slides：`slides/lXX-notes.md`。沒有就照 `WORKFLOW.md` B2 用 WebFetch 整理。
-2. L1–L8 的事實已經在頁面裡，修改時以頁面和 slides 為準。
+1. 這一堂的來源紀錄：`guide/sources/lXX.md`。Slide 筆記 2026-12-28 從 repo 拿掉；要對舊筆記，做法在 `guide/README.md` 的表〈Slide 筆記〉。
+2. L1–L8 的事實已經在頁面裡，修改時以頁面為準。
 3. Readings：課程網站的 readings 頁（例如 `https://cs2680.com/readings/oct-07.html`），用 WebFetch 讀。
 4. 一般知識：只寫你確定正確的內容。不確定就不寫。
 5. Claude Code 或其他產品的細節：先查官方文件（WebFetch `https://code.claude.com/docs/en/...`）。
