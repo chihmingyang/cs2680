@@ -888,7 +888,7 @@ body:has(.dag-detail:not([hidden])) .totop {{ display: none; }}
   }}
 }})();
 </script>
-<script src="app.js?v=20261228e"></script>
+<script src="app.js?v=20261229a"></script>
 </body>
 </html>
 """

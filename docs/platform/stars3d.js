@@ -1,6 +1,6 @@
 // 3D 星盤：一顆玻璃做的天球浮在星雲裡，星在球面上，一個區是一瓣，由北到南是基礎、進階、專家。可以拖著從任何方向看。介面和 stars.js 一樣，瀏覽器畫不出來就退回那一版（平面的）。
 // 星在球面的哪裡在 globe.js；怎麼畫在 stars3d-gl.js；讀螢幕的人和鍵盤走下面的格子與清單。
-import { STATE, look } from './progress.js';
+import { look, named } from './progress.js?v=2';
 import { el, label } from './tree.js';
 import { makeStars as makeFlat, place, ringsOf } from './stars.js';
 import { bandsOf, dir, middle, path, placeOnGlobe, polar, wordAt } from './globe.js?v=1';
@@ -291,7 +291,7 @@ export function makeStars(root, course, { pick, turn, views = false }) {
     tag.hidden = !!quiet;
     if (quiet) return;
     const key = `${id}${over ? 1 : 0}`;
-    if (tag.dataset.key !== key) { tag.dataset.key = key; tag.replaceChildren(...(over ? [el('strong', label(course.byId.get(id))), el('span', { textContent: STATE[look(states.get(id))] })] : [el('span', { textContent: '下一步' })])); }
+    if (tag.dataset.key !== key) { tag.dataset.key = key; tag.replaceChildren(...(over ? [el('strong', label(course.byId.get(id))), el('span', { textContent: named(states.get(id)) })] : [el('span', { textContent: '下一步' })])); }
     const [x, y] = screen.get(id), half = tag.offsetWidth / 2 + 4;
     if (over) spot(tag, clamp(x, half, W - half) + ox, y + 20 + oy);
     else spot(tag, x - half - 22 + ox, y - tag.offsetHeight / 2 + oy);      // 放旁邊，不蓋住中央的光核和光柱

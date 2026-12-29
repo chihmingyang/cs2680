@@ -3,14 +3,14 @@
 // 介面和 stars3d.js 一樣，me.js 只換 import 那一行。連續模式點亮的那一刻也問這裡（mapNow），兩邊看到的才是同一種圖。
 import { config } from './config.js';
 import { el } from './tree.js';
-import { makeStars as makeDisc } from './disc3d.js?v=1';
+import { makeStars as makeDisc } from './disc3d.js?v=2';
 
 const VIEW = 'cs2680.me.view';      // 管理者上次選的那一版
 const ROLE = 'cs2680.me.admin';     // 這個瀏覽器上次確認過是管理者的帳號。只用來開場就畫對版本，每次打開都會再問一次資料庫
 // 第一個是所有人的預設，直接打包在頁面裡；其他的選了才下載
 export const VIEWS = [
   { id: 'disc', name: '星盤' },
-  { id: 'globe', name: '球體', load: () => import('./stars3d.js?v=10') },
+  { id: 'globe', name: '球體', load: () => import('./stars3d.js?v=11') },
 ];
 // 開場畫哪一版：上次確認過是管理者、而且選過別版，才不是星盤
 export const startView = (saved, wasAdmin) => (wasAdmin && VIEWS.some((v) => v.load && v.id === saved) ? saved : VIEWS[0].id);

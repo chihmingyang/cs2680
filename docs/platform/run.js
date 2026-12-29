@@ -1,17 +1,18 @@
-// 連續模式：讀一節 → 一屏一題 → 錯的在這一節最後再來一次 → 答對八成，星星當場亮 → 自動接下一節。
+// 連續模式：讀一節 → 一屏一題 → 答對八成，星星當場亮 → 自動接下一節。答錯的隔天再考，答對才算（day.js）；一顆剩下的都要等明天，就先往下一顆。
 // 進度就是答題紀錄（cs2680.quiz.<堂>.<題號>.v），沒有另外存東西，所以關掉再開、換一支手機登入，都從同一節接下去。
 // 做哪一節、哪幾題在 run-plan.js；課文從那一堂的頁面切出來，在 section.js；一張題目卡在 run-card.js，這裡管一疊卡怎麼翻。網址 run.html?n=觀念代號 從那一顆開始，沒寫就從下一步開始。
 import { config } from './config.js';
-import { PREFIX, scan } from './merge.js';
-import { allStates, conceptState, link, look } from './progress.js';
+import { PREFIX, scan } from './merge.js?v=2';
+import { settle } from './day.js';
+import { allStates, conceptState, link, look, waiting } from './progress.js?v=2';
 import { el, nameOf } from './tree.js';
-import { DEPTH, LEVELS, backTarget, byLevel, easiest, guessNext, nextUnit, queueOf, readFirst } from './run-plan.js';
+import { DEPTH, LEVELS, backTarget, byLevel, easiest, guessNext, nextUnit, queueOf, readFirst } from './run-plan.js?v=2';
 import { carry, cut } from './section.js';
 import { put } from './qtext.js';
-import { feedback, letter, makeCard } from './run-card.js';
+import { feedback, letter, makeCard } from './run-card.js?v=2';
 import { hereOf, noteAt, readAt } from './where.js';
 
-const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', mapNow = async () => (await import('./view.js?v=4')).mapNow();   // 點亮時用哪一種圖：和「我的學習」同一種（view.js）
+const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', mapNow = async () => (await import('./view.js?v=5')).mapNow();   // 點亮時用哪一種圖：和「我的學習」同一種（view.js）
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，沒有可編輯的正文
 const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const plain = (t) => t.split('：')[0], names = (list) => list.map(nameOf).join('、');
@@ -48,11 +49,12 @@ function paintTop() {
   const n = unit.node, s = conceptState(n, answersNow()), lit = s.state === 'ok', total = s.total || 1;
   $('run-prog').hidden = false;
   $('run-name').textContent = nameOf(n);
-  $('run-left').textContent = !lit ? `再對 ${s.need - s.ok} 題就亮` : s.full === s.of ? '滿級' : `亮了，再對 ${s.total - s.ok} 題滿級`;
+  $('run-left').textContent = lit ? (s.full === s.of ? '滿級' : s.open + s.due ? `亮了，再對 ${s.total - s.ok} 題滿級` : `亮了，剩 ${s.wait} 題明天再考`) : s.today ? `再對 ${s.need - s.ok} 題就亮` : s.open + s.due ? `再對 ${s.need - s.ok} 題，最快明天亮` : `${s.wait} 題明天再考`;
   // 換了一顆，進度條直接是新的那一顆的長度；只有答對時才看得到它往前長
   const fill = $('run-fill'), jump = barOf !== n.id;
   if (jump) fill.style.transition = 'none';
   fill.style.transform = `scaleX(${Math.min(1, s.ok / total)})`;
+  fill.parentNode.style.setProperty('--wait', `${(s.ok + s.wait) / total * 100}%`);   // 淡的那一段是今天答錯、等明天的
   if (jump) { void fill.offsetWidth; fill.style.transition = ''; barOf = n.id; }
   $('run-goal').style.left = `${s.need / total * 100}%`;
   $('run-goal').parentNode.classList.toggle('is-lit', lit);
@@ -94,7 +96,7 @@ async function start(u) {
   if (unit !== u) return;
   const answers = answersNow(), ids = queueOf(u, answers).filter((id) => book.byId.has(id));
   // 標了 adaptive 的堂：一節裡由淺到深出題
-  queue = (book.quiz.adaptive ? byLevel(ids, (id) => book.byId.get(id).level) : ids).map((id) => ({ id, again: false }));
+  queue = (book.quiz.adaptive ? byLevel(ids, (id) => book.byId.get(id).level) : ids).map((id) => ({ id, due: answers[`${u.node.page}.${id}`]?.result === 'miss' }));
   cards = []; view = 0;
   // 索引和課文對不上時（剛改版，瀏覽器還留著舊的索引），不要卡住
   if (!queue.length) return say('這一節的題目剛更新。重新整理就能繼續。', { text: '重新整理', run: () => location.reload() });
@@ -104,14 +106,13 @@ async function start(u) {
   if (after) (window.requestIdleCallback ?? setTimeout)(() => lesson(after.node.page).catch(() => {}));
 }
 function paintRead(answers) {
-  const { node, section, kind } = unit, part = cut(book.doc, book.quiz.sections, section.id), box = $('run-read');
-  const missed = section.questions.filter((q) => answers[`${node.page}.${q}`]?.result === 'miss').length;
+  const { node, section } = unit, part = cut(book.doc, book.quiz.sections, section.id), box = $('run-read');
   const no = part?.h3?.querySelector('.idea-no')?.textContent, chapter = part?.h3 ? part.h3.textContent.replace(no ?? '', '').trim() : '';
   const where = el('p', { className: 'run-k' }, el('a', { href: `../${node.page}.html#${section.from}`, target: '_blank', rel: 'noopener', textContent: course.pages[node.page] }), no && !part.head ? `　第 ${no} 章　${plain(chapter)}` : '');   // 一章的第一節，章名就在下面
   // 前置還沒亮：只提醒，不把人帶走
-  const before = states.get(node.id)?.state === 'none' ? node.deps.map((d) => course.byId.get(d)).filter((d) => d.sections.length && !isLit(d)) : [];
+  const before = states.get(node.id)?.state === 'none' ? node.deps.map((d) => course.byId.get(d)).filter((d) => d.sections.length && !isLit(d) && states.get(d.id).state !== 'wait') : [];
   const need = before.length ? el('p', { className: 'run-k' }, '要先懂的還沒亮：', ...before.flatMap((d, i) => [i ? '、' : '', el('a', { href: `run.html?n=${encodeURIComponent(d.id)}&back=${encodeURIComponent(node.id)}`, style: { 'text-decoration': 'underline', 'text-underline-offset': '.2em' }, textContent: nameOf(d) })]), '。讀不懂再去補，補完會回到這一顆。') : null;
-  const note = kind === 'miss' && missed ? el('p', { className: 'run-note', textContent: `上次這一節有 ${missed} 題沒對，再讀一次，只做那 ${queue.length} 題。` }) : null;
+  const again = queue.filter((x) => x.due).length, note = again ? el('p', { className: 'run-note', textContent: `這一節有 ${again} 題之前答錯，今天再考。` }) : null;
   if (!part) return box.replaceChildren(where, el('h2', { textContent: section.title }), el('p', { textContent: '這一節的課文要到原本的頁面讀，點上面的堂名。' }));
   const idea = el('div', { className: `idea${part.head ? '' : ' is-mid'}` }, part.h3 ? document.importNode(part.h3, true) : null, part.head && part.art ? document.importNode(part.art, true) : null, el('div', { className: 'prose' }, ...carry(book.doc, node.page, part)));
   box.replaceChildren(...[where, need, note, el('div', { className: 'ideas' }, idea)].filter(Boolean));
@@ -136,10 +137,10 @@ function deal(i) {
   return card;
 }
 /* ---- 追問：第一次選錯，先退到前置問一題，再回來（規則在 run-plan.js 的 backTarget）---- */
-// 只從標了 adaptive 的堂出發；「再來一次」的那一張不再追問。
+// 只從標了 adaptive 的堂出發。
 function holdFor(card) {
   const { item } = card, depth = (item.back?.depth ?? 0) + 1;
-  if (!book.quiz.adaptive || item.again || depth > DEPTH) return null;
+  if (!book.quiz.adaptive || depth > DEPTH) return null;
   const seen = item.back?.seen ?? new Set([unit.node.id, `${unit.node.page}#${unit.section.id}`]);
   const t = backTarget(course.nodes, answersNow(), { node: item.back?.node ?? unit.node, back: card.opts[card.seen].back, seen });
   if (!t) return null;
@@ -157,7 +158,7 @@ async function detour(card) {
   if (i < 0) return;                                         // 等的時候已經換到別節
   if (!id) { card.resume(null); if (view === i) { tell(card); paintBar(); } return; }   // 載不到，或那裡沒有題：照平常說錯在哪
   card.resume(h.name);
-  queue.splice(i, 0, { id, again: false, page: h.node.page, book: bk, back: h });
+  queue.splice(i, 0, { id, page: h.node.page, book: bk, back: h });
   cards.splice(i, 0, deal(i));
   show(i, 1);
 }
@@ -207,9 +208,21 @@ function paintBar() {
   if (!card.done) return bar(null, side, card.first ? '' : `↑↓ 選，Enter 確認；或直接按 A–${letter(card.opts.length - 1)}`);
   if (next) return bar({ text: !next.done && next.came ? '回到剛才那一題' : '下一題', run: () => show(view + 1, 1) }, side);
   if (fresh.length) return bar({ text: fresh[0] === unit.node && full ? '做到滿級了' : '點亮這顆星', gold: true, run: shine }, side);
-  if (view + 1 < queue.length) return bar({ text: queue[view + 1].again ? '再做一次沒對的' : '下一題', run: () => show(view + 1, 1) }, side);
+  if (view + 1 < queue.length) return bar({ text: '下一題', run: () => show(view + 1, 1) }, side);
   const u = plan(), same = u?.section.id === unit.section.id && u.node.id === unit.node.id;
+  if (u?.node !== unit.node && states.get(unit.node.id).wait) return bar({ text: '這一顆先到這裡', run: () => rest(u) }, side);
   bar({ text: !u ? '完成' : same ? '再讀一次這一節' : '下一節', sub: u && !same ? plain(u.section.title) : '', run: () => start(u) }, side);
+}
+// 這一顆今天能做的都做了，剩下的是今天答錯的：說明天要考幾題、對幾題就亮，再往下一顆。u：下一顆從哪一節開始，沒有就是今天全部做完了
+const leave = () => location.assign('me.html');
+function rest(u) {
+  const n = unit.node, s = states.get(n.id), lit = isLit(n);
+  face(null);
+  $('run-say').replaceChildren(el('b', { textContent: lit ? '亮了，滿級等明天' : '這一顆等明天' }),
+    el('span', { textContent: `${nameOf(n)}，答對 ${s.ok}／${s.total} 題。今天答錯的 ${s.wait} 題明天再考，${lit ? '全對就滿級' : s.need - s.ok === s.wait ? '全對就亮' : `對 ${s.need - s.ok} 題就亮`}。` }),
+    el('small', { textContent: '剛看完解說就答對，記得的是解說。隔一天還答得出來，才算學會。' }));
+  bar(u ? { text: '下一顆', sub: nameOf(u.node), run: () => { full = false; start(u); } } : { text: '看我的星圖', run: leave }, u ? { text: '先停在這裡', run: leave } : null);
+  top0(); $('run-go').focus({ preventScroll: true });
 }
 const back = () => { if (view > 0) show(view - 1, -1); };
 $('run-prev').addEventListener('click', back);
@@ -240,16 +253,19 @@ function peek() { const y = scrollY; showRead(() => show(view, 0, y)); }
   box.addEventListener('pointerup', () => end(true));
   box.addEventListener('pointercancel', () => end(false));
 }
-// 記的是第一次選的結果，和課文頁的小測一樣；沒對的排到這一節最後再來一次（追問插進來的題不排，它在自己那一節會再出現）。
+// 看的是第一次選的結果，算不算數照 day.js，和課文頁的小測一樣：第一次就對當場算，答錯的隔天再答對才算。
+// 答錯的今天不再問：剛看完解說，問了也分不出是懂了還是記得答案。
 // 標了 adaptive 的題庫多記一樣：這一題第一次作答選了第幾個選項（.p），寫了就不再改。
 function record(card) {
   const { u, item } = card, key = `${PREFIX}${pageOf(item)}.${u.id}`, ok = card.first === 'ok';
   try {
     if (bookOf(item).quiz.adaptive && localStorage.getItem(`${key}.v`) === null && localStorage.getItem(`${key}.p`) === null) localStorage.setItem(`${key}.p`, String(u.choices.indexOf(card.opts[card.seen])));
-    localStorage.setItem(`${key}.v`, ok ? 'ok' : 'miss');
+    const now = settle({ result: localStorage.getItem(`${key}.v`), day: localStorage.getItem(`${key}.d`) }, ok);
+    card.counts = now.counts;
+    localStorage.setItem(`${key}.v`, now.result);
+    if (now.day) localStorage.setItem(`${key}.d`, now.day); else localStorage.removeItem(`${key}.d`);
     noteAt(localStorage, `${unit.node.page}.${item.back ? unit.section.questions[0] : u.id}`, { n: unit.node.id });   // 追問會問到別的觀念，讀者還是在這一顆
   } catch { /* 存不了就只留在這一次 */ }
-  if (!ok && !item.again && !item.back) queue.push({ id: item.id, again: true });
   if (!ok) card.hold = holdFor(card);
   window.dispatchEvent(new Event('answers:changed'));
   const was = new Set(live.filter(isLit).map((n) => n.id));
@@ -280,15 +296,15 @@ function remember(list) {   // 這裡慶祝過了，回到「我的學習」不�
 async function shine() {
   // 追問時亮的可能是前置那一顆：這一顆還沒亮，就留在這一顆
   const list = fresh, me = unit.node, s = states.get(me.id), max = look(s) === 'max', up = nextUnit(course.nodes, answersNow(), isLit(me) ? null : me.id, false, hereAt(isLit(me) && home ? home : me)), ids = new Set(list.map((n) => n.id));
-  const rest = s.total - s.ok, unread = me.sections.filter((x) => !x.questions.some((q) => localStorage.getItem(`${PREFIX}${me.page}.${q}.v`))).length, lit = live.filter(isLit).length;
+  const left = s.open + s.due, unread = me.sections.filter((x) => !x.questions.some((q) => localStorage.getItem(`${PREFIX}${me.page}.${q}.v`))).length, lit = live.filter(isLit).length;
   fresh = [];
   remember(list);
   $('run-sky-h').textContent = max && list.length === 1 ? '滿級' : list.length > 1 ? `點亮 ${list.length} 顆` : '點亮了';
   $('run-sky-n').textContent = names(list);
-  $('run-sky-p').textContent = `技能樹點亮 ${lit}／${live.length}${up && !home && me.band < 2 && tabOf(up.node) !== tabOf(me) ? `。「${areaOf(me)}」的基礎和進階都亮了，下一顆換到「${areaOf(up.node)}」` : ''}`;
+  $('run-sky-p').textContent = `技能樹點亮 ${lit}／${live.length}${up && !home && me.band < 2 && tabOf(up.node) !== tabOf(me) ? `。「${areaOf(me)}」的基礎和進階都亮了，下一顆換到「${areaOf(up.node)}」` : ''}${isLit(me) && s.wait ? `。今天答錯的 ${s.wait} 題明天再考，全對就滿級` : ''}`;
   const go = el('button', { type: 'button', className: 'run-go is-gold' }, up ? (up.node === home ? '回到剛才那一顆' : '下一顆') : '完成', up ? el('span', { textContent: nameOf(up.node) }) : null);
   go.addEventListener('click', () => { full = false; unit = null; closeSky(); start(up); });
-  const more = !max && isLit(me) ? el('button', { type: 'button', className: 'run-more', textContent: unread ? `還有 ${unread} 節沒讀，讀完做到滿級` : `把剩下 ${rest} 題做完，做到滿級` }) : null;
+  const more = !max && isLit(me) && left ? el('button', { type: 'button', className: 'run-more', textContent: unread ? `還有 ${unread} 節沒讀，接著讀完` : `把剩下 ${left} 題做完` }) : null;
   more?.addEventListener('click', () => { full = true; closeSky(); start(plan()); });
   if (up) lesson(up.node.page).catch(() => {});   // 先載好，按「下一顆」時課文已經在星圖下面
   const won = $('run-won'), told = () => won.classList.remove('is-wait');
@@ -305,6 +321,8 @@ async function shine() {
   go.focus({ preventScroll: true });
 }
 async function finish() {
+  const later = waiting(course.nodes.filter((n) => n.band < 2), states);
+  if (later.list.length) { $('run-prog').hidden = true; return say(`今天能做的都做完了。${later.list.length} 顆星、${later.questions} 題明天再考。`, { text: '看我的星圖', run: leave }); }
   $('run-prog').hidden = true; bar(null); say('');
   $('run-won').classList.remove('is-wait');
   $('run-sky-h').textContent = '主線都亮了';
@@ -359,7 +377,9 @@ function begin() {
   unit = null;
   home = course.byId.get(ask.get('back')) ?? null;
   full = !!node && conceptState(node, answers).state === 'ok';   // 從星盤點了一顆已經亮的：把剩下的做完
-  start(nextUnit(course.nodes, answers, node ? want : null, full, hereAt(node)));
+  const u = nextUnit(course.nodes, answers, node ? want : null, full, hereAt(node));
+  if (node && u?.node !== node && states.get(want).wait) { unit = { node }; paintTop(); return rest(u); }   // 點了一顆今天沒有題可做的
+  start(u);
 }
 try {
   course = link(await (await fetch(new URL('./course-data.json', import.meta.url))).json());

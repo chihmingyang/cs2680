@@ -1,6 +1,6 @@
 // 星盤：一顆星是一個有小測的觀念。由內到外是基礎、進階、專家，一個扇形是一個分頁，線是觀念真正的前置關係。
 // 狀態從 progress.js 來；這裡管位置、畫面和滑過、點星星。畫面用 canvas，讀螢幕的人和鍵盤走下面的格子與清單。
-import { STATE, look } from './progress.js';
+import { look, named } from './progress.js?v=2';
 import { el, label } from './tree.js';
 
 const LAYERS = ['基礎', '進階', '專家'], FIRST = .16, LAST = .955, ALLEY = .085;   // 星盤半徑是 1：最裡面、最外面的星，兩圈之間的空隙
@@ -176,7 +176,7 @@ export function makeStars(root, course, { pick, turn }) {
     const [x, y] = xy(id), half = over ? 118 : 36;
     let low = y > H / 2;           // 放在靠外的那一側，不蓋住裡面的星；會壓到層名就換到另一側
     if (!over && layers().some(([lx, ly]) => Math.abs(lx - x) < 56 && Math.abs(ly - y - (low ? 32 : -32)) < 28)) low = !low;
-    tag.replaceChildren(...(over ? [el('strong', label(course.byId.get(id))), el('span', { textContent: STATE[look(states.get(id))] })] : [el('span', { textContent: '下一步' })]));
+    tag.replaceChildren(...(over ? [el('strong', label(course.byId.get(id))), el('span', { textContent: named(states.get(id)) })] : [el('span', { textContent: '下一步' })]));
     Object.assign(tag.style, { left: `${Math.min(W - half, Math.max(half, x))}px`, top: `${y + (low ? 16 : -16)}px`, translate: low ? '-50% 0' : '-50% -100%' });
     tag.hidden = false;
   }

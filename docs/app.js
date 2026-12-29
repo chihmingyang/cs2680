@@ -433,6 +433,18 @@
     }
     function el(tag, t) { var e = document.createElement(tag); e.textContent = t; return e; }
     function k(id, part) { return 'cs2680.quiz.' + page + '.' + id + '.' + part; }
+    /* 答錯的題，隔天再答對才算（2026-12-29）。.d 是最後一次答錯的那一天；同一天補對，.v 還是 miss。
+       和 platform/day.js 是同一套，改了要一起改；一天從凌晨四點開始。 */
+    function dayNow() {
+      var d = new Date(Date.now() - 4 * 3600000), two = function (n) { return (n < 10 ? '0' : '') + n; };
+      return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+    }
+    function waits(id) { var d = get(k(id, 'd')); return get(k(id, 'v')) === 'miss' && !!d && d >= dayNow(); }
+    function settle(id, ok) {
+      if (ok && waits(id)) return;
+      set(k(id, 'v'), ok ? 'ok' : 'miss');
+      set(k(id, 'd'), ok ? null : dayNow());
+    }
     function chapterOf(n) { return n && n.closest ? n.closest('.idea') : null; }
     function refresh() { counters.forEach(function (f) { f(); }); }
 
@@ -507,7 +519,7 @@
       function paint() {
         var v = get(k(u.id, 'v'));
         if (done) return;
-        mark.textContent = v === 'ok' ? '上次：第一次就答對' : v === 'miss' ? '上次：第一次答錯' : '';
+        mark.textContent = v === 'ok' ? '上次答對了' : v !== 'miss' ? '' : waits(u.id) ? '今天答錯過，明天再答對才算' : '上次答錯，今天答對就算';
         mark.className = 'ksq-mark' + (v ? ' is-' + v + ' is-past' : '');
       }
       opts.forEach(function (c) {
@@ -537,7 +549,7 @@
             /* adaptive banks (guide/QUIZ.md〈級別與追問〉) also keep which option the reader picked the
                very first time (its index in the bank); written once, never overwritten by a retry. */
             if (q.adaptive && !get(k(u.id, 'v')) && !get(k(u.id, 'p'))) set(k(u.id, 'p'), String(u.choices.indexOf(c)));
-            set(k(u.id, 'v'), c.ok ? 'ok' : 'miss');
+            settle(u.id, !!c.ok);
             refresh();
           }
           if (c.ok) {
@@ -546,7 +558,7 @@
             b.setAttribute('aria-pressed', 'true');
             ul.querySelectorAll('.ksq-opt').forEach(function (x) { x.disabled = !x.classList.contains('is-wrong'); });
             caps.forEach(function (x) { x.hidden = false; });
-            mark.textContent = get(k(u.id, 'v')) === 'ok' ? '✓ 答對了' : '✓ 這次選對了（第一次答錯，記為有漏）';
+            mark.textContent = get(k(u.id, 'v')) === 'ok' ? '✓ 答對了' : '✓ 選對了。今天答錯過，明天再答對才算';
             mark.className = 'ksq-mark is-ok';
             box.hidden = false;
             if (more) {
@@ -673,7 +685,7 @@
           if (v) done++;
           if (v === 'ok') good++;
         });
-        n.textContent = done ? '做了 ' + done + '／' + ids.length + '・第一次就對 ' + good : ids.length + ' 題';
+        n.textContent = done ? '做了 ' + done + '／' + ids.length + '・答對 ' + good : ids.length + ' 題';
       });
       return d;
     }

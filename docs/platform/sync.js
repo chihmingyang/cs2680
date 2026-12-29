@@ -1,5 +1,6 @@
 // 同步：把 localStorage 和雲端對齊。網路斷了就留在瀏覽器，下次開任何一頁再補送。
-import { PREFIX, scan, write, merge, same, dirtyIds, pageOf } from './merge.js';
+import { dayOf } from './day.js';
+import { PREFIX, scan, write, merge, same, dirtyIds, pageOf } from './merge.js?v=2';
 import { AT, lastOf, noteAt, readAt } from './where.js';
 
 const BASE = 'cs2680.sync.base';
@@ -56,6 +57,8 @@ export function createSync(storage, store, currentPage) {
       else newBase[id] = rec;
       if (untouched && !same(now[id], rec)) {
         write(storage, id, rec);
+        // 別台裝置答錯的：哪一天錯的，看雲端那一列最後改的時間
+        if (rec.result === 'miss' && server[id]?.result === 'miss' && server[id].at) storage.setItem(`${PREFIX}${id}.d`, dayOf(Date.parse(server[id].at)));
         if (currentPage === '*' || pageOf(id) === currentPage) changed = true;
       }
     }

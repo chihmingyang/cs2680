@@ -1,7 +1,7 @@
 // 3D 星盤（球之前的那一版，2026-12-28 從 cs2680 的 efd089d 拿回來）：黃銅星盤浮在星雲裡，盤面是往上展開的碗，碗底是基礎、外緣是專家。可以拖著從任何方向看，包括底面。介面和 stars.js 一樣。
 // 「我的學習」的預設，讀者看到的就是這一版（view.js）；球（stars3d.js）只有管理者切得到。這個檔和 disc3d-gl.js 是當時的原樣，只改了檔名，球後來的調整沒有跟過來。
 // 星在哪一區、哪一圈沿用 stars.js 的排法；怎麼畫在 disc3d-gl.js；讀螢幕的人和鍵盤走下面的格子與清單。
-import { STATE, look } from './progress.js';
+import { look, named } from './progress.js?v=2';
 import { el, label } from './tree.js';
 import { makeStars as makeFlat, place, ringsOf } from './stars.js';
 import { cross, makeEngine, move, mul, orbit, spin, unit } from './disc3d-gl.js?v=1';
@@ -241,7 +241,7 @@ export function makeStars(root, course, { pick, turn }) {
     tag.hidden = !!quiet;
     if (quiet) return;
     const key = `${id}${over ? 1 : 0}`;
-    if (tag.dataset.key !== key) { tag.dataset.key = key; tag.replaceChildren(...(over ? [el('strong', label(course.byId.get(id))), el('span', { textContent: STATE[look(states.get(id))] })] : [el('span', { textContent: '下一步' })])); }
+    if (tag.dataset.key !== key) { tag.dataset.key = key; tag.replaceChildren(...(over ? [el('strong', label(course.byId.get(id))), el('span', { textContent: named(states.get(id)) })] : [el('span', { textContent: '下一步' })])); }
     const [x, y] = screen.get(id), half = tag.offsetWidth / 2 + 4;
     if (over) spot(tag, clamp(x, half, W - half) + ox, y + 20 + oy);
     else spot(tag, x - half - 22 + ox, y - tag.offsetHeight / 2 + oy);      // 放旁邊，不蓋住中央的光核和光柱

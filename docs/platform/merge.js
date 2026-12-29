@@ -1,6 +1,7 @@
 // 純函式：瀏覽器的紀錄、上次同步的樣子（base）、雲端，三邊怎麼合併。
 // localStorage 的格式由內容站的 app.js 決定：cs2680.quiz.<page>.<題號>.v、.a 或 .p
-//   .v 第一次選的對錯；.a 寫的字；.p 第一次作答選了第幾個選項（題庫裡的順序，從 0 算），只有標了 adaptive 的題庫會記，寫了就不再改。
+//   .v 這一題算不算數（第一次選的對錯；答錯的隔天再答對才變 ok，見 day.js）；.a 寫的字；.p 第一次作答選了第幾個選項（題庫裡的順序，從 0 算），只有標了 adaptive 的題庫會記，寫了就不再改。
+//   .d 最後一次答錯是哪一天，只留在這個瀏覽器：雲端每一列本來就有 updated_at，換裝置時從那裡算（sync.js），資料表不用改。
 export const PREFIX = 'cs2680.quiz.';
 const FIELD = { v: 'result', a: 'draft', p: 'pick' };
 const PART = { result: 'v', draft: 'a', pick: 'p' };
@@ -19,7 +20,7 @@ export function scan(storage) {
     const rest = key.slice(PREFIX.length);
     const dot = rest.lastIndexOf('.');
     const id = rest.slice(0, dot);
-    const field = FIELD[rest.slice(dot + 1)];
+    const part = rest.slice(dot + 1), field = part === 'd' ? 'day' : FIELD[part];
     if (!field || id.indexOf('.') < 1) continue;
     (out[id] ??= { ...EMPTY })[field] = storage.getItem(key);
   }
@@ -32,6 +33,7 @@ export function write(storage, id, rec) {
     if ((rec[field] ?? null) === null) storage.removeItem(key);
     else storage.setItem(key, rec[field]);
   }
+  if (rec.result !== 'miss') storage.removeItem(`${PREFIX}${id}.d`);
 }
 
 export function dirtyIds(base, local) {
