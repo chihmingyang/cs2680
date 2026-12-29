@@ -166,7 +166,8 @@ def state(page, u, rows):
                 todo.append(g)
             continue
         was = split(r["hash"])
-        if any(was[d] != cur[d] for d in DEPS[g]):
+        deps = "so" if g == "open" and not u.get("choices") else DEPS[g]     # 問答題沒有選項：題幹動了也要重跑開卷（QUIZ.md〈改過的題要重跑哪幾關〉）
+        if any(was[d] != cur[d] for d in deps):
             todo.append(g)
     return todo, backlog, False
 

@@ -1177,7 +1177,7 @@ def patch(path, parts):
     "choices": [{"i": 0, "t": …, "why": …, "fig": {…}}, {"t": …, "why": …}]}}：i 是題庫裡原本的順序，沒寫 i 的加在最後。
     選項的順序不變：讀者第一次選了第幾個，是照這個順序記的。欄位寫 null 就拿掉。別的欄位（flip、level、back…）留著。"""
     src, q = load(path)
-    have = {u["id"]: u for u in q["unit"] + q.get("chapter_exam", [])}
+    have = {u["id"]: u for u in q["unit"] + q.get("chapter_exam", []) + q.get("integration", [])}     # 整合題也能改（2026-12-30）
     n = 0
     for part in parts:
         d = json.loads(Path(part).read_text(encoding="utf-8"))
