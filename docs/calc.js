@@ -1027,44 +1027,52 @@
     return { reset: reset };
   };
 
-  /* L7 4.1 的背景欄：同一個 agent（真正成功率 80%）換 100 組 50 題各考一次，分數怎麼散開。
-     t = 考了幾次 (0–100)。SMP.S 是模擬出來的 100 個分數（python random.Random(28)，重現方法在 guide/sources/l07.md）。 */
+  /* L7 4.1：同一個 agent（真正成功率 80%）換 100 組 50 題各考一次，分數怎麼散開。
+     t = 考了幾次 (0–100)。SMP.S 是模擬出來的 100 個分數（python random.Random(28)，重現方法在 guide/sources/l07.md）。
+     圓點都畫在左邊 0–410（窄螢幕不必左右捲），圖例和「幾次在裡面」放右邊。 */
   var SMP = {
     S: [84, 84, 78, 84, 78, 76, 70, 88, 70, 66, 78, 84, 76, 84, 84, 74, 80, 76, 80, 82, 78, 90, 80, 90, 78,
       86, 76, 72, 76, 74, 74, 80, 82, 82, 72, 82, 78, 74, 70, 68, 84, 84, 78, 78, 82, 88, 82, 82, 72, 78,
       82, 84, 82, 64, 74, 80, 76, 80, 86, 82, 80, 84, 86, 84, 78, 70, 78, 80, 84, 86, 78, 76, 76, 92, 82,
       76, 86, 70, 78, 74, 80, 84, 80, 82, 76, 80, 84, 72, 90, 76, 80, 86, 86, 86, 84, 66, 72, 86, 90, 82],
-    BASE: 262, SE: 5.657, EV: [1, 2, 3, 10, 20, 50, 100]
+    BASE: 282, SE: 5.657, EV: [1, 2, 3, 10, 20, 50, 100]
   };
-  function smpX(s) { return 60 + (s - 60) * 17; }
+  function smpX(s) { return 20 + (s - 62) * 12; }
   function smpIn(s) { return Math.abs(s - 80) <= 1.96 * SMP.SE; }
-  function smpCount(k) { return SMP.S.slice(0, k).filter(smpIn).length; }
+  function smpNear(s) { return Math.abs(s - 80) <= SMP.SE; }
+  function smpCount(k, f) { return SMP.S.slice(0, k).filter(f || smpIn).length; }
   FRAMES.sampling = function (t) {
-    var d = Draw('sm'), k = Math.floor(t + 1e-9), col = {}, X = smpX, B = SMP.BASE;
-    var l = X(80 - 1.96 * SMP.SE), r = X(80 + 1.96 * SMP.SE);
-    d.rect(l, 34, r - l, B - 34, 'dg-panel');
-    d.vline(X(80), 34, B, 'dg-soft-link dg-dash');
-    d.text(X(80), 22, 'dg-cb', 'true value 80 分', 'middle');
-    d.text(50, 52, 'dg-c', '一個圓點＝考一次，');
-    d.text(50, 70, 'dg-c', '同分的往上疊');
-    d.text(l + 10, 52, 'dg-c', '底色：margin of error');
-    d.text(X(66), 222, 'dg-k', '落在外面', 'middle');
+    var d = Draw('sm'), k = Math.floor(t + 1e-9), col = {}, X = smpX, B = SMP.BASE, RX = 440;
+    var l = X(80 - 1.96 * SMP.SE), r = X(80 + 1.96 * SMP.SE), seen = SMP.S.slice(0, k);
+    d.text(14, 20, 'dg-h', k === 0 ? '同一個 agent，換題組重考' : k === 1 ? '考了 1 次：' + seen[0] + ' 分'
+      : '考了 ' + k + ' 次：最低 ' + Math.min.apply(null, seen) + ' 分，最高 ' + Math.max.apply(null, seen) + ' 分');
+    d.rect(l, 62, r - l, B - 62, 'dg-panel');
+    d.vline(X(80), 62, B, 'dg-soft-link dg-dash');
+    d.text(X(80), 52, 'dg-cb', 'true value 80 分', 'middle');
     for (var i = 0; i < k; i++) {
       var s = SMP.S[i], n = col[s] = (col[s] || 0) + 1;
       d.dot(X(s), B - 8 - (n - 1) * 14, 6, i === k - 1 && k < SMP.S.length ? 'dg-now-dot' : smpIn(s) ? 'dg-n-a' : 'dg-n-focus');
     }
-    d.path('M50,' + B + ' L690,' + B, 'dg-soft-link');
-    for (var v = 60; v <= 95; v += 5) d.text(X(v), B + 18, 'dg-mn', v, 'middle');
-    d.text(690, B + 18, 'dg-c', '分', 'end');
-    function span(y, h, cls, val, name, tc) {
+    d.path('M20,' + B + ' L410,' + B, 'dg-soft-link');
+    for (var v = 65; v <= 90; v += 5) d.text(X(v), B + 18, 'dg-mn', v, 'middle');
+    d.text(410, B + 18, 'dg-c', '分', 'end');
+    d.dot(RX + 6, 80, 6, 'dg-n-a');
+    d.text(RX + 20, 85, 'dg-c', '一個圓點＝考一次');
+    d.text(RX + 20, 103, 'dg-c', '同分的往上疊');
+    d.rect(RX, 122, 12, 12, 'dg-panel');
+    d.text(RX + 20, 133, 'dg-c', '底色：80 ± 11.1 分');
+    d.dot(RX + 6, 158, 6, 'dg-n-focus');
+    d.text(RX + 20, 163, 'dg-k', '深紅：落在底色外面');
+    function span(y, h, cls, tc, name, mult, m) {
       d.path('M' + X(80 - h).toFixed(1) + ',' + y + ' L' + X(80 + h).toFixed(1) + ',' + y, cls);
       d.vline(X(80 - h), y - 5, y + 5, cls);
       d.vline(X(80 + h), y - 5, y + 5, cls);
-      d.text(X(80 - h) - 10, y + 5, tc, val, 'end');
-      d.text(X(80 + h) + 10, y + 5, tc, name);
+      d.text(X(80), y + 19, tc, name, 'middle');
+      d.text(RX, y + 5, tc, mult);
+      d.text(RX, y + 23, 'dg-c', m + ' 次在這個範圍裡');
     }
-    span(B + 40, SMP.SE, 'dg-link', '±1 SE = ±5.7 分', 'standard error', 'dg-c');
-    span(B + 66, 1.96 * SMP.SE, 'dg-link-key', '±1.96 SE = ±11.1 分', 'margin of error', 'dg-k');
+    span(B + 42, SMP.SE, 'dg-link', 'dg-cb', 'standard error：±5.7 分', '1 個 SE', smpCount(k, smpNear));
+    span(B + 88, 1.96 * SMP.SE, 'dg-link-key', 'dg-k', 'margin of error：±11.1 分', '1.96 個 SE', smpCount(k));
     return d.html();
   };
   CALCS.sampling = function (fig, box) {
