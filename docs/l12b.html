@@ -732,7 +732,7 @@
               </table></div>
               <p>第二個代價是負載不均，把矩陣平均切開的 TP 沒有這個問題。平均來說每張 GPU 收到的一樣多，但 router 是看內容挑的，<strong>熱門的 expert 所在的那張 GPU 會收到比較多；這一層要等最慢的那張算完</strong>，其他張就在空等。DeepSeek（做 MoE model DeepSeek-V3 的公司）公開的<a href="https://github.com/deepseek-ai/open-infra-index/blob/main/202502OpenSourceWeek/day_6_one_more_thing_deepseekV3R1_inference_system_overview.md" target="_blank" rel="noopener">推論系統說明</a>把它列成要另外處理的問題，目標是壓低收到最多 token 的那張 GPU 的量。</p>
               <p>付這兩個代價換到兩件事。第一件和 TP、PP 相同，是放得下：大的 MoE 一張 GPU 放不下（DeepSeek-V3 每個數字只用 1 byte 存，weights 也有約 671 GB，將近一張 H200 的 5 倍）。第二件是每個 expert 一次算的 token 變多：EP 的每個 expert 只放一份，各張 GPU 的 token 都送來一起算，每個 token 分攤到的讀 weights 時間就變少（GPU Basics〈<a href="l10.html#i3-5">MoE 的 batching</a>〉）。</p>
-              <p id="i4-3"><b>Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈。</b>Prefill 的運算量和 KV cache 都跟著 prompt 的長度成長：128K token 的 prompt，70B 的 KV cache 就有 43 GB，attention 的運算量更是隨長度的平方成長。Context parallelism（也有系統叫它 sequence parallelism）切的是 token 的序列：4 張 GPU 各拿 32K 個 token，各自算這一段的 K、V。</p>
+              <p id="i4-3"><b>Context parallelism：把長 prompt 的 token 切給各張 GPU，K、V 沿著 ring 傳一圈。</b>Prefill 的運算量和 KV cache 都跟著 prompt 的長度成長：128K token 的 prompt，70B 的 KV cache 就有 43 GB，attention 的運算量更是隨長度的平方成長。Context parallelism（也有系統叫它 sequence parallelism）切的是 token 的序列：例如 4 組 GPU（每組放得下一份 weights）各拿 32K 個 token，各自算這一段的 K、V。</p>
               <p>難處在 attention：每個 token 要讀前面所有 token 的 K、V，其中一部分在別張 GPU 上。做法叫 <a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">ring attention</a>：GPU 排成一圈，每一輪把手上的一塊 K、V 傳給下一張。</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1333,7 +1333,7 @@
               <p id="i6-1"><b>選擇的順序：一張放得下用 DP，一台放得下用 TP，一台放不下才跨機用 PP。</b>下圖只問兩個問題：放得進一張 GPU 嗎？放得進一台有 NVLink 的 server 嗎？每個答案選的，是那個範圍裡的線撐得住的切法，理由寫在圖上（<a href="https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/" target="_blank" rel="noopener">vLLM 文件</a>給的順序也一樣；沒有 NVLink 的機型，它建議機內也用 PP）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 326" role="img" aria-label="一張由上到下的決策流程圖。第一問：model 加 KV cache 放得進一張 GPU 嗎？一張當一個 replica，KV cache 算它分到的 request。是，往右：Data parallelism，不切，多的 GPU 拿去開 replica，GPU 之間不通訊，這一格是深紅色。否，往下到第二問：放得進一台有 NVLink 的 server 嗎？一台當一個 replica，KV cache 一樣算它分到的 request。是，往右：機內用 Tensor parallelism，因為機內有 NVLink，GPU 有剩就多開 replica。否，往下：機內 Tensor parallelism 加跨機 Pipeline parallelism，因為跨機的網卡慢，跨機只送每個 token 的 16 KB。最下面兩行附註：model 是 MoE 時，MoE 層改用 Expert parallelism；prompt 很長、prefill 太慢時，prefill 加 Context parallelism。">
+                <svg viewBox="0 0 720 326" role="img" aria-label="一張由上到下的決策流程圖。第一問：model 加 KV cache 放得進一張 GPU 嗎？一張當一個 replica，KV cache 算它分到的 request。是，往右：Data parallelism，不切，多的 GPU 拿去開 replica，GPU 之間不通訊，這一格是深紅色。否，往下到第二問：放得進一台有 NVLink 的 server 嗎？一台當一個 replica，KV cache 一樣算它分到的 request。是，往右：機內用 Tensor parallelism，因為機內有 NVLink，GPU 有剩就多開 replica。否，往下：機內 Tensor parallelism 加跨機 Pipeline parallelism，因為跨機的網卡慢，跨機只送每個 token 的 16 KB。最下面兩行附註：model 是 MoE、同時的 request 多時，MoE 層可改用 Expert parallelism；prompt 很長、prefill 太慢時，加 GPU，prefill 用 Context parallelism 攤開。">
                   <defs><marker id="l12bv-choose-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-choose-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M350,45 L408,45" class="dg-link" marker-end="url(#l12bv-choose-ah)"/>
                   <path d="M185,70 L185,108" class="dg-link" marker-end="url(#l12bv-choose-ah)"/>
@@ -1360,8 +1360,8 @@
                   <text x="558" y="222" text-anchor="middle" class="dg-l">機內 TP × 跨機 Pipeline parallelism</text>
                   <text x="558" y="240" text-anchor="middle" class="dg-c">因為跨機的網卡慢</text>
                   <text x="558" y="257" text-anchor="middle" class="dg-c">跨機只送每個 token 的 16 KB</text>
-                  <text x="20" y="294" class="dg-c">Model 是 MoE：MoE 層改用 Expert parallelism。</text>
-                  <text x="20" y="314" class="dg-c">Prompt 很長、prefill 太慢：prefill 加 Context parallelism。</text>
+                  <text x="20" y="294" class="dg-c">Model 是 MoE、同時的 request 多：MoE 層可改用 Expert parallelism。</text>
+                  <text x="20" y="314" class="dg-c">Prompt 很長、prefill 太慢：加 GPU，prefill 用 Context parallelism 攤開。</text>
                 </svg>
               </div>
               <figcaption>本文的整理：放得進一張就不切（深紅）；放不下，才選那個範圍裡的線撐得住的切法。</figcaption>
@@ -1457,7 +1457,7 @@
                 <li><b>TP4 × PP2：一份 model 跨兩台。</b>例如把 model 換成第 1 章提過的 405B：weights 810 GB，一台 4 張合計 564 GB 放不下，兩台合計 1,128 GB 才放得下。代價是第 3 章的 bubble，而且每個 token 不會變快。</li>
                 <li><b>TP8：一份 model 用 TP 跨兩台。</b>「導讀」裡「8 張合成一份會更快」就是這個配法。第 5 章量 decode 的時間，<strong>TP 在同一台裡都沒有照張數變快，所以不能預設它跨了機反而會變快</strong>。</li>
               </ul>
-              <p id="i6-4"><b>vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size。</b>TP 切幾份、PP 切幾段，各是一個啟動參數。<strong>Data parallelism 不需要 engine 的參數：各起一個 vLLM、各用自己的 GPU，前面放 load balancer</strong>。啟動的 log 有一行 <code>GPU KV cache size</code>，是 engine 實際留給 KV cache 的量，可以拿來對〈<a href="#i6-2">TP4 與 DP2 × TP2 的取捨</a>〉那張表的 KV cache 空間。</p>
+              <p id="i6-4"><b>vLLM 的設定：tensor-parallel-size 與 pipeline-parallel-size。</b>TP 切幾份、PP 切幾段，各是一個啟動參數。<strong>Data parallelism 不需要 engine 的參數：各起一個 vLLM、各用自己的 GPU，前面放 load balancer</strong>。啟動的 log 有一行 <code>Available KV cache memory</code>（單位 GiB），是 engine 實際留給 KV cache 的量；下一行 <code>GPU KV cache size</code> 是它換成的 token 數。前一行可以拿來對〈<a href="#i6-2">TP4 與 DP2 × TP2 的取捨</a>〉那張表的 KV cache 空間。</p>
               <figure class="file"><figcaption>啟動 vLLM 時指定切法（依 vLLM v0.34.0 的文件，2026-12 查；<code>&lt;model&gt;</code> 換成 model 的名稱或路徑。要多張 GPU，本文沒有實際跑過）</figcaption><pre><code># 一台 4 張 GPU，70B 一份跨 4 張：TP4
 vllm serve &lt;model&gt; --tensor-parallel-size 4
 
@@ -2784,7 +2784,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     {
      "id": "k78.7",
      "type": "condition",
-     "t": "另外兩種切法是在特定情況才加上去的：model 是 MoE 時，MoE 層改用 expert parallelism；prompt 很長、prefill 太慢時，prefill 加 context parallelism。",
+     "t": "另外兩種切法是在特定情況才加上去的：model 是 MoE、同時的 request 多時，MoE 層可改用 expert parallelism（request 少時照樣切矩陣也跑得動）；prompt 很長、prefill 太慢時，加 GPU，prefill 用 context parallelism 攤開（同一組 GPU 上改切 token 不會多出算力）。",
      "at": [
       "#i6 圖1 內容"
      ]
@@ -2942,7 +2942,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     {
      "id": "k81.4",
      "type": "evidence",
-     "t": "依 vLLM v0.34.0 的文件（2026-12 查），參數是 --tensor-parallel-size 與 --pipeline-parallel-size，跨機用 Ray，加 --distributed-executor-backend ray；log 的那一行叫 GPU KV cache size。多張 GPU 的指令本文沒有實際跑過。",
+     "t": "依 vLLM v0.34.0 的文件（2026-12 查），參數是 --tensor-parallel-size 與 --pipeline-parallel-size，跨機用 Ray，加 --distributed-executor-backend ray；log 的那兩行是 Available KV cache memory（GiB）與 GPU KV cache size（token 數）。多張 GPU 的指令本文沒有實際跑過。",
      "at": [
       "#i6 ¶10",
       "#i6 code1 說明",
@@ -4776,7 +4776,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     }
    ],
    "key": [
-    "vLLM 啟動的 log 有一行 GPU KV cache size，是 engine 實際留給 KV cache 的量，可以直接和自己估的空間對照。"
+    "vLLM 啟動的 log 有一行 Available KV cache memory（GiB），是 engine 實際留給 KV cache 的量，可以直接和自己估的空間對照；下一行 GPU KV cache size 是它換成的 token 數。"
    ],
    "covers": [
     "k81.3"
