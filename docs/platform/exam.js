@@ -81,7 +81,7 @@ function take() {
       input.addEventListener('change', () => { picks.set(q.id, c); count(); });
       return el('label', { className: 'ex-opt' }, input, fig(c.fig, true) ?? put(el('span'), c.t));
     });
-    return el('li', { className: 'ex-q' }, el('fieldset', {}, el('legend', {}, el('span', { className: 'ex-no', textContent: `${i + 1}` }), put(el('span'), q.q)), fig(q.fig), q.choices.every((c) => c.fig) ? el('div', { className: 'ex-pics' }, ...opts) : opts));
+    return el('li', { className: 'ex-q', tabIndex: -1 }, el('fieldset', {}, el('legend', {}, el('span', { className: 'ex-no', textContent: `${i + 1}` }), put(el('span'), q.q)), fig(q.fig), q.choices.every((c) => c.fig) ? el('div', { className: 'ex-pics' }, ...opts) : opts));
   });
   const form = el('form', { className: 'ex-form' }, el('ol', { className: 'ex-list' }, ...items), el('p', { className: 'ex-act' }, send, left));
   form.addEventListener('submit', (e) => {
@@ -96,6 +96,7 @@ function take() {
   const lit = concepts().map((n) => `〈${nameOf(n)}〉`).join('、');
   body.replaceChildren(
     el('p', { className: 'ex-lede', textContent: `${s.total} 題選擇題，答對 ${s.need} 題算過。全部答完再交卷，交卷後才知道對錯。${lit ? `過了，技能樹上的${lit}會直接亮，這一章的小測可以不做。` : ''}還沒讀這一章也可以先考：會的就不用再讀。` }),
+    el('p', { className: 'ex-keys', textContent: '↑↓ 移到選項，Enter 選它、到下一題。' }),
     form);
   count();
 }
@@ -104,6 +105,7 @@ function take() {
 // 沒過不給答案（再考一次才有意義），只說錯在哪幾節；過了才給解說。
 function result(picks) {
   const s = state(), answers = scan(localStorage);
+  shown = performance.now();
   const right = (q) => answers[`${page}.${q.id}`]?.result === 'ok';
   const sec = (id) => sections.get(id);
   const again = el('button', { type: 'button', className: s.pass ? 'ex-btn' : 'ex-btn is-main', textContent: '再考一次' });
@@ -142,6 +144,54 @@ function result(picks) {
   });
   body.replaceChildren(top, el('ol', { className: 'ex-list' }, ...items), s.pass ? el('p', { className: 'ex-act' }, again, el('span', { className: 'ex-left', textContent: '再考會蓋掉這次的結果。' })) : '');
 }
+
+/* ---- 鍵盤（和連續模式的題目卡片同一套）：↑↓ 把焦點移到上一個、下一個選項，Enter 才是選它；選了就到下一題還沒答的，都答了到「交卷」 ---- */
+// 瀏覽器原本的做法是方向鍵一移就改選，焦點在選項上按 Enter 會直接交卷；這兩樣都攔下來，移動不會改掉答案。
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const roof = () => Math.max(0, document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
+const seen = (n) => { const r = n.getBoundingClientRect(); return r.top < innerHeight - 24 && r.bottom > roof() + 24; };
+// 捲到看得到。whole：整題從題目開始看，放到頂列下面；整題已經都在畫面裡就不動
+function bring(n, whole = false) {
+  const r = n.getBoundingClientRect(), top = roof() + 12, bottom = innerHeight - 12;
+  const by = whole ? (r.top >= top && r.bottom <= bottom ? 0 : r.top - top) : r.top < top ? r.top - top : r.bottom > bottom ? r.bottom - bottom : 0;
+  if (by) scrollBy({ top: by, behavior: calm() ? 'instant' : 'smooth' });
+}
+let shown = 0, landed = 0;      // 結果出來、焦點落到「交卷」的時間：Enter 連按兩下，第二下不會跟著按到剛出現的按鈕
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || !(e.target instanceof Element) || e.target.closest('.acct-panel, textarea, select, input:not([type="radio"])')) return;
+  if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }      // 按住不放不算再按一次
+  const form = body.querySelector('.ex-form'), at = e.target;
+  if (!form) {      // 交卷之後：Enter 是主要的按鈕（過了是「看技能樹」，沒過是「再考一次」）
+    if (e.key === 'Enter' && !at.closest('a, button, summary') && performance.now() - shown > 800) body.querySelector('.ex-result .ex-btn.is-main')?.click();
+    return;
+  }
+  const radios = [...form.querySelectorAll('input[type="radio"]')], on = radios.indexOf(at), quest = at.closest('.ex-q'), send = form.querySelector('button[type="submit"]');
+  if (e.key === 'Enter') {
+    if (at === send && performance.now() - landed < 600) e.preventDefault();
+    if (on < 0) return;
+    e.preventDefault();
+    if (!at.checked) at.click();
+    const all = [...form.querySelectorAll('.ex-q')], open = (q) => !q.querySelector('input:checked'), next = all.slice(all.indexOf(quest) + 1).find(open) ?? all.find(open);
+    if (!next) landed = performance.now();
+    (next ?? send).focus({ preventScroll: true });
+    bring(next ?? send, !!next);
+    return;
+  }
+  const d = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!d || (on < 0 && e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;      // 左右鍵只管焦點在選項上的時候（瀏覽器原本會改選），其他地方不動
+  const mine = quest ? radios.filter((r) => quest.contains(r)) : [];
+  let to = null, whole = false;
+  if (on >= 0) {
+    to = radios[on + d] ?? (d > 0 && !send.disabled ? send : null);      // 最後一個選項再往下是「交卷」
+    // 往下跨到下一題，它的選項還在畫面外（題目長、有圖）：先停在整題上、從題目看起，題目才不會被跳過
+    if (to && to !== send && d > 0 && !quest.contains(to) && !seen(to.parentElement)) { to = to.closest('.ex-q'); whole = true; }
+  } else if (at === send) to = d < 0 ? radios[radios.length - 1] : null;
+  else if (mine.length) to = d > 0 ? mine[0] : radios[radios.indexOf(mine[0]) - 1] ?? null;      // 焦點在整題上：往下是這一題的第一個選項，往上是上一題的最後一個
+  else { const now = radios.filter((r) => seen(r.parentElement)); to = (d > 0 ? now[0] : now[now.length - 1]) ?? null; }      // 還沒開始：畫面上看得到的第一個
+  const box = to?.closest('.ex-opt') ?? to;
+  if (to) { e.preventDefault(); to.focus({ preventScroll: true }); bring(box, whole); }      // 過去，再捲到看得到
+  else if (on >= 0) { e.preventDefault(); scrollBy({ top: d * 80, behavior: e.repeat || calm() ? 'instant' : 'smooth' }); }      // 第一題再往上、還不能交卷時最後一題再往下：只捲。不攔的話瀏覽器會改掉這一題的答案
+});
 
 try {
   if (!/^[a-z0-9-]{1,40}$/.test(page) || !/^i[0-9]{1,2}$/.test(ch)) throw new Error('網址');
