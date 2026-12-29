@@ -558,7 +558,7 @@
               <figcaption>數字取自 Leviathan 等 2022 的表 2（猜 1 個 token 的時間取自表 4）：target 是 T5-XXL（11B），英翻德，batch 1。Greedy 的三條都是 k = 7；temperature 1 的三條，k 由上到下是 7、5、3。</figcaption>
             </figure>
               <p>所以選 drafter 先看便宜，再看準。第 5 章的各種 drafter，多數是在想辦法同時拿到兩邊：成本像最小的 model，α 像大的。</p>
-              <p id="i4-5"><b>Temperature 對 α 的影響：越高，α 越低。</b>Temperature 把機率表壓尖或攤平：越高越平，排在後面的 token 分到的機率越多。Greedy 只要兩邊的 top-1 相同就收；表越平，drafter 連第二、第三名給多少機率都要像 target，才收得多。所以同一個 drafter，temperature 越高 α 越低。<strong>要求輸出多樣的 workload（開放式寫作），speculative decoding 的收益比 temperature 0 的 workload（抽取、分類）小</strong>。</p>
+              <p id="i4-5"><b>Temperature 對 α 的影響：越高，α 越低。</b>Temperature 把機率表壓尖或攤平：越高越平，排在後面的 token 分到的機率越多。Greedy 只要兩邊的 top-1 相同就收；表越平，drafter 連第二、第三名給多少機率都要像 target，才收得多。所以同一個 drafter，temperature 越高 α 通常越低（實測上常見的方向，不是必然：機率表很像、只是第一名常不同的 drafter，照機率抽反而收得多）。<strong>要求輸出多樣的 workload（開放式寫作），speculative decoding 的收益比 temperature 0 的 workload（抽取、分類）小</strong>。</p>
               <p id="i4-6"><b>三個槓桿：拉高 E、壓低 c × k、讓分母的 1 維持 1。</b>式子只有三個地方能動，後面的每個方法都在動其中一個：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -609,7 +609,7 @@
           <div class="idea" id="i5">
             <h3><span class="idea-no">5</span>Drafter 的四種來源：separate model、重用 target、block drafter、retrieval</h3>
             <div class="prose">
-              <p>Drafter（第 2 章）不一定是一個小 model。下面四類由貴到便宜排，貴指 draft 花的時間，也就是第 4 章的 c × k；每一類拿一樣東西換比較便宜的 draft。</p>
+              <p>Drafter（第 2 章）不一定是一個小 model。下面四類大致由貴到便宜排（以 8B 配 1B 為準；target 大到一層就抵得上整個小 model 時，前兩類會對調），貴指 draft 花的時間，也就是第 4 章的 c × k；每一類拿一樣東西換比較便宜的 draft。</p>
               <p id="i5-5"><b>Drafter 的總覽：draft 的時間與各自的代價。</b>四類各自的機制在這一章的後四節。圖上後三列的名字，先各用一句話講：</p>
               <ul>
                 <li><b>Draft head。</b>「重用 target 的 hidden state」那一列的 drafter：接在 target 上的一小層，讀 target 最後一層輸出的向量（hidden state），一次猜一個 token。</li>
@@ -1143,7 +1143,7 @@ vllm serve &lt;target-model&gt; \
                   <text x="548" y="199.7" class="dg-c">1×：和不開一樣快</text>
                 </svg>
               </div>
-              <figcaption>MagicDec 論文的實測：8 張 A100 GPU、Llama 3.1 8B、k = 2。Drafter 是 target 自己，每猜一個 token 都要讀一遍整份 weights，比小 model 貴，所以 4K 時開了反而慢。</figcaption>
+              <figcaption>MagicDec 論文的實測：8 張 A100 GPU、Llama 3.1 8B、k = 2。Drafter 是 target 自己，每猜一個 token 都要讀一遍整份 weights，比小 model 貴；4K 時省下的 KV cache 有限，batch 大時 verify 多出來的 token 又沒有空檔，所以開了反而慢。</figcaption>
             </figure>
               <p id="i7-5"><b>MoE：verify 的 token 各自挑 expert，要讀的 weights 變多。</b>MoE model 每一層有很多組 weights（expert），每個 token 只用其中幾組（Inference Basics〈<a href="l09.html#i5">MoE</a>〉）。Batch 1 的 decode 因此只讀一小部分 weights，這是 MoE 在小 batch 時快的原因。Verify 會破壞這一點：k + 1 個 token 各挑各的 expert，要讀的 weights 變多，分母的 1 就變大。</p>
               <figure class="diagram">
@@ -2236,7 +2236,7 @@ vllm serve &lt;target-model&gt; \
     {
      "id": "k19.1",
      "type": "mechanism",
-     "t": "同一個 drafter，temperature 越高 α 越低：greedy 只要兩邊的 top-1 相同就收，機率表越平，drafter 連排在後面的 token 給多少機率都要像 target，才收得多。",
+     "t": "同一個 drafter，temperature 越高 α 通常越低：greedy 只要兩邊的 top-1 相同就收，機率表越平，drafter 連排在後面的 token 給多少機率都要像 target，才收得多。",
      "at": [
       "#i4 ¶11"
      ]
@@ -2304,7 +2304,7 @@ vllm serve &lt;target-model&gt; \
     {
      "id": "k22.2",
      "type": "claim",
-     "t": "四類 drafter 花的 draft 時間由貴到便宜是 separate draft model、draft head、block drafter、retrieval draft。",
+     "t": "四類 drafter 花的 draft 時間大致由貴到便宜是 separate draft model、draft head、block drafter、retrieval draft（以 8B 配 1B 為準；target 很大時前兩類會對調）。",
      "at": [
       "#i5 ¶1",
       "#i5 圖1 內容"
@@ -4372,7 +4372,7 @@ vllm serve &lt;target-model&gt; \
     }
    ],
    "key": [
-    "同一個 drafter，temperature 越高，收下的比例越低。要求輸出多樣的 workload，收益比 temperature 0 的抽取、分類小。"
+    "同一個 drafter，temperature 越高，收下的比例通常越低（實測上常見的方向，不是必然）。要求輸出多樣的 workload，收益比 temperature 0 的抽取、分類小。"
    ],
    "covers": [
     "k19.1",
