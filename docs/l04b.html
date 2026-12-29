@@ -427,7 +427,7 @@ ValueError: bad id"}
           <div class="idea" id="i2">
             <h3><span class="idea-no">2</span>Execution：shell 最強，保護全在 harness</h3>
             <div class="prose">
-              <p>Tool 主要有三類：執行、搜尋（含讀檔）、編輯。執行類的 tool 幾乎就是一個 shell。一次呼叫就能串接、過濾、迴圈；碰得到檔案系統、網路和套件管理員；產生的檔案與 process 在呼叫結束後還在。也就是說，blast radius（一個錯誤動作能波及的範圍）就是 shell 碰得到的全部。而且輸出多長、跑多久 shell 都不設限，失敗了也只回一個 exit code。所以 shell tool 要有五項保護，而 shell 自己一項都不做，全部落在 harness 身上。下圖照一次呼叫經過的順序排：先看預算還夠不夠，再決定指令在哪裡跑、跑多久，最後把失敗訊號和輸出量包進 tool result：</p>
+              <p>Tool 主要有三類：執行、搜尋（含讀檔）、編輯。執行類的 tool 幾乎就是一個 shell。一次呼叫就能串接、過濾、迴圈；碰得到檔案系統、網路和套件管理員；產生的檔案與 process 在呼叫結束後還在。也就是說，blast radius（一個錯誤動作能波及的範圍）就是 shell 碰得到的全部。而且輸出多長、跑多久、呼叫幾次，shell 都不設限，失敗了也只回一個 <a class="tm" href="#n-exit">exit code</a>（程式結束時回的一個整數），輸出裡不會另外標明。所以 shell tool 要有五項保護，而 shell 自己一項都不做，全部落在 harness 身上。下圖照一次呼叫經過的順序排：先看圈數和花費的預算還夠不夠，再決定指令在哪裡跑、跑多久，最後把失敗訊號和輸出量包進 tool result：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 226" role="img" aria-label="一次 shell tool call 經過 harness 的五道保護，由左到右。Model 發出指令。Budget（預算）：圈數和花費還夠不夠。Isolation（隔離，這裡是執行隔離）：指令在哪裡跑、碰得到什麼。Duration（時間）：多久算逾時，能不能放背景。Failure signal（失敗訊號）：指令失敗了沒，包成文字。Output（輸出量）：超過上限就截斷或存檔。最後 tool result 回到 model。">
@@ -480,7 +480,7 @@ ValueError: bad id"}
                   <tr><td><b>隔離</b></td><td>指令放進 container 或 VM（兩種關起來跑的環境，見表下的註）裡跑，加上唯讀路徑、網路白名單；由作業系統擋，不靠 model 自己守規矩</td></tr>
                   <tr><td><b>時間</b></td><td><strong>要有 timeout，也要能放背景</strong>，否則會把還在跑的 build 當成失敗</td></tr>
                   <tr><td><b>失敗訊號</b></td><td>Exit code、輸出的尾端、執行時間包成文字，<strong>失敗寫在最前面，否則 model 可能當成正常輸出</strong>。但 <code>grep</code> 找不到符合的行時也回 exit 1，這是結果不是錯誤，harness 不能標成失敗</td></tr>
-                  <tr><td><b>輸出量</b></td><td>設上限，超過就截斷或存成檔案，並<strong>在輸出裡寫明怎麼縮小範圍</strong>（例如加 <code>-q</code>、用 grep 過濾）。少了最後這句，model 看到截斷過的輸出，得自己猜怎麼拿到缺的部分：可能原樣重跑一次，也可能猜一個過濾條件，多花幾圈</td></tr>
+                  <tr><td><b>輸出量</b></td><td>設上限，超過就截斷或存成檔案，並<strong>在輸出裡寫明怎麼縮小範圍</strong>（例如加 <code>-q</code> 少印一點、用 grep 過濾）。少了最後這句，model 看到截斷過的輸出，得自己猜怎麼拿到缺的部分：可能原樣重跑一次，也可能猜一個過濾條件，多花幾圈</td></tr>
                 </tbody>
               </table></div>
               <details class="gloss" id="n-shell-values">
@@ -490,9 +490,9 @@ ValueError: bad id"}
                     <thead><tr><th>項目</th><th>Claude Code 的做法（2026-12 文件）</th></tr></thead>
                     <tbody>
                       <tr><td><b>預算</b></td><td>沒有人在場的跑法（<code>claude -p</code>，跑完就結束）有 <code>--max-turns</code>（最多幾圈）、<code>--max-budget-usd</code>（最多花多少錢），到了就停</td></tr>
-                      <tr><td><b>隔離</b></td><td>使用者在 Claude Code 裡打 <code>/sandbox</code>，開啟作業系統層的 sandbox（不是 container 也不是 VM），預設關閉；開了之後 shell 指令的寫入限在工作目錄，白名單以外的網站放不放行看你的權限設定，但<strong>這台機器上大部分的檔案，shell 指令還是讀得到</strong>，包括 <a href="https://code.claude.com/docs/en/sandbox-reference" target="_blank" rel="noopener"><code>~/.npmrc</code> 這類憑證檔</a>。官方文件寫明這個 sandbox 不是安全邊界，跑不可信的 repo 要用 container 或 VM</td></tr>
+                      <tr><td><b>隔離</b></td><td>使用者在 Claude Code 裡打 <code>/sandbox</code>，開啟作業系統層的 sandbox（不是 container 也不是 VM），預設關閉；開了之後 shell 指令的寫入限在工作目錄，白名單以外的網站放不放行看你的權限設定（哪些動作可以自動放行）。但<strong>這台機器上大部分的檔案，shell 指令還是讀得到</strong>，包括 <a href="https://code.claude.com/docs/en/sandbox-reference" target="_blank" rel="noopener"><code>~/.npmrc</code> 這類憑證檔</a>。官方文件寫明這個 sandbox 不是安全邊界，跑不可信的 repo 要用 container 或 VM</td></tr>
                       <tr><td><b>時間</b></td><td>每個指令的 timeout 預設 2 分鐘，model 可以替單一指令設長一點，最多 10 分鐘。指令跑到它的 timeout 時，Claude Code 不砍掉它，而是移到背景繼續跑，回一個 task id 讓 model 之後查結果</td></tr>
-                      <tr><td><b>失敗訊號</b></td><td><code>grep</code> 找不到符合的行、<code>diff</code> 比出兩個檔案不同時，都回 exit 1，這是結果不是錯誤；<code>find</code> 有幾個目錄讀不到時也回 1，其他結果照樣有用。所以 Claude Code 有一份固定的清單（這三個，加上 <code>rg</code>、<code>git diff</code> 等），清單上的指令 exit 1 算正常，其他指令算失敗</td></tr>
+                      <tr><td><b>失敗訊號</b></td><td>和 <code>grep</code> 一樣，<code>diff</code> 比出兩個檔案不同時也回 exit 1；<code>find</code> 有幾個目錄讀不到時也回 1，其他結果照樣有用。所以 Claude Code 有一份固定的清單（這三個，加上 <code>rg</code>、<code>git diff</code> 等），清單上的指令 exit 1 算正常，其他指令算失敗</td></tr>
                       <tr><td><b>輸出量</b></td><td>成功的約 30,000 字元內直接回，超過就把輸出存成檔案、回檔案路徑；失敗的約 10,000 字元內直接回，超過只留頭尾</td></tr>
                     </tbody>
                   </table></div>
@@ -501,8 +501,8 @@ ValueError: bad id"}
               <details class="gloss" id="t11">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Guardrail 與 prompt injection（How Claude Code Works）：為什麼保護跟著 tool 走</span></summary>
                 <div class="gloss-body prose">
-                  <p>只會輸出文字的 model 刪不了你的 repo，拿到 shell 的 model 刪得掉。所以<strong>風險來自 action，guardrail 也跟著 tool 走</strong>：權限（哪些 tool 可以自動執行）、sandbox、人工核准。</p>
-                  <p>Tool 讀回的網頁、檔案或 issue 可能夾帶指令，這段文字進了 context，model 可能照做。所以要<strong>把 tool 結果當資料，讀過不可信的內容之後，危險的動作要先問人</strong>。<a href="l02.html#t4">How Claude Code Works</a> 講單一 agent 的防法，<a href="l05.html#i8">Multi-agent Architecture</a> 講多個 agent 之間的。</p>
+                  <p>只會輸出文字的 model 刪不了你的 repo，拿到 shell 的 model 刪得掉。所以<strong>風險來自動作，保護也跟著 tool 走</strong>：權限（哪些 tool 可以自動執行）、sandbox、人工核准，這類保護通稱 guardrail。</p>
+                  <p>Tool 讀回的網頁、檔案或 issue 可能夾帶指令，這段文字進了 context，model 可能照做，這叫 prompt injection。所以要<strong>把 tool 結果當資料，讀過不可信的內容之後，危險的動作要先問人</strong>。<a href="l02.html#t4">How Claude Code Works</a> 講單一 agent 的防法，<a href="l05.html#i8">Multi-agent Architecture</a> 講多個 agent 之間的。</p>
                 </div>
               </details>
               <figure class="file"><figcaption>失敗訊號和輸出量做出來的樣子：harness 回給 model 的 shell tool result（本文的例子）</figcaption><pre><code class="lang-text">Command failed (exit 1) after 42.3s     ← 失敗訊號：exit code 放最前面
@@ -525,14 +525,14 @@ E   at client.ts:88
               <details class="gloss" id="n-sandbox">
                 <summary><span class="gloss-k">名詞</span><span class="gloss-t">Sandbox、container、VM：「關起來跑」的通稱，和兩種做法</span></summary>
                 <div class="gloss-body prose">
-                  <p>Sandbox 是通稱：讓程式在受限的環境裡跑，限制它碰得到哪些檔案、網路和 process。Container（例如 Docker）用作業系統的隔離機制做到這件事，和主機共用同一個 kernel，所以啟動只要幾百毫秒，隔離也沒有那麼徹底。<strong>VM（virtual machine）連 kernel 都是自己的一份，隔離最徹底</strong>；一般的 VM 啟動要幾秒到幾十秒，精簡過的 <a href="https://firecracker-microvm.github.io/" target="_blank" rel="noopener">microVM</a> 不到一秒。</p>
-                  <p>雲端的 agent 通常用 container 或 VM：每個 session 開一個，repo 掛進去，網路只開白名單，結束就丟掉。Claude Code 在本機跑時可以開<a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">作業系統層的 sandbox</a>（macOS 的 Seatbelt、Linux 的 bubblewrap），但它<strong>只管 shell 指令；Read、Edit、WebFetch 走權限規則</strong>（<a href="l02.html">How Claude Code Works</a>）。</p>
+                  <p>Sandbox 是通稱：讓程式在受限的環境裡跑，限制它碰得到哪些檔案、網路和 process。Container（例如 Docker）用作業系統的隔離機制做到這件事，和主機共用同一個 kernel（作業系統的核心）：不必另外開機，所以啟動只要幾百毫秒；但 kernel 一有漏洞，裡面的程式就可能碰到主機，隔離沒有那麼徹底。<strong>VM（virtual machine）連 kernel 都是自己的一份，隔離最徹底</strong>；一般的 VM 啟動要幾秒到幾十秒，精簡過的 <a href="https://firecracker-microvm.github.io/" target="_blank" rel="noopener">microVM</a> 不到一秒。</p>
+                  <p>雲端的 agent 通常用 container 或 VM：每個 session 開一個，repo 掛進去，網路只開白名單，結束就丟掉。Claude Code 在本機跑時可以開<a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">作業系統層的 sandbox</a>（macOS 的 Seatbelt、Linux 的 bubblewrap）。它不像 container 另有一份檔案系統，只限制指令在你這台機器上寫哪裡、連哪裡，而且<strong>只管 shell 指令；Read、Edit、WebFetch 這些 tool 走權限規則</strong>（<a href="l02.html">How Claude Code Works</a>）。</p>
                 </div>
               </details>
               <p><strong>五項的共同點，是把原本交給 model 判斷的事改成由 harness 保證</strong>。<strong>預算要寫在 harness，不能只寫在 prompt</strong>，因為 prompt 裡的「最多試三次」model 不一定會守。</p>
               <p id="i2-3"><span class="anchor" id="i1-6"></span><b>專用 tool 對只給 bash：證據不一致，看資料有沒有固定的結構。</b>第 1 章五條原則裡「專用」這一條有反例：有的證據支持專用 tool，有的支持只給 bash（最常用的一種 shell），而且各有條件（四個來源收在下面的<a class="tm" href="#n-bash-evidence">查閱註</a>）。</p>
-              <p>本文的判斷（2026-12）是看資料有沒有固定的結構（schema），因為專用 tool 的好處來自把結構做進介面（第 1 章的 <code>search_orders</code>）：<strong>資料有 schema，介面才能先替 model 把結構定好，model 不必猜</strong>。沒有 schema 的資料，專用的搜尋、讀檔 tool 沒有結構可以定，多給的只有執行上的方便，例如輸出格式固定、唯讀可以自動放行。</p>
-              <p class="h-minor"><b>沒有固定結構的資料：先只給 shell，例如 repo 裡的程式碼。</b>2024 年的 SWE-agent（GPT-4 Turbo）量到專用 tool 比較好；2026 年有兩個例子沒有給數字，卻都往 shell 走：Claude Code 把搜尋交給 Bash tool；工程師 Philipp Schmid 把自己 harness 的 tool 砍到只剩 bash 和看圖的 tool，說表現差不多或更好。他的解釋是 model 已經從公開的程式碼學會 shell 指令的用法。所以本文的推論是，<strong>用現在的 model 時，先只給 shell，不夠用再加專用 tool</strong>（怎樣算不夠用，見下面〈<a href="#i2-2">專用的 read、edit tool</a>〉）；shell 要加上〈<a href="#i2-1">Shell tool 的五項保護</a>〉。</p>
+              <p>本文的判斷（2026-12）是看資料有沒有固定的結構（schema），因為專用 tool 的好處來自把結構做進介面（第 1 章的 <code>search_orders</code>）：<strong>資料有 schema，介面才能先替 model 把結構定好，model 不必猜</strong>。沒有 schema 的資料，專用的搜尋、讀檔 tool 沒有結構可以定，多給的是執行上的方便，例如輸出格式固定、唯讀可以自動放行。</p>
+              <p class="h-minor"><b>沒有固定結構的資料：先只給 shell，例如 repo 裡的程式碼。</b>2024 年的 SWE-agent（GPT-4 Turbo）量到專用 tool 比較好；2026 年有兩個例子沒有給數字，卻都往 shell 走：Claude Code 把搜尋交給 Bash tool；工程師 Philipp Schmid 把自己 harness 的 tool 砍到只剩 bash 和看圖的 tool，說表現差不多或更好。他的解釋是 model 已經從公開的程式碼學會 shell 指令的用法。SWE-agent 的結果量的是當年的 model，不能直接套到現在。所以本文的推論是，<strong>用現在的 model 時，先只給 shell，不夠用再加專用 tool</strong>（怎樣算不夠用，見下面〈<a href="#i2-2">專用的 read、edit tool</a>〉）；shell 要加上〈<a href="#i2-1">Shell tool 的五項保護</a>〉。</p>
               <p class="h-minor"><b>有固定結構的資料：給專用 tool，例如資料庫裡的表。</b><strong>給 model 一個查詢用的專用 tool，會比把同一份資料存成檔案、讓它用 bash 去翻更省 token，也更準</strong>；專用 tool 可以是 <code>run_sql</code>，或更窄的 <code>search_orders</code>。這個方向來自 Vercel 與 Braintrust 的一次實驗：同一份資料，下 SQL 的那組贏過用 bash 翻檔案的那組。作者後來修掉實驗裡的 bug，說差距縮小很多，但沒有公布新數字，所以差多少要在自己的資料上量。</p>
               <details class="gloss" id="n-bash-evidence">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">專用 tool 對只給 bash 的四個來源：SWE-agent、Vercel、Schmid、Claude Code，各比了什麼</span></summary>
@@ -549,11 +549,11 @@ E   at client.ts:88
                   <p>Vercel 的文章給的理由是：資料有清楚的 schema 時，SQL 是最直接的路；bash 那一組的 agent 不知道自己在翻的 JSON 檔是什麼結構，補上說明有進步，還是追不上 SQL。</p>
                 </div>
               </details>
-              <p id="i2-2"><b>專用的 read、edit tool：比 shell 多了限制行數、唯讀免檢查、看得見的錯誤。</b>上面說先只給 shell，不夠用再加；最先不夠用的是讀檔和改檔。這兩件事 shell 都做得到，但有三個地方不夠用，harness 包在外面也只補得了一部分，所以要加專用的 read、edit tool：</p>
+              <p id="i2-2"><b>專用的 read、edit tool：比 shell 多了限制行數、唯讀免檢查、看得見的錯誤。</b>只給 shell 時，最先不夠用的是讀檔和改檔。這兩件事 shell 都做得到，但執行上有三個地方不夠用，所以要加專用的 read、edit tool：</p>
               <ul>
                 <li><b>輸出。</b>Read tool 可以限制只讀幾行、附上行號；<code>cat</code> 一次印出整個檔案，太長時只能等 harness 的輸出上限截斷或存檔。</li>
                 <li><b>安全。</b><strong>唯讀的 tool 在工作目錄裡可以自動放行，shell 指令要先檢查</strong>，因為它可能是 <code>rm</code>。</li>
-                <li><b>錯誤。</b>Edit tool 找不到要換掉的那段文字時，會回「找不到，請重讀檔案」；用 <code>sed</code>（shell 裡做取代的指令）改檔，一行都沒比對到也照樣回成功，什麼也不說。</li>
+                <li><b>錯誤。</b>Edit tool（model 給一段舊文字和一段新文字，由它去換，見第 4 章）找不到那段舊文字時，會回「找不到，請重讀檔案」；用 <code>sed</code>（shell 裡做取代的指令）改檔，一行都沒比對到也照樣回成功，什麼也不說。</li>
               </ul>
             </div>
           </div>
