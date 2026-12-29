@@ -739,10 +739,10 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
                   <text x="25" y="320" class="dg-c"><tspan class="dg-cb">Failure model</tspan> 出錯是常態，所以 harness 要像 OS 一樣隔離</text>
                 </svg>
               </div>
-              <figcaption>Agent 的每個零件對到傳統電腦的哪裡？右邊的句子是本文的整理。深紅色的 harness 是最常遭到低估的一層。</figcaption>
+              <figcaption>Agent 的每個零件對到傳統電腦的哪裡？右邊的句子是本文的整理。深紅色那一列是這一章的主角 harness。</figcaption>
             </figure>
-              <p>這個對照的用處，是把管理傳統電腦的做法搬過來用。Context window 是 RAM，所以裝不下時要換出去，這是 <a href="l04.html#i4">Context Management</a> 的主題。<strong>Harness 是 OS，所以權限、重試、什麼能進 context 都歸它管</strong>，同一個 model 換一個 harness，結果就可能差很多（<a href="l02.html#x1">How Claude Code Works</a>）。</p>
-              <p id="i5-1"><b>LLM 的弱項與 harness 的補法：memory、context 管理、tool、權限與 sandbox。</b>下面五個弱項是本文的整理。Harness 在 LLM 外面加的元件（memory、context 管理、tool、權限，以及把執行環境隔離起來的 sandbox）就是用來補它們的：</p>
+              <p>這個對照的用處，是把管理傳統電腦的做法搬過來用。Context window（一次能送進 model 的 context 上限）是 RAM，所以裝不下時要把一部分內容換出去：壓成摘要，或存到 window 外面、要用時再讀回來，這是 <a href="l04.html#i4">Context Management</a> 的主題。<strong>Harness 是 OS，所以權限、重試、什麼能進 context 都歸它管</strong>。它也是最常遭到低估的一層，很多人只看 model，但同一個 model 換一個 harness，結果就可能差很多（<a href="l02.html#x1">How Claude Code Works</a>）。</p>
+              <p id="i5-1"><b>LLM 的弱項與 harness 的補法：memory、context 管理、tool、權限與 sandbox。</b>下面五個弱項是本文的整理。Harness 在 LLM 外面加的這幾種元件就是用來補它們的（sandbox 是把執行環境隔離起來）：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>LLM 的弱項</th><th>Harness 怎麼補</th><th>哪裡講</th></tr></thead>
                 <tbody>
@@ -750,14 +750,14 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
                   <tr><td>不能可靠地理解 context：context 越長，它讀得越不可靠</td><td><strong>Context 管理：只放這一步用得到的內容</strong></td><td><a href="l04.html#i4">Context Management</a></td></tr>
                   <tr><td>會編出不存在的事實（hallucinate）</td><td><strong>Tool：跑測試、查資料，把事實放回 context</strong>；model 沒查就講、或看錯結果時還是會編，補不到十成</td><td><a href="l04b.html#i2">Tool Design</a></td></tr>
                   <tr><td>不知道自己不知道什麼</td><td>Tool：harness 給它搜尋、讀檔這類查資料的 tool，也可以在指令裡要求先查再答。<strong>要不要查仍由 model 判斷</strong>，哪裡該查又沒辦法替它規定，所以這一項補得到的更少</td><td><a href="l04b.html#i3">Tool Design</a></td></tr>
-                  <tr><td>對 security 與對抗性輸入沒有抵抗力（對抗性輸入是攻擊者刻意寫來騙 model 的文字，例如藏在網頁裡的「忽略之前的指示」）</td><td><strong>權限與 sandbox：動作先過規則</strong></td><td><a href="l02.html#i4">How Claude Code Works</a></td></tr>
+                  <tr><td>對對抗性輸入沒有抵抗力，這是 security 上的弱點（對抗性輸入是攻擊者刻意寫來騙 model 的文字，例如藏在網頁裡的「忽略之前的指示」，業界叫 prompt injection）</td><td><strong>權限與 sandbox：動作先過規則</strong>。Model 上當之後還是會提出壞的 tool call，harness 在執行前照權限規則放行、先問人或擋下；sandbox 再限制放行的指令碰得到的範圍</td><td><a href="l02.html#i4">How Claude Code Works</a></td></tr>
                 </tbody>
               </table></div>
-              <p>所以 agent 不是把 LLM 變聰明，是替它記、替它查、替它擋。<strong>Agent 出問題時，先問是哪個弱項沒補上</strong>，就知道該改 harness 的哪一塊。</p>
+              <p>所以 agent 不是把 LLM 變聰明，是 harness 替它記、替它查、替它擋，也替它挑這一步該看的內容。<strong>Agent 出問題時，先問是哪個弱項沒補上</strong>，就知道該改 harness 的哪一塊。</p>
               <details class="gloss" id="n-agent-def">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Agent 的定義，以及從它做的事看的五步 loop</span></summary>
                 <div class="gloss-body prose">
-                  <p>Agent 的定義是一個自主的軟體系統，用一個 AI model 推理一個目標、使用外部 tool、執行多步動作，直到任務完成。第 1 章的 agent loop 是從系統看的（誰發請求、誰執行）；從 agent 做的事來看，同一個 loop 可以拆成五步。其中 <strong>Act 是 model 提出 tool call、harness 去執行，其餘四步都是 model 自己在生成文字</strong>：</p>
+                  <p>Agent 的定義是一個自主的軟體系統，用一個 AI model 推理一個目標、使用外部 tool、執行多步動作，直到任務完成。第 1 章的 agent loop 是從系統看的（誰發請求、誰執行）；從 agent 做的事來看，同一個任務可以拆成下面五步：Plan 在開頭，Deliver 在結尾，中間三步每一圈重複。每一圈的那次 inference 裡，model 先讀上一個 tool 的結果（Observe）、修正計畫（Adapt），再提出下一個 tool call（Act）。其中 <strong>Act 是 model 提出 tool call、harness 去執行，其餘四步都在 model 自己的 inference 裡完成</strong>：</p>
                   <ol>
                     <li><b>Plan。</b>把任務拆成子步驟。</li>
                     <li><b>Act。</b>呼叫外部 tool，例如打一個 API、查資料庫、跑一個指令。</li>
@@ -773,22 +773,22 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
           <div class="idea" id="i6">
             <h3><span class="idea-no">6</span>LLM workload 打破的五個假設：時間可預測、狀態小、輸出確定、機器少壞、系統不變</h3>
             <div class="prose">
-              <p>Stack 的下面四層（第 4 章，Model 以下）變的是什麼？排程、cache、容錯、安全這些零件，作業系統和分散式系統的教科書裡都有，所以 <strong>AI 系統沒有新零件，新的是 workload</strong>。</p>
+              <p>Stack 的下面四層（第 4 章，Model 以下）和傳統的 web 服務比，變的是什麼？第 5 章說 LLM 是一種新的電腦，但把它服務出去要用的排程、cache、容錯、安全這些零件，作業系統和分散式系統的教科書裡都有，所以 <strong>AI 系統沒有新零件，新的是 workload</strong>。</p>
               <p>寫一個 web 服務時，你多半默認五件事，scheduler（決定哪個請求先跑的程式）、cache、測試和容量規劃都建在這些假設上。LLM 的 workload 把五條都打破。下表是本文的整理，第三欄是這個差別會改掉你的哪個決定：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>傳統的假設</th><th>LLM 的現實</th><th>要改的決定</th><th>哪裡講</th></tr></thead>
                 <tbody>
-                  <tr><td>處理時間可以預測</td><td>時間取決於輸出幾個 token，而輸出長度要生成完才知道。每多一個輸出 token，就多算一步，每一步都要把整個 model 從記憶體讀一遍</td><td><strong>Scheduler 不能先估時間再排</strong>；batch 大小是 throughput 和 latency 的取捨</td><td>Inference Basics〈<a href="l09.html#i1">Request lifecycle</a>〉、Batching &amp; Scheduling〈<a href="l12.html#i4">Request scheduling</a>〉</td></tr>
+                  <tr><td>處理時間可以預測</td><td>時間取決於輸出幾個 token，而輸出長度要生成完才知道。每多一個輸出 token，就多算一步，每一步都要把整個 model 從記憶體讀一遍</td><td><strong>Scheduler 不能先估時間再排</strong>；每一步讀一遍 model 的時間由同一個 batch 的請求分攤，所以 batch 大小是 throughput 和 latency 的取捨（第 2 章）</td><td>Inference Basics〈<a href="l09.html#i1">Request lifecycle</a>〉、Batching &amp; Scheduling〈<a href="l12.html#i4">Request scheduling</a>〉</td></tr>
                   <tr><td>伺服器要存的狀態很小</td><td>權重（weights，model 訓練出來的參數，所有請求共用）幾 GB 到幾 TB。每個請求還各有一份 KV cache（前文每個 token 的中間結果），每個 token 幾十到幾百 KB；8B model 上，100K token 的請求就要約 13 GB</td><td><strong>KV cache 放哪裡、留多久，變成首要決定</strong></td><td>Batching &amp; Scheduling〈<a href="l12.html#i5">KV cache 的記憶體管理</a>〉、Serving for Agents〈<a href="l15.html#i4">Prefix cache 與 tool pause</a>〉</td></tr>
-                  <tr><td>同樣的輸入給同樣的輸出</td><td>同一個 prompt 送兩次，輸出可能不同，把 temperature 設成 0（關掉輸出的隨機性）也一樣：浮點數每加一次就捨入一次，加總的順序又隨當下的 batch size 改變，所以每個候選 token 的分數會差在最後幾位。Model 選分數最高的，前兩名很接近時就可能換人</td><td><strong>測試不能比對字串</strong></td><td>本章〈<a href="#i6-2">LLM 功能的測試</a>〉、Inference Basics〈<a href="l09.html#i9-4">Temperature 0 的 nondeterminism</a>〉</td></tr>
-                  <tr><td>機器很少壞</td><td>Web 服務壞一台，重試就好，設計時可以當它很少壞。單張 GPU 也很少壞，但 16K 張一起訓練一個 model，一張壞整個 job 就停，平均約每 3 小時就中斷一次（Llama 3）</td><td><strong>故障當常態設計；長任務要能復原</strong></td><td>Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉、Multi-GPU Parallelism〈<a href="l12b.html#i7-1">硬體故障</a>〉</td></tr>
-                  <tr><td><span class="anchor" id="i6-1"></span><span class="anchor" id="n-attn"></span>系統穩定不變</td><td>Model 架構與 workload 一直在換，今天量到的瓶頸只對今天的 model 與 workload 成立</td><td><strong>別把假設寫死</strong>；model 或 workload 換了，就重新量一次瓶頸</td><td>Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉</td></tr>
+                  <tr><td>同樣的輸入給同樣的輸出</td><td>同一段輸入送兩次，輸出可能不同，把 temperature 設成 0（關掉輸出的隨機性）也一樣。Model 每一步替每個可能的下一個 token 算一個分數，temperature 0 時選最高的。算分數要把一長串浮點數加起來，每加一次就捨入一次；同一批一起算的請求數（batch size）一變，GPU 可能換一套算法，加的順序跟著變，分數就差在最後幾位。前兩名很接近時就可能換人</td><td><strong>測試不能比對字串</strong></td><td>本章〈<a href="#i6-2">LLM 功能的測試</a>〉、Inference Basics〈<a href="l09.html#i9-4">Temperature 0 的 nondeterminism</a>〉</td></tr>
+                  <tr><td>機器很少壞</td><td>Web 服務壞一台，重試就好，設計時可以當它很少壞。單張 GPU 也很少壞，但張數多了就常有一張壞：Meta 訓練 Llama 3 時，16K 張一起訓練一個 model，每一步都要全部的 GPU 一起算，所以一張壞整個 job 就停，平均約每 3 小時就中斷一次（Llama 3 的論文）</td><td><strong>故障當常態設計；長任務要能復原</strong>：訓練 job 和跑很多步的 agent 任務（第 1 章：步數多，失敗點也多）都要定期存下進度，中斷後接著跑</td><td>Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉、Multi-GPU Parallelism〈<a href="l12b.html#i7-1">硬體故障</a>〉</td></tr>
+                  <tr><td><span class="anchor" id="i6-1"></span><span class="anchor" id="n-attn"></span>系統穩定不變</td><td>Model 架構與 workload 一直在換，今天量到的瓶頸只對今天的 model 與 workload 成立</td><td><strong>別把假設寫死</strong>：「瓶頸在哪」這個判斷不要固定在程式和容量規劃裡；model 或 workload 換了，就重新量一次瓶頸</td><td>Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉</td></tr>
                 </tbody>
               </table></div>
               <p id="i6-2"><b>LLM 功能的測試：harness 的程式要全過，model 的行為看通過率。</b>同樣的輸入不保證同樣的輸出，所以拿字串比對的測試時好時壞（flaky test）。團隊習慣「失敗就重跑」之後，真正的退步也跟著漏掉。做法是把兩種東西分開測：</p>
               <ul>
                 <li><b>Harness 的程式。</b>它是一般的程式，每次結果都一樣。<strong>先錄下 model 的回覆，測試時重播，不呼叫 model</strong>，必須 100% 通過。</li>
-                <li><b>Model 的行為。</b>真的呼叫 model，同一題跑多次，檢查輸出的性質，例如要它輸出 JSON 時，每個欄位的值合不合法。<strong>通過率比上一版明顯低，才算退步</strong>。</li>
+                <li><b>Model 的行為。</b>真的呼叫 model，同一題跑多次，檢查輸出的性質，例如要它輸出 JSON 時，每個欄位的值合不合法。<strong>通過率比上一版明顯低，才算退步</strong>。上一版指這次改動之前（例如換 model、改 prompt 之前）同一批題目的通過率；跑的次數少時誤差很大，差距要超過這個誤差才算明顯。</li>
               </ul>
               <p>兩種測試的範例程式在補充頁〈<a href="l01-more.html#i9-2">Serving 細節</a>〉，把第二種做成定期跑分的評估見 <a href="l07b.html#i1">Building Evals</a>。</p>
             </div>
@@ -1751,7 +1751,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
     {
      "id": "k18.8",
      "type": "mechanism",
-     "t": "LLM 對 security 與對抗性輸入（攻擊者刻意寫來騙 model 的文字，例如藏在網頁裡的「忽略之前的指示」）沒有抵抗力；harness 用權限與 sandbox 補：動作先過規則。",
+     "t": "LLM 對對抗性輸入（攻擊者刻意寫來騙 model 的文字，例如藏在網頁裡的「忽略之前的指示」，業界叫 prompt injection）沒有抵抗力，這是 security 上的弱點；harness 用權限與 sandbox 補：動作先過規則。",
      "at": [
       "#i5 表1 列5 ‹LLM 的弱項›",
       "#i5 表1 列5 ‹Harness 怎麼補›"
@@ -1760,7 +1760,7 @@ $ claude -p "fix the failing test"               # -p：跑完一次就結束</c
     {
      "id": "k18.9",
      "type": "misconception",
-     "t": "Agent 不是把 LLM 變聰明，而是替它記、替它查、替它擋；所以 agent 出問題時，先問是 LLM 的哪個弱項沒補上，就知道該改 harness 的哪一塊。",
+     "t": "Agent 不是把 LLM 變聰明，而是 harness 替它記、替它查、替它擋，也替它挑這一步該看的內容；所以 agent 出問題時，先問是 LLM 的哪個弱項沒補上，就知道該改 harness 的哪一塊。",
      "at": [
       "#i5 ¶4"
      ]
