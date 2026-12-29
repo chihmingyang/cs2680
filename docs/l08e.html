@@ -315,7 +315,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <p id="i2-1"><span class="anchor" id="t3"></span><b>Model Routing 三種方式：開始前選、失敗才升級、每一步重選。</b>大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一：找檔案、整理格式不需要最強的 model，規劃和除錯才需要。Routing 就是把不同難度的工作交給不同的 model，差別在什麼時候選。下圖的 router 是負責選 model 的程式，verifier 是檢查小 model 做出來的結果的程式：</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 246" role="img" aria-label="三種 routing 時機。開始前選：router 在 turn 開始時選定一個 model，整個 turn 都用它，猜錯就整個 turn 用錯。失敗才升級：先用小 model，verifier 檢查，沒過才交給大 model，失敗那次的錢白付。每一步重選：小 model、大 model、小 model 依序交替，之間是深紅色箭頭，每換一次 model，context 要重新 prefill。">
+                <svg viewBox="0 0 720 246" role="img" aria-label="三種 routing 時機。開始前選：router 在 turn 開始時選定一個 model，整個 turn 都用它，猜錯就整個 turn 用錯。失敗才升級：先用小 model，verifier 檢查，沒過才交給大 model，失敗那次的錢白付。每一步重選：小 model、大 model、小 model 依序交替，之間是深紅色箭頭，每換一次 model，換過去的 model 沒看過的內容要重新 prefill。">
                   <defs><marker id="l8v-route-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8v-route-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="44" class="dg-cb">開始前選</text>
                   <path d="M240,40 L280,40" class="dg-link" marker-end="url(#l8v-route-ah)"/>
@@ -348,10 +348,10 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <rect x="460" y="170" width="90" height="44" rx="4" class="dg-n-c"/>
                   <text x="505" y="197.0" text-anchor="middle" class="dg-ls">大 model</text>
                   <text x="562" y="190" class="dg-k">每換一次</text>
-                  <text x="562" y="208" class="dg-k">context 重新 prefill</text>
+                  <text x="562" y="208" class="dg-k">沒看過的重新 prefill</text>
                 </svg>
               </div>
-              <figcaption>Routing 什麼時候選 model？三種時機，代價不同：第一列 router 選錯 model，整個 turn 都用錯；第二列失敗那次的錢白付；第三列每換一次 model（深紅箭頭），cache 都帶不走。</figcaption>
+              <figcaption>Routing 什麼時候選 model？三種時機，代價不同：第一列 router 選錯 model，整個 turn 都用錯；第二列失敗那次的錢白付；第三列每換一次 model（深紅箭頭），cache 帶不過去，換過去的 model 沒看過的內容要再寫一次。</figcaption>
             </figure>
 <p>除了各自的代價，三種時機都把一部分工作交給便宜的 model，所以還有同一個風險：便宜的 model 規劃錯一次，後面很多步都白走。所以<strong>規劃留給大 model，routing 只省執行的步驟</strong>，例如 Uber 把拆解與評估這類規劃的工作留給主 agent，subagent 預設用便宜的 model，<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">Uber 的文章說</a>這個預設是他們影響最大的一項做法，但沒有單獨列出它省了多少（一家公司的經驗，不是對照實驗）。該不該換成便宜的 model，在自己的任務上分別量大 model 和小 model 每次 run 的花費 c 和成功率 p，再比差額：大 model 多花的錢，除以它多做成的任務數，就是多成功一次要多付多少，再拿它比成功一次值多少（Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉）。不直接比兩個 model 的 c ÷ p：便宜的 model 做成的多半是簡單的任務，兩個 c ÷ p 買到的是不同的成功。</p>
 <p id="i2-2"><b>換 model 時機：選在 context 還小的時候。</b>Cache 綁 model，每個 model 各有一份；換 model 時，整段 context 要照新 model 的 cache write 單價重算，context 越大這一筆越貴，所以要換就趁 context 還小。換回原 model 時，原來那份 cache 若還沒過期（TTL 內），只要寫入換走之後新增的部分；若已過期，又要全部重算。下圖算一個例子，只用兩個倍率：r 是大 model 的 cache read 倍率，s 是小 model 的 base input 單價除以大 model 的。</p>
@@ -475,7 +475,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <tr><td>4 Effort</td><td>調 effort：查找用 low，規劃與除錯用 high</td><td>不必要的 thinking</td><td><strong>太低會答錯</strong>：少查、少檢查就交出答案，重做又把省下的錢吃回去</td></tr>
                 </tbody>
               </table></div>
-<p>前三層裡對 agent 最有用的是第 3 層，用 schema 規定輸出的格式：model 的整個回覆就是一個照 schema 填的 JSON，例如 <code>{"action": "search", "argument": "KV cache"}</code>，這個 JSON 本身就是它要做的動作，前後沒有地方寫別的字。Schema 由 API 強制，不像 prompt 只是請求。動作要先想過才決定的，就把理由的欄位排在動作前面，避開上表的陷阱。省掉的是 tool call 周圍的散文，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。</p>
+<p>前三層裡對 agent 最有用的是第 3 層，用 schema 規定輸出的格式：model 的整個回覆就是一個照 schema 填的 JSON，例如 <code>{"action": "search", "argument": "KV cache"}</code>，這個 JSON 本身就是它要做的動作，前後沒有地方寫別的字。Schema 由 API 強制，不像 prompt 只是請求。動作要先想過才決定的，就把理由的欄位排在動作前面，避開上表的陷阱。省掉的是 tool call 周圍的散文。沒有人看過程、推理又另外在 thinking 裡做時，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。</p>
             </div>
           </div>
 
@@ -1184,7 +1184,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     {
      "id": "k31.5",
      "type": "limit",
-     "t": "「每一步重選」是每一步在小 model 和大 model 之間換；代價是每換一次 model，cache 都帶不走，context 要重新 prefill。",
+     "t": "「每一步重選」是每一步在小 model 和大 model 之間換；代價是每換一次 model，cache 帶不過去，換過去的 model 沒看過的內容要重新 prefill。",
      "at": [
       "#i2 圖1 說明",
       "#i2 圖1 內容"
@@ -1426,7 +1426,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     {
      "id": "k35.5",
      "type": "mechanism",
-     "t": "Schema 省掉的是 tool call 周圍的散文，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。",
+     "t": "Schema 省掉的是 tool call 周圍的散文；沒有人看過程、推理又另外在 thinking 裡做時，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。",
      "at": [
       "#i2 ¶17",
       "#i2 表1 列3 ‹省在哪裡›"
