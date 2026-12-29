@@ -604,7 +604,7 @@
             <div class="prose">
 
               <p>第 2 章的 FFN 對每個 token 各自運算，看不到別的 token。要知道「它」指的是誰，「它」必須能讀前文，這就是 attention 的工作。這一章講 attention 怎麼算、要多少運算，以及第 1 章的 KV cache 是哪來的、每個 token 佔多少。</p>
-              <p id="i3-1"><b>Query、Key、Value：每個 token 在每一層產生的三個 vector。</b>每一層的 attention 先把每個 token 的 vector 乘上三個 weight 矩陣，得到三個 vector：query（q）、key（k）、value（v）。可以把 attention 想成一次搜尋：正在讀的 token 拿 q 當搜尋的字串，前面每個 token 是一份文件，有自己的關鍵字 k 和內文 v；<strong>先拿 q 和每個 k 比對出分數，再依分數把各份內文 v 混在一起</strong>。Llama 3.1 70B 把這件事拆成 64 份平行做，每一份叫一個 head，每個 head 的 q、k、v 各長 d<sub>k</sub> = 128（head 的細節在本章後面，下面的圖和算式先看一個 head）。整段 prompt 一起算時，把 n 個 token 的 q 疊成矩陣 Q（一列一個 token），k、v 也一樣疊成 K、V，就是三次矩陣乘法：</p>
+              <p id="i3-1"><b>Query、Key、Value：每個 token 在每一層產生的三個 vector。</b>每一層的 attention 先把每個 token 的 vector 乘上三個 weight 矩陣，得到三個 vector：query（q）、key（k）、value（v）。可以把 attention 想成一次搜尋：正在讀的 token 拿 q 當搜尋的字串，前面每個 token 是一份文件，有自己的關鍵字 k 和內文 v；<strong>先拿 q 和每個 k 比對出分數，再依分數把各份內文 v 混在一起</strong>。Llama 3.1 70B 把同樣的搜尋平行做 64 次，每一次叫一個 head，各用自己一組比較短的 q、k、v，長度都是 d<sub>k</sub> = 128（head 的細節在本章後面，下面的圖和算式先看一個 head）。整段 prompt 一起算時，把 n 個 token 的 q 疊成矩陣 Q（一列一個 token），k、v 也一樣疊成 K、V，就是三次矩陣乘法：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 244" role="img" aria-label="三列，各是一次矩陣乘法。第一列：X，n 乘 d，乘上 W_Q，d 乘 dk，得到 Q，n 乘 dk，代表每個 token 在找什麼。第二列：X 乘 W_K 得到 K，每個 token 有什麼。第三列：X 乘 W_V 得到 V，每個 token 交出去的內容。X 是同一個矩陣。">
@@ -644,7 +644,7 @@
               </div>
               <figcaption>Q、K、V 從哪裡來？同一個 X 乘上三個不同的 weight 矩陣。三個矩陣都是訓練出來的參數；圖畫的是一個 head。</figcaption>
             </figure>
-              <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部的 token，就是 S = QK<sup>T</sup> ÷ <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>。K<sup>T</sup> 是把 K 的列和欄對調，兩個矩陣才乘得起來；除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math> 是把分數縮小：後面要用 softmax 把分數換成比例，softmax 會先取指數，分數差得大，比例就幾乎全集中在一個 token；先縮小才不會這樣。S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接下來三步是遮住後文（causal mask）、用 softmax 換成比例、照比例把各個 token 的 v 加起來：</p>
+              <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部的 token，就是 S = QK<sup>T</sup> ÷ <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>。K<sup>T</sup> 是把 K 的列和欄對調，兩個矩陣才乘得起來；除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math> 是把分數縮小：分數太大，softmax 換出來的比例會幾乎全集中在一個 token，訓練就學不動（為什麼，見下面的註）。S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接下來三步是遮住後文（causal mask）、用 softmax 換成比例、照比例把各個 token 的 v 加起來：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="Attention 的三步，由左到右四個格子，例子是 5 個 token：The、cat、sat、on、the。列是誰在讀（query），欄是讀誰（key）。第一格 S，5 乘 5，每一格是一個內積分數。第一步遮住後文，得到第二格：對角線右上方是灰色，分數設成 −∞，看不到未來的 token，這就是 causal mask。第二步 softmax，得到第三格 A：每一列的比例加總為 1，−∞ 變成 0。第 4 列是 on 這個 token，讀前 4 個 token 的比例是 0.1、0.2、0.5、0.2，畫成黃色；其中 sat 的 0.5 是紅色。第三步乘上 V，得到最右邊的 O：每個 token 一列，是前面各個 token 的 v 依比例加起來。">
@@ -793,17 +793,17 @@
               </div>
               <figcaption>只標出 on 那一列的數字。</figcaption>
             </figure>
-              <p>遮住後文這一步叫 causal mask：訓練時，model 只看前文猜下一個 token，參數是在這個條件下學出來的，使用時也要維持同樣的條件。所以<strong>就算 prompt 一開始就全部知道，token i 還是只能讀 j ≤ i 的 token</strong>，output 也一樣。</p>
+              <p>要遮住後文，是因為訓練時，model 只看前文猜下一個 token，參數是在這個條件下學出來的，使用時也要維持同樣的條件。所以<strong>就算 prompt 一開始就全部知道，token i 還是只能讀 j ≤ i 的 token</strong>，output 也一樣。</p>
               <details class="gloss" id="n-sqrt">
   <summary><span class="gloss-k">名詞</span><span class="gloss-t">為什麼要除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math></span></summary>
   <div class="gloss-body prose">
 
-    <p>q 和 k 的內積是 128 個乘積的和，維度越大，數值通常越大。</p>
-    <p><strong>太大的分數進 softmax，比例會幾乎全部集中在一個 token，訓練會學不動</strong>（Attention Is All You Need 給的理由）。</p>
-    <p>除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>（<math><mrow><msqrt><mrow><mn>128</mn></mrow></msqrt></mrow></math> ≈ 11.3）把分數拉回穩定的範圍。這是 2017 年 Attention Is All You Need 的設計，見<a href="#wrap">原文出處</a>。</p>
+    <p>q 和 k 的內積是 128 個乘積的和，維度越大，數值通常越大。這些乘積有正有負，會互相抵消一部分，所以和的大小大約隨 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math> 成長，不是隨 d<sub>k</sub>（論文的假設：各維互不相關、平均為 0）。</p>
+    <p><strong>太大的分數進 softmax，比例會幾乎全部集中在一個 token，訓練會學不動</strong>（Attention Is All You Need 給的理由）。訓練是看「分數動一點，比例跟著動多少」來決定參數往哪邊調。比例已經貼著 1 和 0 時，分數再動，比例也幾乎不變，參數就收不到往哪邊調的訊號。</p>
+    <p>除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>（<math><mrow><msqrt><mrow><mn>128</mn></mrow></msqrt></mrow></math> ≈ 11.3）把分數拉回穩定的範圍。</p>
   </div>
 </details>
-              <p id="i3-3"><b>Attention 的成本：n 個 token 要算 n² 個分數。</b>每一層、每個 head 都要替每一對 token 算一個分數，n 個 token 就是 n × n 個，所以 <strong>context 加倍，分數變 4 倍</strong>。每一層約 4n²d 次運算：照第 2 章矩陣乘法的算法，64 個 head 合起來，算分數的 QK<sup>T</sup> 是 2n²d 次，依比例加總 v 的 AV 也是 2n²d 次。Causal mask 讓實際要算的約少一半。S 本身有 n² 格，context 一長就存不下，所以實作上用 FlashAttention 一塊一塊算 softmax，從不存下完整的 S（Kernel Optimization〈<a href="l10b.html#i3-3">FlashAttention</a>〉）。</p>
+              <p id="i3-3"><b>Attention 的成本：n 個 token 要算 n² 個分數。</b>每一層、每個 head 都要替每一對 token 算一個分數，n 個 token 就是 n × n 個，所以 <strong>context 加倍，分數變 4 倍</strong>。每一層約 4n²d 次運算：照第 2 章矩陣乘法的算法，一個 head 算分數的 QK<sup>T</sup> 是 2 × n × n × d<sub>k</sub> 次；所有 head 的 d<sub>k</sub> 加起來剛好是 d，所以合起來是 2n²d 次。依比例加總 v 的 AV 算法相同，也是 2n²d 次。Causal mask 讓實際要算的約少一半。S 本身有 n² 格，context 一長就存不下，所以實作上用 FlashAttention 一塊一塊算 softmax，從不存下完整的 S（Kernel Optimization〈<a href="l10b.html#i3-3">FlashAttention</a>〉）。</p>
               <p id="i3-4"><b>KV cache 的原理：前面 token 的 K、V 不會變，存起來不重算。</b>回到第 1 章的 decode。新的 token 要讀前面全部的 token，需要它自己的 q，加上前面每個 token 的 k 和 v。前面 token 的 k、v 不會變，因為 causal mask 讓 token j 只受 j 之前的 token 影響，後來的 token 改變不了它。所以算過一次就存起來：</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
@@ -879,15 +879,15 @@
               </div>
               <figcaption>深紅是這一步新接上的 k 和 v；前面的 n 格用讀的，不重算。</figcaption>
             </figure>
-              <p>有了 cache，每一步 decode 只替 1 個新的 token 算 q、k、v，再讀整份 cache。沒有 cache，每一步都要把前面所有 token 重算一遍，生成 n 個 token 的總工作量隨 n² 成長。<strong>KV cache 是用記憶體換掉重算</strong>：每個 token 在每一層都留下一組 k 和 v，直到 request 結束。</p>
+              <p>有了 cache，每一步 decode 只替 1 個新的 token 算 q、k、v，再讀整份 cache。沒有 cache，每一步都要把前面所有 token 重算一遍：要得到它們在每一層的 k、v，每個 token 都得重新走過整個 model。所以生成 n 個 token 的總工作量隨 n² 成長；有 cache 時每個 token 只算一次，這一筆隨 n 成長。讀 cache 的那一段兩邊都要做，沒有省。<strong>KV cache 是用記憶體換掉重算</strong>：每個 token 在每一層都留下一組 k 和 v，直到 request 結束。</p>
               <p id="i3-6"><b>GQA：共用 K、V，KV cache 變小。</b><span class="anchor" id="i3-5"></span>Llama 3.1 70B 把 d = 8,192 切成 H = 64 個 head，每個 128 維。算一個內積的運算量和 vector 的長度成正比，把一個長的內積切成很多個短的，加起來一樣多，所以切成 head 不增加運算量，只改變 model 學到什麼。例如有的 head 專看前一個 token，有的看整段 context。</p>
-              <p>Multi-head attention（MHA）原本的做法是每個 head 有自己的 q、k、v。把算 q 的那一份叫 query head，存 k、v 的那一份叫 KV head：KV cache 的大小和 KV head 的數量成正比。GQA（grouped-query attention）讓一組 query head 共用一份 k 和 v：query head 的數量不變，存的 k、v 變少。MQA（multi-query attention）更極端，所有 query head 共用一份：</p>
+              <p>Multi-head attention（MHA）原本的做法是每個 head 有自己的 q、k、v。q 算完這一步就用掉，k、v 要存進 KV cache，所以把一個 head 分成兩份來數：算 q 的那一份叫 query head，存 k、v 的那一份叫 KV head。KV cache 的大小和 KV head 的數量成正比。GQA（grouped-query attention）讓一組 query head 共用一份 k 和 v：query head 的數量不變，存的 k、v 變少。全部 query head 共用一份的極端叫 MQA（multi-query attention）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 272" role="img" aria-label="三種 attention 並排，各有 8 個 query head，畫成上方一排 8 個青色小格；query head 的數量不變，所以 attention 的運算量不變。下方每一個小格是一個 KV head，格數越少，KV cache 越小。MHA：下方 8 個 KV head，一對一相連，KV cache 是 1 倍。GQA：下方 2 個 KV head，每 4 個 query head 共用一個，cache 是四分之一，深紅標示。Llama 3.1 70B 也是 GQA，每 8 個共用一個，cache 是八分之一。MQA：下方只有 1 個 KV head，8 個 query head 全部共用，cache 是八分之一。">
+                <svg viewBox="0 0 720 272" role="img" aria-label="三種 attention 並排，各有 8 個 query head，畫成上方一排 8 個青色小格；query head 的數量不變，每一對 token 的分數照樣要算。下方每一個小格是一個 KV head，格數越少，KV cache 越小。MHA：下方 8 個 KV head，一對一相連，KV cache 是 1 倍。GQA：下方 2 個 KV head，每 4 個 query head 共用一個，cache 是四分之一，深紅標示。Llama 3.1 70B 也是 GQA，每 8 個共用一個，cache 是八分之一。MQA：下方只有 1 個 KV head，8 個 query head 全部共用，cache 是八分之一。">
                   <defs><marker id="l9v-gqa-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-gqa-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">共用一組 K、V 的 query head 越多，KV cache 越小</text>
-                  <text x="14" y="44" class="dg-c">三種都是 8 個 query head，所以 attention 的運算量不變</text>
+                  <text x="14" y="44" class="dg-c">三種都是 8 個 query head，每一對 token 的分數照樣要算</text>
                   <rect x="14" y="58" width="220" height="204" rx="6" class="dg-panel"/>
                   <text x="28" y="82" class="dg-h">MHA</text>
                   <text x="28" y="102" class="dg-c">每個 query head 自己一份</text>
@@ -1712,7 +1712,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>BPE 怎麼把文字切成 token？從 byte 開始，把常一起出現的片段合成一個 token。下面的數字是 token ID。空白（點）和後面的字黏在同一個 token。圖是本文實際跑兩個 tokenizer 的結果。</figcaption>
             </figure>
-              <p><span class="anchor" id="i8-2"></span>詞彙表大，常見的字串更可能是一個完整的 token，同一段文字就切得比較少。代價在第 2 章的兩個矩陣：embedding 和 LM head 的大小是 2 × V × d，也跟著變大。</p>
+              <p><span class="anchor" id="i8-2"></span>詞彙表大，常見的字串更可能是一個完整的 token，同一段文字就切得比較少：圖上 o200k_base 的詞彙表比 Llama 3.1 的大五成多，「Serving」在它是一個完整的 token。這是整體的傾向，個別的詞還是看有沒有收進去（下一張圖的「記憶體」就反過來）。代價在第 2 章的兩個矩陣：embedding 和 LM head 的大小是 2 × V × d，也跟著變大。</p>
               <p id="i8-3"><b>中文的切法：一個字是 3 個 byte，切成幾個 token 看詞彙表。</b>一個中文字在 UTF-8 裡是 3 個 byte。詞彙表收了這個字，它就是 1 個 token；收了常見的詞，幾個字合成 1 個 token；兩樣都沒收，就拆成 byte 片段：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1837,8 +1837,8 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                 <li><b>選 model。</b>Tokenizer 的效率乘在每一本帳上：KV cache、decode 的步數、API 的帳單都和 token 數成正比，prefill 的運算在 prompt 很長時還會增加得更快（第 4 章）。同一段繁體中文，Llama 3.1 比 DeepSeek-V3 多 25% 的 token。</li>
                 <li><b>同一件事用中文寫，多半不會比較省。</b>中文字的資訊密度高，但一個字的 token 也多。2026-04 一篇<a href="https://arxiv.org/abs/2604.14210" target="_blank" rel="noopener">初步研究</a>（樣本小，只看方向）把同一批程式題的敘述寫成中文和英文：中文的 token 數是英文的 0.92 到 1.15 倍，看 tokenizer 而定（量的四個 tokenizer 裡只有一個比英文少）。</li>
               </ul>
-              <p>三件事之外，估帳時還要記得一個前提：<strong>token 數是 tokenizer 的性質，不是文字的性質</strong>，換一代 model 就可能變。Claude 的<a href="https://platform.claude.com/docs/en/build-with-claude/token-counting" target="_blank" rel="noopener">官方文件</a>說，Claude 4.7 之後的 model 換了新的 tokenizer，同一段文字約多 30% 的 token。所以<strong>要估自己的帳，用你要用的那個 model 實際數一次</strong>：open-weight model 用它 repo 裡的 tokenizer.json，Claude 用 API 的 <code>count_tokens</code> 端點（2026-12 查官方文件）。</p>
-              <p id="i8-6"><b>Streaming 的 detokenize：不完整的 UTF-8 byte 先暫存。</b>Tokenizer 把一個字拆成 byte 片段時，detokenize 會遇到一個問題。Llama 3.1 把「帳」切成兩個 token，第一個只帶來 E5 B8 兩個 byte，還不是一個完整的字，印不出來。所以 serving 系統把不完整的 byte 先留著，等下一個 token 補上，才把整個字送出去。<strong>英文很少碰到，中文常常碰到，自己寫串流的程式時要處理</strong>。</p>
+              <p>三件事之外，估帳時還要記得一個前提：<strong>token 數是 tokenizer 的性質，不是文字的性質</strong>，換一代 model 就可能變。Claude 的<a href="https://platform.claude.com/docs/en/build-with-claude/token-counting" target="_blank" rel="noopener">官方文件</a>說，Claude 4.7 起的 model 換了新的 tokenizer，同一段文字比之前的 model 約多 30% 的 token。所以<strong>要估自己的帳，用你要用的那個 model 實際數一次</strong>：open-weight model 用它 repo 裡的 tokenizer.json，Claude 用 API 的 <code>count_tokens</code> 端點（2026-12 查官方文件）。</p>
+              <p id="i8-6"><b>Streaming 的 detokenize：不完整的 UTF-8 byte 先暫存。</b>Tokenizer 把一個字拆成 byte 片段時，detokenize 會遇到一個問題。Llama 3.1 把「帳」切成兩個 token，第一個只帶來 E5 B8 兩個 byte，還不是一個完整的字，印不出來。所以 serving 系統把不完整的 byte 先留著，等下一個 token 補上，才把整個字送出去。<strong>英文很少碰到，中文常常碰到，自己寫串流的程式時要處理</strong>：這裡指自己把 token 換回文字的那一段程式；呼叫別人的 API 時，對方的 serving 系統已經做了這一步。</p>
             </div>
           </div>
 <div class="idea" id="i9">
@@ -4502,7 +4502,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
     {
      "id": "k45.12",
      "type": "evidence",
-     "t": "2026-04 一篇初步研究（樣本小，只看方向）把同一批程式題的敘述寫成中文和英文：中文的 token 數是英文的 0.92 到 1.15 倍，看 tokenizer 而定（量的四個 tokenizer 裡只有一個比英文少）。Claude 的官方文件說，Claude 4.7 之後的 model 換了新的 tokenizer，同一段文字約多 30% 的 token（2026-12 查官方文件）。",
+     "t": "2026-04 一篇初步研究（樣本小，只看方向）把同一批程式題的敘述寫成中文和英文：中文的 token 數是英文的 0.92 到 1.15 倍，看 tokenizer 而定（量的四個 tokenizer 裡只有一個比英文少）。Claude 的官方文件說，Claude 4.7 起的 model 換了新的 tokenizer，同一段文字比之前的 model 約多 30% 的 token（2026-12 查官方文件）。",
      "at": [
       "#i8 ¶9",
       "#i8 ¶10"
