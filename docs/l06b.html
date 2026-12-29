@@ -162,7 +162,7 @@
             <h3><span class="idea-no">1</span>Transcripts：原始紀錄留著，上層寫壞了才能重做</h3>
             <div class="prose">
               <p>沒有 memory 的 agent 也會讀錯、推錯，但錯只留在這一次對話（叫一個 session）裡，開一次新的就不見了。<strong>有了 memory，錯會跨過 session：一筆資訊記下時就錯，或是後來過期了，之後每個新的 session 都會讀回來照做</strong>。</p>
-              <p>把筆記讀回來的是誰？產生回答的語言模型（下面叫 model）自己記不住上一次的事，只看得到外面那層程式（harness）這一次送給它的文字，也就是 context。所以 agent 記得的每件事，都是 harness 從存筆記的地方（圖上的 memory store）讀出來、放進 context 的（機制在 Extending Claude Code〈<a href="l02b.html#i1">記憶</a>〉）：</p>
+              <p>把筆記讀回來的是誰？產生回答的語言模型（下面叫 model）自己記不住上一次的事。它只看得到外面那層程式這一次送給它的文字：那層程式叫 harness，那份文字叫 context。所以 agent 記得的每件事，都是 harness 從存筆記的地方（圖上的 memory store）讀出來、放進 context 的：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 212" role="img" aria-label="上排由左到右：user、agent harness、context、LLM（就是 model）。Context 是這一次送進 model 的全部文字，也是這一次的工作狀態，session 結束就消失。下排是 memory store，跨 session 保存，只接到 harness：harness 寫入（write 箭頭），也讀出來放進 context（深紅的 read 箭頭）。LLM 和 memory store 之間沒有線。">
@@ -190,7 +190,7 @@
               </div>
               <figcaption>Agent 記得的事，都是 harness 從 store 讀出來、放進 context 的（深紅的 read）；LLM 就是 model，和 store 之間沒有線。</figcaption>
             </figure>
-              <p>所以 memory 有兩個成本。第一個是租金：讀進來的每一條，之後每一圈（harness 每呼叫一次 model 叫一圈）都要重送（<a class="tm" href="#n-context">前情</a>），多花的是 token（model 讀文字的單位，API 照它計費）和時間，而且看得到。第二個是記錯，代價大得多：agent 會照著錯的事去做，沒有人報錯，下一個 session 還會再讀到同一條。</p>
+              <p>所以 memory 有兩個成本。第一個是租金。Model 不記得上一圈看過什麼，所以 harness 每呼叫它一次（叫一圈）都要把整份 context 重送。讀進來的每一條記憶也跟著每一圈重送（<a class="tm" href="#n-context">前情</a>），多花的是 token（model 讀文字的單位，API 照它計費）和時間，而且看得到。第二個是記錯，代價大得多：agent 會照著錯的事去做，沒有人報錯，下一個 session 還會再讀到同一條。</p>
               <details class="gloss" id="n-context">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Context 與它的代價（Context Management）：每一條記憶都要每圈重送</span></summary>
                 <div class="gloss-body prose">
@@ -209,7 +209,7 @@
                   </ul>
                 </div>
               </details>
-              <p id="i1-1"><b>同一件事有四種存法。</b>開頭那張圖的 memory store 裡，放的不只一種東西。一件事決定要記之後，這一條要存哪些東西是最難反悔的決定：寫入時沒存的，之後只能回去重讀原始紀錄（每一次對話的原話，叫 transcripts）來補；原始紀錄刪了，就補不回來。例子是「導讀」裡 6 月的那一步：專案的 serving engine（把 model 架成服務、接請求回答的程式）從 vLLM 換成 SGLang：</p>
+              <p id="i1-1"><b>同一件事有四種存法。</b>一件事決定要記之後，這一條要存哪些東西是最難反悔的決定：寫入時沒存的，之後只能回去重讀原始紀錄（每一次對話的原話，叫 transcripts）來補；原始紀錄刪了，就補不回來。例子是「導讀」裡 6 月的那一步：專案的 serving engine（把 model 架成服務、接請求回答的程式）從 vLLM 換成 SGLang：</p>
               <figure class="file"><figcaption>同一件事，四種格式（每一種的好處和代價寫在註解裡，是本文的整理）</figcaption><pre><code class="lang-text"># 1 原始事件（raw episode，一段互動的原文）：什麼都沒丟，但大、重複，讀進 context 很貴。留著當來源
 Episode 28, 2026-06-12, user: "We moved serving from vLLM to SGLang."
 
@@ -269,7 +269,7 @@ Uses SGLang for model serving.
             </figure>
               <p>這四層的關係，像資料庫的 log 和 materialized view（本文的類比）。Log 只追加，記下每一筆發生過的事；view 是從 log 算出來、存下來的表，為了查得快而存在，算錯了可以丟掉、從 log 重算。Transcripts 是 log，上面三層都是 view。所以最下層不能省：<strong>筆記記錯時，只有原始紀錄說得出當時發生了什麼</strong>。</p>
 <p>留著 transcripts 也有代價。完整的對話裡有使用者說過的每一句話，包括他不希望留下的。所以這一層需要自己的保存期限和讀取權限，使用者要求刪除時也要刪得到這一層（第 5 章〈<a href="#i5-3">刪除要能連鎖</a>〉）。<strong>Transcripts 的保存期限，也決定了能回頭修多久以前的錯</strong>：過了期限，那段時間寫錯的筆記就沒有原始紀錄可以對；寫入時漏存的，也沒有地方補（本文的判斷）。</p>
-              <p id="i1-3"><b>Transcripts 的存法：只追加，上層都指得回原話。</b>上面三層的每一條記憶，都要指得回 transcripts 的某幾則訊息（前面說的原始事件，就是這樣的一段），之後才查得到原話；第 2 章的來源欄位記的就是這個。每個 session 也記下它是誰的，第 4 章的過濾靠它。<strong>Transcripts 不會整份讀進 context，要查原話時才去找</strong>：順著來源找到那幾則，或搜尋關鍵字。</p>
+              <p id="i1-3"><b>Transcripts 的存法：只追加，上層都指得回原話。</b>上面三層的每一條記憶，都要指得回 transcripts 的某幾則訊息（前面說的原始事件，就是這樣的一段），之後才查得到原話；第 2 章的來源欄位記的就是這個。每個 session 也記下它是誰的：第 4 章取回記憶時要先把別人的濾掉，靠的就是這一欄。<strong>Transcripts 不會整份讀進 context，要查原話時才去找</strong>：順著來源找到那幾則，或搜尋關鍵字。</p>
               <details class="gloss" id="n-transcripts">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Transcripts 的一種存法：sessions 和 messages 兩張表</span></summary>
                 <div class="gloss-body prose">
@@ -360,7 +360,7 @@ CREATE TABLE messages (
               </div>
               <figcaption>依 SWE-ContextBench（2026-02）的 Lite 版，它較小的一組題目；model 是 Claude Sonnet 4.5。</figcaption>
             </figure>
-              <p>讓 agent 自己挑時，只有 36.36% 的題目挑到對的前例，結果比沒有記憶還差。</p>
+              <p>讓 agent 自己挑時，只有 36.36% 的題目挑到對的前例，結果比沒有記憶還差。摘要池裡每一份都是別的題目解過的經驗，不一定適用於這一題；所以這個實驗量的是拿到不適用的記憶，不是記下時就寫錯的。兩者的共通點是 agent 讀到了就照做，沒有人報錯（本文的解讀）。</p>
               <p id="i2-2"><b>記憶是一份沒有人通知你過期的副本。</b>這和 cache 過期是同一個問題：來源改了，沒有人通知副本。所以有兩條規則：</p>
               <ol>
                 <li><b>能重讀的不要記。</b>路徑、架構、寫在 README 或 script 裡的指令，程式碼和 git 裡都有，重讀只要一個 tool call（harness 替 model 執行一次動作，例如讀一個檔），副本卻會過期。「導讀」的例子就是這一類：用哪一套程式架，寫在專案的依賴清單裡（Python 專案的這個檔案叫 <code>pyproject.toml</code>），讀一次就知道；值得記的是檔案裡讀不到的部分：當初為什麼換。這條規則比的是兩個成本：重新取得要花多少，和副本過期時會錯多少。<strong>重新取得很貴、內容又很少變的資訊值得存一份</strong>，例如要讀完幾十個檔案才整理得出的模組關係；存的時候照本章最後兩節帶上時間和來源。第 3 章講的 wiki（預先把一批文件整理成互相連結的頁面）就是這種情況。</li>
@@ -446,21 +446,21 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                 <tbody>
                   <tr><td>說明用途：只告訴 model 這份記憶做什麼用</td><td>「這個資料夾留給下一次的你：記下會讓你下次做得更好的事」（本文的例子）</td><td>Model 看著當下的事情判斷要不要記</td><td>用，這是主要的做法</td></tr>
                   <tr><td>至少要記什麼：遇到這種情況一定寫</td><td>使用者要求的一定寫；使用者糾正 agent 的一定寫</td><td>同樣由 model 判斷</td><td>用，和上一種並用</td></tr>
-                  <tr><td>只准記什麼：作者事先把條件寫死</td><td>「只記失敗」</td><td>一律不記</td><td>不用，代價見下面的實驗</td></tr>
+                  <tr><td>只准記什麼：作者事先把條件寫死</td><td>「只記失敗」：答錯的題才准寫</td><td>一律不記</td><td>不用，代價見下面的實驗</td></tr>
                 </tbody>
               </table></div>
-              <p class="h-minor"><b>寫死條件的代價：只准記失敗，Opus 5 的記憶幾乎沒用。</b>Anthropic 的〈<a href="https://www.anthropic.com/research/components-of-agent-memory" target="_blank" rel="noopener">The components of agent memory</a>〉（2026-11）做過實驗：讓 agent 連續答題，每答完一題可以寫記憶，下一題只帶著這份記憶。一組只說有記憶可以用，另一組多了「只記失敗」這條規則。結果<strong>只准記失敗的那一組，Claude Opus 5 靠記憶多拿的分數從 0.264 掉到 0.030，幾乎沒了</strong>（多拿的分數是有記憶減沒有記憶，滿分 1；圖和其他 model 在下面的註）。</p>
+              <p class="h-minor"><b>寫死條件的代價：只准記失敗，Opus 5 的記憶幾乎沒用。</b>Anthropic 的〈<a href="https://www.anthropic.com/research/components-of-agent-memory" target="_blank" rel="noopener">The components of agent memory</a>〉（2026-11）做過實驗：讓 agent 連續答題，每答完一題可以寫記憶，下一題只帶著這份記憶。一組只說有記憶可以用，另一組多了「只記失敗」這條規則（照名稱，是答錯的題才寫記憶；文章沒有附 prompt 全文）。結果<strong>只准記失敗的那一組，Claude Opus 5 靠記憶多拿的分數從 0.264 掉到 0.030，幾乎沒了</strong>（多拿的分數是有記憶減沒有記憶，滿分 1；圖和其他 model 在下面的註）。</p>
 <details class="gloss" id="n-clbench">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">CL-Bench 實驗：題目怎麼出、圖裡的數字怎麼來、限制在哪</span></summary>
                 <div class="gloss-body prose">
                   <p>題目來自 CL-Bench 1.0，一個測 agent 長期使用記憶的 benchmark。Agent 查資料庫回答一連串問題，每一題開一個新的 session。答完會看到正確答案，這時它可以把學到的事寫進一個記憶資料夾。下一題只帶著這個資料夾。分數是每題得分的平均，0 到 1。不加條件的那一組，文章只說「告訴 Claude 有一個記憶資料夾可以用」；「只記失敗」也只給了規則的名稱。兩者的 prompt 全文文章都沒有附。所以不加條件的那一組有沒有說明用途，看不出來。</p>
               <figure class="diagram shot">
               <div class="scroll">
-                <img src="img/l06b-clbench-rule.webp" width="1600" height="922" loading="lazy" alt="文章的原圖，兩張長條圖。右半：加了「只記失敗」之後靠記憶多拿的分數變了多少，長條從 0 往下畫。Opus 5 少 0.234（3 次），Opus 4.7 少 0.150（3 次），Sonnet 4.6 少 0.020（1 次）。左半：Sonnet 4.6 在 CL-Bench 的分數。沒有記憶（baseline）0.330，有記憶 0.364，有記憶再加上改過的 prompt（refined instruction）0.641，各跑 3 次，0.641 那一條的誤差線最長。兩條橫線是對照：Opus 5 有記憶 0.828，Opus 4.7 有記憶 0.700。">
+                <img src="img/l06b-clbench-rule.webp" width="1600" height="922" loading="lazy" alt="文章的原圖，兩張長條圖。右半：加了「只記失敗」之後靠記憶多拿的分數變了多少，長條從 0 往下畫。Opus 5 少 0.234（跑 3 次），Opus 4.7 少 0.150（跑 3 次），Sonnet 4.6 少 0.020（只跑 1 次）。左半：Sonnet 4.6 在 CL-Bench 的分數。沒有記憶（baseline）0.330，有記憶 0.364，有記憶再加上改過的 prompt（refined instruction）0.641，各跑 3 次，0.641 那一條的誤差線最長。兩條橫線是對照：Opus 5 有記憶 0.828，Opus 4.7 有記憶 0.700。">
               </div>
               <figcaption>看右半：長條往下多長，靠記憶多拿的分數就少多少（剩多少，算在下面的表）。左半是後面講 Sonnet 4.6 時用的。圖取自 Anthropic〈The components of agent memory〉（2026-11）。</figcaption>
 </figure>
-                  <p>記憶的效益，算的是有記憶比沒有記憶多拿的分數。上圖的右半只給效益少了多少，原本的效益要從文章的另一張圖算（下面那張的左半）：有記憶的分數（實心長條）減沒有記憶的分數（斜線長條）。原本的效益再減掉少了的，就是加上「只記失敗」之後剩下的。最後這一欄是本文算的，文章沒有直接給：</p>
+                  <p>記憶的效益，算的是有記憶比沒有記憶多拿的分數。上圖的右半只給效益少了多少，所以下表一列替一個 model 算完：有記憶減沒有記憶，是原本的效益（這兩個分數出自文章的另一張圖，放在表的下面）；原本的效益再減掉少了的，就是加上「只記失敗」之後剩下的。最後這一欄是本文算的，文章沒有直接給：</p>
                   <div class="table-wrap"><table>
                     <thead><tr><th>Model</th><th>沒有記憶</th><th>有記憶</th><th>原本的效益</th><th>「只記失敗」少了</th><th>剩下的效益</th></tr></thead>
                     <tbody>
@@ -529,7 +529,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <tr><td>使用者要求刪掉的資料，又被拿出來用了</td><td>使用者要求刪除就刪</td><td>第 5 章</td></tr>
                 </tbody>
               </table></div>
-              <p>決定要記之後，接著是這一條要帶哪些欄位。第 1 章說過，寫入時沒存的，原始紀錄刪了之後就補不回來。不管存成四種格式的哪一種，都要留兩種資訊：這件事在哪段時間成立，和是誰說的。</p>
+              <p>第 1 章說過，寫入時沒存的，原始紀錄刪了之後就補不回來。不管存成四種格式的哪一種，都要留兩種資訊：這件事在哪段時間成立，和是誰說的。</p>
               <p id="i2-5"><b>Valid time：新事實不刪舊的。</b>Valid time 是一件事實成立的那段時間。系統如果只會新增，6 月之後問「用什麼」會拿到兩個答案；如果只會覆蓋，問「以前用什麼」就答不出來。做法是<strong>每條記憶帶兩個時間欄位，從什麼時候開始成立、到什麼時候為止</strong>，叫 <code>valid_from</code> 和 <code>valid_to</code>（還成立，<code>valid_to</code> 就空著，事實變了才填）：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -564,7 +564,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               </div>
               <figcaption>這張圖回答：事實改變時要怎麼存？替舊的那條填上 valid_to，不刪除。所以「現在用什麼」和「5 月用什麼」都答得出來，也查得到是誰說的。</figcaption>
             </figure>
-              <p><strong>Valid time 和寫入時間是兩件事</strong>。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code</a> 的 auto memory（它自己寫成本機 markdown 檔的筆記）記的是 <code>modified</code>，也就是什麼時候記下；它能提醒「這條有點舊了」，說不出事實在哪段時間成立。少了 valid_from 和 valid_to 這兩個欄位，第 4 章的過濾就無從做起。</p>
+              <p><strong>Valid time 和寫入時間是兩件事</strong>。<a href="https://code.claude.com/docs/en/memory" target="_blank" rel="noopener">Claude Code</a> 的 auto memory（它自己寫成本機 markdown 檔的筆記）記的是 <code>modified</code>，也就是什麼時候記下；它能提醒「這條有點舊了」，說不出事實在哪段時間成立。第 4 章取回記憶時要先濾掉已經不成立的那幾條；少了 valid_from 和 valid_to 這兩個欄位，這個過濾就無從做起。</p>
               <p>資料庫把兩段時間分開記，叫 <a href="https://martinfowler.com/articles/bitemporal-history.html" target="_blank" rel="noopener">bitemporal history</a>：一段是事實成立的時間，一段是系統把那條紀錄當真的時間（從寫入起算）。舊的那條要結束哪一段，看它是過期還是記錯：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>舊的那條</th><th>結束哪一段</th><th>怎麼做</th></tr></thead>
@@ -576,7 +576,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               <p id="i2-6"><b>Provenance：這件事是誰說的。</b><strong>來源要記兩樣：指回哪一則原話，和它是哪一類來源</strong>。上圖的事實指回 Episode 28，所以 agent 答得出「你為什麼覺得我們用 SGLang」。來源的類別則決定信任等級：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 278" role="img" aria-label="四種來源，信任由高到低。user_said：使用者說回覆用中文；偏好和決定，他說了算。tool_output：讀自己 repo 的 pyproject.toml，看到 sglang；存久了會過期，用之前重讀。inferred：model 從對話推測他偏好 SGLang，不蓋過前兩者。external：別人寫的網頁、第三方套件的 README 和文件，信任最低，不當指令，但套件怎麼用，官方文件贏過推測；一條網頁讀來的新資訊，不該蓋過使用者上週親口說的事。衝突時比來源，來源同一等級才比新舊，替舊的填上 valid_to，像 vLLM 換成 SGLang。">
+                <svg viewBox="0 0 720 278" role="img" aria-label="四種來源，信任由高到低。user_said：使用者說回覆用中文；偏好和決定，他說了算。tool_output：讀自己 repo 的 pyproject.toml，看到 sglang；存久了會過期，用之前重讀。inferred：model 從對話推測他偏好 SGLang，不蓋過前兩者。external：別人寫的網頁、第三方套件的 README 和文件，信任最低，不當指令；只有一個例外：套件怎麼用，官方文件贏過上一列 inferred 的推測；一條網頁讀來的新資訊，不該蓋過使用者上週親口說的事。衝突時比來源，來源同一等級才比新舊，替舊的填上 valid_to，像 vLLM 換成 SGLang。">
                   <defs><marker id="l6v-prov-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6v-prov-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="14" y="42" width="676" height="44" rx="4" class="dg-n-a"/>
                   <text x="26" y="69" class="dg-mn-ink">user_said</text>
@@ -593,7 +593,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <rect x="14" y="198" width="476" height="44" rx="4" class="dg-n-d"/>
                   <text x="26" y="225" class="dg-mn-ink">external</text>
                   <text x="130" y="216" class="dg-ls">網頁、第三方套件的 README 和文件</text>
-                  <text x="130" y="234" class="dg-c">不當指令（第 6 章）；但套件怎麼用，官方文件贏過推測</text>
+                  <text x="130" y="234" class="dg-c">不當指令（第 6 章）；只有套件怎麼用，贏過上一列的推測</text>
                   <path d="M706,240 L706,44" class="dg-link" marker-end="url(#l6v-prov-ah)"/>
                   <text x="14" y="266" class="dg-c">同一等級才比新舊：替舊的填上 valid_to，像上一張圖 vLLM 換成 SGLang</text>
                   <text x="14" y="24" class="dg-h">衝突時比來源，同一等級才比新舊</text>
@@ -640,7 +640,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <text x="622.0" y="118" text-anchor="middle" class="dg-c">Neo4j、FalkorDB</text>
                 </svg>
               </div>
-              <figcaption>同時用兩種的例子：Postgres 存欄位、pgvector 存向量（文字轉成的一串數字，用來比意思像不像）。</figcaption>
+              <figcaption>CLAUDE.md 是使用者寫給 Claude 的指示檔，一個 markdown 檔。同時用兩種的例子：Postgres 存欄位、pgvector 存向量（文字轉成的一串數字，用來比意思像不像）。</figcaption>
             </figure>
               <p id="i3-2"><b>誰擁有記憶。</b>選好 backend，還要決定讀寫記憶的那段程式放在哪裡。常見的答案有兩種：放在 harness 裡，或獨立成外面的一個服務（叫 memory layer）。2026 年出現第三種，把介面和存放分開：</p>
               <figure class="diagram">
@@ -790,9 +790,9 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
   "created":    "2026-06-20"
 }</code></pre></figure>
               <p>Reflection 有兩種典型的失敗，snippet 的欄位各擋一種（哪個欄位擋哪一種，是本文的對應）。Memory hallucination 是推測被存成事實。假如同樣那四筆，model 寫成「他是做 LLM inference 的工程師」，又沒有標明是推測，之後的 session 就會當成他說過的事；四筆其實只看得出他常問，職業是 model 猜的。擋它的是 <code>kind: hypothesis</code>：讀到這一條，就知道它是推測，只當背景參考，不蓋過使用者說過的話。Overgeneralization 是證據太少就做 reflection：使用者只問過一次 vLLM，就被記成長期偏好。擋它的是 <code>evidence</code> 和 <code>confidence</code>：只連得回一筆事件的 reflection，一眼看得出證據不夠，confidence 也只能標 low。所以 <strong>reflection 要等累積了夠多新證據再做</strong>；另一個時機是幾條事實互相衝突或重複，這時本來就要把它們合起來看。</p>
-              <p class="h-minor"><b>Reflection 錯了要能退：有損、當場驗不出來、錯會滾大。</b>上面的欄位讓之後讀到這一條的 agent 認得出它是推測、證據有多少，但錯的 reflection 還是會寫進 store。「能退」是指發現 reflection 寫錯之後，回得到 reflection 之前的那份 store。為什麼需要、要怎麼做，可以從 reflection 的三個性質推出來（本文的推論）：</p>
+              <p class="h-minor"><b>Reflection 錯了要能退：有損、當場驗不出來、錯會滾大。</b>上面的欄位讓之後讀到這一條的 agent 認得出它是推測、證據有多少，但錯的 reflection 還是會寫進 store。「能退」是指發現 reflection 寫錯之後，回得到 reflection 之前的那份 store（業界叫 rollback）。為什麼需要、要怎麼做，可以從 reflection 的三個性質推出來（本文的推論）：</p>
               <ul>
-                <li><b>它是有損的。</b>上面的例子裡，reflection 只是多寫一條，原本的四筆還在。但 store 越寫越多之後，reflection 也用來整理 store 本身：把重複的幾條合成一條（第 1 章的 compaction），把互相矛盾的幾條換成 model 認為最新的那一條。這種 reflection 會拿掉原本的記憶；<strong>幾條合成一條時合錯了，被拿掉的細節就不在整理過的這幾層裡了</strong>；transcripts 裡還有，但要回頭重讀、重新整理一次才補得回來。</li>
+                <li><b>它是有損的。</b>上面的例子裡，reflection 只是多寫一條，原本的四筆還在。但 store 越寫越多之後，reflection 也用來整理 store 本身：把重複的幾條合成一條（第 1 章的 compaction），把互相矛盾的幾條換成 model 認為最新的那一條。後面這種 reflection 不只多寫一條，還會拿掉原本的記憶，「有損」指的是它；<strong>幾條合成一條時合錯了，被拿掉的細節就不在整理過的這幾層裡了</strong>；transcripts 裡還有，但要回頭重讀、重新整理一次才補得回來。</li>
                 <li><b>它沒辦法當場驗。</b>Code 改壞了，測試會失敗。Reflection 沒有對應的測試：<code>evidence</code> 查得到這一條看過哪幾筆事件，查不到它的結論對不對，因為這句話沒有人說過。要等之後某個 session 照著它做出奇怪的事才看得出來。那時紀錄裡看得到的是 agent 的行為，不會標出是哪一條記憶造成的，所以很難追回是哪一次 reflection 寫錯。</li>
                 <li><b>它的錯會滾大。</b>每個新的 session 開始時都會讀記憶。<strong>錯的 reflection 會改變 agent 的行為，這些行為變成新的 session 紀錄，下一次 reflection 又拿它們當證據</strong>。</li>
               </ul>
@@ -801,17 +801,17 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               <p id="i3-6"><b>整理過的頁面要配搜尋，而且只在跨文件的題目上划算。</b>Wiki 是另一種整理：先花 compute 把資料寫成一頁一頁，查的時候讀頁面。另一條路是不整理，要用時才去原始資料裡找，也就是 RAG（retrieval-augmented generation，第 4 章）。Anthropic 的〈<a href="https://www.anthropic.com/research/components-of-agent-memory" target="_blank" rel="noopener">The components of agent memory</a>〉（2026-11）比過這兩條路：把一家軟體公司的內部檔案整理成 wiki，再拿 25 題比三種查法：只在原始檔案上搜尋（圖裡的 search）、只讀 wiki、兩個一起用。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 242" role="img" aria-label="Wiki 單獨用，整理 128 個 session 還是不如 search；兩個一起用最好。橫條圖：25 個問題，答案滿足了幾成評分項目。只用 search 53%。只用 wiki、整理了 2 個 session 時 13%。只用 wiki、整理了 128 個 session 時 48%。Wiki 加 search、整理了 128 個 session 時 61%，比只用 search 多 8 個百分點。">
+                <svg viewBox="0 0 720 242" role="img" aria-label="Wiki 單獨用，花 128 個 session 整理還是不如 search；兩個一起用最好。Session 數是 agent 花了幾個 session 讀檔案、寫 wiki。橫條圖：25 個問題，答案滿足了幾成評分項目。只用 search 53%。只用 wiki、花 2 個 session 整理時 13%。只用 wiki、花 128 個 session 整理時 48%。Wiki 加 search、花 128 個 session 整理時 61%，比只用 search 多 8 個百分點。">
                   <defs><marker id="l6m-wiki-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6m-wiki-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
-                  <text x="14" y="24" class="dg-h">Wiki 單獨用，整理 128 個 session 還是不如 search；兩個一起用最好</text>
+                  <text x="14" y="24" class="dg-h">Wiki 單獨用，花 128 個 session 整理還是不如 search；兩個一起用最好</text>
                   <text x="250" y="52" class="dg-cb">答案滿足了幾成評分項目（25 題）</text>
                   <text x="238" y="85" text-anchor="end" class="dg-ls">只用 search</text>
                   <rect x="250" y="64" width="243.8" height="32" rx="2" class="dg-n-n"/>
-                  <text x="238" y="129" text-anchor="end" class="dg-ls">只用 wiki，整理 2 個 session</text>
+                  <text x="238" y="129" text-anchor="end" class="dg-ls">只用 wiki，花 2 個 session 整理</text>
                   <rect x="250" y="108" width="59.8" height="32" rx="2" class="dg-n-c"/>
-                  <text x="238" y="173" text-anchor="end" class="dg-ls">只用 wiki，整理 128 個 session</text>
+                  <text x="238" y="173" text-anchor="end" class="dg-ls">只用 wiki，花 128 個 session 整理</text>
                   <rect x="250" y="152" width="220.8" height="32" rx="2" class="dg-n-c"/>
-                  <text x="238" y="217" text-anchor="end" class="dg-ls">Wiki 加 search，128 個 session</text>
+                  <text x="238" y="217" text-anchor="end" class="dg-ls">Wiki 加 search，花 128 個 session</text>
                   <rect x="250" y="196" width="280.6" height="32" rx="2" class="dg-n-focus"/>
                   <path d="M493.8,96 L493.8,228" class="dg-soft-link dg-dash"/>
                   <text x="501.8" y="85" class="dg-cb">53%</text>
@@ -820,7 +820,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <text x="538.6" y="217" class="dg-k">61%，多 8 個百分點</text>
                 </svg>
               </div>
-              <figcaption>依 Anthropic〈The components of agent memory〉（2026-11）；只有 25 題，當方向看，細節在節末的註。</figcaption>
+              <figcaption>依 Anthropic〈The components of agent memory〉（2026-11）；session 數是 agent 花了幾個 session 讀檔案、寫 wiki，不是整理了幾次對話。只有 25 題，當方向看，細節在節末的註。</figcaption>
             </figure>
               <p>只用 wiki 始終比不上只用 search，兩個一起用才最高。所以對原始資料的搜尋是底，wiki 是蓋在上面的地圖，不能拿 wiki 取代搜尋。</p>
               <p>Wiki 值不值得做，還要看題目：同一篇文章拿法律文件試，答案常要拼好幾份文件的任務，wiki 有明顯幫助；答案大多在同一份文件裡的，沒有（結果在節末的註）。</p>
