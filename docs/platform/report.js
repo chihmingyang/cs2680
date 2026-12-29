@@ -1,6 +1,6 @@
-// 回報這題：讀者覺得某一題選擇題怪怪的，作答之後在題目下面按一下送進來；管理者在彙總頁看（README〈回報這題〉）。
-// 課文頁由 account.js 載入（watch：自己找到頁面上答過的題），連續模式由 run.js 載入（attach：一張題目卡掛一個）。
-// 登入沒開、或 store 還沒有回報的函式（舊的 dev server），就什麼都不加。讀題的畫面要安靜：沒作答前不出現，沒有圖示、顏色、動畫。
+// 回報這題：讀者覺得某一題選擇題怪怪的，作答之後在題目下面按一下就送進來，原因選填；管理者在彙總頁看（README〈回報這題〉）。
+// 課文頁由 account.js 載入（watch：自己找到頁面上答過的題），連續模式由 run.js、章考試由 exam.js 載入（attach：一題掛一個）。
+// 登入沒開、或 store 還沒有回報的函式（舊的 dev server），就什麼都不加。沒作答前不出現；入口是一顆看得到的灰色小按鈕，不搶題目。
 import { config } from './config.js';
 import { PREFIX } from './merge.js';
 import { put } from './qtext.js';
@@ -24,7 +24,7 @@ function open() {
     const store = config.store ?? (config.url && config.key ? (await import('./store.js')).makeStore(config) : null);
     if (!store?.report || !store.myReports) return null;
     await new Promise((ok) => {
-      const css = el('link', { rel: 'stylesheet', href: new URL('./report.css?v=1', import.meta.url).href });
+      const css = el('link', { rel: 'stylesheet', href: new URL('./report.css?v=2', import.meta.url).href });
       css.onload = css.onerror = ok;
       document.head.append(css);
     });
@@ -40,42 +40,93 @@ function sentOn(store, page) {
   return mine.get(page);
 }
 
+// 沒登入時按的先記在這個瀏覽器，登入後自動送出：{ 「堂.題號」: 要送的那一筆 }。不放在 PREFIX 底下，不會被當成作答紀錄同步。
+const WAIT = 'cs2680.reports.wait';
+const waiting = () => { try { return JSON.parse(localStorage.getItem(WAIT)) ?? {}; } catch { return {}; } };
+function wait(row, drop = false) {
+  const all = waiting(), k = `${row.page}.${row.id}`;
+  if (drop) delete all[k]; else all[k] = row;
+  try { localStorage.setItem(WAIT, JSON.stringify(all)); return true; } catch { return false; }
+}
+// 只按了一下、什麼都沒說的那一種。資料庫的 kind 不能空，存成 other、沒有補充
+const bare = (row) => row.kind === 'other' && !row.note;
+const signedIn = async (store) => !!(store.maybeSignedIn() && (await store.user())?.id);
+let flushing = null;
+function flush(store) {
+  flushing ??= (async () => {
+    const rows = Object.values(waiting());
+    if (!rows.length || !(await signedIn(store))) return;
+    for (const row of rows) {
+      const had = await sentOn(store, row.page);
+      if (!had) return;                                     // 資料表還沒建：留著，下次再送
+      if (!(bare(row) && had[row.id])) {                    // 以前說過原因的，不要被只按一下的蓋掉
+        if (!(await store.report(row))) return;
+        had[row.id] = row;
+      }
+      if (JSON.stringify(waiting()[`${row.page}.${row.id}`]) === JSON.stringify(row)) wait(row, true);   // 送的途中又改過的留著
+    }
+  })().catch((e) => console.error('[report]', e));
+  return flushing;
+}
+
+const FLAG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5v-13M3.5 2.5h8.5l-2 3 2 3H3.5"/></svg>';
 let serial = 0;
 // host：題目的那一塊，入口加在它的最後。q：{ page, id, options: [{ i, t, ok, key }], done(), said(), after(), shown(node) }
 // options 照畫面上的順序；i 是題庫 choices 裡的第幾個（存的就是它），key 是畫面上的代號（連續模式的 A、B、C，課文頁沒有）。
 // done()：正解出來了沒；出來了就只列錯的選項，還沒出來全部都列，不然少的那一個就是答案。said()：現在正在說明的那個錯的選項。
+// 按一下就送出去了；原因和補充是送出之後才問的，不說也算數。
 function entry(store, q) {
   const name = `rp-${++serial}`, root = el('div', { className: 'rp' });
-  let sent = null;   // 這一次送出去的那一筆
+  let sent = waiting()[`${q.page}.${q.id}`] ?? null;   // 這一題現在的那一筆（送到了，或記在這個瀏覽器等登入）
 
   const link = (text, fn) => { const b = el('button', { type: 'button', className: 'rp-link', textContent: text }); b.addEventListener('click', fn); return b; };
-  const say = (text, ...more) => { const p = el('p', { className: 'rp-say' }, text, ...more); p.setAttribute('role', 'status'); return p; };
+  const say = (text, ...more) => { const p = el('p', { className: 'rp-say' }, el('span', { textContent: text }), ...more); p.setAttribute('role', 'status'); return p; };
   const show = (...kids) => { root.replaceChildren(...kids); (q.shown ?? ((n) => n.scrollIntoView({ block: 'nearest', behavior: 'instant' })))(root); };
+  const stuck = (again) => show(say('現在送不出去，晚一點再試。', link('再試一次', again)));
+  const held = () => !!waiting()[`${q.page}.${q.id}`];
+  // 帳號面板聽到外面的點擊會收起來（account.js），所以這一下不往上傳
+  const login = () => link('登入', (ev) => { ev.stopPropagation(); window.dispatchEvent(new Event('account:open')); });
+  const got = (...more) => (held() ? say('記下了，登入後會自動送出。', login(), ...more) : say('收到了，謝謝。', ...more));
+
   function closed(focus = false) {
-    const b = link(sent ? '修改' : '回報這題', start);
-    root.replaceChildren(sent ? say('收到了，謝謝。', b) : b);
+    const b = sent ? link(bare(sent) ? '說說哪裡不好' : '修改', () => form(sent)) : el('button', { type: 'button', className: 'rp-btn' });
+    if (!sent) { b.innerHTML = FLAG; b.append('覺得這題不好'); b.addEventListener('click', tap); }
+    root.replaceChildren(sent ? got(b, back()) : b);
     if (focus) (q.after?.() ?? b).focus({ preventScroll: true });
   }
-  async function start(e) {
+  // 存起來：登入了就送，沒登入先記在這個瀏覽器
+  async function save(row) {
+    if (!(await signedIn(store))) { if (!wait(row)) throw new Error('這個瀏覽器不能存資料'); sent = row; return; }
+    const had = await sentOn(store, q.page);
+    if (!had || !(await store.report(row))) throw new Error('資料表還沒建');
+    wait(row, true);
+    sent = had[q.id] = row;     // 「再來一次」的那一張卡是同一題，打開要看得到剛才送的
+  }
+  async function tap() {
+    const b = root.querySelector('.rp-btn');
+    if (b) b.disabled = true;
+    try {
+      const had = (await signedIn(store)) ? (await sentOn(store, q.page))?.[q.id] : null;
+      if (had) sent = had;      // 以前回報過：打開那一筆，不蓋掉
+      else await save({ page: q.page, id: q.id, kind: 'other', opt: null, note: '' });
+      form(sent);
+    } catch (err) { console.error('[report]', err); stuck(tap); }
+  }
+  // 按錯了收得回來
+  const back = () => (store.unreport ? link('收回', async (e) => {
     e.currentTarget.disabled = true;
     try {
-      const user = store.maybeSignedIn() ? await store.user() : null;
-      if (!user?.id) {
-        // 帳號面板聽到外面的點擊會收起來（account.js），所以這一下不往上傳
-        const b = link('登入', (ev) => { ev.stopPropagation(); window.dispatchEvent(new Event('account:open')); });
-        return show(say('登入後才能回報。', b));
-      }
-      const had = await sentOn(store, q.page);
-      if (!had) return show(say('現在送不出去，晚一點再試。', link('再試一次', start)));   // 資料表還沒建（README〈回報這題〉）
-      form(sent ?? had[q.id] ?? null);
-    } catch (err) {
-      console.error('[report]', err);
-      show(say('現在送不出去，晚一點再試。', link('再試一次', start)));
-    }
-  }
+      const row = { page: q.page, id: q.id };
+      if (await signedIn(store)) { await store.unreport(row); const had = await sentOn(store, q.page); if (had) delete had[q.id]; }
+      wait(row, true);
+      sent = null;
+      closed(true);
+    } catch (err) { console.error('[report]', err); stuck(() => closed()); }
+  }) : null);
+
   function form(was) {
     const list = q.done() ? q.options.filter((o) => !o.ok) : q.options, said = q.said();
-    let kind = was?.kind ?? null, opt = was?.opt ?? (list.some((o) => o.i === said) ? said : null);
+    let kind = bare(was) ? null : was.kind, opt = was.opt ?? (list.some((o) => o.i === said) ? said : null);
     const radio = (group, value, on, text, pick) => {
       const r = el('input', { type: 'radio', name: `${name}-${group}`, value, checked: on });
       r.addEventListener('change', pick);
@@ -85,26 +136,27 @@ function entry(store, q) {
       ...list.map((o) => radio('opt', String(o.i), opt === o.i, put(el('span'), `${o.key ? `${o.key}　` : ''}${clip(o.t)}`), () => { opt = o.i; })));
     opts.setAttribute('role', 'group');
     opts.setAttribute('aria-label', '哪一個選項');
-    const note = el('textarea', { className: 'rp-note', rows: 2, maxLength: NOTE_MAX, placeholder: '補充（選填）', value: was?.note ?? '' });
-    note.setAttribute('aria-label', '補充（選填）');
-    const send = el('button', { type: 'submit', className: 'rp-send', textContent: '送出', disabled: !kind });
+    const note = el('textarea', { className: 'rp-note', rows: 2, maxLength: NOTE_MAX, placeholder: '用自己的話說（選填）', value: was.note ?? '' });
+    note.setAttribute('aria-label', '用自己的話說（選填）');
+    const send = el('button', { type: 'submit', className: 'rp-send', textContent: '補上' });
+    const ready = () => { send.disabled = !kind && !note.value.trim(); };
+    note.addEventListener('input', ready);
+    ready();
     const fail = el('p', { className: 'rp-say', hidden: true });
     fail.setAttribute('role', 'status');
-    const kinds = el('fieldset', {}, el('legend', { textContent: '這一題哪裡怪？' }));
+    const kinds = el('fieldset', {}, el('legend', { textContent: '哪裡不好？不說也可以。' }));
     for (const [k, text] of KINDS) {
-      kinds.append(radio('kind', k, kind === k, text, () => { kind = k; opts.hidden = k !== 'opt'; send.disabled = false; }));
+      kinds.append(radio('kind', k, kind === k, text, () => { kind = k; opts.hidden = k !== 'opt'; ready(); }));
       if (k === 'opt') kinds.append(opts);
     }
-    const box = el('form', { className: 'rp-form' }, kinds, note, el('div', { className: 'rp-acts' }, send, link('取消', () => closed(true))), fail);
+    const box = el('form', { className: 'rp-form' }, got(back()), kinds, note, el('div', { className: 'rp-acts' }, send, link('關掉', () => closed(true))), fail);
     box.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!kind || send.disabled) return;
-      const row = { page: q.page, id: q.id, kind, opt: kind === 'opt' ? opt : null, note: note.value.trim().slice(0, NOTE_MAX) };
+      if (send.disabled) return;
+      const k = kind ?? 'other';
       send.disabled = true; fail.hidden = true;
       try {
-        if (!(await store.report(row))) throw new Error('資料表還沒建');
-        sent = row;
-        (await sentOn(store, q.page))[q.id] = row;    // 「再來一次」的那一張卡是同一題，打開要看得到剛才送的
+        await save({ page: q.page, id: q.id, kind: k, opt: k === 'opt' ? opt : null, note: note.value.trim().slice(0, NOTE_MAX) });
         closed(true);
       } catch (err) {
         console.error('[report]', err);
@@ -115,6 +167,7 @@ function entry(store, q) {
     (kinds.querySelector(':scope > label > input:checked') ?? kinds.querySelector('input')).focus({ preventScroll: true });   // 原因的那一排；「哪一個」收著的時候聚焦不到
   }
   closed();
+  if (sent) flush(store).then(() => { if (!root.querySelector('.rp-form') && sent && !held()) closed(); });   // 登入回來：等送到了，把「記下了」換成「收到了」
   return root;
 }
 
@@ -137,7 +190,9 @@ export async function watch() {
   } catch { /* 網址的 # 後面不是合法的字：不管它 */ }
   let bank;
   try { bank = new Map((JSON.parse(src.textContent).unit ?? []).filter((u) => u.choices).map((u) => [u.id, u])); } catch { return; }
-  if (!(await open())) return;
+  const store = await open();
+  if (!store) return;
+  flush(store);     // 登入回來，把沒登入時按的送出去
   const stored = (id) => { try { return localStorage.getItem(`${PREFIX}${page}.${id}.v`) !== null; } catch { return false; } };
   const shownAs = (t) => put(el('span'), t).textContent;   // 按鈕上的字是排過版的（根號、上下標），照同一套規則比
   function add(li) {

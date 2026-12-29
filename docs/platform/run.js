@@ -189,13 +189,13 @@ function tell(card) {
     f.body.length > 1 ? el('ul', {}, ...f.body.map((t) => put(el('li'), t))) : put(el('p'), f.body[0]));
   box.scrollTop = 0;
 }
-// 回報這題（report.js，README〈回報這題〉）：答過的題目卡，選項下面多一行小字。登入沒開就不載；載不到就沒有這一行。
-// ?v= 和 account.js、admin.js 引的要同一個數字。
+// 回報這題（report.js，README〈回報這題〉）：答過的題目卡，選項下面多一顆「覺得這題不好」。登入沒開就不載；載不到就沒有。
+// ?v= 和 account.js、exam.js、admin.js 引的要同一個數字。
 let reports = null;
 function report(card) {
   if (!LOGIN || !(config.store || config.reports)) return;   // config.reports 是 false：還沒上線
   const { u, item, opts } = card, page = pageOf(item), at = (c) => u.choices.indexOf(c);
-  reports ??= import('./report.js?v=1').catch((e) => { console.error('[run]', e); return null; });
+  reports ??= import('./report.js?v=2').catch((e) => { console.error('[run]', e); return null; });
   reports.then((m) => m?.attach(card.el, {
     page, id: u.id,
     options: opts.map((c, i) => ({ i: at(c), t: c.t, ok: !!c.ok, key: letter(i) })),

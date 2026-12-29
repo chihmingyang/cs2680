@@ -101,6 +101,20 @@ function take() {
   count();
 }
 
+// 覺得這題不好（report.js，README〈回報這題〉）：交卷後每一題下面都有。沒過時不給答案，所以選項全部列、順序打散。
+// ?v= 和 account.js、run.js、admin.js 引的要同一個數字。
+let reports = null;
+function report(li, q, mine, pass) {
+  if (!(config.store || config.reports)) return;
+  reports ??= import('./report.js?v=2').catch((e) => { console.error('[exam]', e); return null; });
+  reports.then((m) => m?.attach(li, {
+    page, id: q.id,
+    options: shuffle(q.choices).map((c) => ({ i: q.choices.indexOf(c), t: c.t, ok: !!c.ok })),
+    done: () => pass,
+    said: () => (mine && !mine.ok ? q.choices.indexOf(mine) : null),
+  }));
+}
+
 // 交卷後。picks 是這次選了什麼；重新打開這一頁時沒有，只知道每題對錯。
 // 沒過不給答案（再考一次才有意義），只說錯在哪幾節；過了才給解說。
 function result(picks) {
@@ -140,6 +154,7 @@ function result(picks) {
       li.append(put(el('p', { className: 'ex-pick is-right' }), `答案：${good.t}`), fig(good.fig, true) ?? '', el('ul', { className: 'ex-key' }, ...q.key.map((t) => put(el('li'), t))));
     } else if (mine) li.append(put(el('p', { className: `ex-pick ${ok ? 'is-right' : 'is-wrong'}` }), `你選的：${mine.t}`));
     li.append(el('p', { className: 'ex-uses' }, '用到：', ...q.ks.flatMap((id, i) => [i ? '、' : '', el('a', { href: lessonUrl(sec(id)?.from), textContent: plain(sec(id)?.title ?? id) })])));
+    report(li, q, mine, s.pass);
     return li;
   });
   body.replaceChildren(top, el('ol', { className: 'ex-list' }, ...items), s.pass ? el('p', { className: 'ex-act' }, again, el('span', { className: 'ex-left', textContent: '再考會蓋掉這次的結果。' })) : '');

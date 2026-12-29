@@ -71,6 +71,10 @@ export function makeStore({ url, key }) {
       must({ error });
       return true;
     },
+    // 收回：刪掉自己的那一列（資料表的「刪自己的」規則，20261229000000_reports.sql）
+    async unreport({ page, id }) {
+      must(await (await open()).from('reports').delete().eq('page', page).eq('question_id', id));
+    },
     // 彙總頁的〈被回報的題〉：每一筆 { page, id, kind, opt, note, day }，沒有是誰送的。bank 和 stats 的是同一個。
     // 不是管理者會丟出 code 42501；資料庫還沒有這個函式（PGRST202）回 null。
     async reports(bank) {

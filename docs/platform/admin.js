@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { makeStore } from './store.js';
 import { bankOf, groups, places, reported, reportText, worst } from './admin-data.js';
 import { put } from './qtext.js';
-import { KINDS } from './report.js?v=1';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js 引的要同一個數字
+import { KINDS } from './report.js?v=2';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js、exam.js 引的要同一個數字
 
 const LIST = 20;   // 最多人錯的題，一次列幾題
 const box = document.getElementById('ad-body');
@@ -54,15 +54,15 @@ function book(page) {
   return books.get(page);
 }
 
-// 被回報的題（README〈回報這題〉）：讀者作答之後按「回報這題」送來的。rows 是 null：資料庫還沒有這張表；undefined：這次沒拿到。
+// 被回報的題（README〈回報這題〉）：讀者作答之後按「覺得這題不好」送來的。rows 是 null：資料庫還沒有這張表；undefined：這次沒拿到。
 function flagged(rows, where, pages) {
   const sec = el('section', {}, el('h2', { textContent: '被回報的題' }));
   const note = (text) => { sec.append(el('p', { className: 'ad-note', textContent: text })); return sec; };
   if (rows === null) return note('資料庫還沒有回報的資料表：要先在 Supabase 跑 20261229000000_reports.sql。');
   if (rows === undefined) return note('回報這次沒拿到，重新整理再試一次。');
-  const list = reported(where, rows), total = list.reduce((n, g) => n + g.n, 0), kinds = Object.fromEntries(KINDS);
-  if (!list.length) return note('還沒有人回報。讀者作答之後，題目下面有一行「回報這題」。');
-  note(`${list.length} 題，共 ${total} 筆。讀者作答之後按「回報這題」送來的，一筆就列；看不到是誰送的。題目改好之後，舊的回報還會留在這裡，看日期分辨。`);
+  const list = reported(where, rows), total = list.reduce((n, g) => n + g.n, 0), kinds = { ...Object.fromEntries(KINDS), other: '其他／沒說原因' };
+  if (!list.length) return note('還沒有人回報。讀者作答之後，題目下面有一顆「覺得這題不好」。');
+  note(`${list.length} 題，共 ${total} 筆。讀者作答之後按「覺得這題不好」送來的，一筆就列；看不到是誰送的。題目改好之後，舊的回報還會留在這裡，看日期分辨。`);
   // 選項的字在各堂的題庫裡：都拿到了才能複製，按下去那一刻不必再等（等過才寫剪貼簿，Safari 會擋）
   const texts = new Map(), choice = (page, id, i) => texts.get(page)?.get(id)?.choices?.[i]?.t ?? null;
   const area = el('textarea', { className: 'ad-copy', readOnly: true, hidden: true, rows: 6 });
