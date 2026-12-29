@@ -11,7 +11,7 @@ import { put } from './qtext.js';
 import { feedback, letter, makeCard } from './run-card.js';
 import { hereOf, noteAt, readAt } from './where.js';
 
-const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', STAR3D = './stars3d.js?v=10';
+const LOGIN = !!(config.store || (config.url && config.key)), LIT = 'cs2680.tree.lit', mapNow = async () => (await import('./view.js?v=4')).mapNow();   // 點亮時用哪一種圖：和「我的學習」同一種（view.js）
 document.querySelector('.ed-launch')?.remove();   // 這一頁不是課文，沒有可編輯的正文
 const $ = (id) => document.getElementById(id), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const plain = (t) => t.split('：')[0], names = (list) => list.map(nameOf).join('、');
@@ -256,7 +256,7 @@ function record(card) {
   states = allStates(course.nodes, answersNow());
   fresh.push(...live.filter((n) => isLit(n) && !was.has(n.id)));
   if (full && look(states.get(unit.node.id)) === 'max' && !fresh.length) fresh.push(unit.node);
-  if (fresh.length) import(STAR3D).catch(() => {});   // 讀者看解說的時候先把星盤載好，按「點亮這顆星」才不會先黑一下
+  if (fresh.length) mapNow().catch(() => {});   // 讀者看解說的時候先把星盤載好，按「點亮這顆星」才不會先黑一下
   paintTop();
 }
 
@@ -266,7 +266,7 @@ async function openSky() {
   const box = $('run-sky');
   clearTimeout(leaving); box.inert = false; box.classList.remove('is-off'); box.classList.add('night');
   box.hidden = false; document.body.classList.add('night');
-  if (!sky) { const { makeStars } = await import(STAR3D); let tab = 0; sky = makeStars($('run-map'), course, { pick() {}, turn(i) { tab = i; sky.update(states, unit?.node, i); } }); }
+  if (!sky) { const makeStars = await mapNow(); let tab = 0; sky = makeStars($('run-map'), course, { pick() {}, turn(i) { tab = i; sky.update(states, unit?.node, i); } }); }
 }
 // 星圖淡出，下面已經是下一節的課文。深色留在星圖自己身上，課文先換回讀者選的顏色，淡出時看到的就是它
 function closeSky() {

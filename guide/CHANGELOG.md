@@ -5,6 +5,7 @@
 
 ## README.md
 
+- 2026-12-29（**「我的學習」預設從球改回碗狀的星盤，連續模式跟著同一種圖**，James：「把 user default 我的學習 從 球體 改成 星盤」「球就是球，星盤就是星盤」「改好一起上線」）：讀者（含沒登入）在「我的學習」和連續模式點亮的那一刻看到的都是星盤（`disc3d.js`），球（`stars3d.js`，含「球｜平面」）只有管理者切得到，切了連續模式也跟著是球。哪一版由 `view.js` 決定，說明在 `learning-platform/README.md`〈管理者〉。
 - 2026-12-28（**〈Retrieval & RAG〉改正文四處、對過題目**，出題時發現，James：「改好再一起上線」「請題庫 session 改四處、對過題目，檢查通過就上線」）：① 圖 1 和 1.1 對「超過 200K」說法不同：講明「放得下」先用 200K 當界線，超過了、還放得進 context window 的，和整批放一起量過再選；② 5.5 補上標好的句子被切成兩段時的算法：兩段都找到才算；③ 6.2 的「平均查 4 到 5 次」改成 tool call 的次數（回論文 Table 5 查的，搜尋只佔一半多），並寫明倍數為什麼比次數少，論文沒有解釋；④ 6.5 寫明程式查原句抓不到「引對句子、卻是別家子公司的規定」，指回 metadata filtering。另外 6.3 有一句兩輪都被列為難讀，改了措辭。題庫補兩題（共 110 題）、改五題的字。
 - 2026-12-28（**〈Retrieval & RAG〉的題庫建好**，James：「已上線，開始出題」）：第 1–6 章 30 節，每一節都有小測，共 108 題選擇題（8 組翻轉題、30 題圖表題）、6 題整合；第 7 章〈查閱〉不出題。`guide/quiz_waivers.tsv` 裡 `l04c` 待出題那一行刪掉，學習地圖的三個 RAG 節點開始有題目可以點亮。審查結果在 `guide/QUIZ.md`〈各堂題庫〉。
 - 2026-12-28（**和 Stanford CS329Z 比對後補四項**，James：「比較 https://cs329z.stanford.edu/ 跟我們差了什麼」，再把差異表的四列貼回來）：① 新的一堂選讀 `docs/l04c.html`〈Retrieval & RAG〉，六章，排在 Context Management 後面；② Self-evolving Harnesses 加第 7 章〈Fine-tuning〉（`#i8`）：文字改到底，才改 weights；③ Building Evals 的 LLM judge 從收合的名詞註搬到看得見的 `#i1-8`，補上順序偏誤與兩種問法；④ 隱私只寫了草稿，留在本機、不放進 repo（James：「隱私草稿不上」），等 AI Safety 動工時用。觀念圖加 4 個節點。取捨在 `guide/V7_DECISIONS.md`〈和 Stanford CS329Z 比對後補的四項〉。

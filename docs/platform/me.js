@@ -1,4 +1,4 @@
-// 「我的學習」：左邊下一步，右邊主圖（view.js 決定用哪一版：球是 stars3d.js，畫不出來就用平面的 stars.js），下面是技能樹（一列五個區、選中那一區的三棵樹），和照課文順序排的清單。
+// 「我的學習」：左邊下一步，右邊主圖（view.js 決定用哪一版：星盤是 disc3d.js，球是 stars3d.js，畫不出來就用平面的 stars.js），下面是技能樹（一列五個區、選中那一區的三棵樹），和照課文順序排的清單。
 // 進度的規則全部在 progress.js。
 import { config } from './config.js';
 import { scan } from './merge.js';
@@ -7,7 +7,7 @@ import { BANDS, STATE, link, look, allStates, nextStep } from './progress.js';
 import { el, label, mark, nameOf } from './tree.js';
 import { arrange } from './layout.js?v=1';       // 一棵樹裡每一格排在哪
 import { hereOf, readAt } from './where.js';
-import { makeStars } from './view.js?v=3';      // 讀者是球（stars3d.js）；管理者可以換成球之前的星盤
+import { makeStars } from './view.js?v=4';      // 讀者是星盤（disc3d.js）；管理者可以換成球（stars3d.js）
 
 const LOGIN = !!(config.store || (config.url && config.key)), TUTOR = !!config.tutor;
 const LIT = 'cs2680.tree.lit';   // 上次打開這一頁時亮著的觀念，用來說「剛亮」
