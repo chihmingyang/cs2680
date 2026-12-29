@@ -43,7 +43,17 @@ git config core.hooksPath tools/hooks             # commit、push 前的 hook（
 ```
 
 - 一定要用 venv：腳本都用 `python3 -I` 跑，讀不到 `pip install --user` 的套件。出現 `No module named playwright`，就是啟動 `claude` 前沒有 activate。
-- 字型：`check_diagrams.py` 在瀏覽器裡量字寬，Mac 的字型和 CI（Inter、Noto Sans CJK）不同。這次沒改到的圖在 Mac 上報 overflow 時，不要為了它改圖，以 CI（J）的結果為準。
+- 字型：`check_diagrams.py` 在瀏覽器裡量字寬，所以字型要和 CI（J）一樣：英文 Inter 4.1、中文 Noto Sans CJK TC 2.004（Ubuntu 26.04 的 `fonts-inter`、`fonts-noto-cjk`）。Mac 兩種都沒有，中英文都落到蘋方，貼邊的字會被誤判超出。做法是把下面六個檔放在 `~/.local/share/cs2680-fonts/`（換位置用環境變數 `CS2680_FONTS`）：檢查時 `check_diagrams.py` 只在自己開的瀏覽器裡載入它們，不裝進系統，字型檔也不進 repo。有了這六個檔，Mac 和 CI 對每一頁的判定一樣（2026-12-30 全部 29 堂對過），圖在 Mac 上報 overflow 就是真的要修。
+  - 取得方式（一台機器做一次，共約 67 MB，只從官方 repo 下載；下載前要 James 同意，2026-12-30 他同意過這台 Mac）：
+    ```bash
+    D=~/.local/share/cs2680-fonts; mkdir -p "$D"
+    curl -sSL -o /tmp/Inter-4.1.zip https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+    unzip -q -o -j /tmp/Inter-4.1.zip extras/otf/Inter-Regular.otf extras/otf/Inter-Medium.otf extras/otf/Inter-SemiBold.otf extras/otf/Inter-Bold.otf -d "$D"
+    for w in Regular Bold; do curl -sSL -o "$D/NotoSansCJKtc-$w.otf" "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/TraditionalChinese/NotoSansCJKtc-$w.otf"; done
+    ```
+  - 沒有這六個檔（新的機器、資料夾被清掉）時檢查照舊用系統字型跑，報錯時第一行會提示字型不在。那時不要為了它改圖，先把字型補回來；補不了才以 CI 的結果為準。
+  - 還沒對齊的：等寬字（`dg-tm`、`dg-mn`）在 Mac 用系統的等寬字型、CI 用 Ubuntu 的，目前沒有一張圖因此判定不同。CI 的 runner 換版本、字型跟著升版時，這裡的版本和 `check_diagrams.py` 的 `FONTS` 要一起換（版本看 CI log 的 `Image:` 和 packages.ubuntu.com）。
+- `bash tools/verify.sh l01-more`：`l01-more` 不是講次、只有題庫，單獨指定它時和 `verify.sh all` 對它跑的一樣，只跑題庫的檢查和全站檢查，不跑 `check_article`（2026-12-30）。
 
 接著做 A3。
 

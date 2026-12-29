@@ -2,6 +2,7 @@
 # 一次跑完一堂的檢查，只印有問題的部分；全部通過只印一行 ALL OK。
 #
 # 用法：bash tools/verify.sh l03
+#       bash tools/verify.sh l01-more   # 不是講次、只有題庫的頁：只跑題庫的檢查＋全站檢查（和 all 對它跑的一樣）
 #       bash tools/verify.sh all    # 每一堂的頁面檢查＋全站檢查各一次（CI 用，.github/workflows/verify.yml）
 #
 # 為什麼：分開跑是六個 tool call，每個 call 都要重讀整個 context；合成一個，每輪檢查只花一步。
@@ -104,9 +105,15 @@ if [ "$L" = all ]; then
     run "quiz $(basename "$f" .html)" '^ok ' python3 -I tools/quiz.py check "$f"
   done
   figs=$(grep -l 'type="application/json" id="quiz"' docs/*.html)
-else
+elif printf '%s' "$L" | grep -Eq '^l[0-9]{2}[a-z]?$'; then
   page "$L"
   figs=$(grep -l 'type="application/json" id="quiz"' "docs/$L.html")
+else
+  # 不是講次的頁（l01-more）：和 all 對它跑的一樣，只查題庫，不當一堂跑 check_article（2026-12-30）
+  [ -f "docs/$L.html" ] || { echo "找不到 docs/$L.html"; exit 1; }
+  figs=$(grep -l 'type="application/json" id="quiz"' "docs/$L.html")
+  [ -n "$figs" ] || { echo "docs/$L.html 不是講次、也沒有題庫，verify.sh 沒有東西可查"; exit 1; }
+  run "quiz $L" '^ok ' python3 -I tools/quiz.py check "docs/$L.html"
 fi
 # 圖表題的圖：畫得出來、字沒有疊在一起或超出圖（guide/QUIZ.md〈圖表題〉）
 [ -n "$figs" ] && run quiz_figs '^OK' python3 -I tools/quiz_figs.py --check $figs

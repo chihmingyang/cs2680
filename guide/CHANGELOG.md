@@ -244,6 +244,7 @@
 - 2026-10-21（討論改為每堂一串；延伸閱讀的「推薦」也附摘要）。
 
 ## WORKFLOW.md
+- 2026-12-30（**本機的 `verify.sh` 和 CI 對齊：七頁不用再人工放行**，James：「你有没有办法开新的 session，然后去把你说的 action item 自己去处理？」，下載字型他選「下載」）：① `check_diagrams.py` 量字寬時，從 `~/.local/share/cs2680-fonts/` 載入和 CI 同版本的 Inter 4.1 與 Noto Sans CJK TC 2.004（六個檔約 67 MB，只給檢查開的瀏覽器用，不裝進系統、不進 repo）。之前這台 Mac 兩種都沒有，中英文都落到蘋方，l01、l03、l10b、l13、l14、l15 八處貼邊的字被判超出，CI 卻是過的，每次動到都要 James 親口放行。現在全部 29 堂在 Mac 上的判定和 CI 一樣；圖和判定門檻都沒動。沒有字型檔時照舊用系統字型跑，報錯時提示字型不在。② `verify.sh l01-more`（不是講次、只有題庫）原本被當一堂跑 `check_article` 而失敗，改成和 `verify.sh all` 對它跑的一樣，只查題庫。A1〈字型〉那一條改寫，寫明版本、取得方式、還沒對齊的等寬字。
 - 2026-12-29：A1 開工多跑 `python3 -I tools/quiz_log.py status`，看哪些題改過或新加之後還沒重審（QUIZ.md〈審查紀錄〉）。
 
 - 2026-12-28（`slides/` 從 repo 拿掉：路徑表少一列；B 開頭加註，新的一堂照 B1 第 4 點從原文寫、readings 清單記在 `guide/sources/lXX.md` 開頭，B1 第 1–3 點與 B2 留作紀錄；`verify.sh` 不再從 slides 筆記讀頁數。）
