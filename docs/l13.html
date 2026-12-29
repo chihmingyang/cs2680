@@ -3772,7 +3772,7 @@ vllm serve &lt;target-model&gt; \
     },
     {
      "t": "每一輪收下的 token 數，和 temperature 0 時一樣多",
-     "why": "收得多，速度才快，上線後也該量它。但 temperature 變高，收下的本來就會變少；規則要先保證輸出沒有變樣，再談快慢。"
+     "why": "收得多，速度才快，上線後也該量它。但收下幾個要看 drafter 猜得像不像，temperature 變高之後通常還會變少，不是規則保得住的；規則要先保證輸出沒有變樣，再談快慢。"
     }
    ],
    "key": [
@@ -4144,7 +4144,7 @@ vllm serve &lt;target-model&gt; \
     },
     {
      "t": "猜的時間，人多時可能也會跟著拖長很多",
-     "why": "小 model 也會被很多人一起用，drafter 很大時要先查這一項。但它每一步每人只算 1 個 token，離塞滿一步還很遠。"
+     "why": "小 model 也會被很多人一起用，drafter 很大時要先查這一項。但它每一步每人只算 1 個 token，和大 model 平常的一步一樣多，人多到塞滿時，兩邊拖長得一樣多；驗的那一次每人要多算猜的那幾個，更早塞滿、拖得更長。"
     }
    ],
    "key": [
@@ -4442,7 +4442,7 @@ vllm serve &lt;target-model&gt; \
    "id": "k22b",
    "ks": "k22",
    "kind": "choice",
-   "q": "三種 drafter 現在每輪都猜 4 個 token：另載的小 model 和接在大 model 上的一小層，都是一次猜 1 個；block drafter 是跑一次就同時填好一整段。把每輪加到 16 個，哪一種猜的時間增加最多？",
+   "q": "大 model 是 8B。三種 drafter 現在每輪都猜 4 個 token：另載的小 model（同家族的 1B）和接在大 model 上的一小層，都是一次猜 1 個；block drafter 是跑一次就同時填好一整段。把每輪加到 16 個，哪一種猜的時間增加最多？",
    "choices": [
     {
      "t": "另載的小 model",
@@ -4450,7 +4450,7 @@ vllm serve &lt;target-model&gt; \
     },
     {
      "t": "接在大 model 上的一小層",
-     "why": "它也是一次猜 1 個，次數同樣變成 4 倍。但每次只跑一層；小 model 也只有一兩層時，兩者才會差不多。"
+     "why": "它也是一次猜 1 個，次數同樣變成 4 倍。但它每次只跑 8B 的一層，1B 每次要跑完自己的十幾層，所以它多出來的時間比較少；大 model 大到一層就抵得上整個 1B 時，兩者才會差不多。"
     },
     {
      "t": "同時填好一整段的 block drafter",
@@ -4458,7 +4458,7 @@ vllm serve &lt;target-model&gt; \
     }
    ],
    "key": [
-    "一次猜 1 個的，猜幾個就要跑幾次，差別在每次跑多大。猜的時間由貴到便宜是：另載的小 model、接在大 model 上的一小層、block drafter、查表。"
+    "一次猜 1 個的，猜幾個就要跑幾次，差別在每次跑多大：1B 每次跑完自己的十幾層，接在 8B 上的只跑一層。這樣配時，猜的時間由貴到便宜是：另載的小 model、接在大 model 上的一小層、block drafter、查表。"
    ],
    "covers": [
     "k22.1",
@@ -4624,7 +4624,7 @@ vllm serve &lt;target-model&gt; \
     },
     {
      "t": "換成同家族的 3B，讓它更接近大 model 一點",
-     "why": "更大的通常猜得更像；猜的時間還很短時，可以考慮。這裡猜的時間不能再長，3B 猜一個 token 要的時間卻是 1B 的好幾倍。"
+     "why": "更大的通常猜得更像；猜的時間還很短時，可以考慮。這裡猜的時間不能再長，3B 猜一個 token 要的時間卻是 1B 的兩三倍。"
     }
    ],
    "key": [
@@ -4844,7 +4844,7 @@ vllm serve &lt;target-model&gt; \
     },
     {
      "t": "要查的文字越來越長，每次比對花掉多少時間",
-     "why": "拿很多以前的輸出來比對時，值得看這一項。但查表不用 GPU 跑 model，比對慢的話，離峰時也會一起變慢。"
+     "why": "拿很多以前的輸出來比對時，值得量這一項；比對是每個 request 各做一次，尖峰時加起來也可能拖慢。但這裡多數 request 找不到片段，engine 一湊滿，每個 request 每輪就白驗 8 個位置，影響大得多，查設定就知道，所以排在前面。"
     },
     {
      "t": "找到片段的那些 request，照抄的有多少遭到退掉",
@@ -5349,7 +5349,7 @@ vllm serve &lt;target-model&gt; \
     },
     {
      "t": "Context 有幾千個 token，同時的 request 很多",
-     "why": "Request 多時，用小 model 猜也可能不划算。但這個做法每猜一個，都要把大 model 的整份 weights 讀一遍；context 短，少讀的 KV cache 抵不過這個成本。"
+     "why": "Request 多時，用小 model 猜也可能不划算。但 context 只有幾千個 token，猜一個省下的 KV cache 比幾萬個 token 時少得多；request 又多，多驗的 token 沒有空檔可塞。提出這個做法的論文在 4K 個 token、32 到 256 個 request 時，量到的速度是不開的 0.76 到 0.9 倍。"
     },
     {
      "t": "Context 有幾千個 token，同時只有一兩個 request",
@@ -5357,7 +5357,7 @@ vllm serve &lt;target-model&gt; \
     }
    ],
    "key": [
-    "猜的時候只讀固定的一小份 KV cache，成本就不隨 context 變長；context 越長，自己寫一步越久，猜就相對便宜。Context 短時，光是讀整份 weights 就太貴，開了反而慢。"
+    "猜的時候只讀固定的一小份 KV cache，成本就不隨 context 變長；context 越長，自己寫一步越久，猜就相對便宜。Context 短時，猜省下的 KV cache 有限，整份 weights 又照樣要讀，開了反而慢。"
    ],
    "covers": [
     "k35.4",
