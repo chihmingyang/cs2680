@@ -1081,7 +1081,7 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
 <h3><span class="idea-no">6</span>擴充機制的選擇與組合：需求拆成幾個部分，每個部分各選一種</h3>
 <div class="prose">
 <p>前五章一章講一種放東西的地方。實際要用時方向相反：手上先有一個需求，可能是一條規則、一種能力或一套流程，再決定把它放在哪裡。</p>
-<p id="i6-1"><b>擴充機制怎麼選：skill、MCP、hook、plugin 各答一個問題。</b>四種擴充機制不能互換：<strong>skill 答怎麼做，MCP 答碰得到什麼，hook 答什麼事一定發生，plugin 答怎麼帶走</strong>。下圖另外有三個出口：權限規則和 hook 一樣管「什麼事一定發生」；CLAUDE.md、有 paths 的 rule 和 skill 一樣是給 model 讀的文字，差在什麼時候載入。</p>
+<p id="i6-1"><b>擴充機制怎麼選：skill、MCP、hook、plugin 各答一個問題。</b>四種擴充機制不能互換：<strong>skill 答怎麼做，MCP 答碰得到什麼，hook 答什麼事一定發生，plugin 答怎麼帶走</strong>（帶走是指打包起來，給別的 repo、別的團隊用，第 5 章）。下圖還會出現另外三種：權限規則和 hook 一樣管「什麼事一定發生」，所以和 hook 放在同一格；CLAUDE.md、有 paths 的 rule 和 skill 一樣是給 model 讀的文字，差在什麼時候載入。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 430" role="img" aria-label="選哪一種機制的流程，由上往下問，第一個答「是」的就是主要的機制。第一問：必須每次都成立嗎？是，用 hook 或權限規則。第二問：缺一個連外部系統的 tool 嗎？是，用 MCP。第三問：大多數任務都要知道嗎？是，寫進 CLAUDE.md。第四問：只有碰到某些檔案才需要嗎？是，用有 paths 的 rule，harness 比對檔名就知道要不要載入。都不是，做成 skill：要看任務在做什麼才知道用不用得到的，例如發版的任務。虛線下面是機制選好之後另外問的一題：要給別的 repo 用嗎？是，把選好的機制打包成 plugin；同一個 repo 用 git 就夠。">
@@ -1137,9 +1137,9 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
                   <text x="10" y="22" class="dg-h">由上往下問，第一個答「是」的就是主要的機制</text>
                 </svg>
               </div>
-              <figcaption>本文的整理。一個需求有兩個部分時，每個部分各問一次。</figcaption>
+              <figcaption>本文的整理。一個部分答到「是」就停，不再往下問；一個需求有兩個部分時，每個部分各從頭問一次。</figcaption>
             </figure>
-<p>把這幾種機制排在一起，分開看三件事：什麼時候生效、誰觸發、擋不擋得住。</p>
+<p>把這幾種機制排在一起，分開看三件事：什麼時候生效、誰觸發、擋不擋得住。擋得住是指 model 不照做的時候，harness 照樣保證得了，也就是上圖最上面那一問的「必須每次都成立」。</p>
 <div class="table-wrap"><table>
 <thead><tr><th>機制<br><small>什麼時候生效</small></th><th>誰觸發</th><th>擋得住嗎</th></tr></thead>
 <tbody>
@@ -1148,15 +1148,14 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
 <tr><td><b>Skill</b><br><small>description 常駐（每一圈都在 context 裡），全文用到才載入</small></td><td>Model，或你在對話裡輸入 <code>/</code> 加 skill 的名稱</td><td>否：<strong>可能沒載入，載入了也可能沒照做</strong></td></tr>
 <tr><td><b>MCP tool</b><br><small>名稱常駐，完整定義用到才載入</small></td><td>Model</td><td>否：它只提供 tool，<strong>要不要呼叫由 model 決定</strong></td></tr>
 <tr><td><b>權限規則</b><br><small>每個 tool call 執行前比對</small></td><td>Harness</td><td><strong>是，但只比 tool 名稱和參數文字</strong></td></tr>
-<tr><td><b>Hook（跑程式的那幾種）</b><br><small>事件發生就執行；hook 也能設成交給 model 判斷，那種不算（〈<a href="#i2-1">Hook 的五種 handler</a>〉）</small></td><td>Harness</td><td><strong>是，看得到完整參數，能跑任何邏輯</strong></td></tr>
+<tr><td><b>Hook（跑程式的那幾種）</b><br><small>事件發生就執行；hook 也能設成交給 model 判斷，那種不算（〈<a href="#i2-1">Hook 的五種 handler</a>〉）</small></td><td>Harness</td><td><strong>是，看得到完整參數，能跑任何邏輯</strong>；但只擋得住它檢查得到的情況，它自己出錯時預設放行（第 2 章）</td></tr>
 </tbody>
 </table></div>
-<p>表裡只有最後兩列擋得住，前四列都要靠 model 自己照做或自己去用。</p>
-<p><span class="anchor" id="i3-6"></span><span class="anchor" id="i6-2"></span>某類任務才需要、漏了會出事的內容，不能只做成 skill：在 CLAUDE.md 放文件索引（第 3 章）；讀不讀仍然由 model 決定，所以再加 hook 檢查結果（第 2 章）。文件索引和第 1 章說不寫的目錄總覽是兩件事：目錄總覽寫哪個目錄放什麼，讀程式就推得出來；文件索引列的是哪個主題要先查哪份文件，沒有它，agent 不知道該先去讀。</p>
+<p><span class="anchor" id="i3-6"></span><span class="anchor" id="i6-2"></span>某類任務才需要、漏了會出事的內容，不能只做成 skill。照上圖把它拆成兩個部分，各問一次。知識的部分走到 skill，但 skill 可能沒載入，所以再在 CLAUDE.md 放文件索引，指到寫著這份內容的檔（第 3 章）。讀不讀仍然由 model 決定，所以「漏了會出事」的部分在最上面那一問就答「是」：加 hook 檢查做出來的結果，例如測試有沒有過（第 2 章）。文件索引和第 1 章說不寫的目錄總覽是兩件事：目錄總覽寫哪個目錄放什麼，讀程式就推得出來；文件索引列的是哪個主題要先查哪份文件，沒有它，agent 不知道該先去讀。</p>
 <p id="i6-3"><b>Skill、MCP、hook、plugin 一起用：發一個 release。</b></p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 262" role="img" aria-label="發一個 release，四種機制合作，每一步交給答案不同的機制：照流程走是 skill，碰 GitHub 是 MCP，一定要成立的是 hook，帶走是 plugin。外框是 plugin，裡面三個元件：skill、hook、MCP server。你輸入 /release 2.4.0，skill 的流程進 context。Model 照流程走，跑測試，然後提議呼叫 create_release 這個 MCP tool。PreToolUse hook 先檢查測試，沒過就 exit 2 擋下；過了才由 MCP server 在 GitHub 建 release。整個外框可以裝到別的 repo。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="發一個 release，四種機制合作，每一步交給答案不同的機制：照流程走是 skill，碰 GitHub 是 MCP，一定要成立的是 hook，帶走是 plugin。外框是 plugin，裡面三個元件：skill、hook、MCP server。你輸入 /release 2.4.0，skill 的流程進 context。Model 照流程走，跑測試，然後提議呼叫 create_release 這個 MCP tool。PreToolUse hook 先檢查測試，沒過就 exit 2 擋下；過了才由 MCP server 在 GitHub 建 release。">
                   <defs><marker id="l2v-release-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l2v-release-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="10" y="30" width="700" height="194" rx="6" class="dg-panel"/>
                   <text x="10" y="20" class="dg-h">Plugin 負責帶走：skill、hook、MCP server 一起裝到別的 repo</text>
@@ -2577,7 +2576,7 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
     {
      "id": "k8.1",
      "type": "claim",
-     "t": "Skill、MCP、hook、plugin 四種機制不能互換，因為各答一個問題：skill 答怎麼做，MCP 答碰得到什麼，hook 答什麼事一定發生，plugin 答怎麼帶走。 選機制的流程是由上往下問，第一個答「是」的就是主要的機制。 選機制的前兩問依序是：必須每次都成立，用 hook 或權限規則；缺一個連外部系統的 tool，用 MCP。 接下來依序是：大多數任務都要知道，寫進 CLAUDE.md；只有碰到某些檔案才需要，用有 paths 的 rule；都不是，做成 skill。 機制選好之後另外問一題：要給別的 repo 用，就把選好的機制打包成 plugin。",
+     "t": "Skill、MCP、hook、plugin 四種機制不能互換，因為各答一個問題：skill 答怎麼做，MCP 答碰得到什麼，hook 答什麼事一定發生，plugin 答怎麼帶走（打包起來，給別的 repo、別的團隊用）。 選機制的流程是由上往下問，第一個答「是」的就是主要的機制。 選機制的前兩問依序是：必須每次都成立，用 hook 或權限規則；缺一個連外部系統的 tool，用 MCP。 接下來依序是：大多數任務都要知道，寫進 CLAUDE.md；只有碰到某些檔案才需要，用有 paths 的 rule；都不是，做成 skill。 機制選好之後另外問一題：要給別的 repo 用，就把選好的機制打包成 plugin。",
      "at": [
       "#i6 ¶2",
       "#i6 圖1 內容"
@@ -2612,9 +2611,9 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
     {
      "id": "k8.5",
      "type": "claim",
-     "t": "某類任務才需要、漏了會出事的內容，不能只做成 skill：在 CLAUDE.md 放文件索引，讀不讀仍然由 model 決定，所以再加 hook 檢查結果。",
+     "t": "某類任務才需要、漏了會出事的內容，不能只做成 skill：在 CLAUDE.md 放文件索引，指到寫著這份內容的檔；讀不讀仍然由 model 決定，所以再加 hook 檢查做出來的結果，例如測試有沒有過。",
      "at": [
-      "#i6 ¶5"
+      "#i6 ¶4"
      ]
     },
     {
@@ -2651,8 +2650,7 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
      "type": "claim",
      "t": "權限規則由 harness 在每個 tool call 執行前比對，所以擋得住動作。 權限規則只比 tool 名稱和參數的文字。",
      "at": [
-      "#i6 表1 列5",
-      "#i6 ¶4"
+      "#i6 表1 列5"
      ]
     },
     {
@@ -2676,7 +2674,7 @@ $ claude plugin uninstall superpowers     # 整包移除</code></pre></figure>
      "type": "claim",
      "t": "四種機制各回答一個不同的問題：照流程走用 skill，碰外部系統（GitHub）用 MCP，一定要成立的事用 hook，要帶到別處用 plugin。",
      "at": [
-      "#i6 ¶6",
+      "#i6 ¶5",
       "#i6 圖2 內容"
      ]
     },
