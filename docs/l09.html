@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="styles.css?v=20261228d">
+<link rel="stylesheet" href="media.css?v=20261229a">
 </head>
 <body>
 <header class="topbar">
@@ -159,7 +160,7 @@
             <div class="prose">
 
               <p>從送出一段 prompt（你送進去的整段文字），到畫面上一個字一個字冒出回答，serving 系統（把 model 放在 GPU 上、替很多使用者回答 request 的程式）做了六件事：</p>
-              <figure class="diagram">
+              <figure class="diagram" id="a-life" data-anim="life">
               <div class="scroll">
                 <svg viewBox="0 0 720 294" role="img" aria-label="一個 request 的六個階段，排成兩列。灰色的四段（①②⑤⑥）不用 GPU，青色和黃色的兩段是 GPU 上的 model 在算。第一列由左到右：① Tokenize，灰色，把文字換成 token ID；② Schedule，灰色，排隊，決定和誰一起算；③ Prefill，青色，整段 prompt 算一次。第一個 token 由 prefill 產生，在 prefill 結束時出來。第二列由右到左：④ Decode，黃色，一步產生一個 token，下方有一條紅色的迴圈箭頭，之後每多一個 output token 就多跑一次；⑤ Detokenize，灰色，把 token ID 換回文字；⑥ Stream，灰色，一個一個送給使用者。左側註記：第一個字要等多久（TTFT）等於 ① 加 ② 加 ③；每個 token 的間隔等於一次 ④。">
                   <defs><marker id="l9v-life-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-life-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -1145,7 +1146,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
             <div class="prose">
 
               <p>第 2 章說 FFN 佔了八成的參數，而且每個 token 都要走過整個 FFN。MoE（mixture of experts）改掉這一點：把一個大 FFN 換成好幾個小 FFN，每個叫一個 expert，每個 token 只用其中幾個：</p>
-              <figure class="diagram">
+              <figure class="diagram" id="a-moe" data-anim="moe">
               <div class="scroll">
                 <svg viewBox="0 0 720 324" role="img" aria-label="兩個並排的 block，差別只在 FFN，attention 那一段不變。左邊 dense block：輸入經過 attention，再經過一個大的 FFN，每個 token 都跑完整個 FFN。右邊 MoE block：輸入經過 attention，交給 router，router 從 8 個 expert（E0 到 E7）裡挑 2 個，這兩個是紅色，其餘是灰色；兩個 expert 的輸出依分數加權相加。下方註記：每個 token 只跑 2 個 expert，但下一個 token 可能挑另外 2 個，所以 8 個都要常駐在記憶體裡。">
                   <defs><marker id="l9v-moe-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-moe-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -1205,7 +1206,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="582" y="102" class="dg-k">E2、E5</text>
                 </svg>
               </div>
-              <figcaption>圖是 Mixtral（Mistral AI 的 MoE model）的設定：8 個 expert 裡挑 2 個。左邊是不用 MoE 的 block，叫 dense：每個 token 都走過全部參數。</figcaption>
+              <figcaption>圖是 Mixtral（Mistral AI 的 MoE model）的設定：8 個 expert 裡挑 2 個。Dense block 是不用 MoE 的做法：每個 token 都走過全部參數。</figcaption>
             </figure>
               <p>Router 是一個小矩陣，替每個 token 給每個 expert 一個分數，挑分數最高的 2 個（top-2），兩個 expert 的輸出再依分數加權相加。同一個 token 在不同層、不同 token 在同一層，都可能挑到不同的 expert。</p>
               <p id="i5-1"><b>Total 與 Active 參數：各管記憶體與運算。</b>第 4 章的三個數字，在 MoE 上分開看：權重的記憶體看總參數（total）；每個 token 的運算看 active 參數，也就是這個 token 實際用到的幾個 expert，加上每個 token 都要走的 attention 等部分；<strong>KV cache 不受影響，因為 MoE 只換掉 FFN</strong>，attention 照舊，第 3 章的公式照用。下圖把 MoE 和品質差不多的 dense model 放在一起比：</p>
@@ -1647,7 +1648,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
 
               <p>第 4 章的帳都以 token 計，所以要先知道一段文字是幾個 token。常見的經驗值是 3 到 4 個字元一個 token，那是英文；我們讀寫的是繁體中文，數字差很多。</p>
               <p id="i8-1"><b>BPE：從 byte 開始，合併最常相鄰的兩塊。</b>現在的 model 多半用 byte-level BPE（byte pair encoding）建詞彙表：先把文字轉成 UTF-8 的 byte，256 種 byte 各是一個基本單位；接著在大量文字裡找最常相鄰出現的一對，合併成一個新單位，重複幾十萬次。因為<strong>最底層是 byte，任何文字都切得出來</strong>，不會有不認得的字：</p>
-              <figure class="diagram">
+              <figure class="diagram" id="a-bpe" data-anim="bpe">
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="四列。第一列：Serving is hard 的 15 個 byte，每個 byte 一格，空白標成一個點。第二列註記：從 256 種 byte 開始，把最常相鄰的一對合併，重複幾十萬次。第三列：Llama 3.1 的 tokenizer 切成 4 個 token：S、erving、空白加 is、空白加 hard，ID 是 50、20073、374、2653。第四列：GPT-4o 用的 o200k_base 切成 3 個：Serving、空白加 is、空白加 hard。">
                   <defs><marker id="l9v-bpe-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-bpe-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -1845,7 +1846,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
 
               <p>第 1 章說 model 每一步輸出一張機率表，sampling 決定從表裡挑哪一個。同一個 model、同一段 prompt，sampling 的設定不同，答案和長度都會不同。</p>
               <p id="i9-1"><b>Temperature：把 logits 除以 T，控制機率集中或攤平。</b>LM head 給每個 token 一個分數 z（logit）。Softmax 把分數變成機率：先算 e 的 z 次方，再除以全部的總和。Temperature T 在這之前把每個分數除以 T：<strong>T 小於 1，高分和低分的差距拉大，機率集中到最高分</strong>；T = 0 等於每次都挑最高分，叫 greedy decoding；T 大於 1，分布變平，冷門的 token 也有機會。</p>
-              <figure class="diagram">
+              <figure class="diagram" id="a-temp" data-anim="temp">
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="三個並排的長條圖，都是同一張機率表在不同 temperature 下的樣子。prompt 是「今天天氣很」，六個候選 token 依序是好、熱、冷、差、悶、乾。T 等於 0.5：好 0.68，分布集中，最高的那條是紅色。T 等於 1：原本的機率，0.45、0.25、0.15、0.08、0.04、0.03。T 等於 1.5：0.35、0.24、0.17、0.11、0.07、0.06，分布變平。">
                   <defs><marker id="l9v-temp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-temp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
@@ -8493,5 +8494,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
 <script src="code.js"></script>
 <script src="calc3d.js"></script>
 <script src="calc.js"></script>
+<script src="anims.js?v=20261229a"></script>
+<script src="anim.js?v=20261229a"></script>
 </body>
 </html>

@@ -42,6 +42,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 1280, "height": 1000})
     pg.route("**/fonts.googleapis.com/**", lambda r: r.abort())
     pg.goto(Path(sys.argv[1]).resolve().as_uri()); pg.wait_for_timeout(300)
+    pg.evaluate("window.cs2680Calc && window.cs2680Calc.resetAll()")   # 查 HTML 裡的靜態圖，不是小動畫（anim.js）掛上去的那一格
     pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
     found = pg.evaluate(JS)
     b.close()
