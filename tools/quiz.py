@@ -22,6 +22,8 @@ app.js 讀它，在每一節後面放小測、在範圍最後一章後面放整�
   python3 -I tools/quiz.py readpack docs/l06.html [k3a …] > readpack.md   # 題目的可讀性審查包：只有題幹和選項，審查者重述每題在問什麼
   python3 -I tools/quiz.py expertpack docs/l06.html [k3a k4 i2 …] > expertpack.md   # 懂行審題的審題包：題幹、選項、正解、解說，沒有文章；審題者拿現實對答案、讀解說
   python3 -I tools/quiz.py expertcheck docs/l06.html r1.json [r2.json …]   # 彙整懂行審題：列出 BLOCK 與存疑的題、沒審到的題
+  python3 -I tools/quiz.py motivepack docs/l06.html [k3a k4 i2 …] > motivepack.md   # 動機審題的審題包：題幹、選項、哪個是正解，沒有解說、沒有文章；審題者扮沒學過這個方法的讀者
+  python3 -I tools/quiz.py motivecheck docs/l06.html r1.json [r2.json …]   # 彙整動機審題：列出 BLOCK 和有 NIT 的題、沒審到的題
   python3 -I tools/quiz.py grade docs/l06.html answers.json [k1b k14b …] > judge.md
         # 對定位（程式判斷），並產出評分包給評分的 agent；後面列題號就只評那幾題（改了 key 之後重評）
   python3 -I tools/quiz.py report docs/l06.html answers.json verdicts.json [更多 answers verdicts 對]
@@ -712,6 +714,61 @@ def expertpack(path, only=()):
     return 0
 
 
+def motive_items(q, only=()):
+    """動機審題看每一題：小測（選擇、應用）、整合題、章考試。"""
+    sel = picker(q, set(only))
+    return [u for u in q["unit"] + q.get("integration", []) + q.get("chapter_exam", []) if sel(u)]
+
+
+def motivepack(path, only=()):
+    """動機審題的審題包（2026-12-30，QUIZ.md〈動機審題〉）：題幹、選項、哪個是正解，沒有解說、沒有文章。
+    可讀性的審題者懂這個領域，題幹沒寫的動機他會自己補上；懂行審題查的是答案對不對。兩關都放行了
+    「讀者不知道為什麼要問這個、最直覺的做法為什麼不行、選了正解之後要看什麼」的題（L7 k17c）。
+    不印解說：讀者作答時看不到它，「只有讀了解說才知道那個選項為什麼輸」正是要抓的事。"""
+    src, q = load(path)
+    title = {s_["id"]: s_["title"] for s_ in q["sections"]}
+    items = motive_items(q, only)
+    print(f"# 動機審題的審題包：{Path(path).name}　{len(items)} 題，沒有文章、沒有解說")
+    print("\n審題規則在主線給你的 prompt 裡。每題前面的〔〕是它所在那一節的標題。選擇題標了哪個是正解。\n")
+    for u in items:
+        ks = u["ks"] if isinstance(u["ks"], str) else None
+        head = f"〔{title.get(ks, '')}〕" if ks else ("〔章考試〕" if u.get("ch") else "〔整合題：合用前面幾節〕")
+        print(f"- {u['id']} {head}（{'選擇題' if u.get('choices') else '問答題'}）：{ask(u)}")
+        for i, c in enumerate(shown(u) if u.get("choices") else []):
+            print(f"    {LETTERS[i]}. {opt_text(c)}" + ("　←正解" if c.get("ok") else ""))
+    return 0
+
+
+def motivecheck(path, reviews):
+    """彙整動機審題。同一題在好幾份結果裡都有時全部列出；NIT 也列，因為每一條都要有下落（QUIZ.md〈不擋的意見要有下落〉）。"""
+    src, q = load(path)
+    have = {u["id"]: u for u in motive_items(q)}
+    seen = {}
+    for r in reviews:
+        d = json.loads(Path(r).read_text(encoding="utf-8"))
+        for qid, v in d.items():
+            if qid in have and isinstance(v, dict):
+                seen.setdefault(qid, []).append(v)
+    block = nit = 0
+    for qid in have:
+        bs = [b for v in seen.get(qid, []) for b in v.get("block") or []]
+        ns = [n for v in seen.get(qid, []) for n in v.get("nit") or []]
+        if bs:
+            block += 1
+            print(f"BLOCK {qid}")
+            for b in bs:
+                print(f"     {b.get('type', '')}｜{b.get('what', '')}｜補：{b.get('fix', '')}" if isinstance(b, dict) else f"     {b}")
+        if ns:
+            nit += 1
+            print(f"NIT   {qid}")
+            for n in ns:
+                print(f"     {n if isinstance(n, str) else json.dumps(n, ensure_ascii=False)}")
+    print(f"\n{len(seen)} 題審過：{block} 題 BLOCK，{nit} 題有 NIT。BLOCK 清到零；NIT 每一題不是改掉重審、就是記下不改的理由"
+          "（python3 -I tools/quiz_log.py nit <堂> <題號> motive \"理由\"），才 mark："
+          "python3 -I tools/quiz_log.py mark <堂> motive <題號…> --reviews <這幾份結果>")
+    return 0
+
+
 def expertcheck(path, reviews):
     src, q = load(path)
     have = {u["id"]: u for u in choice_items(q)}
@@ -1185,6 +1242,10 @@ def main(argv):
         return expertpack(path, argv[3:])
     if cmd == "expertcheck" and len(argv) >= 4:
         return expertcheck(path, argv[3:])
+    if cmd == "motivepack":
+        return motivepack(path, argv[3:])
+    if cmd == "motivecheck" and len(argv) >= 4:
+        return motivecheck(path, argv[3:])
     if cmd == "closed":
         return closed(path, set(argv[3:]))
     if cmd == "coverage":
