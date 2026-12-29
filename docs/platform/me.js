@@ -23,6 +23,7 @@ const broken = (n) => (n.zh ?? n.name).split('|').flatMap((t, i) => (i ? [el('wb
 let course = null, states = new Map(), stars = null, live = [], user = null, next = null, tab = 0, chosen = false, open = null, from = null, drawn = [];
 const opened = new Map();        // 重畫時保留讀者打開的那幾堂
 const leafOf = new Map();        // 手機一次看一棵樹：讀者在每一區自己選了第幾棵。沒選過就看有「下一步」的那一棵
+const cursorAt = new Map();      // 鍵盤的游標在每一區上次停在哪一格
 let listOpen = false;            // 「照課文的順序看」平常收著
 const lit = (n) => states.get(n.id).state === 'ok', tabOf = (n) => course.tabs.findIndex((t) => t.themes.includes(n.theme));
 const share = (s) => (s.exam ? 100 : s.total ? Math.min(100, s.ok / s.total * 100) : 0);
@@ -111,6 +112,7 @@ function setLeaf(i, jump = false) {
 function paintRealm() {
   const t = course.tabs[tab], mine = live.filter((n) => tabOf(n) === tab), root = $('realm'), [bar, body] = root.children, leaf = leafNow();
   const themes = t.themes.map((id) => course.themes.find((x) => x.id === id));
+  const had = document.activeElement?.closest?.('.st-body .st-n')?.dataset.id;      // 鍵盤的游標：重畫之後放回同一格
   drawn = [];
   [...bar.querySelectorAll('button')].forEach((b, i) => {
     const all = live.filter((n) => tabOf(n) === i);
@@ -148,9 +150,10 @@ function paintRealm() {
   root.setAttribute('aria-labelledby', `st-tab-${tab}`);
   body.replaceChildren(el('h2', { className: 'st-vh', textContent: t.name }),
     el('p', { className: 'st-note', textContent: `點亮 ${mine.filter(lit).length}／${mine.length}。小測答對八成就亮；沒有上鎖，想先讀哪個都可以。` }),
-    el('ul', { className: 'st-key' }, ...['ok', 'part', 'miss', 'ready', 'none'].map((s) => el('li', {}, el('i', { data: { s }, style: { '--p': '60%' } }), STATE[s])), el('li', { textContent: '外圈是答對的比例，雙圈是滿級' })),
+    el('ul', { className: 'st-key' }, ...['ok', 'part', 'miss', 'ready', 'none'].map((s) => el('li', {}, el('i', { data: { s }, style: { '--p': '60%' } }), STATE[s])), el('li', { textContent: '外圈是答對的比例，雙圈是滿級' }), el('li', { className: 'st-kbd', textContent: '方向鍵選一格，Enter 看說明' })),
     pick, el('div', { className: 'st-trees' }, ...trees));
   rewire();
+  if (had) cellOf(had)?.focus({ preventScroll: true });
 }
 // 線走列與列、欄與欄之間的空隙，不穿過別格。橫的一步（layout.js 的 left）畫成同一列裡向右的箭頭。
 function wire({ grid, lines, at }) {
@@ -217,6 +220,7 @@ function show(id, by = null, follow = false) {
   if (tabOf(n) !== tab) turn(tabOf(n));
   if (leafNow() !== course.tabs[tab].themes.indexOf(n.theme)) setLeaf(course.tabs[tab].themes.indexOf(n.theme));   // 手機：換到它那一棵
   open = id; from = by?.isConnected ? by : cellOf(id);
+  cursorAt.set(tab, id);
   cellOf(id)?.setAttribute('aria-expanded', 'true');
   stars.hold(id); relate(id);
   const big = el('div', { className: 'st-big' }, icon(n.icon)), close = el('button', { type: 'button', className: 'st-x', textContent: '×', aria: { label: '關掉說明' } });
@@ -250,6 +254,84 @@ function show(id, by = null, follow = false) {
   }
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) shut(true); });
+/* ---- 鍵盤：方向鍵在技能樹上移動游標，Enter 開說明、再按一次就開始。最上面一列再往上是五個區，在那裡左右鍵換區 ---- */
+const cellsOf = (d) => [...d.grid.querySelectorAll('.st-n')], onScreen = () => drawn.filter((d) => d.grid.offsetParent);      // 手機一次只看得到一棵
+const pageBar = () => $('realm').firstChild, ring = (b) => b.firstChild.getBoundingClientRect();
+const inView = (b) => { const r = b.getBoundingClientRect(); return r.top >= pageBar().getBoundingClientRect().bottom && r.bottom <= innerHeight; };
+// 游標要落在哪一格：上次那一格，沒有就是「下一步」，再沒有就是第一格。seen：只挑現在看得到的
+function landing(seen) {
+  const all = onScreen().flatMap(cellsOf), known = [cellOf(cursorAt.get(tab)), cellOf(next?.node.id)].filter((b) => b?.offsetParent);
+  return (seen ? known.find(inView) ?? all.find(inView) : known[0] ?? all[0]) ?? null;
+}
+// 從這一格往那個方向走會到哪一格。同一棵樹裡照列和欄走（layout.js 排的位置）；走到邊了，換到那一邊的另一棵
+function toward(b, key) {
+  const here = drawn.find((d) => d.grid === b.parentElement), p = here.at.get(b.dataset.id), flat = key === 'ArrowLeft' || key === 'ArrowRight', way = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+  let pick = null, cost = Infinity;
+  for (const [id, q] of here.at) {
+    const along = ((flat ? q.col : q.row) - (flat ? p.col : p.row)) * way, across = Math.abs(flat ? q.row - p.row : q.col - p.col);
+    if (along <= 0 || (flat && across)) continue;      // 左右只在同一列裡走
+    const c = flat ? along : along * 10 + across - (q.up === b.dataset.id || p.up === id ? .5 : 0);      // 上下：先到最近的那一列，再挑欄最近的；一樣近就沿著連線走
+    if (c < cost) { pick = id; cost = c; }
+  }
+  if (pick) return cellOf(pick);
+  // 另一棵：左右找並排的（上緣一樣高），上下找疊在正上方或正下方的（窄一點的螢幕三棵會折成兩列）
+  const a = ring(b), box = here.grid.getBoundingClientRect();
+  let tree = null, gap = Infinity;
+  for (const d of onScreen()) {
+    if (d === here) continue;
+    const r = d.grid.getBoundingClientRect(), beside = flat ? Math.abs(r.top - box.top) < 4 : r.left < box.right && r.right > box.left;
+    const far = flat ? (way > 0 ? r.left - box.right : box.left - r.right) : (way > 0 ? r.top - box.bottom : box.top - r.bottom);
+    if (beside && far >= 0 && far < gap) { tree = d; gap = far; }
+  }
+  if (!tree) return null;
+  let to = null;
+  cost = Infinity;
+  for (const x of cellsOf(tree)) {      // 高度最接近的那一列裡，離這一格最近的
+    const r = ring(x), c = Math.round(Math.abs(r.top - a.top)) * 100 + Math.abs(r.left - a.left);
+    if (c < cost) { to = x; cost = c; }
+  }
+  return to;
+}
+// 游標移到這一格，捲到看得到。說明欄開著就跟著換成這一格。dive：從第一屏下來，分頁列貼到頂列下面
+function reach(b, quick, dive) {
+  if (open) { show(b.dataset.id, null, true); return; }
+  cursorAt.set(tab, b.dataset.id);
+  b.focus({ preventScroll: true });
+  const r = b.getBoundingClientRect(), top = pageBar().getBoundingClientRect().bottom + 24, bottom = innerHeight - 80;
+  let by = r.top < top ? r.top - top : r.bottom > bottom ? r.bottom - bottom : 0;
+  if (dive) { by = $('realm').getBoundingClientRect().top - barBottom(); if (r.bottom - by > bottom) by = (r.top + r.bottom - innerHeight) / 2; }
+  scrollBy({ top: by, behavior: quick || calm() ? 'auto' : 'smooth' });      // 不必捲也呼叫：上一次還沒捲完的（例如正在回第一屏）停在這裡，游標才不會跑出畫面
+}
+document.addEventListener('keydown', (e) => {
+  if (!course || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing) return;
+  const at = e.target instanceof Element ? e.target : document.body;
+  if (at.closest('input, textarea, select, [contenteditable], .acct-panel')) return;
+  if (e.key === 'Enter') {      // 說明欄開著、焦點不在別的按鈕或連結上：Enter 就是「開始」那一顆
+    if (open && !e.repeat && !at.closest('a, button, summary')) { e.preventDefault(); $('item').querySelector('a.st-go')?.click(); }
+    return;
+  }
+  if (!e.key.startsWith('Arrow')) return;
+  const bar = pageBar(), box = $('realm').getBoundingClientRect(), above = box.top >= innerHeight / 2;      // above：還在第一屏，技能樹在下面
+  const go = (b, dive) => { if (b) { e.preventDefault(); reach(b, e.repeat, dive); } };
+  const land = () => go(above ? landing(false) : landing(true) ?? landing(false), above);
+  const page = at.closest('.st-pages button');
+  if (page) {      // 五個區那一列：左右換區，下進到樹，上回到第一屏
+    const all = [...bar.querySelectorAll('button')], to = (all.indexOf(page) + (e.key === 'ArrowLeft' ? -1 : 1) + all.length) % all.length;
+    if (e.key === 'ArrowDown') land();
+    else if (e.key === 'ArrowUp') { e.preventDefault(); page.blur(); scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); }
+    else { e.preventDefault(); if (to !== tab) turn(to); toTrees(); all[to].focus({ preventScroll: true }); }
+    return;
+  }
+  const cur = open ? cellOf(open) : at.closest('.st-body .st-n');
+  if (!cur?.offsetParent) {
+    // 游標還不在樹上。人在第一屏：按 ↓ 下到技能樹；正在看樹：哪個方向鍵都把游標放上去。其他時候方向鍵照舊捲頁面
+    if (above ? e.key === 'ArrowDown' : box.bottom > innerHeight / 2) land();
+    return;
+  }
+  const to = toward(cur, e.key);
+  if (to) go(to);
+  else if (e.key === 'ArrowUp') { e.preventDefault(); shut(); bar.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); }      // 最上面一列再往上是五個區
+});
 document.addEventListener('click', (e) => { if (open && !e.composedPath().some((x) => x.id === 'item' || x.classList?.contains('st-n') || x.classList?.contains('st-front'))) shut(); });
 
 /* ---- 剛亮的那一刻 ---- */
