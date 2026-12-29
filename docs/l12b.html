@@ -3474,7 +3474,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
    "id": "k68a",
    "ks": "k68",
    "kind": "choice",
-   "q": "4 張 GPU 用 tensor parallelism（切每一層的矩陣）合跑一個 model，全部 request 的 KV cache 合計 160 GB。圖是這個 model 的 config.json。每張 GPU 大約要放多少 KV cache？",
+   "q": "4 張 GPU 用 tensor parallelism（切每一層的矩陣）合跑一個 model。全部 request 的 KV cache，只存一份的話合計 160 GB。圖是這個 model 的 config.json。每張 GPU 大約要放多少 KV cache？",
    "choices": [
     {
      "t": "約 40 GB",
@@ -3577,7 +3577,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     },
     {
      "t": "每個方向每秒 60 GB 的 PCIe",
-     "why": "也來得及，而且比最快的線便宜；同時有十幾到四十幾個 request 在跑時，它才是來得及的裡面最便宜的。紀錄上 Running 只有 1，一步只送 4 MB，更便宜的線 0.4 ms 就送完了。"
+     "why": "也來得及，而且比最快的線便宜；同時有 8 到 45 個 request 在跑時，它才是來得及的裡面最便宜的。紀錄上 Running 只有 1，一步只送 4 MB，更便宜的線 0.4 ms 就送完了。"
     },
     {
      "t": "每個方向每秒 450 GB 的 NVLink",
@@ -4112,7 +4112,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     },
     {
      "t": "照樣分給四張，一個 token 由四張一起算",
-     "why": "要讓四張合算一個 token，得改成切每一層的矩陣，那是另一種切法。把一串 token 分給幾張，要一步有很多個 token 才分得開。"
+     "why": "K、V 留在四張上，每一步由各張拿自己那一段來算，這種做法是有的，用在 KV cache 少數幾張放不下的時候。但一步只有一個新 token，要算的量很少，分給四張換到的主要是放得下，每一步卻多一圈通訊，四張也都空不出來算別的長 prompt。"
     }
    ],
    "key": [
@@ -4534,7 +4534,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
    "id": "k78c",
    "ks": "k78",
    "kind": "choice",
-   "q": "甲、乙兩個服務都在同一台 server 裡，4 張 GPU 合跑，切的是每一層的矩陣。甲要換成 MoE model；乙的 model 不變，但 prompt 變成常有十幾萬 token，一個人用也要等一分鐘才看到第一個字。兩邊各該調整什麼？",
+   "q": "甲、乙兩個服務都在同一台 server 裡，4 張 GPU 合跑，切的是每一層的矩陣。甲要換成 MoE model，同時在跑的 request 很多；乙的 model 不變，但 prompt 變成常有十幾萬 token，一個人用也要等一分鐘才看到第一個字，機房還有空的 GPU 可以加給它。兩邊各該調整什麼？",
    "choices": [
     {
      "t": "甲的 MoE 層改切 expert，乙再多開幾個 replica 來接",
@@ -4546,11 +4546,11 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
     },
     {
      "t": "甲再多切成連續的幾段，乙再多開幾個 replica 來接",
-     "why": "切成連續的段也放得下 MoE，但 expert 不會湊到比較多 token 一起算。乙的問題是單一個 prompt 就要算這麼久，多開 replica 只能少排隊。"
+     "why": "切成連續的段也放得下 MoE，但它是 GPU 之間的線太慢時才換的切法：這一台現在切矩陣就跑得動，多切幾段不會讓每個 token 變快，expert 的矩陣太小、不好再切的事也沒有處理。乙的問題是單一個 prompt 就要算這麼久，多開 replica 只能少排隊。"
     }
    ],
    "key": [
-    "另外兩種切法只在特定情況加上去：model 是 MoE 時，MoE 層改用 expert parallelism；prompt 很長、prefill 太慢時，prefill 加上 context parallelism，把 token 分給幾張 GPU 一起算。"
+    "另外兩種切法只在特定情況加上去。Model 是 MoE、同時的 request 夠多時，MoE 層改用 expert parallelism：一個 expert 整個放在一張 GPU 上，不必把本來就小的矩陣再切開；代價是各張的負載不均，request 夠多才攤得平。Request 少時，照樣切矩陣也跑得動。Prompt 很長、prefill 太慢時，prefill 加上 context parallelism，把同一個 prompt 的 token 分給更多張 GPU 一起算。多開 replica 加進來的 GPU，只能去接別的 request。"
    ],
    "covers": [
     "k78.7"
