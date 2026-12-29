@@ -289,6 +289,7 @@
 
 ## STYLE_ARTICLE.md
 
+- 2026-12-29（**再上四支影片**，James：「四支都上線」「照 Reading Benchmarks 的方式放進各自那一章，測過就上線；聲音先不換」）：How Claude Code Works 第 2 章、Context Management 第 5 章、LLM Inference Basics 第 3 章、Batching 第 4 章。規則沒有變，照〈影片〉。
 - 2026-12-29（**小動畫與影片**，James：「你把小動畫放上網頁」「Reading Benchmark……影片也一起上」）：第 6 節加〈小動畫〉與〈影片〉。小動畫自動放一次，和〈動畫圖〉的「不自動播放」分開寫：一個是看一次就懂的過程，一個是要讀者自己控制速度的。MoE 那張的圖說「左邊」改成「Dense block」，因為手機版是上下排。`check_diagrams.py` 量圖前先還原成靜態圖。
 - 2026-12-28（第 2 節〈素材〉第 1、2 點：素材從 `slides/lXX-notes.md` 改成 `guide/sources/lXX.md`，因為 `slides/` 從 repo 拿掉；L1–L8 修改時以頁面為準。）
 - 2026-12-28（6c〈數量〉加一條：連續超過 250 字沒有紅字、圖、表、code 或新的小標，就是間隔太長，修法是切小標，不是加第 3 處；`check_article.py` 印 warn。原因：每個小標最多 2 處的上限不看長度，檢查又只抓「太多」和「一處都沒有」，所以長的小節剛好 2 處就過；可讀性審查的包是純文字，看不到紅字。加的當天全站還有 34 個小節超過。）

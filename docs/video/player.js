@@ -27,6 +27,7 @@
       ui.full.onclick = full; ui.close.onclick = () => { if (isFull()) full(); else shut(); };
       box.onkeydown = e => { const step = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); } else if (step) { e.preventDefault(); seek(now() + step); } else if (e.key === 'Escape' && box.classList.contains('is-cover')) full(); };
       new ResizeObserver(fit).observe(ui.stage); new ResizeObserver(fit).observe(root);
+      new IntersectionObserver(es => document.documentElement.classList.toggle('cv-seen', es.at(-1).isIntersecting)).observe(box); // 播放器在畫面上時收起「回到頂端」，手機上它會蓋到收起鍵
     }
     // 旁白的 currentTime 有些瀏覽器跳著更新，中間用時鐘補；差超過 0.12 秒才拉回來
     function now() { if (audio.paused || audio.readyState < 3) return anchor.t = audio.currentTime; const n = performance.now(), g = anchor.t + (n - anchor.n) / 1000 * audio.playbackRate, a = audio.currentTime; if (Math.abs(g - a) > .12) { anchor = { t: a, n }; return a; } return g; }
