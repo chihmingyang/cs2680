@@ -172,7 +172,7 @@
           <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>GPU 晶片的內部：SM、Tensor Core、記憶體階層</h3>
             <div class="prose">
-              <p><a href="l10.html">GPU Basics</a> 只拿規格表上的數字看 GPU，主要是〈<a href="l10.html#i2-2">GPU 的三個規格</a>〉裡的算力（peak）和頻寬。這一章打開晶片，看這兩個上限在什麼條件下才拿得到：<strong>peak 只屬於矩陣乘法，頻寬只屬於同時有夠多資料在路上的程式</strong>。「在路上」指已經發出讀取、還沒送到的資料，本章最後一節的 Little's law 會算要多少。</p>
+              <p><a href="l10.html">GPU Basics</a> 只拿規格表上的數字看 GPU，主要是〈<a href="l10.html#i2-2">GPU 的三個規格</a>〉裡的算力（peak）和記憶體頻寬（每秒能從主記憶體 HBM 搬多少資料，下面簡稱頻寬）。這一章打開晶片，看這兩個上限在什麼條件下才拿得到：<strong>peak 只屬於矩陣乘法，頻寬只屬於同時有夠多資料在路上的程式</strong>。「在路上」指已經向 HBM 發出讀取、還沒送到的資料，本章最後一節的 Little's law 會算要多少。</p>
               <details class="gloss" id="n-l10" data-no-red>
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂用到的 GPU Basics 的詞：kernel、HBM、SM、warp、roofline</span></summary>
                 <div class="gloss-body prose">
@@ -182,12 +182,12 @@
                     <tbody>
                       <tr><td>Kernel、launch</td><td>Kernel 是在 GPU 上跑的一個函式；CPU 每發一次 launch，它就跑一次</td><td><a href="l10.html#i2">Roofline</a></td></tr>
                       <tr><td>HBM</td><td>GPU 的主記憶體。每秒能搬 4.8 TB（這個數字叫記憶體頻寬），讀一筆約要等 330 ns</td><td><a href="l10.html#i2-2">GPU 的三個規格</a></td></tr>
-                      <tr><td>SM、warp、thread block</td><td>SM 是晶片裡以運算單元為主的小處理器，共 132 個。Thread 每 32 個一組，叫 warp；程式一次交給一個 SM 的一批 thread 叫 thread block</td><td><a href="l10.html#i1-2">Warp 的切換</a></td></tr>
+                      <tr><td>SM、warp、thread block</td><td>SM 是晶片裡以運算單元（實際做加減乘除的電路）為主的小處理器，共 132 個。Thread 是一串依序執行的指令，在 GPU 上一個 thread 一次處理一個數字；每 32 個 thread 一組，叫 warp；程式一次交給一個 SM 的一批 thread 叫 thread block</td><td><a href="l10.html#i1-2">Warp 的切換</a></td></tr>
                       <tr><td>Cycle、warp scheduler</td><td>Cycle 是時脈的一拍，H200 每秒約 20 億拍，所以等 HBM 的 330 ns 約是 650 個 cycle。每個 SM 有 4 個 warp scheduler：一個 warp 在等記憶體時，scheduler 下一個 cycle 就改發另一個 warp 的指令，GPU 靠這樣藏住記憶體的延遲</td><td><a href="l10.html#i1-2">Warp 的切換</a></td></tr>
-                      <tr><td>Register、shared memory、L2</td><td>晶片上比 HBM 離運算單元更近的三層記憶體，越近越快也越小。Register 最近，每個 thread 有自己的；shared memory 在 SM 上，給同一個 thread block 共用；L2 是整顆晶片共用的 cache</td><td>這一章的〈<a href="#i1-4">記憶體階層</a>〉</td></tr>
+                      <tr><td>Register、shared memory、L2</td><td>晶片上比 HBM 離運算單元更近的三層記憶體，越近越快也越小。Register 最近，每個 thread 有自己的；shared memory 在 SM 上，給同一個 thread block 共用；L2 是整顆晶片共用的 cache</td><td>GPU Basics 沒細講，在本頁第 1 章的〈<a href="#i1-4">記憶體階層</a>〉</td></tr>
                       <tr><td>Tensor Core</td><td>專做矩陣乘法的電路。規格表上的峰值算力（peak）只有矩陣乘法拿得到</td><td><a href="l10.html#i4-3">Tensor Core</a></td></tr>
                       <tr><td>Roofline</td><td>一個 kernel 最快要多久：max(要搬的 bytes ÷ 頻寬, 要做的浮點運算次數（FLOPs）÷ peak)</td><td><a href="l10.html#i2-3">Kernel 時間的公式</a></td></tr>
-                      <tr><td>Memory-bound、compute-bound</td><td>每搬 1 byte 做的運算次數（arithmetic intensity）低於約 206，慢的是搬資料，叫 memory-bound；高於它，慢的是運算，叫 compute-bound</td><td><a href="l10.html#i2-4">Arithmetic intensity 與 ridge point</a></td></tr>
+                      <tr><td>Memory-bound、compute-bound</td><td>每搬 1 byte 做的運算次數（arithmetic intensity）低於約 206（上一列的 peak ÷ 頻寬），慢的是搬資料，叫 memory-bound；高於它，慢的是運算，叫 compute-bound</td><td><a href="l10.html#i2-4">Arithmetic intensity 與 ridge point</a></td></tr>
                       <tr><td>BF16、FP32</td><td>每個數字用 16 或 32 位元存的浮點格式。BF16 是 LLM 推論最常用的格式，一個數字 2 bytes</td><td><a href="l10.html#i1-1">GPU 的設計</a></td></tr>
                       <tr><td>GEMM、GEMV</td><td>矩陣乘矩陣、矩陣乘向量。Model 裡大部分的運算是這兩種</td><td><a href="l10.html#i2-4">Arithmetic intensity</a></td></tr>
                       <tr><td>Attention、head、Q、K、V</td><td>Attention 讓每個 token（文字切成的小段）參考前面的 token。每個 token 算出 query（Q，要找什麼）、key（K，自己有什麼）、value（V，要交出去的內容）；這件事分成幾組平行做，一組叫一個 head</td><td><a href="l10.html#n-attn">Attention、head 與 KV cache</a></td></tr>
@@ -198,7 +198,7 @@
                   </table></div>
                 </div>
               </details>
-              <p id="i1-1"><b>SM 的結構：四個 partition，各有一個 warp scheduler 與一個 Tensor Core。</b>H200 的 132 個 SM 共用一個 L2 和六個 HBM stack（一個 stack 是好幾層記憶體晶片疊成的一疊）。每個 SM 自己有 256 KB 的 SRAM（晶片上的靜態記憶體，比 HBM 快得多，也小得多），叫 L1／shared memory，因為同一塊可以當 L1 cache，也可以由程式自己放資料。GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉說每個 SM 有 4 個 warp scheduler，它們各自帶著一份 register、32 個 FP32 core 和一個 Tensor Core，就是四個 partition。下圖從整張 GPU 一路走進去：</p>
+              <p id="i1-1"><b>SM 的結構：四個 partition，各有一個 warp scheduler 與一個 Tensor Core。</b>GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉說每個 SM 有 4 個 warp scheduler。每個 scheduler 各帶一份 register、32 個 FP32 core（做一般加減乘除的運算單元）和一個 Tensor Core，這樣一組叫一個 partition。四個 partition 共用 SM 上 256 KB 的 SRAM（晶片上的靜態記憶體，比 HBM 快得多，也小得多），叫 L1／shared memory，因為同一塊可以當 L1 cache，也可以由程式自己放資料。再往外，H200 的 132 個 SM 共用一個 L2 和六個 HBM stack（一個 stack 是好幾層記憶體晶片疊成的一疊）。</p>
               <figure class="diagram" data-calc="gpuzoom">
               <div class="scroll">
                 <svg viewBox="0 0 720 356" role="img" aria-label="三個立體圖由左到右，一個比一個近，標題是從一張 GPU 走進一個 partition。左：一張 H200，中間的晶片上排著 132 個 SM，其中 1 個是深紅色，兩側是 6 個 HBM stack。中：放大那 1 個 SM，4 個一樣的 partition 站在共用的 L1／shared memory 上，256 KB；最多 64 個 warp、2,048 個 thread 待命；一個 SM 每 cycle 最多發 4 條指令。右：放大 1 個 partition，由上到下是 warp scheduler，每 cycle 發 1 條指令；64 KB registers；32 個 FP32 core，做其他的加減乘除；Tensor Core，做矩陣乘法，深紅色。最下面：132 個 SM × 4 個 partition × 32 個 FP32 core = 16,896 個 core。">
@@ -337,7 +337,7 @@
               <figcaption>矩陣乘法走 Tensor Core，其他的加減乘除走 FP32 core。只畫主要的四種單元，方塊的大小是示意。</figcaption>
             </figure>
               <p><strong>HBM 的 4.8 TB/s 是所有 SM 一起分的</strong>，132 個同時讀時，平均一個 SM 只有約 36 GB/s。所以 <strong>HBM 的頻寬用滿之後，讓更多 SM 一起跑，整個程式也不會變快：總量不變，每個 SM 只是分到更少</strong>。</p>
-              <p id="i1-2"><b>SIMT：程式為一個 thread 寫，同一個 warp 的 thread 共用一條指令流。</b>CPU 有 SIMD（single instruction, multiple data）：一條指令同時處理 8 或 16 個數字，但程式要明確寫成一次處理一排數字。GPU 的 SIMT（single instruction, multiple threads）把這件事藏起來：你寫的是一個 thread 一次處理一個數字的程式，硬體把 32 個 thread 綁成一個 warp，共用同一條指令流：32 個 thread 要執行的是同一串指令，所以一條指令只讀進來一次，32 個 thread 一起執行。Warp 裡的 32 個位置各叫一個 lane，一個 lane 跑一個 thread、用一個 FP32 core。<strong>每個 thread 拿到的編號不同，程式拿編號當索引去取資料</strong>，所以 同一行程式在 32 個 lane 上算到 32 個不同的元素：</p>
+              <p id="i1-2"><b>SIMT：程式為一個 thread 寫，同一個 warp 的 thread 共用一條指令流。</b>CPU 有 SIMD（single instruction, multiple data）：一條指令同時處理 8 或 16 個數字，但程式要明確寫成一次處理一排數字。GPU 的 SIMT（single instruction, multiple threads）把這件事藏起來：你寫的是一個 thread 一次處理一個數字的程式，硬體把 32 個 thread 綁成一個 warp。這 32 個 thread 要執行的是同一串指令（這叫共用一條指令流），所以一條指令只讀進來一次，32 個 thread 一起執行。Warp 裡的 32 個位置各叫一個 lane，一個 lane 跑一個 thread、用一個 FP32 core。<strong>每個 thread 拿到的編號不同，程式拿編號當索引去取資料</strong>，所以 同一行程式在 32 個 lane 上算到 32 個不同的元素：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 214" role="img" aria-label="左邊是一個 thread 的程式碼：i = threadIdx.x，y[i] = a * x[i] + b。箭頭指向右邊一條深紅色的 warp 指令，標示這條指令只讀進來一次：取指令、解碼（處理指令本身的步驟，不是 LLM 的 decode）、排程各只做一次。下面是 32 個 lane 排成一列，每個 lane 用自己的 registers 算自己的 i，從 0 到 31。">
@@ -539,12 +539,12 @@
                   <text x="702" y="252" text-anchor="end" class="dg-mn">lane 31</text>
                 </svg>
               </div>
-              <figcaption>同一個 warp 的 lane 走不同分支時會怎樣？Warp 只能輪流跑兩邊，用 active mask 關掉不該寫結果的 lane（灰色）。這段的時間是 f 加 g，f 那一輪只用到 8 個 lane。</figcaption>
+              <figcaption>Warp 只能輪流跑兩邊，用 active mask 關掉不該寫結果的 lane（灰色）。這段的時間是 f 加 g，f 那一輪只用到 8 個 lane。</figcaption>
             </figure>
               <p>所以分支很多、控制流程很不規則的工作，例如 graph（節點和邊）的演算法，在 GPU 上比較難寫快。</p>
                 </div>
               </details>
-              <p id="i1-3"><b>Tensor Core：一條指令做一小塊矩陣乘法，peak 只有矩陣乘法拿得到。</b>LLM 的 FLOP 超過 99% 是矩陣乘法，softmax 和 normalization（把每個 token 的那串數字縮放到同一個尺度的運算）只占很小一部分。Tensor Core 是專門做 D = A × B + C 的電路，它的指令叫 mma。下圖左右兩塊要做的運算一樣多，一小格是一次 multiply-add，比的是要發幾條指令才填滿：</p>
+              <p id="i1-3"><b>Tensor Core：一條指令做一小塊矩陣乘法，peak 只有矩陣乘法拿得到。</b>LLM 的 FLOP 超過 99% 是矩陣乘法，normalization（把每個 token 的那串數字縮放到同一個尺度的運算）這類其他運算只占很小一部分。Tensor Core 是專門做 D = A × B + C 的電路，它的指令叫 mma。下圖左右兩塊要做的運算一樣多，一小格是一次 multiply-add，比的是要發幾條指令才填滿：</p>
               <figure class="diagram" data-calc="mma">
               <div class="scroll">
                 <svg viewBox="0 0 720 388" role="img" aria-label="兩塊一樣大的立體積木並排，標題是同樣 2,048 次 multiply-add，mma 發 1 條，一般的 warp 指令要發 64 條。一小格是一次 multiply-add，整塊是 16 × 16 × 8 = 2,048 格。左邊是一般的 warp 指令，1 條只填 32 格，深紅的是第 1 條，灰色的是後面 63 條，要發 2,048 ÷ 32 = 64 條才填滿。右邊是 mma，Tensor Core 的指令，1 條就填滿整塊：正面是 B，16 × 8；右側是 A，16 × 16，每個值橫著用在 B 的 8 欄上；上面是 D，16 × 8，直的一排加總，再加 C，C 也是 16 × 8。條數差 64 倍，速度沒有：一條 mma 要算比較久，每秒能做的運算只差約 15 倍。">
@@ -735,11 +735,11 @@
               <figcaption>mma 省下取指令、解碼、排程，還有讀 register 的次數：A 的每個值只讀一次，就給 B 的 8 欄用，一般的指令要讀 8 次。格子數依 NVIDIA 的指令集文件。</figcaption>
             </figure>
               <p>上圖說每秒只差約 15 倍，就是這兩種單元在 H200 上的 peak 相除：一條 mma 跑在 Tensor Core 上，peak 是 989 TFLOP/s（每秒 989 兆次浮點運算）；一般的指令跑在 FP32 core 上，只有 67 TFLOP/s。規格表和 roofline 用的 peak 是 989 這一個，只有矩陣乘法拿得到；其他運算的上限是 67，約 1/15（兩個數字的表在 GPU Basics〈<a href="l10.html#i4">Tensor Core</a>〉）。</p>
-              <p>這 15 倍來自硬體，不是來自省下的指令：Tensor Core 是一整排專用的乘加電路，同一個 cycle 裡同時在算的乘加器多得多（NVIDIA 介紹 A100 時寫，每個 SM 的 Tensor Core 每個 clock 做 1,024 次乘加）。省下的指令開銷是附帶的好處。</p>
+              <p>這 15 倍來自硬體，不是來自省下的指令：Tensor Core 是一整排專用的乘加電路，同一個 cycle 裡同時在算的乘加器多得多。省下的指令開銷是附帶的好處。</p>
               <p id="i1-4"><b>記憶體階層：register、shared memory、L2、HBM，越近越快也越小。</b>下圖讓五層（上面四層，加上 GPU 之外的 CPU 記憶體與其他 GPU）同時各讀一筆，讀到了馬上再讀下一筆，看等 HBM 一筆的時間裡，別層能來回幾趟。來回幾趟比的是等多久（latency）；實際上很多筆會同時在路上，所以每秒讀多少要另外看頻寬。L2 畫成兩條，因為它分成兩半，資料放在離得遠的那一半時要等比較久。Latency 和 L2 的頻寬依 <a href="https://arxiv.org/abs/2501.12084" target="_blank" rel="noopener">Luo 等 2025</a> 在 H800（和 H200 同一代的卡）上的量測，GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉的 650 個 cycle 也是。</p>
               <figure class="diagram" data-calc="memtrip">
               <div class="scroll">
-                <svg viewBox="0 0 720 344" role="img" aria-label="記憶體階層的時間軸，由上往下五層，越往下離運算單元越遠；標題是等 HBM 一筆的時間，shared memory 夠來回 21 趟。左邊的方塊寫容量，中間是 650 個 cycle 的時間軸，照比例，一格是來回一趟，也就是 latency；右邊是頻寬，每秒讀多少。Registers：每個 SM 256 KB，幾乎不用等，每個 core 每個 cycle 讀 3 個數（operand）。Shared memory：每個 SM 256 KB，一趟約 30 cycles，每個 SM 每個 cycle 128 B，132 個 SM 合計約 33 TB/s，約是 HBM 的 7 倍。L2：50 MB，資料在近的那一半約 260 cycles，在遠的那一半約 410 cycles，約 8 TB/s。HBM3e，深紅色：141 GB，6 個 stack，一趟約 650 cycles，4.8 TB/s。CPU 記憶體與其他 GPU：同一台 8 張 H200 的 HBM 含自己合計 1,128 GB，latency 是微秒級，畫到最右邊還在路上；到其他 GPU 走 NVLink 4，每個方向 450 GB/s，到 CPU 走 PCIe 5.0，每個方向約 64 GB/s。">
+                <svg viewBox="0 0 720 344" role="img" aria-label="記憶體階層的時間軸，由上往下五層，越往下離運算單元越遠；標題是等 HBM 一筆的時間，shared memory 夠來回 21 趟。左邊的方塊寫容量，中間是 650 個 cycle 的時間軸，照比例，一格是來回一趟，也就是 latency；右邊是頻寬，每秒讀多少。Registers：每個 SM 256 KB，幾乎不用等，每個 core 每個 cycle 讀 3 個數（operand）。Shared memory：每個 SM 256 KB，一趟約 30 cycles，每個 SM 每個 cycle 128 B，132 個 SM 合計約 33 TB/s，約是 HBM 的 7 倍。L2：50 MB，資料在近的那一半約 260 cycles，在遠的那一半約 410 cycles，約 8 TB/s。HBM，深紅色：141 GB，6 個 stack，一趟約 650 cycles，4.8 TB/s。CPU 記憶體與其他 GPU：同一台 8 張 H200 的 HBM 含自己合計 1,128 GB，latency 是微秒級，畫到最右邊還在路上；到其他 GPU 走 NVLink 4，每個方向 450 GB/s，到 CPU 走 PCIe 5.0，每個方向約 64 GB/s。">
                   <text x="14" y="22" class="dg-h">等 HBM 一筆的時間，shared memory 夠來回 21 趟</text>
                   <text x="102" y="52" text-anchor="middle" class="dg-cb">容量</text>
                   <text x="206" y="52" class="dg-cb">latency：一格 = 一趟（cycle）</text>
@@ -820,7 +820,7 @@
               </div>
               <figcaption>方塊越寬容量越大，只表示順序；1,128 GB 含自己這張的 HBM。NVLink 連 GPU 和 GPU，PCIe 連 CPU 和 GPU，都寫單一方向的頻寬。</figcaption>
             </figure>
-              <p>Shared memory 由程式自己放資料；同一塊也能當 L1 cache 用，由硬體自動把讀過的資料留一份。兩種用法的 latency 差不多，都約 30 cycles，差別在放什麼由誰決定。</p>
+              <p>Shared memory 那一塊當 L1 cache 用時，改由硬體自動把讀過的資料留一份。兩種用法的 latency 差不多，都約 30 cycles，差別在放什麼由誰決定。</p>
               <p>Kernel 最佳化大多是在這張圖上搬家：<strong>把會重複用的資料放到上面幾層，讓 HBM 只讀一次</strong>（第 3 章〈<a href="#i3">Kernel 之內的最佳化</a>〉）。</p>
               <p id="i1-5"><b>Little's law：頻寬 = 在路上的 bytes ÷ latency，要夠多讀取同時在路上才拿得滿。</b>Little's law 是排隊理論的一條定律：系統裡平均有多少東西，等於到達率乘以每件停留的時間。套到記憶體上，系統是 HBM 到 SM 的這條路，東西是 bytes：到達率是實際拿到的頻寬，停留時間是一次讀取的 latency，系統裡的東西就是路上的 bytes。所以路上的 bytes = 頻寬 × latency，移項就是：</p>
               <figure class="file"><figcaption>Little's law，用在記憶體上</figcaption><pre><code class="lang-text">頻寬 = 路上的 bytes ÷ latency
