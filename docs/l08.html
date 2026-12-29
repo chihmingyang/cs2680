@@ -990,9 +990,9 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
 <p id="i4-1"><b>Added cost：compaction、routing、subagent、speculation 各自的代價。</b>一個做法當下省了一筆，之後常常要多付另一筆，這一筆叫 added cost。最常見的是下面四個做法，前三個省錢，speculation 省的是時間：</p>
 <ul>
                 <li><b>Compaction。</b>把歷史摘要成一段，取代原文。</li>
-                <li><b>Routing。</b>依步驟改用便宜的 model（Cost Levers &amp; Latency〈<a href="l08e.html#i2-1">Model routing</a>〉）。</li>
-                <li><b>Subagent。</b>把子任務交給另一個從乾淨 context 開始的 agent。</li>
-                <li><b>Speculation。</b>主 model 還沒決定下一個動作，就先猜、先執行，例如讓一個便宜的 model 來猜（Cost Levers &amp; Latency〈<a href="l08e.html#i4-4">Speculation</a>〉）。</li>
+                <li><b>Routing。</b>難度低的工作（找檔案、整理格式）改用便宜的 model（Cost Levers &amp; Latency〈<a href="l08e.html#i2-1">Model routing</a>〉）。</li>
+                <li><b>Subagent。</b>主 agent 把子任務交給另一個從乾淨 context 開始的 agent。</li>
+                <li><b>Speculation。</b>Model 還沒決定下一個動作，就先猜它要呼叫哪個 tool、讓 tool 先跑，例如讓一個便宜的 model 來猜；猜中時 tool 已經跑完，不必再等（Cost Levers &amp; Latency〈<a href="l08e.html#i4-4">Speculation</a>〉）。</li>
               </ul>
 <figure class="diagram">
               <div class="scroll">
@@ -1030,9 +1030,9 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                   <text x="564" y="232.0" text-anchor="middle" class="dg-c">用 model 猜的話，token 也白花</text>
                 </svg>
               </div>
-              <figcaption>為什麼帳面上的節省不可靠？每個省法左邊的好處當下就看得到，右邊的代價多半到任務後段才付，跑完才算得清。只量一個時間點，會高估節省。</figcaption>
+              <figcaption>為什麼當下看到的節省不可靠？每個省法左邊的好處當下就看得到，右邊的代價多半到任務後段才付，跑完才算得清。只量一個時間點，會高估節省。</figcaption>
             </figure>
-<p>一個省法省下的那一筆叫 gross savings。把它帶來的 <strong>added cost 扣掉，剩下的 net savings 才是真的省到的</strong>：</p>
+<p>當下省下的那一筆叫 gross savings。把它帶來的 <strong>added cost 扣掉，剩下的 net savings 才是真的省到的</strong>：</p>
 <figure class="file"><figcaption>Net savings</figcaption><pre><code class="lang-text">net savings = gross savings − added cost</code></pre></figure>
 <p id="i4-2"><b>Compaction 幾步回本（break-even）。</b>把 compaction 代進上面的算式。它的 added cost 只付一次：多呼叫一次 model 寫摘要，再加上重讀被摘要丟掉的檔案。它的 gross savings 每一步都有：壓完之後每一步讀的 context 變小。一邊只付一次，一邊每步省一點，所以<strong>壓完要走夠多步，net savings 才會從負的變成正的</strong>：</p>
 <figure class="file"><figcaption>回本步數</figcaption><pre><code class="lang-text">回本步數 = 一次付的（added cost）÷ 每步省的（gross savings）</code></pre></figure>
@@ -1042,7 +1042,7 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
                 <li><b>摘要本身是 output。</b>例子裡摘要長 3K，output 的單價是 base input 的 5 倍。</li>
                 <li><b>摘要和重讀的檔案要寫進 cache。</b>被摘要丟掉的檔案，後面用到時要重讀，例子裡是 17K；它和摘要都照 cache write 的 1.25× 收。</li>
               </ol>
-<p>下圖第一條就是這三筆疊起來，長條有多長就是一次付多少：<strong>一次付約 60K，每步省 16K，走 4 步就回本</strong>。第二條多了一筆，圖後面解釋：</p>
+<p>下圖第一條就是這三筆疊起來，長條有多長就是一次付多少：<strong>一次付約 60K，每步省 16K，走 4 步就回本</strong>。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 318" role="img" aria-label="兩條照比例的橫條，橫軸是一次付多少，單位 K base input token；一次付的除以每步省的，就是要走幾步才回本。數字照 cache read 的倍率 r = 0.1 算。第一條，cache 還沒過期、摘要夠好：讀整段 context 200K × r = 20K，摘要的 output 3K × 5 = 15K，cache write (3K + 17K) × 1.25 = 25K，合計 60K；之後每步省 160K × r = 16K，走 4 步回本。第二條，摘要漏了細節、多走 10 步重做：前三段相同，再加重做的 10 步。每步寫入 5K 的新 tool 結果（5K × 1.25），結果留在 context 裡，所以每步讀的 cache 從 40K 加到 85K，平均 62.5K，乘上 r 是 6.25K，加上寫入的 6.25K，10 步共 125K，比 compaction 本身的 60K 還多；合計 185K。重做完 context 從 40K 長回 90K，之後每步只少讀 200K − 90K = 110K、省 11K，重做的 10 步另計，再走 17 步回本。">
@@ -1150,13 +1150,13 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
               </div>
               <figcaption>數字是本文假設的，只有第一條跟著 r 變。粉色是整段 context 沒有 cache 可讀的那一筆，過期之後壓不壓都逃不掉。</figcaption>
             </figure>
-<p class="h-minor"><b>什麼時候壓：剩下的步數、cache 過期了沒。</b>本文的判斷：compaction 是剩下的步數夠多才回本的投資。<strong>Cache 還沒過期時，先看剩下的步數夠不夠回本；已經過期、任務還要繼續，就壓</strong>。上面的例子裡，摘要夠好要 4 步，漏了細節是重做完再走 17 步。細分成三種情況：</p>
+<p class="h-minor"><b>什麼時候壓：剩下的步數、cache 過期了沒。</b>本文的判斷：compaction 是剩下的步數夠多才回本的投資。<strong>Cache 還沒過期時，先看剩下的步數夠不夠回本；已經過期、任務還要繼續，就壓</strong>。細分成三種情況：</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>情況</th><th>怎麼做</th><th>為什麼</th></tr></thead>
                 <tbody>
                   <tr><td>Cache 還沒過期，任務快結束，剩下的步數比回本步數少</td><td>不壓</td><td>一次付的錢還沒省回來，任務就結束了</td></tr>
                   <tr><td>剩下的步數比回本步數多，cache 還沒過期</td><td>現在壓；自己要離開一陣子，就在離開前壓（本文的推論）</td><td>產生摘要的那次 call 還讀得到 cache，一次付的最少</td></tr>
-                  <tr><td>Cache 已經過期，任務還要繼續</td><td>壓；只剩幾步時，清掉用不到的舊 tool 結果就好，不必請 model 寫摘要</td><td>壓和不壓先付的差不多：上圖的例子裡，摘要夠好時，壓的只多付 15K。之後每一步省 160K × r：r = 0.1 時再走一步就追平，r = 0.025 時要四步，所以只剩幾步時不值得寫摘要</td></tr>
+                  <tr><td>Cache 已經過期，任務還要繼續</td><td>壓；只剩幾步時，清掉用不到的舊 tool 結果就好，不必請 model 寫摘要</td><td>壓和不壓先付的差不多：上圖的例子裡，摘要夠好時，壓的只多付 15K。之後每一步省 160K × r，r = 0.1 時再走一步就追平，所以任務還要繼續就壓。r 越小追平越慢（r = 0.025 時要四步），剩下的步數比這還少時，寫摘要省不回來；清掉舊 tool 結果不必多呼叫一次 model，下一步要重寫進 cache 的也變少</td></tr>
                 </tbody>
               </table></div>
 <figure class="file"><figcaption>Cache 沒過期、摘要夠好時的回本步數，r 留著不代</figcaption><pre><code class="lang-text">一次付的 = 讀整段 200K × r + 摘要的 output 15K + cache write 25K
@@ -1164,9 +1164,9 @@ KV cache  每個 token 約 320 KB；282 GB 扣掉權重剩 141 GB，放得下約
 r = 0.1 時是 3.75，走 4 步；r = 0.05 時是 6.25，走 7 步</code></pre></figure>
 <p>r 越小，每步省的等比例變少，一次付的卻只少一點（三筆裡只有讀 context 那一筆跟著變便宜），所以回本要走的步數變多。<b><span style="color: var(--key)">Cache read 越便宜，縮小 context 的回報越小，保住 hit rate 的回報越大</span></b>。</p>
 <p id="i4-3"><span class="anchor" id="x1"></span><b>Net savings 怎麼量：同一組任務、每題跑多次、看分布。</b>開著省法跑一遍，關掉再跑一遍，整個任務的花費相減就是 net savings：added cost 已經花在裡面，不必另外算。兩邊要跑同一組任務，因為不同的任務步數本來就差很多，各跑各的，差別可能來自題目。每題要跑好幾次，因為同一個任務跑兩次，<a href="https://arxiv.org/abs/2604.22750" target="_blank" rel="noopener">花費可能差一倍</a>；要比的是這幾次花費的分布，不是其中一次。成功率也要一起比：成功率降了，花費再省也不一定划算，還要算沒做成的任務之後要花多少（第 1 章）。方法見 Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉與〈<a href="l07.html#t5">Standard error</a>〉。</p>
-<p><span class="anchor" id="i4-4"></span>同時改兩件事，就分不出是誰的功勞。所以<strong>一次只改一件事，用同一組任務重測，沒有變好就退回</strong>（Building Evals〈<a href="l07b.html#i2-2">怎麼比</a>〉）。<strong>調設定時用過的題，不能拿來報成績</strong>：照同一批題的分數改設定，設定會越改越貼合那批題，所以要另外留一份（held-out set）到最後才跑，報它的成績（Building Evals〈<a href="l07b.html#i2-1">題目分三堆</a>〉）。</p>
+<p><span class="anchor" id="i4-4"></span>同時改兩件事，就分不出是誰的功勞。所以<strong>一次只改一件事，用同一組任務重測，沒有變好就退回</strong>（Building Evals〈<a href="l07b.html#i2-2">怎麼比</a>〉）。<strong>調設定時用過的題，不能拿來報成績</strong>：照同一批題的分數改設定，設定會越改越貼合那批題（overfitting），所以要另外留一份（held-out set）到最後才跑，報它的成績（Building Evals〈<a href="l07b.html#i2-1">題目分三堆</a>〉）。</p>
 <p id="i4-5"><b>省錢的順序：先做無損的，再做有風險的。</b>一個 agent 太貴時，照下圖由上往下問六題。順序是本文排的：先做「無損」的，也就是不會拉低成功率的；再做有風險的；省得少的放最後。</p>
-<p>第一題問這一步需不需要呼叫 model。不呼叫的步驟，連 cache read 的錢都不用付，所以排在 cache 前面：<strong>能不呼叫 model 的步驟就不呼叫，還要呼叫的，先保住 cache</strong>。圖上標「下一堂」的四題在 <a href="l08e.html">Cost Levers &amp; Latency</a>：</p>
+<p>第一題問這一步需不需要呼叫 model：能改用程式做的事，就不必讓 model 多走一個 step。程式每次跑的結果都一樣，所以無損；不呼叫 model，連 cache read 的錢都不用付，所以排在 cache 前面：<strong>能不呼叫 model 的步驟就不呼叫，還要呼叫的，先保住 cache</strong>。圖上標「下一堂」的四題在 <a href="l08e.html">Cost Levers &amp; Latency</a>：</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 308" role="img" aria-label="省錢的順序，由上往下六個問題。一，這一步需要呼叫 model 嗎？整步歸零，無損，下一堂。二，有 cache hit 嗎？動 Price per Token，無損，第 3 章。三，能少走幾步嗎？動 Turns 與 Steps，通常無損，下一堂。四，context 能小一點嗎？動 Tokens per Step，幾種做法裡 compaction 會漏細節，第 2 章。五，這一步要這麼強的 model、想這麼久嗎？動 Price 與 output，會傷成功率，下一堂。六，output 能短一點嗎？花費佔比小，下一堂。第一到三題是青色，第四題黃色，第五、六題粉色。">
@@ -1214,7 +1214,7 @@ r = 0.1 時是 3.75，走 4 步；r = 0.05 時是 6.25，走 7 步</code></pre><
               </div>
               <figcaption>越後面風險越大，或省得越少。第 5 題動到 output，是因為 model 回答前想的內容也照 output 收錢。</figcaption>
             </figure>
-              <p><span class="anchor" id="i5"></span><span class="anchor" id="n-papers"></span><span class="anchor" id="n-system"></span>還有<strong>三層手段 agent 設計者碰不到，卻決定 Price per Token 最低能到多少：model、serving engine、硬體</strong>。Model 這一層，例如把權重用更少的 bit 存；serving engine 是跑 model 的服務程式，例如第 3 章的 vLLM；硬體這一層是 GPU，連同直接指揮 GPU 運算的底層程式。後面講 inference 的幾堂會逐一講。</p>
+              <p><span class="anchor" id="i5"></span><span class="anchor" id="n-papers"></span><span class="anchor" id="n-system"></span>還有<strong>三層手段 agent 設計者碰不到，卻決定 Price per Token 最低能到多少：model、serving engine、硬體</strong>。Model 這一層不是指換哪一個 model，是 model 內部怎麼存、怎麼算，例如把權重用更少的 bit 存（quantization）；serving engine 是跑 model 的服務程式，例如第 3 章的 vLLM；硬體這一層是 GPU，連同直接指揮 GPU 運算的底層程式。後面講 inference 的幾堂會逐一講。</p>
             </div>
           </div>
 
@@ -2645,7 +2645,7 @@ r = 0.1 時是 3.75，走 4 步；r = 0.05 時是 6.25，走 7 步</code></pre><
     {
      "id": "k20.6",
      "type": "limit",
-     "t": "Routing 依步驟改用便宜的 model，當下單價變低；代價是之後便宜的 model 訂錯計畫，要多走很多步，或整次失敗重來。",
+     "t": "Routing 把難度低的工作改用便宜的 model，當下單價變低；代價是之後便宜的 model 訂錯計畫，要多走很多步，或整次失敗重來。",
      "at": [
       "#i4 ¶4",
       "#i4 圖1 內容"
