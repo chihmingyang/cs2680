@@ -2047,7 +2047,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "少一次 LLM call，這一步的 token 不用付；但程式不會判斷，不確定性變高",
-     "why": "成本那一半對。不確定性的方向反了：文章說拿掉一步，這一步就沒有 model 的不確定性。前提是只拿掉不需要推理的步驟，需要推理的才留給 LLM。"
+     "why": "成本那一半對。不確定性的方向反了：這一步不再經過 model，程式拿到同樣的輸入，每次都給同樣的結果，不確定性是變低。程式不會判斷是真的，所以只拿掉不需要推理的步驟，需要推理的才留給 LLM。"
     }
    ],
    "key": [
@@ -2096,7 +2096,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "寫進給 model 的指示：model 每次改完檔案，自己發出一個 tool call 來跑",
-     "why": "這樣每次還是要 model 決定並發出 tool call。文章說格式化、跑測試、擋危險指令寫成 hook：hook 是設定檔裡登記的 shell 指令，harness 在固定的時機自動執行，不必問 model。"
+     "why": "這樣每次還是要 model 記得、決定並發出一個 tool call：它可能漏掉，這個 tool call 也要付 token。登記成 hook，harness 在每次編輯檔案之後自動執行，不必問 model，也不會漏。"
     },
     {
      "t": "登記成 hook：harness 在每次編輯檔案之後直接跑指令，不必問 model",
@@ -2104,7 +2104,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "交給一個 subagent：它在乾淨的 context 裡跑 formatter，再把結果交回來",
-     "why": "Subagent 還是要呼叫 model。文章說這類步驟寫成 hook：hook 是設定檔裡登記的 shell 指令，harness 在固定的時機（例如每次編輯檔案之後）自動執行，不必問 model。"
+     "why": "Subagent 還是要呼叫 model，為了一條固定的指令多開一個 context，比原來更貴。每次都一樣的指令登記成 hook，harness 在每次編輯檔案之後自動執行，不必問 model。"
     }
    ],
    "key": [
@@ -2213,7 +2213,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "方向錯 → 交回前先跑測試（Stop hook）；太早停 → 先確認計畫（plan mode）；沒檢查結果 → 子任務附 done check（/goal）",
-     "why": "三個都配錯了。方向錯是因為沒有計畫，要先確認目標與計畫再動手（plan mode）；太早停要拆成子任務、每個附 done check（/goal）；沒檢查結果要在交回之前先跑測試（Stop hook）。"
+     "why": "「沒檢查結果 → done check」說得通，done check 本身就是一種檢查。另外兩組接不上：方向錯要在動手之前擋，等交回前才跑測試，整段已經做完了，測試也驗不出方向對不對；太早停時 agent 已經在做了，plan mode 管的是動手之前，不會讓它繼續做。"
     },
     {
      "t": "方向錯 → 先確認計畫（plan mode）；太早停 → 子任務附 done check（/goal）；沒檢查結果 → 交回前先跑測試（Stop hook）",
@@ -2221,7 +2221,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "方向錯 → 子任務附 done check（/goal）；太早停 → 交回前先跑測試（Stop hook）；沒檢查結果 → 先確認計畫（plan mode）",
-     "why": "三個都配錯了。方向錯是因為沒有計畫，要先確認目標與計畫再動手（plan mode）；太早停要拆成子任務、每個附 done check（/goal）；沒檢查結果要在交回之前先跑測試（Stop hook）。"
+     "why": "「太早停 → Stop hook」說得通：Stop hook 在 agent 要停下來時觸發，可以擋下來要它繼續。另外兩組接不上：done check 檢查的是做完了沒有，等它發現方向不對，已經做了一大段；plan mode 是動手之前確認計畫，結果做出來之後有沒有檢查，它管不到。"
     }
    ],
    "key": [
@@ -2279,7 +2279,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "輪流讀，model 跑兩次",
-     "why": "Harness 一次只能執行一個 tool，或後一個要用前一個的結果時，才得排隊。這兩個檔案互不相干，harness 又可以同時執行。",
+     "why": "Harness 一次只能執行一個 tool，或兩個動作會互相影響（例如先寫檔、再跑測試）時，才得一個一個跑。這兩個檔案互不相干，harness 又可以同時執行。",
      "fig": {"type": "lanes", "to": 13, "unit": "秒", "rows": [{"n": "model", "on": [[0, 2], [8, 10]]}, {"n": "讀甲", "on": [[2, 5]]}, {"n": "讀乙", "on": [[5, 8]]}]}
     },
     {
@@ -2359,11 +2359,11 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "id": "k31a",
    "ks": "k31",
    "kind": "choice",
-   "q": "團隊要在 agent 的各個步驟裡挑地方省錢：換小 model、降 effort、縮短 output 都可以。有人提議先從 token 用最多的步驟下手。挑步驟時該先看什麼？",
+   "q": "團隊要在 agent 的各個步驟裡挑地方省錢：換小 model、降 effort、縮短 output 都可以。有人提議先從 token 用最多的步驟下手；在這個 agent 裡，那是決定做法的規劃步驟。挑步驟時該先看什麼？",
    "choices": [
     {
      "t": "這一步用掉多少 token：量大的步驟省起來最有感",
-     "why": "三種省法都可能讓成功率掉下來，所以本文不看量，只用一條判準：錯了也便宜的步驟才值得省。量大但錯了很貴的步驟（例如規劃）不該先動。"
+     "why": "量大的步驟省得多是真的，量決定省得了多少。但這三種省法都可能讓那一步做得比較差，而這裡量最大的是規劃：規劃錯一次，後面很多步跟著白走，省下的不夠賠。先用做錯的代價篩，篩過的步驟裡再挑量大的。"
     },
     {
      "t": "這一步做錯的代價：錯了也便宜的步驟才值得省",
@@ -2375,7 +2375,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     }
    ],
    "key": [
-    "用多強的 model、想多久、寫多長，三個都能省錢，也都可能讓成功率掉下來，所以這一章的判準只有一條：錯了也便宜的步驟才值得省。"
+    "用多強的 model、想多久、寫多長，三個都能省錢，也都可能讓成功率掉下來，所以先看這一步做錯的代價：錯了也便宜的步驟才值得省。量決定省得了多少，是篩過之後才比的；這裡量最大的是規劃，錯一次後面很多步白走，不該先動。"
    ],
    "covers": [
     "k31.1"
@@ -2390,11 +2390,11 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "找檔案：找錯了檔案，後面每一步都建在錯的檔案上",
-     "why": "本文把找檔案、整理格式列為不需要最強 model 的步驟。會讓後面很多步白走的是規劃：便宜的 model 規劃錯一次，後面很多步都白走。"
+     "why": "找錯檔案會拖累後面是真的，但用 grep 找檔案很簡單，便宜的 model 很少找錯；找錯了，打開檔案就看得出來，重找一次只多一兩步。規劃錯了要走很多步才看得出來，那些步都白走。"
     },
     {
      "t": "依計畫改檔：改檔的 tool call 最多，出錯的機會最多",
-     "why": "Routing 要省的正是執行的步驟。本文留給大 model 的是規劃：便宜的 model 規劃錯一次，後面很多步都白走。"
+     "why": "改檔的次數最多、出錯的機會也多是真的，但次數多不等於代價高：改錯一個檔是局部的，跑測試或看 diff 當場就看得出來，重做那一步就好。規劃錯了要走很多步才看得出來，那些步都白走，所以該留給大 model 的是規劃。"
     },
     {
      "t": "決定計畫：規劃錯了一次，後面很多步就跟著白走",
@@ -2458,7 +2458,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     }
    ],
    "key": [
-    "甲是失敗才升級：圖上前三格小 model 做的沒有過，那一次的錢白付，後面的大 model 本來就要付。乙是每一步重選：圖上換了六次 model，每換一次，cache 都帶不走，context 要重新 prefill。"
+    "甲是失敗才升級：圖上前三格小 model 做的沒有過，那一次的錢白付，後面的大 model 本來就要付。乙是每一步重選：圖上換了六次 model。Cache 綁 model、帶不過去，所以每換一次，換過去的 model 都要把自己沒看過的內容 prefill 一次，照 cache write 計費：第一次換到小 model 是整段 context；之後兩邊的 cache 都還沒過期時，只補對方那幾步新增的內容，但每一段內容等於要在兩個 model 各寫一次。"
    ],
    "covers": [
     "k31.4",
@@ -2680,7 +2680,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "預設 low，等任務失敗了，才把整個任務改用 max 重跑一次",
-     "why": "本文是依工作的性質調，不是等失敗才調：查找、整理格式用 low，規劃、除錯用 high。Uber 的預設是 medium。"
+     "why": "失敗才升級用在選 model 上是成立的做法，這裡卻輸在三處：規劃和除錯用 low 常做錯，失敗的那一次白付；重跑時整個任務都用 max，連查找、整理格式也付最貴的 thinking；還要先有檢查，才知道任務失敗了。"
     }
    ],
    "key": [
@@ -2804,7 +2804,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "id": "k35c",
    "ks": "k35",
    "kind": "choice",
-   "q": "Agent 在每次 tool call 之前都寫一段「我接下來要搜尋……」。這段話為什麼是純成本？",
+   "q": "一個排程在半夜跑的批次 agent，推理都在 thinking 裡做；它每次 tool call 之前還是寫一段「我接下來要搜尋……」。這段話為什麼是純成本？",
    "choices": [
     {
      "t": "它會擠掉 tool call 的參數，讓 tool call 常常要重試",
@@ -2820,7 +2820,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     }
    ],
    "key": [
-    "Tool call 周圍的散文是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。Schema 省掉的就是這一段。"
+    "沒有人看過程、推理又另外在 thinking 裡做時，tool call 周圍的散文是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。Schema 省掉的就是這一段。有人在看的互動 session 裡，這一句是給人看的進度，要不要留是另一回事。"
    ],
    "covers": [
     "k35.5"
@@ -3042,7 +3042,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "全部任務花費的平均再乘 2：超過平均兩倍的多半是失敗的 run",
-     "why": "本文只看成功的任務，而且取 p95 不取平均：成功任務依花費排序取 p95，上限訂在它的 2 倍，留一點餘裕給難一點的任務。"
+     "why": "超過平均兩倍的 run 多半是失敗的，這句常常成立，但拿它訂上限有兩個問題。全部任務的平均混進了失敗的 run，它們花多少是舊上限決定的，平均會跟著失敗率和舊上限變；平均也看不出成功任務的尾巴有多長，難一點但會成功的任務可能就超過平均的兩倍，被一起切掉。"
     },
     {
      "t": "失敗任務花費的最小值：比最便宜的失敗還貴，就應該停下來",
@@ -3069,7 +3069,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "Price 和 model calls：前者要查帳單，後者要從 log 自己數",
-     "why": "這兩個正好是那份結果裡有的：price 是 total_cost_usd，model calls 是 num_turns。拿不到的是 time（要開 OpenTelemetry，把 duration_ms 加總）和 retry（自己數）。"
+     "why": "這兩個正好是那份結果裡有的：price 是 total_cost_usd，model calls 看 num_turns（主迴圈走了幾個 turn）。拿不到的是 time（要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總）和 retry（自己數）。"
     },
     {
      "t": "Time 和 retry：前者要開 OpenTelemetry，後者自己數",
@@ -3081,7 +3081,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     }
    ],
    "key": [
-    "四個上限是 price、model calls、time（tool 執行）、retry。Price（total_cost_usd）和 model calls（num_turns）在 -p --output-format json 的結果裡；time 要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總；retry 要從 trace 自己數同一個 tool call 重試幾次。"
+    "四個上限是 price、model calls、time（tool 執行）、retry。Price（total_cost_usd）在 -p --output-format json 的結果裡；model calls 看同一份結果的 num_turns，它數的是主迴圈走了幾個 turn，拿來當 model calls 的近似。Time 要開 OpenTelemetry，把每次 tool call 的 duration_ms 加總；retry 要從 trace 自己數同一個 tool call 重試幾次。那份結果裡也有 duration_ms 和 duration_api_ms：前者是整個 run 從頭到尾的時間，後者是花在 API 呼叫上的時間。兩個相減只能粗估 model 以外的時間，裡面還混著 hook 和其他等待，也分不出是哪一個 tool。"
    ],
    "covers": [
     "k38.1",
@@ -3154,7 +3154,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "不該停：verifier 還沒通過，也還沒碰到上限",
-     "why": "只看這兩件事，圖上這種情況就會一路跑到第 100 步。完成和上限之間，還要問它有沒有進展。"
+     "why": "只看這兩件事，圖上這種情況就會一路跑到碰上限才停：照每步 $0.1 算，還要再白走二十幾步，到 $5 為止。完成和上限之間，還要問它有沒有進展。"
     },
     {
      "t": "該停：還沒碰到上限，但一直沒有進展",
@@ -3236,11 +3236,11 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "按月檢討超支的團隊、調整下個月的預算；有了它就不需要硬上限",
-     "why": "Uber 的做法是即時的：隨時顯示花費，到幾個門檻就發提醒。它和硬上限不衝突，不是互相取代。"
+     "why": "按月檢討是事後才看到：超支已經發生，當下在 session 裡的人也沒有機會調整。有人在看的 session 缺的是當下就看得到花了多少。它也取代不了硬上限：沒人看的批次和排程任務，提醒發出去沒有人收，還是要硬上限。"
     },
     {
      "t": "花費超標時自動換成便宜的 model 繼續跑；它算是比較軟的硬上限",
-     "why": "Uber 給的是可見度，不是自動降級：隨時顯示花費，到幾個門檻就發提醒。它和硬上限不衝突，各用在不同的情境。"
+     "why": "超標時自動換成便宜的 model，確實不會切斷工作。但它等超標之後才動，這家公司缺的是事前就看得到花了多少；有人在看時，要不要省也該由他決定，悄悄換掉 model，品質會跟著變，整段 context 還要在新 model 重寫一次 cache。它也不算硬上限：花費照樣往上走，只是慢一點。"
     },
     {
      "t": "即時顯示花費，到幾個門檻就發提醒；它和硬上限不衝突，各用在不同的情境",
@@ -3297,7 +3297,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "量測的誤差：model 生成以外的那幾項都很小，加起來不會到一半",
-     "why": "本文把排隊、環境準備、prefill、tool 執行和 model 生成並列，序列執行的完成時間是這幾項每一步相加，沒有說哪一項小到可以略過。"
+     "why": "差的是整整一半，量測誤差不會這麼大。Build、跑測試這類 tool 執行一次就可能是幾十秒到幾分鐘，比一次 model 生成還久；排隊、環境準備、prefill 也是每一步都要等的時間。"
     },
     {
      "t": "每一步的排隊、環境準備、prefill 和 tool 執行",
@@ -3406,7 +3406,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
    "choices": [
     {
      "t": "先把 prompt 縮短一些，input 少了，每一步的推理就會快一點",
-     "why": "還沒量就動手，和直接換 model 是同一個毛病。本文說時間常常花在 tool：build、測試、載入網頁可能比一次 model 生成還慢，所以先把每一次 tool call 的時間記下來。"
+     "why": "還沒量就動手，和直接換 model 是同一個毛病。時間常常花在 tool：build、測試、載入網頁可能比一次 model 生成還慢，所以先把每一次 tool call 的時間記下來。"
     },
     {
      "t": "先記下每一次 tool call 花多久，慢的可能是 build 和測試",
@@ -3414,7 +3414,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "先比較幾個 model 的速度，挑每秒 token 數最高的那一個來換",
-     "why": "這還是只看 model。本文說 build、測試、載入網頁可能比一次 model 生成還慢，所以調 model 之前先量 tool。"
+     "why": "這還是只看 model。Build、測試、載入網頁可能比一次 model 生成還慢，所以調 model 之前先量 tool。"
     }
    ],
    "key": [
@@ -3552,7 +3552,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
     },
     {
      "t": "第一個字不會比較早出現，不過 cache 照樣繼續 hit",
-     "why": "第一個 token 不會變快這一半是對的。但表上還有另一個代價：開啟 fast mode 時 cache 重來一次。"
+     "why": "第一個 token 不會變快這一半是對的。Prefix 一個字都沒變，看起來該繼續 hit；但 fast mode 和標準速度各存一份 cache、不共用，中途打開，整段 context 要在 fast mode 那邊重新寫一次。"
     },
     {
      "t": "第一個字不會比較早出現，而且開啟時 cache 重來一次",
