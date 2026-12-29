@@ -27,6 +27,9 @@ export function makeStore({ url, key }) {
   // pick 這一欄是後來加的（migration 20261228000000_pick.sql）。資料表還沒有它時，照舊只同步對錯和草稿，不讓整個同步壞掉。
   let hasPick = true;
   const noPick = (e) => e?.code === '42703' || e?.code === 'PGRST204' || /\bpick\b/.test(e?.message ?? '');
+  // 回報這題的資料表也是後來加的（migration 20261229000000_reports.sql）。還沒有它時（PGRST205：schema cache 裡找不到這張表；42P01 是舊版的說法），
+  // myReports 回 null、report 回 false，讀者只會看到「現在送不出去」，頁面不會壞。
+  const noReports = (e) => e?.code === 'PGRST205' || e?.code === '42P01' || /find the table .*reports|relation .*reports.* does not exist/.test(e?.message ?? '');
 
   return {
     // 沒登入過的讀者不必下載登入程式。
@@ -53,6 +56,27 @@ export function makeStore({ url, key }) {
       const { data, error } = await (await open()).rpc('is_admin');
       if (error?.code === 'PGRST202') return false;
       return must({ data, error }) === true;
+    },
+    // 回報這題（report.js）。這一堂我送過的：{ 題號: { kind, opt, note } }，opt 是題庫 choices 裡的第幾個（數字）或 null。
+    async myReports(page) {
+      const { data, error } = await (await open()).from('reports').select('question_id,kind,opt,note').eq('page', page);
+      if (noReports(error)) return null;
+      return Object.fromEntries(must({ data, error }).map((r) => [r.question_id, { kind: r.kind, opt: r.opt === null ? null : Number(r.opt), note: r.note ?? '' }]));
+    },
+    // 一個人一題一列，重送就蓋掉。送進去了回 true。
+    async report({ page, id, kind, opt = null, note = '' }) {
+      const row = { page, question_id: id, kind, opt: kind === 'opt' && opt !== null ? String(opt) : null, note: note || null };
+      const { error } = await (await open()).from('reports').upsert(row, { onConflict: 'user_id,page,question_id' });
+      if (noReports(error)) return false;
+      must({ error });
+      return true;
+    },
+    // 彙總頁的〈被回報的題〉：每一筆 { page, id, kind, opt, note, day }，沒有是誰送的。bank 和 stats 的是同一個。
+    // 不是管理者會丟出 code 42501；資料庫還沒有這個函式（PGRST202）回 null。
+    async reports(bank) {
+      const { data, error } = await (await open()).rpc('admin_reports', { bank });
+      if (error?.code === 'PGRST202') return null;
+      return must({ data, error });
     },
     // pages 是 null 就拿這個人的全部。
     async pull(pages) {

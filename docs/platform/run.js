@@ -189,10 +189,27 @@ function tell(card) {
     f.body.length > 1 ? el('ul', {}, ...f.body.map((t) => put(el('li'), t))) : put(el('p'), f.body[0]));
   box.scrollTop = 0;
 }
+// 回報這題（report.js，README〈回報這題〉）：答過的題目卡，選項下面多一行小字。登入沒開就不載；載不到就沒有這一行。
+// ?v= 和 account.js、admin.js 引的要同一個數字。
+let reports = null;
+function report(card) {
+  if (!LOGIN || !(config.store || config.reports)) return;   // config.reports 是 false：還沒上線
+  const { u, item, opts } = card, page = pageOf(item), at = (c) => u.choices.indexOf(c);
+  reports ??= import('./report.js?v=1').catch((e) => { console.error('[run]', e); return null; });
+  reports.then((m) => m?.attach(card.el, {
+    page, id: u.id,
+    options: opts.map((c, i) => ({ i: at(c), t: c.t, ok: !!c.ok, key: letter(i) })),
+    done: () => card.done,
+    said: () => (card.seen !== null && !opts[card.seen].ok ? at(opts[card.seen]) : null),
+    after: () => (onGo && cards[view] === card ? $('run-go') : null),   // 送出或取消之後焦點回到主要的按鈕，Enter 還是下一題
+    // 表單展開：捲到整個在下面那一塊的上面
+    shown: (node) => { const by = node.getBoundingClientRect().bottom + 12 - $('run-bar').getBoundingClientRect().top; if (by > 0) scrollBy({ top: by, behavior: 'instant' }); },
+  }));
+}
 function picked(card, now) {
   touched = true;
   if (card.done && !card.opts[card.seen].ok) hinted = true;
-  paintDots(); tell(card); paintBar(); clear(card);
+  paintDots(); tell(card); paintBar(); clear(card); report(card);
   if (now || (card.hold && !card.done)) $('run-go').focus({ preventScroll: true });
 }
 // 長的題目，說明會蓋到選項。還要再選的，捲到剩下的都看得到（剛按的那一個不捲出畫面）；選對了就只管剛按的那一個，畫面盡量不動

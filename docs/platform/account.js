@@ -121,6 +121,9 @@ function start() {
 
   window.addEventListener('account:open', () => { panel.hidden = false; paint(); panel.querySelector('button, a')?.focus(); });
 
+  // 回報這題（report.js）：課文頁答過的選擇題下面多一行小字。載不到就沒有這一行，其他照舊。?v= 和 run.js、admin.js 引的要同一個數字。
+  if (page && page !== '*' && (config.store || config.reports) && document.querySelector('.ksq-choice')) import('./report.js?v=1').then((m) => m.watch()).catch((e) => console.error('[account]', e));
+
   paint();
   if (store.maybeSignedIn()) (async () => {
     try {

@@ -1,8 +1,9 @@
 // 彙總頁：只有管理者拿得到數字（資料庫的 admin_stats 檢查，不是這一頁檢查）。
 import { config } from './config.js';
 import { makeStore } from './store.js';
-import { bankOf, groups, places, worst } from './admin-data.js';
+import { bankOf, groups, places, reported, reportText, worst } from './admin-data.js';
 import { put } from './qtext.js';
+import { KINDS } from './report.js?v=1';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js 引的要同一個數字
 
 const LIST = 20;   // 最多人錯的題，一次列幾題
 const box = document.getElementById('ad-body');
@@ -48,9 +49,61 @@ function book(page) {
   if (!books.has(page)) books.set(page, (async () => {
     const r = await fetch(new URL(`../${page}.html`, import.meta.url));
     const quiz = JSON.parse(/<script type="application\/json" id="quiz">([\s\S]*?)<\/script>/.exec(await r.text())[1]);
-    return new Map([...quiz.unit, ...(quiz.chapter_exam ?? [])].map((u) => [u.id, u.q]));
+    return new Map([...quiz.unit, ...(quiz.chapter_exam ?? [])].map((u) => [u.id, u]));
   })().catch((e) => { console.error('[admin]', page, e); return new Map(); }));
   return books.get(page);
+}
+
+// 被回報的題（README〈回報這題〉）：讀者作答之後按「回報這題」送來的。rows 是 null：資料庫還沒有這張表；undefined：這次沒拿到。
+function flagged(rows, where, pages) {
+  const sec = el('section', {}, el('h2', { textContent: '被回報的題' }));
+  const note = (text) => { sec.append(el('p', { className: 'ad-note', textContent: text })); return sec; };
+  if (rows === null) return note('資料庫還沒有回報的資料表：要先在 Supabase 跑 20261229000000_reports.sql。');
+  if (rows === undefined) return note('回報這次沒拿到，重新整理再試一次。');
+  const list = reported(where, rows), total = list.reduce((n, g) => n + g.n, 0), kinds = Object.fromEntries(KINDS);
+  if (!list.length) return note('還沒有人回報。讀者作答之後，題目下面有一行「回報這題」。');
+  note(`${list.length} 題，共 ${total} 筆。讀者作答之後按「回報這題」送來的，一筆就列；看不到是誰送的。題目改好之後，舊的回報還會留在這裡，看日期分辨。`);
+  // 選項的字在各堂的題庫裡：都拿到了才能複製，按下去那一刻不必再等（等過才寫剪貼簿，Safari 會擋）
+  const texts = new Map(), choice = (page, id, i) => texts.get(page)?.get(id)?.choices?.[i]?.t ?? null;
+  const area = el('textarea', { className: 'ad-copy', readOnly: true, hidden: true, rows: 6 });
+  area.setAttribute('aria-label', '被回報的題，純文字');
+  const copy = button('複製清單', async () => {
+    const text = reportText(list, { pages, kinds, choice });
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      // 瀏覽器不給寫剪貼簿：退回「選起來再複製」的老方法；再不行就把字留在畫面上，自己選起來複製
+      console.error('[admin]', e);
+      area.value = text; area.hidden = false; area.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      area.hidden = ok;
+    }
+    copy.textContent = ok ? '複製好了' : '複製不了，下面的字自己選起來複製';
+    setTimeout(() => { copy.textContent = '複製清單'; }, 2500);
+  });
+  copy.disabled = true;
+  Promise.all([...new Set(list.map((g) => g.page))].map(async (p) => texts.set(p, await book(p)))).then(() => { copy.disabled = false; });
+
+  const count = (o, name) => Object.entries(o).map(([k, n]) => `${name(k)} ${n} 筆`).join('、');
+  const item = (g) => {
+    const text = el('p', { textContent: '…' }), which = el('p', { className: 'ad-fact', hidden: true });
+    book(g.page).then((b) => {
+      text.textContent = ''; put(text, b.get(g.id)?.q ?? `題號 ${g.id}（題目載入失敗）`);
+      const opts = Object.entries(g.opts);
+      if (!opts.length) return;
+      which.hidden = false;
+      // 正解還沒出來時表單列的是全部的選項，所以也可能指到正解：標出來，不然看起來像在說錯的選項
+      which.append('被指的選項：', ...opts.flatMap(([i, n], at) => { const c = b.get(g.id)?.choices?.[i]; return [at ? '、' : '', put(el('b'), `「${c?.t ?? `第 ${Number(i) + 1} 個`}」`), `${c?.ok ? '（這是正解）' : ''} ${n} 筆`]; }));
+    });
+    const notes = g.items.filter((r) => r.note).map((r) => el('p', {}, r.note, el('span', { textContent: `${kinds[r.kind] ?? r.kind}・${r.day}` })));
+    return el('li', {}, el('div', { className: 'ad-rate' }, el('b', { textContent: `${g.n} 筆` }), el('span', { textContent: `最近 ${g.last}` })),
+      el('div', { className: 'ad-q' }, text,
+        // 連到那一題（#q-題號）：題幹會不會被頂列蓋住，由 report.js 的 watch 在那一頁處理
+        el('p', { className: 'ad-at' }, el('a', { href: g.exam ? `exam.html?p=${g.page}&c=${g.from}` : `../${g.page}.html#q-${g.id}`, textContent: `${pages[g.page]}〈${g.title}〉` }), el('span', { className: 'ad-id', textContent: `題號 ${g.id}` })),
+        el('p', { className: 'ad-fact', textContent: `原因：${count(g.kinds, (k) => kinds[k] ?? k)}` }), which,
+        ...(notes.length ? [el('div', { className: 'ad-notes' }, ...notes)] : [])));
+  };
+  sec.append(copy, area, el('ol', { className: 'ad-miss' }, ...list.map(item)));
+  return sec;
 }
 function missed(list, pages, few) {
   const ol = el('ol', { className: 'ad-miss' }), sec = el('section', {}, el('h2', { textContent: '最多人錯的題' }));
@@ -61,7 +114,7 @@ function missed(list, pages, few) {
   // 連到那一節的開頭：直接連 #q-題號，打開後題幹會被頂列蓋住（2026-12-28 用 Chrome 試過）
   const item = (q) => {
     const text = el('p', { textContent: '…' });
-    book(q.page).then((b) => { text.textContent = ''; put(text, b.get(q.id) ?? `題號 ${q.id}（題目載入失敗）`); });
+    book(q.page).then((b) => { text.textContent = ''; put(text, b.get(q.id)?.q ?? `題號 ${q.id}（題目載入失敗）`); });
     return el('li', {}, el('div', { className: 'ad-rate' }, el('b', { textContent: percent(q.miss / q.people) }), el('span', { textContent: `${q.people} 人裡 ${q.miss} 人錯` })),
       el('div', { className: 'ad-q' }, text, el('a', { href: q.exam ? `exam.html?p=${q.page}&c=${q.from}` : `../${q.page}.html#${q.from}`, textContent: `${pages[q.page]}〈${q.title}〉` })));
   };
@@ -84,13 +137,15 @@ async function load() {
     if (!user) return say('要用管理者的帳號登入才看得到。', button('用 Google 登入', () => store.signIn()));
     const data = await (await fetch(new URL('./course-data.json', import.meta.url))).json();
     const where = places(data.nodes), bank = bankOf(where, data.pages);
+    // 回報另外拿：拿不到不影響上面的數字。舊的 store 沒有這個函式，當作資料表還沒建
+    const flags = store.reports ? store.reports(bank).catch((e) => { if (e.code !== '42501') console.error('[admin]', e); return undefined; }) : null;
     let stats;
     try { stats = await store.stats(bank); } catch (e) {
       if (e.code === '42501') return say(`${user.email} 不是管理者，看不到這一頁的數字。`, el('p', {}, el('a', { href: 'me.html', textContent: '回到我的學習' })));
       if (e.code === 'PGRST202') return say('資料庫還沒有彙總的函式：要先在 Supabase 跑 20261228120000_admin_stats.sql。');
       throw e;
     }
-    box.replaceChildren(summary(stats.people), lessons(groups(data, bank, stats), stats.people.started), missed(worst(where, stats), data.pages, stats.few));
+    box.replaceChildren(summary(stats.people), flagged(await flags, where, data.pages), lessons(groups(data, bank, stats), stats.people.started), missed(worst(where, stats), data.pages, stats.few));
   } catch (e) {
     console.error('[admin]', e);
     say('連不上資料庫，數字拿不到。', button('再試一次', load));
