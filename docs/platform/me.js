@@ -232,7 +232,7 @@ function show(id, by = null, follow = false) {
     el('div', { className: 'st-head' }, el('h3', label(n)), el('p', { className: 'st-st', textContent: `${BANDS[n.band]}・${status(n)}` })),
     el('div', { className: 'st-text' }, claim, fold, el('div', { className: 'st-extra' }, ...extra)),
     el('div', { className: 'st-do' },
-      el('div', { className: 'st-first' }, el('a', { className: 'st-go', href: look(s) === 'max' ? lessonUrl(n.page, n.anchor) : runUrl(n), textContent: look(s) === 'max' ? '讀這一節' : s.state === 'ok' ? '做到滿級' : '從這顆開始' }),
+      el('div', { className: 'st-first' }, el('a', { className: 'st-go', href: look(s) === 'max' ? lessonUrl(n.page, n.anchor) : runUrl(n), textContent: look(s) === 'max' ? '讀這一節' : s.state === 'ok' ? '做到滿級' : ['part', 'miss'].includes(s.state) ? '繼續' : '開始' }),
         el('p', { className: 'st-soft' }, '在〈', el('a', { className: 'st-more', href: lessonUrl(n.page, n.anchor), textContent: course.pages[n.page] }), '〉')),
       el('div', { className: 'st-also' }, n.exams?.length && s.state !== 'ok' ? el('a', { className: 'st-more', href: `exam.html?p=${n.page}&c=${n.exams[0].ch}`, textContent: '已經會了？先考這一章' }) : null,
         deps.length ? el('div', { className: 'st-deps' }, el('p', { className: 'st-soft', textContent: '要先懂' }), el('ul', {}, ...deps)) : null))), close);
