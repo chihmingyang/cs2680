@@ -4,7 +4,7 @@
 (() => {
   const ICON = { play: 'M4 2.5v11l9.5-5.5z', pause: 'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z', full: 'M2 2h5v1.7H3.7V7H2zM9 2h5v5h-1.7V3.7H9zM2 9h1.7v3.3H7V14H2zM12.3 9H14v5H9v-1.7h3.3z', again: 'M8 2.2V0L4.2 3.2 8 6.4V4a4.2 4.2 0 1 1-4.2 4.2H2A6 6 0 1 0 8 2.2z', close: 'M3.2 2l4.8 4.8L12.8 2 14 3.2 9.2 8l4.8 4.8-1.2 1.2L8 9.2 3.2 14 2 12.8 6.8 8 2 3.2z' };
   const svg = k => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ICON[k]}"/></svg>`, at = new URL(document.currentScript.src), base = at.href.replace(/[^/]*$/, ''), ver = at.search; // 換影片時頁面上 player.js 的 ?v= 往上改，畫面和旁白跟著換
-  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, RATES = [1, 1.25, 1.5, 0.75], WIDE = 520; // 比 WIDE 窄就把字幕移到畫面下面
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, RATES = [1, 1.25, 1.5, 2, 0.75], WIDE = 520; // 比 WIDE 窄就把字幕移到畫面下面
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
   let playing = null; const resets = []; // 一次只播一支
 
