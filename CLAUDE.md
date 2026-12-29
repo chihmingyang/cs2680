@@ -16,6 +16,7 @@
 - **每一節都要有題目、每一題都要在學習地圖上（2026-12-28 James：「一定要程式確保有執行到」）**：`tools/hooks/` 的 pre-commit 自動更新地圖的資料，pre-push 少一樣就擋下。新的 clone 先跑 `git config core.hooksPath tools/hooks`；不要用 `--no-verify`。被擋時照訊息修，規則在 `guide/WORKFLOW.md` D。
 - 替一堂建題庫（每一節的小測與整合題），或改了某一節要補題 → 照 `.claude/skills/build-quiz/SKILL.md`，一個 session 一堂，先做完那一堂的可讀性審查。
 - **圖表題（2026-12-28 James：「找出所有能加圖的題目做完」）**：答案要從時間線、曲線、表或一段紀錄看出來的題，線索放在圖上，不寫在題幹。全站 691 題，圖的資料在題庫的 `fig`，由 `app.js` 的 `ksqFig` 畫；改題用 `quiz.py patch`，不改題號與選項順序。改了 `ksqFig` 要連課文頁、連續模式、章考試一起看。規則在 `guide/QUIZ.md`〈圖表題〉。
+- **題目的審查（2026-12-29 James：「這個題目其實出的不夠好，這個為什麼可以過我們的題目審查？」「四點都改」）**：選擇題要過五關，第五關是懂行審題：懂這個領域、沒讀文章的人拿現實對正解和每個錯的選項，並讀解說有沒有答到那個選項（`quiz.py expertpack`，`build-quiz` 的 5d）。改了題目先跑 `python3 -I tools/quiz_log.py todo lXX`，它列出要重跑哪幾關：選擇題只有正解換了字或新題才重跑開卷，不要每次改字都帶著整篇文章重跑；過了才 `quiz_log.py mark`。翻轉題的審題者是兩個。全站舊題的懂行審題還沒做，數字看 `quiz_log.py status`。規則在 `guide/QUIZ.md`〈懂行審題〉〈改過的題要重跑哪幾關〉〈審查紀錄〉。
 - 紅字（`<strong>`）是 James 講課時直接講出來的那幾句（2026-12-28 James：「我在講課的時候 能直接帶到的重點」）：整句、念得出口，一章的小標加紅字連著念是一份講稿。獨立成一步，可讀性審查過了才標（2026-11-11 James）→ 照 `.claude/skills/mark-red/SKILL.md`；寫作時不放紅字。
 - James 貼一段說看不懂、要補案例或圖 → 照 `.claude/skills/rewrite-with-example/SKILL.md`；他轉來一篇評論或文章要查證 → 照 `.claude/skills/fact-check-extension/SKILL.md`。
 - James 也會在站台上直接改字（commit 訊息「網頁編輯：…」）或在頁面上留言（label `comment` 的 issue，像 Confluence 的 inline comment），見 `guide/WORKFLOW.md` G。這些 issue 不是討論串，也不是錯誤回報。開工跑 `python3 -I tools/comments.py list`，有等回答的就照 `.claude/skills/answer-comments/SKILL.md` 處理：留言說看不懂，答案寫回文件，不只回在 issue 裡（2026-11-16 James）。

@@ -20,6 +20,8 @@ app.js 讀它，在每一節後面放小測、在範圍最後一章後面放整�
   python3 -I tools/quiz.py closed docs/l06.html > closed.md   # 閉卷：只有選擇題、不給文章；閉卷也答對的題沒在測文章
   python3 -I tools/quiz.py closedcheck docs/l06.html closed.json   # 列出閉卷答對而且有把握的題
   python3 -I tools/quiz.py readpack docs/l06.html [k3a …] > readpack.md   # 題目的可讀性審查包：只有題幹和選項，審查者重述每題在問什麼
+  python3 -I tools/quiz.py expertpack docs/l06.html [k3a k4 i2 …] > expertpack.md   # 懂行審題的審題包：題幹、選項、正解、解說，沒有文章；審題者拿現實對答案、讀解說
+  python3 -I tools/quiz.py expertcheck docs/l06.html r1.json [r2.json …]   # 彙整懂行審題：列出 BLOCK 與存疑的題、沒審到的題
   python3 -I tools/quiz.py grade docs/l06.html answers.json [k1b k14b …] > judge.md
         # 對定位（程式判斷），並產出評分包給評分的 agent；後面列題號就只評那幾題（改了 key 之後重評）
   python3 -I tools/quiz.py report docs/l06.html answers.json verdicts.json [更多 answers verdicts 對]
@@ -50,6 +52,7 @@ LETTERS = "ABCDEFGH"
 UNIT_CITE = re.compile(r"本文|本章|本節|這一章|這一節|照文章|這篇文章|文章(?:說|寫|裡|中|提到|舉)|取捨表|現況表|〈查閱〉"
                        r"|第\s*\d+(?:\s*[、和與到–\-]\s*\d+)*\s*章|(?<!地)圖上|(?<!規格)表上")
 # 錯選項的解說只說「文章沒提」：讀者選了它，學不到它為什麼輸（2026-12-25，QUIZ.md〈翻轉題〉）。
+WHY_TOLD = re.compile(r"(?:本文|這篇文章|文章)(?:說|講的|寫的|指出|主張)")
 WHY_CITE = re.compile(r"(?:文章|本文|本章|本堂|這一章|這一堂|正文)[^。；]{0,12}(?:沒提|沒有提|沒說|沒有說|沒寫|沒有寫|沒拿|沒有這樣|沒給|沒有給|不是這個|的理由|沒有講|沒講|沒把|沒有把)"
                       # 拿「文章講的是別的」當理由，也是一樣：讀者還是不知道這個選項輸在哪裡
                       r"|(?:文章|本文|本章|本堂|這一章|這一堂|正文)[^。；，]{0,10}(?:沒有(?:這|介紹|列|要你|訂)|講的不是|說的不是|的做法不是|的分界不是|分的不是|給的原因|說的欄位)"
@@ -448,6 +451,12 @@ def check(path):
             long.append(u["id"])
     if long:
         print(f"warn 正確選項明顯最長 {len(long)} 題：{' '.join(long)}")
+    # 2026-12-29：錯選項的解說拿「本文說」當理由。讀者選了它，要知道的是它錯在哪一半，不是文章怎麼寫（QUIZ.md〈懂行審題〉）。
+    # 只警告：有幾題「本文說」後面接著講了理由，改不改由懂行審題那一關判斷。
+    told = [u["id"] for u in q["unit"] + q.get("chapter_exam", [])
+            if any(not c.get("ok") and WHY_TOLD.search(c.get("why", "")) for c in u.get("choices") or [])]
+    if told:
+        print(f"warn 錯選項的解說寫「本文說」 {len(told)} 題：{' '.join(told)}（直接講它錯在哪一半）")
     # 觀念涵蓋（coverage）：每一節的 points 是 spec，每題的 covers 標它測哪個觀念。
     # 有 points 的節，每個觀念都要有一題 unit 測到（選擇或應用），covers 只能指向自己這一節的觀念。
     # evidence（2026-11-11）：量測的精確值、benchmark 怎麼設計、出處與證據力。讀者不必記，所以不強制出題；
@@ -657,6 +666,75 @@ def readpack(path, only=()):
     return 0
 
 
+def choice_items(q, only=()):
+    """小測的選擇題加章考試的題；only 可以是題號、節（k21）或章（i5）。"""
+    only = set(only)
+    ch = {s_["id"]: s_["from"].split("-")[0] for s_ in q["sections"]}
+    out = []
+    for u in q["unit"] + q.get("chapter_exam", []):
+        if not u.get("choices"):
+            continue
+        ks = u["ks"] if isinstance(u["ks"], list) else [u["ks"]]
+        if not only or u["id"] in only or set(ks) & only or u.get("ch") in only or {ch.get(k) for k in ks} & only:
+            out.append(u)
+    return out
+
+
+def opt_text(c):
+    return c.get("t", "") + (f'〔{fig_text(c["fig"])}〕' if c.get("fig") else "")
+
+
+def expertpack(path, only=()):
+    """懂行審題的審題包（2026-12-29，QUIZ.md〈懂行審題〉）：題幹、選項、哪個是正解、每個錯選項的解說、答對後的解說，
+    沒有文章。開卷的作答者手上有文章、被要求不用自己知道的事；閉卷和可讀性不看答案；四個包都不印解說。
+    所以「正解照現實對不對」「錯的選項是不是有一半是對的」「解說有沒有答到讀者選的那個選項」沒有人查。"""
+    src, q = load(path)
+    title = {s_["id"]: s_["title"] for s_ in q["sections"]}
+    items = choice_items(q, only)
+    print(f"# 懂行審題的審題包：{Path(path).name}　{len(items)} 題選擇題，沒有文章")
+    print("\n審題規則在主線給你的 prompt 裡。每題前面的〔〕是它所在那一節的標題。選項的順序是讀者看到的順序之一，"
+          "標「正解」的是題庫的答案；「解說」是讀者選了那個選項之後看到的字，「答對後」是選對之後看到的字。\n")
+    for u in items:
+        ks = u["ks"] if isinstance(u["ks"], str) else None
+        head = f"〔{title.get(ks, '')}〕" if ks else "〔章考試〕"
+        print(f"- {u['id']} {head}：{ask(u)}")
+        for i, c in enumerate(shown(u)):
+            print(f"    {LETTERS[i]}. {opt_text(c)}" + ("　←正解" if c.get("ok") else ""))
+            if not c.get("ok"):
+                print(f"       解說：{c.get('why', '（沒有寫）')}")
+        print(f"    答對後：{' '.join(u.get('key') or []) or '（沒有寫）'}")
+    return 0
+
+
+def expertcheck(path, reviews):
+    src, q = load(path)
+    have = {u["id"]: u for u in choice_items(q)}
+    seen, block, doubt = {}, 0, 0
+    for r in reviews:
+        d = json.loads(Path(r).read_text(encoding="utf-8"))
+        for qid, v in d.items():
+            if qid in have and isinstance(v, dict):
+                seen.setdefault(qid, []).append(v)
+    for qid in have:
+        if qid not in seen:
+            continue
+        bs = [b for v in seen[qid] for b in v.get("block") or []]
+        ds = [v["doubt"] for v in seen[qid] if v.get("doubt")]
+        if bs:
+            block += 1
+            print(f"BLOCK {qid} 正解 {key_letter(have[qid])}")
+            for b in bs:
+                print(f"     {b}")
+        if ds:
+            doubt += 1
+            print(f"存疑  {qid} 正解 {key_letter(have[qid])}")
+            for d_ in ds:
+                print(f"     {d_}")
+    print(f"\n{len(seen)} 題審過：{block} 題 BLOCK，{doubt} 題存疑（拿文章和來源對一次）。"
+          "BLOCK 清到零、存疑逐題對過，才 mark：python3 -I tools/quiz_log.py mark <堂> expert <題號…>")
+    return 0
+
+
 def flip_items(q, only=()):
     """翻轉題，用題號當種子打散：審題者看不出哪兩題一組，不會照「第二題會換答案」去猜。"""
     sel = picker(q, only)
@@ -747,10 +825,13 @@ def closedcheck(path, ans_path):
     items = [u for u in q["unit"] if u.get("kind") == "choice" and u["id"] in ans]
     right = sure = 0
     flagged = []
+    off = []
     for u in items:
         a = ans.get(u["id"]) or {}
         ok = str(a.get("choice", "")).strip().upper()[:1] == key_letter(u)
         right += ok
+        if not ok and a.get("sure") and not u.get("flip"):
+            off.append((u["id"], str(a.get("choice", "?")), key_letter(u), a.get("why", "")))
         if ok and a.get("sure"):
             sure += 1
             flagged.append((u["id"], a.get("why", ""), u.get("closed_ok") or (u.get("flip") and "翻轉題：條件都在題幹，內行人推得出來；另有 flipcheck")))
@@ -759,6 +840,12 @@ def closedcheck(path, ans_path):
     print(f"要改的（沒標 closed_ok）：{len(bad)}")
     for qid, why, _ in bad:
         print(f"- {qid}：{why}")
+    # 2026-12-29：懂行的人不讀文章、有把握地選了別的。可能是文章教了反直覺的事（好題），也可能是正解照現實不成立、
+    # 或那個錯的選項有一半是對的（壞題）。以前只列答對的，這一類沒有人看。
+    if off:
+        print(f"答錯而且有把握（懂行的人選了別的，逐題對回文章：是文章教了反直覺的事，還是正解有問題）：{len(off)}")
+        for qid, got, key, why in off:
+            print(f"- {qid}：選 {got}，正解 {key}。{why}")
     ok_ = [f for f in flagged if f[2]]
     if ok_:
         print(f"已接受（closed_ok）：{len(ok_)}")
@@ -1088,6 +1175,10 @@ def main(argv):
         return flipcheck(argv[2], argv[3:])
     if cmd == "readpack":
         return readpack(path, argv[3:])
+    if cmd == "expertpack":
+        return expertpack(path, argv[3:])
+    if cmd == "expertcheck" and len(argv) >= 4:
+        return expertcheck(path, argv[3:])
     if cmd == "closed":
         return closed(path, set(argv[3:]))
     if cmd == "coverage":

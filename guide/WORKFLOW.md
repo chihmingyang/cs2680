@@ -76,6 +76,7 @@ git config core.hooksPath tools/hooks             # commit、push 前的 hook（
    python3 -I tools/comments.py list
    python3 -I tools/edit_digest.py list
    python3 -I tools/review_status.py status
+   python3 -I tools/quiz_log.py status          # 題目：改過或新加、還沒重審的題（QUIZ.md〈審查紀錄〉，2026-12-29）
    ```
 4. 要寫內容時，讀 `guide/STYLE_ARTICLE.md` 和 `guide/STYLE_BASIC.md`。
 

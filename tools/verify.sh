@@ -6,7 +6,7 @@
 #
 # 為什麼：分開跑是六個 tool call，每個 call 都要重讀整個 context；合成一個，每輪檢查只花一步。
 # 跑的是：check_article、check_diagrams、check_glyphs、anim_static（有動畫圖的頁面）、quiz check、check_numbers、audit、add_lecture --check、dag --check、courses --check、skill_tree --check、punct --diff（只提示）、
-# find_figure_spots（只提示：可能該畫成圖、或表和圖重複的地方）、outline lint 與 quiz-titles（只提示：標題單看懂不懂、題庫的節名有沒有跟上）、review_status（只提示：哪些章審過之後文字改了、或審的是舊版 checklist）。
+# find_figure_spots（只提示：可能該畫成圖、或表和圖重複的地方）、outline lint 與 quiz-titles（只提示：標題單看懂不懂、題庫的節名有沒有跟上）、review_status（只提示：哪些章審過之後文字改了、或審的是舊版 checklist）、quiz_log（只提示：哪些題改過或新加之後還沒重審）。
 # check_article 對一段 10 個數字以上的段落會失敗（R18，2026-12-24）；每一頁的舊帳在 guide/r18_backlog.tsv，清單用 tools/r18_backlog.py list。
 # 不寫回任何檔案（check_article 不帶 --fix-time，punct 只用 --diff）。
 # 通過但有 warn 的檢查，會印出 warn 讓你看一次。
@@ -86,6 +86,8 @@ page() {   # 一堂的頁面檢查：check_article、check_diagrams、punct（�
   fi
   # review_status 只提示：可讀性審查之後文字改過、或審的是舊版 checklist 的章（guide/REVIEW_READABILITY.md〈哪些章審過〉）
   python3 -I tools/review_status.py status "$L" --note 2>&1
+  # quiz_log 只提示：題目改過或新加之後，還沒照〈改過的題要重跑哪幾關〉重審的題（guide/QUIZ.md〈審查紀錄〉，2026-12-29）
+  python3 -I tools/quiz_log.py status "$L" --note 2>&1
 }
 
 if [ "$L" = all ]; then
