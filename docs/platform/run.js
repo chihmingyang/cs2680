@@ -204,7 +204,7 @@ function clear(card) {
 function paintBar() {
   const card = cards[view], side = card.item.back ? null : { text: '看這一節', run: peek }, next = cards[view + 1];   // 前置的題不在這一節的課文裡
   if (!card.done && card.hold) return bar({ text: '先答一題', sub: card.hold.name, run: () => detour(card) }, side);
-  if (!card.done) return bar(null, side, card.first ? '' : `按 A–${letter(card.opts.length - 1)} 選答案，Enter 下一題`);
+  if (!card.done) return bar(null, side, card.first ? '' : `↑↓ 選，Enter 確認；或直接按 A–${letter(card.opts.length - 1)}`);
   if (next) return bar({ text: !next.done && next.came ? '回到剛才那一題' : '下一題', run: () => show(view + 1, 1) }, side);
   if (fresh.length) return bar({ text: fresh[0] === unit.node && full ? '做到滿級了' : '點亮這顆星', gold: true, run: shine }, side);
   if (view + 1 < queue.length) return bar({ text: queue[view + 1].again ? '再做一次沒對的' : '下一題', run: () => show(view + 1, 1) }, side);
@@ -316,12 +316,27 @@ async function finish() {
   go.focus({ preventScroll: true });
 }
 
-/* ---- 鍵盤：A B C 或數字選答案，Enter 是主要的按鈕，左右鍵翻卡 ---- */
+/* ---- 鍵盤：↑↓ 移到選項、Enter 確認，A B C 或數字直接選；Enter 也是主要的按鈕，左右鍵翻卡 ---- */
+// ↑↓：還沒答對時把焦點移到上一個、下一個選項，按 Enter 就是選它。答對之後是換著看每個選項的說明，焦點留在主要的按鈕上，Enter 仍然是下一題。
+// 回傳 false 是這一下不歸它管，照舊捲頁面：已經在第一個或最後一個選項；或題目長、選項還沒捲到（不然會跳過沒讀完的題目）。
+function step(card, d) {
+  const n = card.opts.length, on = card.opts.findIndex((_, i) => card.button(i) === document.activeElement), at = !card.done && on >= 0 ? on : card.seen;
+  const to = at === null ? (d > 0 ? 0 : n - 1) : at + d;
+  if (to < 0 || to >= n) return false;
+  const b = card.button(to), roof = document.querySelector('.topbar').getBoundingClientRect().bottom, floor = () => $('run-bar').getBoundingClientRect().top;
+  if (at === null && (b.getBoundingClientRect().top > floor() - 24 || b.getBoundingClientRect().bottom < roof + 24)) return false;
+  if (card.done) { card.pick(to); if (onGo) $('run-go').focus({ preventScroll: true }); } else b.focus({ preventScroll: true });
+  const r = b.getBoundingClientRect(), by = r.top - 12 < roof ? r.top - 12 - roof : !card.done && r.bottom + 12 > floor() ? r.bottom + 12 - floor() : 0;      // 答對之後，往下的那一邊 clear() 已經管了
+  if (by) scrollBy({ top: by, behavior: calm() ? 'instant' : 'smooth' });
+  return true;
+}
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.target.closest?.('input, textarea, .acct-panel')) return;
+  if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }      // 按住不放不算再按一次：確認答案的那一下，不會接著跳到下一題
   if (!$('run-sky').hidden) return;
   const card = $('run-ask').hidden ? null : cards[view], n = /^(?:Key([A-F])|(?:Digit|Numpad)([1-6]))$/.exec(e.code);
   if (card && n && !e.shiftKey) card.pick(n[1] ? n[1].charCodeAt(0) - 65 : n[2] - 1);
+  else if (card && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey) { if (step(card, e.key === 'ArrowDown' ? 1 : -1)) e.preventDefault(); }
   else if (card && e.key === 'ArrowLeft') back();
   else if (card?.done && e.key === 'ArrowRight' && view + 1 < cards.length) show(view + 1, 1);   // 沒答完的只有最後幾張：追問的題和等它的那一題
   else if (e.key === 'Enter' && onGo && !e.target.closest?.('a, button, summary')) { e.preventDefault(); $('run-go').click(); }
