@@ -229,7 +229,7 @@ Uses SGLang for model serving.
                   <p>Knowledge graph 把事實存成節點和邊：「專案 X」—使用—「vLLM」，每條邊可以帶時間和來源，也能順著邊找相關的事實。代價是<strong>寫入時要先從文字裡抽出節點（實體）和邊（關係），這一步通常靠 LLM，會出錯</strong>。最後一章〈<a href="#n-sys">查閱</a>〉列的 Graphiti，就是用 knowledge graph 存記憶的系統。</p>
                 </div>
               </details>
-              <p>四種格式裡，第二種（摘要）的問題最常見：摘要丟掉了「以前用 vLLM」，之後問「為什麼換掉 vLLM」，agent 連這個名字都不知道。所以<strong>實務上常常同時存兩種：一條摘要放進 context，加一個指向原始 episode（那一次互動的完整紀錄）的 pointer</strong>。</p>
+              <p>四種格式裡，第二種（摘要）的問題最常見：摘要丟掉了「以前用 vLLM」，之後問「為什麼換掉 vLLM」，記憶裡連這個名字都沒有。所以<strong>實務上常常同時存兩種：一條摘要放進 context，加一個指向原始 episode（那一次互動的完整紀錄）的 pointer</strong>。</p>
               <p id="i1-2"><b>記憶疊成四層：最下層是原始紀錄，上面三層都是它的整理。</b>實際的系統會同時存好幾種格式，並且分層：越整理過的放越上面。Anthropic 的研究文〈<a href="https://www.anthropic.com/research/components-of-agent-memory" target="_blank" rel="noopener">The components of agent memory</a>〉（2026-11）分成四層。四種格式各落在哪一層，標在圖的右邊；最上面的 injected context 沒有自己的格式，是從下面幾層挑出來、每次都載入的那一小份：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -363,7 +363,7 @@ CREATE TABLE messages (
               <p>讓 agent 自己挑時，只有 36.36% 的題目挑到對的前例，結果比沒有記憶還差。</p>
               <p id="i2-2"><b>記憶是一份沒有人通知你過期的副本。</b>這和 cache 過期是同一個問題：來源改了，沒有人通知副本。所以有兩條規則：</p>
               <ol>
-                <li><b>能重讀的不要記。</b>路徑、架構、指令，程式碼和 git 裡都有，重讀只要一個 tool call（harness 替 model 執行一次動作，例如讀一個檔），副本卻會過期。「導讀」的例子就是這一類：用哪一套程式架，寫在專案的依賴清單裡（Python 專案的這個檔案叫 <code>pyproject.toml</code>），讀一次就知道；值得記的是檔案裡讀不到的部分：當初為什麼換。這條規則比的是兩個成本：重新取得要花多少，和副本過期時會錯多少。<strong>重新取得很貴、內容又很少變的資訊值得存一份</strong>，例如要讀完幾十個檔案才整理得出的模組關係；存的時候照本章最後兩節帶上時間和來源。第 3 章講的 wiki（預先把一批文件整理成互相連結的頁面）就是這種情況。</li>
+                <li><b>能重讀的不要記。</b>路徑、架構、寫在 README 或 script 裡的指令，程式碼和 git 裡都有，重讀只要一個 tool call（harness 替 model 執行一次動作，例如讀一個檔），副本卻會過期。「導讀」的例子就是這一類：用哪一套程式架，寫在專案的依賴清單裡（Python 專案的這個檔案叫 <code>pyproject.toml</code>），讀一次就知道；值得記的是檔案裡讀不到的部分：當初為什麼換。這條規則比的是兩個成本：重新取得要花多少，和副本過期時會錯多少。<strong>重新取得很貴、內容又很少變的資訊值得存一份</strong>，例如要讀完幾十個檔案才整理得出的模組關係；存的時候照本章最後兩節帶上時間和來源。第 3 章講的 wiki（預先把一批文件整理成互相連結的頁面）就是這種情況。</li>
                 <li><b>記了的，用之前再確認。</b><strong>能驗證的先驗證，一個 tool call 就能抓到過期的記憶</strong>：</li>
               </ol>
               <figure class="file"><figcaption>terminal：記憶當線索，不當事實</figcaption><pre><code class="lang-sh"># 一條 2026-04-03 記下的筆記：Auth lives in src/auth/login.py
@@ -439,7 +439,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <p><strong>評估時要分開量寫入和檢索</strong>：該取回卻沒取回，可能是當初沒寫（寫入漏了），也可能是寫了沒找到（叫 retrieval miss）。兩種原因修法不同，一個改寫入 policy，一個改檢索。</p>
                 </div>
               </details>
-              <p>本文的判斷：每多記一條，就多一條可能記錯或過期的，而記錯的代價比漏記高，所以<strong>預設少記一點，寫入的當下就先挑</strong>，也就是圖上往右邊靠；再量該記的事記下了多少（recall），太低就往左移。</p>
+              <p>本文的判斷：每多記一條，就多一條可能記錯或過期的，而記錯的代價比漏記高，所以<strong>預設少記一點，寫入的當下就先挑</strong>，也就是圖上往右邊靠；再量該記的事記下了多少（recall），太低就往左移。少記和事後回顧是並用的：對話原文另外留著（第 1 章），當下漏記的，session 之間回頭讀時再補（〈<a href="#i5-1">Session 之間的整理</a>〉）。</p>
               <p id="i2-4"><b>寫入時怎麼挑：說明用途，不寫死「只准記什麼」。</b>在 prompt（寫給 model 的指示）裡，<strong>先說明這份記憶的用途，讓 model 自己挑；使用者要求記的、糾正 agent 的，另外規定一定要寫</strong>。兩種規定並用，沒提到的事都由 model 判斷。要避開的是第三種，「只准記什麼」：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>Prompt 裡的規定</th><th>例子</th><th>規則沒提到的事</th><th>本文用不用</th></tr></thead>
@@ -612,7 +612,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
             <h3><span class="idea-no">3</span>Memory backend：先用檔案，整理出來的要能退</h3>
             <div class="prose">
               <p>四層由下往上數的第三層是 memory representations（第 1 章）：為了之後好找、好讀，把筆記再整理一次的結果。本章先講第 1 章的 memory store 實際用什麼存（下面叫 backend，例如檔案或資料庫），再講兩種整理：reflection（從好幾筆紀錄歸納出一條新的結論）和 wiki（一頁講一個主題、頁和頁互相連結的整理）。</p>
-              <p>很多人的第一個問題是「該用哪個 memory 系統」，也就是選 backend。這個決定排在後面，等規則定了再做，因為記什麼、每條帶哪些欄位、怎麼取回這些規則（第 2 章叫它 policy），換 backend 也不會變。</p>
+              <p>很多人的第一個問題是「該用哪個 memory 系統」，也就是選 backend。這個決定排在後面，等規則定了再做，因為記什麼、每條帶哪些欄位、怎麼取回這些規則（第 2 章叫它 policy），只要新的 backend 做得到原本要的查法，換 backend 也不會變。</p>
               <p id="i3-1"><b>Backend：依之後怎麼查反推。</b>常見的 backend 有四種。選哪一種，<strong>先問之後要怎麼查；不必只選一種，要查的方式有兩種，就兩種 backend 同時用</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -645,7 +645,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               <p id="i3-2"><b>誰擁有記憶。</b>選好 backend，還要決定讀寫記憶的那段程式放在哪裡。常見的答案有兩種：放在 harness 裡，或獨立成外面的一個服務（叫 memory layer）。2026 年出現第三種，把介面和存放分開：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 268" role="img" aria-label="三種擁有權。左：記憶在 harness 裡，harness 直接讀寫磁碟上的 MEMORY.md（索引）與 topic 檔（一條記憶一個 markdown 檔），只有這個 harness 看得到。中：獨立的 memory layer，兩個 harness 透過 API 呼叫同一個 memory layer，底下是 vector、SQL、graph store，共用，但要查才知道它記了什麼。右：檔案介面加託管的 store，harness 用一般的檔案工具讀寫掛載的目錄，底下的服務留版本、可以設成唯讀。">
+                <svg viewBox="0 0 720 268" role="img" aria-label="三種擁有權。左：記憶在 harness 裡，harness 直接讀寫磁碟上的 MEMORY.md（索引）與 topic 檔（一條記憶一個 markdown 檔），只在這台機器上讀得到。中：獨立的 memory layer，兩個 harness 透過 API 呼叫同一個 memory layer，底下是 vector、SQL、graph store，共用，但要查才知道它記了什麼。右：檔案介面加託管的 store，harness 用一般的檔案工具讀寫掛載的目錄，底下的服務留版本、可以設成唯讀。">
                   <defs><marker id="l6v-own-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l6v-own-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="6" y="6" width="228" height="256" rx="6" class="dg-panel"/>
                   <text x="120" y="28" text-anchor="middle" class="dg-h">記憶在 harness 裡</text>
@@ -662,7 +662,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
                   <text x="120" y="159.0" text-anchor="middle" class="dg-l">MEMORY.md</text>
                   <text x="120" y="176.0" text-anchor="middle" class="dg-c">topic 檔</text>
                   <text x="120" y="214" text-anchor="middle" class="dg-c">人看得到、進得了 git</text>
-                  <text x="120" y="236" text-anchor="middle" class="dg-c">只有這個 harness 讀得到</text>
+                  <text x="120" y="236" text-anchor="middle" class="dg-c">只在這台機器上讀得到</text>
                   <path d="M305,84 L305,112 L360,112 L360,124" class="dg-link" marker-end="url(#l6v-own-ah)"/>
                   <path d="M415,84 L415,112 L360,112" class="dg-link"/>
                   <text x="368" y="108" class="dg-mn">API</text>
@@ -691,7 +691,7 @@ src/accounts/login.py                      # 用這個，並把舊筆記標成�
               </div>
               <figcaption>左邊、中間是原本的兩種，右邊是 2026 年的 Claude Managed Agents（Anthropic 的託管 agent 服務）。藍色是 harness，黃色是存放的地方。</figcaption>
             </figure>
-              <p>選哪一種，先數有幾個 harness 要讀同一份記憶（本文的判斷）：<strong>只有一個 harness 要讀，就放在 harness 裡；好幾個 harness 要共用，才獨立成 memory layer</strong>。同一個 harness 每次都配到新的 sandbox（執行 code 的隔離環境，上一個裡面的檔案讀不到），或跑在好幾台機器上時，選圖右邊那一種：把檔案存到外面的 store，harness 照樣當檔案讀寫（下一節有例子）。</p>
+              <p>選哪一種，先數有幾個 harness 要讀同一份記憶（本文的判斷）：<strong>只有一個 harness 要讀，就放在 harness 裡；好幾個 harness 要共用，才獨立成 memory layer</strong>（同一台機器上的兩個 harness 讀同一批檔案不算，那樣檔案就夠；要跨機器、或兩邊會同時寫才算）。同一個 harness 每次都配到新的 sandbox（執行 code 的隔離環境，上一個裡面的檔案讀不到），或跑在好幾台機器上時，選圖右邊那一種：把檔案存到外面的 store，harness 照樣當檔案讀寫（下一節有例子）。</p>
               <p id="i3-3"><span class="anchor" id="n-letta"></span><b>本文的判斷（2026-11）：先用檔案。</b>理由有三個：</p>
               <ul>
                 <li><b>記錯時抓得到。</b>第 2 章說記錯的代價最高，而檔案人看得懂、改得動。獨立的 layer 要查才知道它記了什麼。</li>
@@ -1608,7 +1608,7 @@ budget:
     {
      "id": "k22.3",
      "type": "limit",
-     "t": "摘要最省 token、適合常駐，但丟掉過程、以前的值和為什麼，這是四種格式裡最常見的問題：摘要丟了「以前用 vLLM」，之後問為什麼換掉 vLLM，agent 連這個名字都不知道。",
+     "t": "摘要最省 token、適合常駐，但丟掉過程、以前的值和為什麼，這是四種格式裡最常見的問題：摘要丟了「以前用 vLLM」，之後問為什麼換掉 vLLM，記憶裡連這個名字都沒有。",
      "at": [
       "#i1 code1 內容",
       "#i1 ¶5"
@@ -1798,7 +1798,7 @@ budget:
     {
      "id": "k19.2",
      "type": "claim",
-     "t": "能重讀的不要記：路徑、架構、指令在程式碼和 git 裡都有，重讀只要一個 tool call，副本卻會過期；頂多記一個 pointer（在哪個檔案、哪個 commit）。",
+     "t": "能重讀的不要記：路徑、架構、寫在 README 或 script 裡的指令在程式碼和 git 裡都有，重讀只要一個 tool call，副本卻會過期；頂多記一個 pointer（在哪個檔案、哪個 commit）。",
      "at": [
       "#i2 ¶7",
       "#i2 表1 列1 ‹記嗎›",
@@ -2191,7 +2191,7 @@ budget:
     {
      "id": "k36.3",
      "type": "limit",
-     "t": "記憶在 harness 裡時，只有這個 harness 看得到。",
+     "t": "記憶在 harness 裡時，只在這台機器上讀得到；別台機器的 harness 讀不到，兩邊同時寫也會互蓋。",
      "at": [
       "#i3 圖2 內容"
      ]
