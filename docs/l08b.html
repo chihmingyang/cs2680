@@ -1217,7 +1217,7 @@
     },
     {
      "t": "包一層轉接：在原本的函式外面套一層遠端呼叫就好",
-     "why": "事後改邊界要重寫元件之間的呼叫：邊界寫進了程式的結構，不是外面包一層就換得掉。"
+     "why": "包一層遠端呼叫是真的會做的第一步，但只包一層不夠：原本的呼叫直接傳物件、共用記憶體和本機檔案，也假設呼叫不會逾時、不會連不上。這些假設散在呼叫的兩邊，都要改寫。"
     }
    ],
    "key": [
@@ -1295,7 +1295,7 @@
     },
     {
      "t": "全部的功能都在同一塊裡",
-     "why": "功能都編在同一個 process，裡面再用介面切開，才是這一張，比較接近 modular。作業系統的 microkernel 把檔案系統和驅動程式放在核心外當服務。",
+     "why": "功能都編在同一個 process 時，才是這一張：那是 monolithic；裡面再用介面切開的 modular，從外面看也是這一張。作業系統的 microkernel 把檔案系統和驅動程式放在核心外當服務。",
      "fig": {"type": "graph", "nodes": [["k", 0, 0, "核心、tool\nmemory、執行", 1]], "edges": []}
     },
     {
@@ -1392,7 +1392,7 @@
     },
     {
      "t": "隔離最好；code 只在 agent 自己的 process 裡跑，碰不到別的服務",
-     "why": "碰不到別的服務不是重點；危險的是它碰得到 agent 自己手上的檔案和 credential。Monolithic 換到的是跳數最少，隔離難強制。"
+     "why": "在 agent 的 process 裡跑的 code，agent 連得到的服務它也連得到，還碰得到 agent 手上的檔案和 credential。Monolithic 換到的是跳數最少，隔離反而難強制。"
     }
    ],
    "key": [
@@ -1444,11 +1444,11 @@
     },
     {
      "t": "把 sandbox 放到別台機器，它掛了也不會拖累 agent",
-     "why": "三種架構裡只有 microkernel 規定 sandbox 交給獨立的服務。Modular 的 provider 還是 agent 程式裡的元件：換得掉，但不是獨立的服務。"
+     "why": "接上一個連到遠端 sandbox 的 provider 時做得到，但那是那個實作給的，介面沒有保證：換成在本機執行的 provider，sandbox 就回到 agent 這台機器上。三種架構裡只有 microkernel 規定 sandbox 交給獨立的服務。"
     },
     {
      "t": "讓好幾個 agent 共用同一個 sandbox 池，不用各配一份",
-     "why": "共用要把 sandbox 做成獨立的服務，三種架構裡只有 microkernel 這樣做。Modular 的介面讓 provider 換得掉，但它還在 agent 程式裡。"
+     "why": "共用要有一個獨立跑著的 sandbox 服務。Provider 可以是連到這種服務的 client，那時幾個 agent 就能共用；但介面只規定怎麼呼叫，後面有沒有這個服務它不管。"
     }
    ],
    "key": [
@@ -1666,11 +1666,11 @@
     },
     {
      "t": "從外面分不出是哪種故障；要查得先等 container 重開，才看得到 log",
-     "why": "本文點出的是除錯要 shell 進一個可能放著使用者資料的 container，麻煩在要碰使用者資料，不是等重開。"
+     "why": "分不出是哪種故障，這一半成立。但麻煩不在等：session、harness、sandbox 都在那個 container 裡，要查就得 shell 進去，而裡面可能放著使用者的資料；container 真的死了，重開也拿不回裡面的 session。"
     },
     {
      "t": "分得出是 container 死了；但重開之後 session 已經沒了，查不到做到哪",
-     "why": "本文說 harness 的 bug、斷線、死掉的 container 從外面看都一樣，分不出是哪一種。"
+     "why": "Container 死了 session 就沒了，這一半成立。但從外面只看得到 agent 不回應：harness、session、sandbox 都在同一個 container 裡，harness 的 bug、斷線、container 死掉看起來都一樣，分不出是哪一種。"
     }
    ],
    "key": [
@@ -1694,11 +1694,11 @@
     },
     {
      "t": "Model 認得出這是網頁的內容、不是使用者的 prompt，所以不會照做",
-     "why": "Prompt injection 就是藏在網頁或檔案裡、騙 model 照著做的指令。Code 和 credential 在同一個地方時，一次就能叫 code 讀出 credential。"
+     "why": "新的 model 常常認得出、也會拒絕這類指令，但不保證每一次：網頁的內容和使用者的 prompt 進到 model 時，都是同一個 context 裡的 token。設計上不能把「它認得出來」當防線；code 和 credential 在同一個地方，漏掉一次，key 就被讀走了。"
     },
     {
      "t": "要連續騙過好幾輪 model 才會照做，一次 injection 通常不夠",
-     "why": "本文說一次 prompt injection 就夠：code 和 credential 在同一個地方，中間沒有東西擋著。"
+     "why": "一次就夠：code 和 credential 在同一個地方，中間沒有東西擋著，model 被騙一次，它寫的 code 就讀得到。"
     }
    ],
    "key": [
@@ -1721,11 +1721,11 @@
     },
     {
      "t": "自動配一個新的 sandbox，重跑剛才那段 code，不讓 model 知道",
-     "why": "Harness 不自己重試：它把 sandbox 掛掉回報成 tool error，要 model 決定重試，才配一個新的 sandbox。"
+     "why": "自動重試在很多系統是合理的預設。但新配的 sandbox 是空的，舊的裡面改過的檔案、裝過的東西都不在，那段 code 也可能做到一半；所以回報成 tool error，讓 model 知道了再決定怎麼重做。"
     },
     {
      "t": "結束整個 session，請使用者從頭開始，免得前後的狀態對不上",
-     "why": "Sandbox 掛了只是一次失敗的 tool call。Model 決定重試，才配一個新的 sandbox。"
+     "why": "狀態對不上的顧慮有一半是真的：新配的 sandbox 是空的，舊的裡面改過的檔案、裝過的東西都不在。但 session 的紀錄存在 sandbox 外面，做到哪裡沒有跟著丟；把失敗回報給 model，它知道了再決定怎麼重做，不必整個 session 從頭來。"
     }
    ],
    "key": [
@@ -1902,15 +1902,15 @@
     },
     {
      "t": "先選 modular 當起點，等 agent 變多了，再把整套換成 microkernel",
-     "why": "這仍是用 agent 數量在三種架構裡選一種。本文的判斷是不必整套選：每一條邊界各問隔離、持久、共用三個問題，值得才拆。"
+     "why": "先從簡單的起步是好習慣，但它等的訊號還是 agent 的數量，換也還是整套換。拆的理由是隔離、持久、共用，前兩樣和數量無關：只有一個 agent，讀外部網頁又拿著 credential，第一天就該把 credential 隔開。"
     },
     {
      "t": "除了 agent 數量再看預算：數量多、預算也夠，才整套換成 microkernel",
-     "why": "本文不數 agent，也不整套換：每一條邊界各問三個問題，看它值不值得拆。"
+     "why": "預算回答的是付不付得起，沒有回答哪一條邊界值得拆。拆的好處來自隔離、持久、共用三種需求：一個 agent 也可能要隔離 credential，十個 agent 也可能三樣都不需要，數量加預算都看不出來。"
     }
    ],
    "key": [
-    "本文的判斷是元件不必一次全拆出去，也不必在三種架構裡選一種：每一條邊界各問三個問題（secret 要隔離嗎、狀態要活得比 process 久嗎、多個 agent 要共用嗎），看它值不值得拆。"
+    "拆一條邊界的好處各來自一種需求：secret 要隔離、狀態要活得比 process 久、多個 agent 要共用。前兩種和 agent 的數量無關，一個 agent 也會碰到；所以不數 agent，也不必在三種架構裡整套選一種：每一條邊界各問這三個問題，值得才拆。"
    ],
    "covers": [
     "k10.1",
