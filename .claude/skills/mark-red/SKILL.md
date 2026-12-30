@@ -47,7 +47,7 @@ python3 -I tools/red_path.py lXX            # 整頁；只做幾章：red_path.p
 
 自己讀過內文，念紅字時會自動補上缺的主詞，所以抓不到講不出口的句子。一次改五個小標以上、或整堂重標時，開一個全新的 subagent（general-purpose，不是 fork）：
 
-開 Agent 時填 `model: "sonnet"`、`effort: "medium"`（2026-12-30）：它只看章名、小標、紅字，把紅字念出來再接一兩句，不需要最強的 model。James 在這個 session 指定了 model 或 effort，照他說的。
+開 Agent 時填 `model: "opus"`、`effort: "medium"`（2026-12-30；James：最低用 Opus 5.6）：它只看章名、小標、紅字，把紅字念出來再接一兩句，不需要最強的 model。James 在這個 session 指定了 model 或 effort，照他說的。
 
 ```bash
 mkdir -p notes/review/red

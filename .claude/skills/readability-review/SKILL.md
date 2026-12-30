@@ -9,9 +9,9 @@ description: 改了 docs/lXX.html 的正文（新寫一堂、改成 v7、rewrite
 
 ## 審查者用哪個 model（2026-12-30）
 
-正文的審查者**不填 `model`**，繼承主 session（最強的那一個），第二輪和 tldr 那一包也一樣。它是正文唯一的一關，R1–R19 要逐條判斷，降一級省下的量不值得漏掉的 BLOCK。題目那幾關哪些可以降，見 `build-quiz` 的〈各關的 subagent 用哪個 model〉。
+正文的審查者填 **`model: "fable"`**，第二輪和 tldr 那一包也一樣（2026-12-30 James：「最低限度就是 opus 5.6，planning or complicated task use Fable 5.2」）。它是正文唯一的一關，R1–R19 要逐條判斷，算複雜的那一類。不要留空：留空會繼承主 session 的 model。題目那幾關的表在 `build-quiz` 的〈各關的 subagent 用哪個 model〉。
 
-- **James 在這個 session 指定了 model 或 effort，照他說的。** 例如「這次審查用 Sonnet 就好」。
+- **James 在這個 session 指定了 model 或 effort，照他說的。** 例如「這次審查用 Opus 就好」。
 
 ## 1. 打包改過的章
 
