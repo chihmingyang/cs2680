@@ -100,6 +100,28 @@ def ask(u):
     return u["q"] + (f'\n    〔{fig_text(u["fig"])}〕' if u.get("fig") else "")
 
 
+CODE_LANGS = ("shell", "sh", "py", "js", "json", "yaml", "md", "diff", "text")      # code.js 認得的
+
+
+def check_code(f):
+    """log 圖的 code：[[從, 到, 語言, 1], …]，哪幾列畫成 snippet（2026-12-30）。列號從 0 起算，含頭尾，照順序、不重疊。"""
+    if "code" not in f:
+        return []
+    if f["type"] != "log" or not f["code"]:
+        return ["code 只能放在 log 圖，而且不能是空的"]
+    errs, last = [], -1
+    for c in f["code"]:
+        if len(c) not in (3, 4) or not (last < c[0] <= c[1] < len(f["rows"])):
+            errs.append(f"code 的 {c} 不對：要是 [從, 到, 語言] 或 [從, 到, 語言, 1]，照順序、不重疊、不超過列數")
+            break
+        if c[2] not in CODE_LANGS:
+            errs.append(f"code 的語言（{c[2]}）不認得，只有 {'、'.join(CODE_LANGS)}")
+        if len(c) == 4 and c[0] == c[1]:
+            errs.append(f"code 的 {c} 只有檔名、沒有內容")
+        last = c[1]
+    return errs
+
+
 def check_fig(u):
     """圖表題（2026-12-28 James：「思考放入圖表選擇題」）：格式對不對、文字版有沒有寫、圖有沒有把答案寫出來。"""
     errs, cs = [], u.get("choices") or []
@@ -116,6 +138,7 @@ def check_fig(u):
             errs.append(f'{u["id"]}{who}：{f["type"]} 圖缺 {"、".join(lost)}')
         if not who and f["type"] not in ("table", "log") and len(f.get("alt", "")) < 20:
             errs.append(f'{u["id"]}：圖要寫 alt（把看得到的事實講一遍，不寫結論）')
+        errs += [f'{u["id"]}{who}：{e}' for e in check_code(f)]
         kinds = 3 if f["type"] in ("lanes", "line", "cols") else 4
         if len(f.get("kinds") or f.get("series") or []) > kinds:
             errs.append(f'{u["id"]}{who}：一張圖最多分 {kinds} 種，再多就分不出來')

@@ -289,11 +289,29 @@
         f.rows.forEach(function (r) { var tr = h('tr'); r.forEach(function (c, i) { tr.appendChild(h(i ? 'td' : 'th', words[i], c)); }); b.appendChild(tr); });
         return [null, add(t, add(h('thead'), r0), b)];
       },
-      // agent 的紀錄、terminal 的畫面：rows [字, …]，一列一行
+      // agent 的紀錄、terminal 的畫面：rows [字, …]，一列一行。
+      // code [[從, 到, 語言, 1], …]：這幾列是檔案、程式碼或 terminal，畫成課文的 snippet（深色、照語法上色）；最後的 1 是第一列當檔名
       log: function (f) {
-        var p = h('span', 'qf-log');
-        f.rows.forEach(function (r) { p.appendChild(h('span', '', r)); });
-        return [null, p];
+        var out = [], at = 0;
+        function plain(to) {
+          var rs = f.rows.slice(at, to);
+          if (f.code) { while (rs.length && !rs[0].trim()) rs.shift(); while (rs.length && !rs[rs.length - 1].trim()) rs.pop(); }
+          if (!rs.length) return;
+          var p = h('span', 'qf-log');
+          rs.forEach(function (r) { p.appendChild(h('span', '', r)); });
+          out.push(p);
+        }
+        (f.code || []).forEach(function (c) {
+          plain(c[0]);
+          var box = h('figure', 'file qf-file'), rs = f.rows.slice(c[0], c[1] + 1);
+          if (c[3]) box.appendChild(h('figcaption', '', rs.shift().replace(/^(#|\/\/) /, '')));
+          var code = h('code', 'lang-' + c[2], rs.join('\n'));
+          box.appendChild(add(h('pre'), code));
+          out.push(box);
+          at = c[1] + 1;
+        });
+        plain(f.rows.length);
+        return out;
       },
       // 方塊和箭頭：nodes [[id, 欄, 列, 字, 種類], …]，edges [[從, 到, 字, 'dash' 或 'both' 或 'none'], …]
       graph: function (f, mini) {
@@ -326,6 +344,11 @@
       try {
         var real = f.type === 'table' || f.type === 'log', box = h(mini ? 'span' : f.type === 'table' ? 'div' : 'figure', 'qf is-' + f.type + (mini ? ' is-mini' : ''));
         draw[f.type](f, mini).forEach(function (n) { if (n) box.appendChild(n); });
+        if (f.code) {
+          box.classList.add(box.querySelector('.qf-log') ? 'has-code' : 'is-code');
+          // code.js 還沒載入時（課文頁一開始就畫的）留著原字，它載入後會自己掃到
+          if (window.codePaint) Array.prototype.forEach.call(box.querySelectorAll('pre > code'), window.codePaint);
+        }
         if (f.note && !mini) box.appendChild(h('span', 'qf-note', f.note));
         if (!mini && !real) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', f.alt || ''); }
         return box;

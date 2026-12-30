@@ -64,7 +64,7 @@ def page(cards, cols=2):
             '<style>body{margin:0;padding:16px;display:grid;grid-template-columns:repeat(' + str(cols) + ',318px);gap:16px;align-items:start;width:' + str(cols * 334 + 16) + 'px;background:#F3F5F7}'
             '.card{padding:12px;background:#fff;border:1px solid #D5DCE4;border-radius:10px;min-width:0}.id{margin:0 0 .4rem;font:600 13px/1.4 monospace;color:#A51C30}.id span{color:#4C5967;font-weight:400}'
             '.ksq-q{font-size:15px;line-height:1.7}.ksq-opt b{margin-right:.4rem}.ksq-why{font-size:12.5px}.ksq-key{font-size:13px}.ed-launch{display:none!important}</style>'
-            f'<body>{"".join(cards)}<script src="{(docs / "app.js").as_uri()}"></script></body></html>')
+            f'<body>{"".join(cards)}<script src="{(docs / "code.js").as_uri()}"></script><script src="{(docs / "app.js").as_uri()}"></script></body></html>')
 
 
 def figured(q):

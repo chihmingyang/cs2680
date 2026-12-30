@@ -185,19 +185,29 @@
     return out.join('\n');
   }
 
-  var blocks = document.querySelectorAll('pre > code');
-  for (var b = 0; b < blocks.length; b++) {
-    var code = blocks[b];
-    if (code.children.length || code.getAttribute('data-hl')) continue;
+  /* One block. Quiz figures (app.js ksqFig) are drawn before or after this file loads, so it is
+     also window.codePaint. In a quiz figure each line gets its own span: long lines wrap with a
+     hanging indent there instead of scrolling sideways. */
+  function paint(code) {
+    if (code.children.length || code.getAttribute('data-hl')) return;
     var fig = code.closest ? code.closest('figure') : null;
     var cap = fig && fig.querySelector('figcaption') ? fig.querySelector('figcaption').textContent : '';
     var forced = (/(?:^|\s)lang-(\w+)/.exec(code.className) || [])[1];
     var text = code.textContent;
     try {
-      code.innerHTML = highlight(text, detect(text, cap, forced));
+      var html = highlight(text, detect(text, cap, forced));
+      if (code.closest && code.closest('.qf')) {
+        html = html.split('\n').map(function (l) {
+          var m = /^<span class="ln-(add|del)">/.exec(l);
+          return '<span class="qf-cl' + (m ? ' is-' + m[1] : '') + '">' + (l || ' ') + '</span>';
+        }).join('');
+      }
+      code.innerHTML = html;
       code.setAttribute('data-hl', '1');
     } catch (e) {
       code.textContent = text;   /* any surprise: keep the plain text */
     }
   }
+  window.codePaint = paint;
+  Array.prototype.forEach.call(document.querySelectorAll('pre > code'), paint);
 })();

@@ -98,14 +98,19 @@ def items(q):
     return out
 
 
+def look(f):
+    """圖的內容，不含 code：那一欄只決定哪幾列畫成 snippet，字沒有動，不必重審（2026-12-30）。"""
+    return {k: v for k, v in f.items() if k != "code"} if isinstance(f, dict) else f
+
+
 def parts(u):
     """{'s': …, 'o': …, 'x': …}。問答題沒有選項：o 是答案要點，x 是空的。"""
     cs = u.get("choices")
     if not cs:
-        return {"s": h([u.get("q"), u.get("fig")]), "o": h(u.get("key")), "x": "-"}
-    wrong = [[c.get("t"), c.get("fig")] for c in cs if not c.get("ok")]
-    right = [[c.get("t"), c.get("fig")] for c in cs if c.get("ok")]
-    return {"s": h([u.get("q"), u.get("fig"), wrong]), "o": h(right),
+        return {"s": h([u.get("q"), look(u.get("fig"))]), "o": h(u.get("key")), "x": "-"}
+    wrong = [[c.get("t"), look(c.get("fig"))] for c in cs if not c.get("ok")]
+    right = [[c.get("t"), look(c.get("fig"))] for c in cs if c.get("ok")]
+    return {"s": h([u.get("q"), look(u.get("fig")), wrong]), "o": h(right),
             "x": h([[c.get("why") for c in cs if not c.get("ok")], u.get("key")])}
 
 
