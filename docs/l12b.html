@@ -227,7 +227,7 @@
                   <text x="350" y="196" class="dg-c">剩下的空間：每張 106 GB，可以放 KV cache</text>
                 </svg>
               </div>
-              <figcaption>一張 GPU 為什麼不夠？70B 的 weights（藍）就佔滿一張 H200，沒有空間放 KV cache（深紅字）。平分到 4 張，每張只放 35 GB 的 weights，剩下的 106 GB（粉）都能放 KV cache。兩列照同一個比例畫。</figcaption>
+              <figcaption>兩列照同一個比例畫。</figcaption>
             </figure>
               <p>Model 再大一點，例如 405B 的 weights 是 810 GB，光 weights 就要好幾張才放得下。</p>
               <p id="i1-2"><b>一張 GPU 的 decode 速度上限：每個 token 至少 29 ms。</b><strong>Decode 每產生一個 token，都要把全部的 weights 從 GPU 的記憶體（HBM）讀一遍，時間花在讀，不在運算</strong>：</p>
@@ -238,7 +238,7 @@
                 </tbody>
               </table></div>
               <p>29 ms 一個 token，等於一個 request 每秒最多約 34 個 token，算力再強也一樣（推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉）。多張 GPU 各讀一部分、同時讀，這個下限才有機會往下降；實際降多少，第 5 章會拿量測來看。不加 GPU 的做法，是讓 weights 讀一遍就產生好幾個 token，見 <a href="l13.html">Speculative Decoding</a>。</p>
-              <p id="i1-3"><b>Parallelism 的五種切法：切 request、矩陣、層、expert、token。</b>把工作分給多張 GPU 叫 parallelism。分法有五種，差別在切的是什麼。下圖把整份工作畫成一塊方塊，高是層，寬是每一層的矩陣，深是一批 request：</p>
+              <p id="i1-3"><b>Parallelism 的五種切法：切 request、矩陣、層、expert、token。</b>把工作分給多張 GPU 叫 parallelism。分法有五種，差別在切的是什麼。下圖把整份工作畫成一塊方塊：</p>
               <figure class="diagram" data-calc="split5">
               <div class="scroll">
                 <svg viewBox="0 0 720 464" role="img" aria-label="六個立體方塊，標題是同一塊工作分給 4 張 GPU，五種切法，深紅的面要傳資料。第一塊還沒切：高是層，寬是每一層的矩陣，深是 request，正面是整份 weights。其餘五塊各切給 4 張 GPU，一種顏色一張。Data parallelism 切深：每張 GPU 一整份 model，沒有深紅的面，不用傳。Tensor parallelism 切寬，切每一層的矩陣：三個直的深紅切面穿過每一層，每一層都要傳。Pipeline parallelism 切高，每張 GPU 負責連續幾層：三個橫的深紅切面，只在這 3 個交界傳。Expert parallelism 切寬，切的是 8 個 MoE expert，每張 GPU 放 2 個：三個直的深紅切面，token 送去 expert 再送回。Context parallelism 切深，但這塊的深是一個 prompt 的 token：三個深紅的切面在前後兩片之間，後面的 token 要讀別張 GPU 上的 K、V。">
@@ -386,7 +386,6 @@
                 <div class="calc-foot"><output class="calc-out" aria-live="polite">Context parallelism 切深，但這一塊的深是同一個 prompt 的 token，不是 request。後面的 token 要讀前面 token 的 K、V，那些在別張 GPU 上，所以要傳。</output>
                   <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
               </div>
-              <figcaption>Data parallelism 的每張 GPU 各做各的 request；其餘四種，一個 request 要用到好幾張 GPU，所以要傳資料。</figcaption>
             </figure>
               <p>每一種都對得上一個你用過的設計（表裡的 G 是 GPU 的張數）：</p>
               <div class="table-wrap"><table data-no-figure>
@@ -399,7 +398,7 @@
                   <tr><td>Context parallelism</td><td>一個 prompt 的一段 token</td><td>把一個大檔切成 chunk，分給幾個 worker</td><td><a href="#i4-3">第 4 章</a></td></tr>
                 </tbody>
               </table></div>
-              <p>Data parallelism 以外的四種，都<strong>把同一次運算拆到幾張 GPU 上，中間的結果就要在 GPU 之間傳</strong>。這堂用同一把尺比它們：每產生一個 token，每張 GPU 要送出多少 bytes、分成幾次送。這個量再對上 GPU 之間那條線的頻寬，就知道這種切法在這組硬體上跑不跑得動。</p>
+              <p>Data parallelism 的每張 GPU 各做各的 request，所以不用傳資料。其餘四種都<strong>把同一次運算拆到幾張 GPU 上，中間的結果就要在 GPU 之間傳</strong>。這堂用同一把尺比它們：每產生一個 token，每張 GPU 要送出多少 bytes、分成幾次送。這個量再對上 GPU 之間那條線的頻寬，就知道這種切法在這組硬體上跑不跑得動。</p>
               <p id="i1-4"><b>Data parallelism：每張 GPU 一份完整的 model，GPU 之間不通訊。</b>Model 放得進一張 GPU 時，每張 GPU 放一份完整的 model，一份叫一個 replica；前面的 load balancer 把 request 分給各個 replica，每個 replica 有自己的 scheduler（決定哪些 request 排進同一個 batch 一起算）和自己的 KV cache。Replica 之間不交換任何資料，所以通訊量是 0，<strong>replica 有幾個，throughput 就約是一個 replica 的幾倍</strong>。它有四個限制：</p>
               <ul>
                 <li><b>解決不了「放不下」。</b><strong>每個 replica 都要放得下整個 model 加 KV cache</strong>。70B 一張 H200 放不下，所以這個例子裡一個 replica 至少是兩張 GPU；這兩張怎麼合跑一份 model，是後面幾章的事。</li>
@@ -414,10 +413,10 @@
             <div class="prose">
               <p>要讓幾張 GPU 合跑一份 model，同一台 server 裡最常用的切法是 tensor parallelism（TP）。Tensor 是多維陣列的通稱，這裡指 weights 的矩陣：每一層的矩陣都切成 G 份（G 是 GPU 的張數），每張 GPU 拿一份，每一層都由 G 張一起算。這一章用 FFN 說明矩陣切開之後哪裡要通訊，再看 attention，最後數一個 token 要通訊幾次。切法出自 NVIDIA 2019 年的 <a href="https://arxiv.org/abs/1909.08053" target="_blank" rel="noopener">Megatron-LM</a> 論文。</p>
               <p id="i2-1"><b>FFN 的切法：兩個大矩陣各切成 G 份，每張 GPU 各算各的，最後加總一次。</b>FFN 是一層裡參數最多的部分，主要是前後相接的兩個大矩陣。一個 token 在 model 裡是一排數字，叫它的 vector。這個 vector 乘過第一個矩陣，得到一長排中間值；這排中間值再乘過第二個矩陣，變回原本長度的 vector 輸出。</p>
-              <p>這排中間值彼此互不相干：每一個都只由輸入算出來，也各自對輸出加上自己的一份貢獻。所以可以把中間值平分成 G 組，一張 GPU 負責一組，兩個矩陣都只放和這一組有關的那 1/G：</p>
+              <p>這排中間值彼此互不相干：每一個都只由輸入算出來，也各自對輸出加上自己的一份貢獻。所以可以把中間值平分成 G 組，一張 GPU 負責一組，兩個矩陣都只放和這一組有關的那 1/G。算完之後，每張 GPU 手上是自己那一組對輸出的貢獻，叫部分和：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 304" role="img" aria-label="四條橫的 lane，每條是一張 GPU。每條從左到右：完整的輸入、第 1 個矩陣的四分之一、四分之一的中間值、第 2 個矩陣的四分之一、一個部分和，也就是自己那一組中間值對輸出的貢獻。從第 1 個矩陣到第 2 個矩陣都在自己的 GPU 上算，不通訊。最右邊一條直的深紅色長條橫跨四條 lane，標「只有這裡要通訊：all-reduce」：把四個部分和加總，每張 GPU 都拿到完整的輸出，當下一層的輸入。">
+                <svg viewBox="0 0 720 284" role="img" aria-label="四條橫的 lane，每條是一張 GPU。每條從左到右：完整的輸入、第 1 個矩陣的四分之一、四分之一的中間值、第 2 個矩陣的四分之一、一個部分和，也就是自己那一組中間值對輸出的貢獻。從第 1 個矩陣到第 2 個矩陣都在自己的 GPU 上算，不通訊。最右邊一條直的深紅色長條橫跨四條 lane，標「只有這裡要通訊：all-reduce」：把四個部分和逐項相加，每張 GPU 都拿到完整的輸出，當下一層的輸入。">
                   <defs><marker id="l12bv-tp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-tp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="706" y="26" text-anchor="end" class="dg-k">只有這裡要通訊：all-reduce</text>
                   <path d="M176,32 L526,32" class="dg-soft-link"/>
@@ -484,13 +483,11 @@
                   <text x="691" y="229.0" text-anchor="middle" class="dg-ls">輸出</text>
                   <rect x="630" y="48" width="30" height="196" rx="4" class="dg-n-focus"/>
                   <text x="645" y="152" text-anchor="middle" class="dg-l-on">Σ</text>
-                  <text x="14" y="270" class="dg-c">每張 GPU 只放兩個矩陣的 1/4，用完整的輸入算自己那 1/4 的中間值。</text>
-                  <text x="14" y="290" class="dg-c">部分和 = 自己那一組對輸出的貢獻；4 個逐項相加才是真正的輸出，每張都拿到，當下一層的輸入。</text>
+                  <text x="706" y="270" text-anchor="end" class="dg-c">Σ = 逐項相加，結果每張都拿到，當下一層的輸入</text>
                 </svg>
               </div>
-              <figcaption>把一層的 FFN 切給 4 張 GPU：兩次矩陣運算都不必問別張，只在最後加總一次。</figcaption>
             </figure>
-              <p>算完之後，每張 GPU 手上是自己那一組中間值對輸出的貢獻，下面叫部分和。<strong>真正的輸出是 G 張的部分和逐項相加，只有這一步要通訊</strong>。</p>
+              <p><strong>真正的輸出是 G 張的部分和逐項相加，只有這一步要通訊</strong>。</p>
               <details class="gloss" id="n-colrow">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Column-parallel 與 row-parallel：兩個矩陣的名字、切的方向、為什麼不能反過來</span></summary>
                 <div class="gloss-body prose">
@@ -550,7 +547,6 @@
                   <text x="14" y="118" class="dg-c">一個 token 全程只跨 3 次 GPU，每次送它在那一層的 vector（8,192 個數字，16 KB）。</text>
                 </svg>
               </div>
-              <figcaption>Pipeline parallelism 的 GPU 之間傳什麼？只有 stage 交界的那一個 vector（深紅）。</figcaption>
             </figure>
               <p>這種通訊只有兩張 GPU 參與，不算 collective：一張送、另一張收，叫 send/recv，送的就是上一章的 M，16 KB。<strong>和 TP 的 3.9 MB 比，每張 GPU 每個 token 送出的量少 240 倍</strong>，次數也從一步 160 次變成 3 次。KV cache 也自然分開：每張 GPU 只存自己那幾層的 K、V。</p>
               <p id="i3-2"><b>PP 的 bubble：stage 沒有東西可算時的閒置。</b>一批 request 在 stage 0 算的時候，後面三個 stage 沒有東西可算；它走到 stage 3 時，前面三個又空了。這種閒置叫 bubble。對策是把一批拆成幾個小批，叫 micro-batch，依序送進去，讓每個 stage 手上都有一批：</p>
@@ -622,7 +618,6 @@
                   <text x="224" y="228" class="dg-c">左下：後面的 stage 在等第一批走到 · 右上：前面的 stage 沒有新的批可算</text>
                 </svg>
               </div>
-              <figcaption>每一格是一個 stage 在一個時間單位做的事，顏色是 4 個 micro-batch。</figcaption>
             </figure>
               <p>像上圖這樣從頭開始、做完就停時，閒置的比例可以直接算，G 是 stage 數，m 是 micro-batch 數：</p>
               <div class="table-wrap"><table data-no-figure>
@@ -677,7 +672,7 @@
               <p><strong>MoE 的 weights 大部分是 expert，所以要把 weights 分給幾張 GPU，最直接的是把 expert 分開放</strong>：每張 GPU 放幾個 expert。Expert 以外的部分（attention、router）每張 GPU 都有一份；一個 request 由哪張 GPU 服務，它的 token 就在那一張上，算到 MoE 層時，再送到放著 router 替它挑的那幾個 expert 的 GPU：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 298" role="img" aria-label="四個並排的面板是 GPU 0 到 GPU 3，每張放兩個 expert：GPU 0 放 E0、E1，GPU 1 放 E2、E3，GPU 2 放 E4、E5，GPU 3 放 E6、E7。左上角是一個在 GPU 0 上的 token，router 替它挑了 E3 與 E7，這兩個 expert 是深紅色。第一步 dispatch：兩個 expert 都在別張 GPU 上，深紅色的線把 token 的 vector 從 GPU 0 送到 GPU 1 的 E3 與 GPU 3 的 E7。第二步：兩個 expert 各自在自己的 GPU 上算。第三步 combine：灰色虛線把兩個結果送回 GPU 0，依 router 給的分數加權相加。">
+                <svg viewBox="0 0 720 298" role="img" aria-label="四個並排的面板是 GPU 0 到 GPU 3，每張放兩個 expert：GPU 0 放 E0、E1，GPU 1 放 E2、E3，GPU 2 放 E4、E5，GPU 3 放 E6、E7。左上角是一個在 GPU 0 上的 token，router 替它挑了 E3 與 E7，這兩個 expert 是深紅色。第一步 dispatch：兩個 expert 都在別張 GPU 上，深紅色的線把 token 的 vector 從 GPU 0 送到 GPU 1 的 E3 與 GPU 3 的 E7。第二步：兩個 expert 各自在自己的 GPU 上算。第三步 combine：灰色虛線把兩個結果送回 GPU 0，依 router 挑它們時給的分數加權相加。Dispatch 和 combine 都是 all-to-all：每張 GPU 同時有 token 要送給其他每一張。">
                   <defs><marker id="l12bv-ep-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-ep-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="20" y="64" width="164" height="100" rx="6" class="dg-panel"/>
                   <text x="102" y="86" text-anchor="middle" class="dg-ls">GPU 0</text>
@@ -715,13 +710,14 @@
                   <text x="330" y="188" class="dg-c">② compute：各 expert 在自己的 GPU 上算</text>
                   <text x="330" y="220" class="dg-c">③ combine：結果送回 GPU 0</text>
                   <rect x="20" y="246" width="196" height="40" rx="4" class="dg-n-b"/>
-                  <text x="118" y="271.0" text-anchor="middle" class="dg-ls">E3、E7 的輸出加權相加</text>
-                  <text x="236" y="271" class="dg-c">① 和 ③ 都是 all-to-all：每張 GPU 同時有 token 要送給其他每一張。</text>
+                  <text x="118" y="271.0" text-anchor="middle" class="dg-ls">依 router 給的權重相加</text>
+                  <text x="236" y="262" class="dg-c">dispatch 和 combine 都是 all-to-all：</text>
+                  <text x="236" y="280" class="dg-c">每張 GPU 同時有 token 要送給其他每一張</text>
                 </svg>
               </div>
-              <figcaption>圖只畫一個 token；實際上每張 GPU 的每個 token 同時都在做這件事。</figcaption>
+              <figcaption>圖只畫一個 token。</figcaption>
             </figure>
-              <p>送過去叫 dispatch；每個 expert 在自己的 GPU 上算完，結果送回 token 原本所在的 GPU，依 router 挑它們時給的分數加權相加，叫 combine。這兩步用的是另一種 collective，叫 all-to-all：每張 GPU 同時有資料要送給其他每一張，送給誰、送多少由資料的內容決定。它像 MapReduce 的 shuffle，或依 key 把訊息送到負責它的 partition。</p>
+              <p>All-to-all 是另一種 collective，送給誰、送多少由資料的內容決定。它像 MapReduce 的 shuffle，或依 key 把訊息送到負責它的 partition。</p>
               <p id="i4-2"><b>EP 的兩個代價：all-to-all 的通訊量與 expert 負載不均。</b>第一個代價是通訊量：和 TP 一樣，每一層都要通訊。每個 MoE 層要 2 次 all-to-all，一去一回；每次送的是 token 的 vector，要用幾個 expert 就送幾份。4 張 GPU 時，平均有 1/4 的 expert 就在 token 自己這張 GPU 上，不必送。TP 的每張 GPU 都要替每個 token 送；EP 的 token 分散在各張 GPU 上，每張只分攤一部分，GPU 越多分攤得越少。把這幾項照下表乘起來，在表上的條件下，EP 每張送的是 TP 的四分之一：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>切法</th><th>每層幾次</th><th>每個 token、<br>每次每張 GPU 送出</th></tr></thead>
@@ -811,7 +807,7 @@
                   <text x="88" y="181" text-anchor="middle" class="dg-ms">3</text>
                 </svg>
               </div>
-              <figcaption>K、V 沿著 ring 一塊一塊傳（深紅）。傳輸和計算重疊：每張 GPU 一邊用剛收到的那一塊算 attention，一邊把它傳給下一張。</figcaption>
+              <figcaption>小格的數字是 GPU 的編號。傳輸和計算重疊：每張 GPU 收到一塊，屬於自己前面的段就拿來算 attention，同時傳給下一張。</figcaption>
             </figure>
               <p>這種切法只用在 prefill。<strong>Decode 一步只有一個新 token，沒有序列可以切</strong>。</p>
               <details class="gloss" id="n-ring">
@@ -1087,7 +1083,7 @@
               <p id="i5-5"><b>Scale-up 與 scale-out：機內走 NVLink，跨機走 RDMA。</b>同一台 server 裡的 GPU 用 NVLink 相連，叫 scale-up；出了這個範圍要經過網卡，用 RDMA（網卡直接讀寫對方機器的記憶體，不經過 CPU，<a href="l01.html">Systems Overview</a> 講過），叫 scale-out：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 300" role="img" aria-label="左邊是一台 HGX H200 server：8 張 GPU 排成兩列，都接到中間的 NVSwitch，GPU 之間走 NVLink，每張兩個方向合計 900 GB/s，這是 scale-up。每張 GPU 另有一張 400 Gb/s 的網卡（8 bit 是 1 byte，所以是每秒 50 GB），往下接到 scale-out 的網路，用 RDMA，網路再連到其他 server，這條線是深紅色。右邊是 GB200 NVL72 一整櫃：72 張 GPU 在同一個 NVLink 網域裡，scale-up 的範圍從 8 張擴大到 72 張，B200 每張的 NVLink 兩個方向合計 1.8 TB/s，跨櫃的 RDMA 每張一樣是 50 GB/s。">
+                <svg viewBox="0 0 720 300" role="img" aria-label="左邊是一台 HGX H200 server：8 張 GPU 排成兩列，都接到中間的 NVSwitch，GPU 之間走 NVLink，每張每個方向 450 GB/s，這是 scale-up。每張 GPU 另有一張 400 Gb/s 的網卡（8 bit 是 1 byte，所以是每秒 50 GB），往下接到 scale-out 的網路，用 RDMA，網路再連到其他 server，這條線是深紅色。右邊是 GB200 NVL72 一整櫃：72 張 GPU 在同一個 NVLink 網域裡，scale-up 的範圍從 8 張擴大到 72 張，B200 每張的 NVLink 每個方向 900 GB/s，跨櫃的 RDMA 每張一樣是 50 GB/s。">
                   <defs><marker id="l10v-su-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-su-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="8" y="8" width="420" height="284" rx="6" class="dg-panel"/>
                   <text x="218" y="30" text-anchor="middle" class="dg-h">HGX H200：一台 8 張 GPU</text>
@@ -1116,13 +1112,13 @@
                   <text x="365" y="162.0" text-anchor="middle" class="dg-ls">GPU 7</text>
                   <path d="M365,140 L365,124" class="dg-link"/>
                   <rect x="28" y="100" width="380" height="24" rx="4" class="dg-n-b"/>
-                  <text x="218" y="117.0" text-anchor="middle" class="dg-ls">NVSwitch：NVLink 每張雙向 900 GB/s（scale-up）</text>
+                  <text x="218" y="117.0" text-anchor="middle" class="dg-ls">NVSwitch 交換器：NVLink 單向 450 GB/s（scale-up）</text>
                   <path d="M71,174 L71,214" class="dg-link-key"/>
                   <path d="M169,174 L169,214" class="dg-link-key"/>
                   <path d="M267,174 L267,214" class="dg-link-key"/>
                   <path d="M365,174 L365,214" class="dg-link-key"/>
                   <rect x="28" y="214" width="380" height="24" rx="4" class="dg-n-n"/>
-                  <text x="218" y="231.0" text-anchor="middle" class="dg-ls">8 張網卡，每張 GPU 一張：RDMA 400 Gb/s = 50 GB/s</text>
+                  <text x="218" y="231.0" text-anchor="middle" class="dg-ls">每張 GPU 一張網卡：RDMA 單向 400 Gb/s = 50 GB/s</text>
                   <path d="M218,238 L218,258" class="dg-link-key" marker-end="url(#l10v-su-ak)"/>
                   <rect x="28" y="260" width="380" height="26" rx="4" class="dg-n-focus"/>
                   <text x="218" y="278.0" text-anchor="middle" class="dg-l-on">scale-out 網路 → 其他 server</text>
@@ -1203,17 +1199,17 @@
                   <text x="578" y="194" text-anchor="middle" class="dg-cb">scale-up 從 8 張擴大到 72 張</text>
                   <text x="578" y="214" text-anchor="middle" class="dg-c">72 張 GPU 在同一個 NVLink 網域</text>
                   <text x="578" y="233" text-anchor="middle" class="dg-c">每 4 張 GPU 加 2 顆 CPU 一組</text>
-                  <text x="578" y="258" text-anchor="middle" class="dg-mn-ink">B200：NVLink 每張雙向 1.8 TB/s</text>
+                  <text x="578" y="258" text-anchor="middle" class="dg-mn-ink">B200：NVLink 每張單向 900 GB/s</text>
                   <text x="578" y="278" text-anchor="middle" class="dg-mn-ink">跨櫃 RDMA 每張一樣 50 GB/s</text>
                   <text x="120" y="199" text-anchor="middle" class="dg-ms">上排的線省略</text>
                 </svg>
               </div>
-              <figcaption>HGX H200 是一台裝 8 張 H200 的 server；GB200 NVL72 是一整櫃，裝 72 張 B200（H200 的下一代）。依 HGX H200、GB200 NVL72 規格與 <a href="https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html" target="_blank" rel="noopener">DGX GB200 手冊</a>。</figcaption>
+              <figcaption>GB200 NVL72 裝的 B200 是 H200 的下一代。依 HGX H200、GB200 NVL72 規格與 <a href="https://docs.nvidia.com/dgx/dgxgb200-user-guide/hardware.html" target="_blank" rel="noopener">DGX GB200 手冊</a>。</figcaption>
             </figure>
-              <p id="i5-2"><b>三種線路的頻寬：NVLink、PCIe、InfiniBand。</b>GPU 之間的線，業界叫 interconnect。<strong>分在不同 server 的 GPU 要經過網卡走 InfiniBand，頻寬只剩 NVLink 的九分之一</strong>：每個方向 50 GB/s 對 450 GB/s（上圖的 900 是兩個方向合計）。InfiniBand 是跨 server 的高速網路，上圖那張 400 Gb/s 的網卡接的就是它；上一節的 RDMA 是網卡在這條網路上搬資料的方式。PCIe 連 GPU 和主機板，CPU 到 GPU 走這裡，沒有 NVLink 的 GPU 之間也走這裡。下圖是每張 GPU、每個方向的頻寬，旁邊放 GPU 自己的記憶體（HBM）當對照：</p>
+              <p id="i5-2"><b>三種線路的頻寬：NVLink、PCIe、InfiniBand。</b>GPU 之間的線，業界叫 interconnect。<strong>分在不同 server 的 GPU 要經過網卡走 InfiniBand，頻寬只剩 NVLink 的九分之一</strong>：每個方向 50 GB/s 對 450 GB/s。InfiniBand 是跨 server 的高速網路，400 Gb/s 的網卡接的就是它；上一節的 RDMA 是網卡在這條網路上搬資料的方式。PCIe 連 GPU 和主機板，CPU 到 GPU 走這裡，沒有 NVLink 的 GPU 之間也走這裡。下圖是每張 GPU、每個方向的頻寬，旁邊放 GPU 自己的記憶體（HBM）當對照：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 262" role="img" aria-label="標題是離 GPU 越遠，搬同一份 KV cache 越慢。橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s，約是 HBM 的十分之一；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡，換成 byte 是 50 GB/s，約是 NVLink 的九分之一，深紅色。右欄是搬一個 32K token 的 Llama 3.1 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="標題是離 GPU 越遠，搬同一份 KV cache 越慢。橫條圖，log 軸，從 10 到 10,000 GB/s。四條：HBM3e 4,800 GB/s；NVLink 4 每個方向 450 GB/s，約是 HBM 的十分之一；PCIe 5.0 是 CPU 和 GPU 之間的路，約 64 GB/s，和網卡差不多慢；400 Gb/s 的網卡走 InfiniBand、跨 server，換成 byte 是 50 GB/s，約是 NVLink 的九分之一，深紅色。右欄是搬一個 32K token 的 Llama 3.1 70B prompt 的 KV cache，10.7 GB，各要多久：2.2 毫秒、24 毫秒、168 毫秒、215 毫秒，走網卡是走 NVLink 的 9 倍。">
                   <defs><marker id="l10v-bw-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-bw-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="12" y="22" class="dg-h">離 GPU 越遠，搬同一份 KV cache 越慢</text>
                   <path d="M210.0,232 L210.0,237" class="dg-link"/>
@@ -1240,7 +1236,7 @@
                   <rect x="210" y="152" width="85.99253055828126" height="28" rx="2" class="dg-n-n"/>
                   <text x="560" y="171" class="dg-mn-ink">168 ms</text>
                   <text x="12" y="207" class="dg-cb">400G 網卡</text>
-                  <text x="12" y="223" class="dg-c">RDMA，跨機器</text>
+                  <text x="12" y="223" class="dg-c">InfiniBand，跨 server</text>
                   <rect x="210" y="196" width="74.55680046250865" height="28" rx="2" class="dg-n-focus"/>
                   <text x="560" y="215" class="dg-k">215 ms</text>
                   <text x="504" y="83" class="dg-mn">4,800</text>
@@ -1252,7 +1248,7 @@
               </div>
               <figcaption>10.7 GB 是 Llama 3.1 70B 讀 32K token 的 KV cache（每個 token 320 KiB）；時間是本文算的。</figcaption>
             </figure>
-              <p>圖右邊是同一份 KV cache 走每一條線各要多久。會有這種搬運，是因為 prefill 和 decode 可以放在不同機器（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉），prompt 的 KV cache 要整份搬過去。搬的時候只用一個方向，所以 <strong>NVLink 要用每個方向的 450 GB/s 算，不是兩個方向合計的 900 GB/s</strong>。</p>
+              <p>KV cache 需要搬，是因為 prefill 和 decode 可以放在不同機器（Systems Overview〈<a href="l01-more.html#i7-3">Disaggregated serving</a>〉），prompt 的那一份要整個搬過去。搬的時候只用一個方向，所以 <strong>NVLink 要用每個方向的 450 GB/s 算，不是兩個方向合計的 900 GB/s</strong>。</p>
               <p id="i5-3"><b>傳輸時間的兩項：bytes ÷ 頻寬，加上次數 × 每次的固定延遲。</b>第一項的 bytes 就是前三章算的通訊量。第二項的固定延遲，每做一次 collective 都要付一次：發起一次傳輸、等參與的每張 GPU 到齊，和資料多大無關。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>TP、decode 一個 token、走 NVLink</th></tr></thead>
@@ -1319,7 +1315,7 @@
                   <text x="208" y="201" class="dg-c">每張只讀 1/4 的 weights，期望是 45.1 ÷ 4 ≈ 11.3 ms</text>
                 </svg>
               </div>
-              <figcaption>Wang 等 2025-12 的量測，用 A100（NVIDIA 較舊的一代）和 vLLM，4 張那一組有一段走 PCIe；灰色細條是本文算的期望值。</figcaption>
+              <figcaption>用 A100（NVIDIA 較舊的一代）和 vLLM 量的，切成 4 張那一組有一段走 PCIe；期望是本文算的。</figcaption>
             </figure>
               <p>論文把 GPU 執行的時間拆開，4 張那一組的 decode 有六成以上是通訊。一次只跑一個 request，要傳的資料很少，所以本文推論，這些時間幾乎都是上一節的第二項：每次 collective 的固定延遲，一個 token 裡每一次加起來，抵掉了省下的讀取時間。</p>
               <p>Prefill 則相反。同一份量測裡，prompt 長時切成 2 張把 prefill 的時間縮到一半左右（切成 4 張還是比 1 張快，卻比 2 張慢：那 4 張有一段走 PCIe）。Prefill 一步要算整段 prompt 的 token，每張 GPU 的運算很重，每一層通訊的固定延遲攤得掉；decode 一步只有幾個 token，運算很輕，攤不掉。</p>
@@ -1333,7 +1329,7 @@
               <p id="i6-1"><b>選擇的順序：一張放得下用 DP，一台放得下用 TP，一台放不下才跨機用 PP。</b>下圖每個答案選的，是那個範圍裡的線撐得住的切法，理由寫在圖上（<a href="https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/" target="_blank" rel="noopener">vLLM 文件</a>給的順序也一樣；沒有 NVLink 的機型，它建議機內也用 PP）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 326" role="img" aria-label="一張由上到下的決策流程圖。第一問：model 加 KV cache 放得進一張 GPU 嗎？一張當一個 replica，全部的 request 由各個 replica 平分，KV cache 只算分給這一張的那一份 request。是，往右：Data parallelism，不切，多的 GPU 拿去開 replica，GPU 之間不通訊，這一格是深紅色。否，往下到第二問：放得進一台有 NVLink 的 server 嗎？一台當一個 replica，KV cache 一樣只算分給這一台的那一份 request。是，往右：機內用 Tensor parallelism，因為機內有 NVLink，GPU 有剩就多開 replica。否，往下：機內 Tensor parallelism 加跨機 Pipeline parallelism，因為跨機的網卡慢，跨機只送每個 token 的 16 KB。最下面兩行附註：model 是 MoE、同時的 request 多時，MoE 層可改用 Expert parallelism，request 少時用 TP 就夠；prompt 很長、prefill 太慢時，加 GPU，prefill 用 Context parallelism 攤開。">
+                <svg viewBox="0 0 720 326" role="img" aria-label="一張由上到下的決策流程圖。第一問：model 加 KV cache 放得進一張 GPU 嗎？一張當一個 replica，全部的 request 由各個 replica 平分，KV cache 只算分給這一張的那一份 request。是，往右：Data parallelism，不切，多的 GPU 拿去開 replica，GPU 之間不通訊，這一格是深紅色。否，往下到第二問：放得進一台有 NVLink 的 server 嗎？一台當一個 replica，KV cache 一樣只算分給這一台的那一份 request。是，往右：機內用 Tensor parallelism，因為機內有 NVLink，GPU 有剩就多開 replica。否，往下：機內 Tensor parallelism 加跨機 Pipeline parallelism，因為跨機的網卡慢，跨機每個 token 只送一個 vector。最下面兩行附註：model 是 MoE、同時的 request 多時，MoE 層可改用 Expert parallelism，request 少時用 TP 就夠；prompt 很長、prefill 太慢時，加 GPU，prefill 用 Context parallelism 攤開。">
                   <defs><marker id="l12bv-choose-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l12bv-choose-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M350,45 L408,45" class="dg-link" marker-end="url(#l12bv-choose-ah)"/>
                   <path d="M185,70 L185,108" class="dg-link" marker-end="url(#l12bv-choose-ah)"/>
@@ -1359,14 +1355,14 @@
                   <rect x="410" y="200" width="296" height="68" rx="4" class="dg-n-c"/>
                   <text x="558" y="222" text-anchor="middle" class="dg-l">機內 TP × 跨機 Pipeline parallelism</text>
                   <text x="558" y="240" text-anchor="middle" class="dg-c">因為跨機的網卡慢</text>
-                  <text x="558" y="257" text-anchor="middle" class="dg-c">跨機只送每個 token 的 16 KB</text>
+                  <text x="558" y="257" text-anchor="middle" class="dg-c">跨機每個 token 只送一個 vector</text>
                   <text x="20" y="294" class="dg-c">Model 是 MoE、同時的 request 多：MoE 層可改用 Expert parallelism；request 少時用 TP 就夠。</text>
                   <text x="20" y="314" class="dg-c">Prompt 很長、prefill 太慢：加 GPU，prefill 用 Context parallelism 攤開。</text>
                 </svg>
               </div>
               <figcaption>本文的整理。</figcaption>
             </figure>
-              <p><strong>「放得下」要把 KV cache 算進去</strong>，算的是一個 replica 的量：weights 一份，加上分到這個 replica、要同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小（算法在 Inference Basics〈<a href="l09.html#i4-3">KV cache 決定 token 預算</a>〉）。第一問把一張 GPU 當成一個 replica，第二問把一台 server 當成一個 replica，全部的 request 由這些 replica 平均分：4 張 GPU 就是 4 個 replica，一張放得下四分之一的 request 就夠；只有一台 server 時，這一台要放得下全部。</p>
+              <p><strong>「放得下」要把 KV cache 算進去</strong>，算的是一個 replica 的量：weights 一份，加上分到這個 replica、要同時服務的 request 數 × 每個 request 的 context 長度 × 每個 token 的 KV cache 大小（算法在 Inference Basics〈<a href="l09.html#i4-3">KV cache 決定 token 預算</a>〉）。全部的 request 由各個 replica 平均分：4 張 GPU 當 4 個 replica，一張放得下四分之一的 request 就夠；只有一台 server 時，這一台要放得下全部。</p>
               <p id="i6-2"><b>TP4 與 DP2 × TP2 的取捨：4 張 H200 跑 70B。</b>這個 model 一張放不下、一台放得下，所以機內用 TP。配法有兩種：全部合跑一份（記成 TP4），或兩張一組、跑兩個 replica（記成 DP2 × TP2）。差在 weights 放幾份：</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>配置</th><th>Weights 放幾份</th><th>剩給 KV cache 的空間</th><th>一次 all-reduce<br>要同步幾張 GPU</th></tr></thead>
@@ -1477,7 +1473,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
               <details class="gloss" id="n-limits">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Llama 3 那 419 次中斷的原因，和三種機櫃的功率</span></summary>
                 <div class="gloss-body prose">
-                  <p>和 GPU 有關的原因合計近六成（前面的 78% 還算進 GPU 以外的硬體，例如網路交換器與線材），而且 <strong>HBM 的故障比網路還多</strong>（17.2% 對網路交換器與線材的 8.4%；這是一個叢集、一代 GPU 的紀錄，換一批硬體排名可能不同）：</p>
+                  <p>和 GPU 有關的原因合計近六成（前面的 78% 還算進 GPU 以外的硬體，例如網路交換器與線材），而且 <strong>HBM 的故障比網路還多</strong>（這是一個叢集、一代 GPU 的紀錄，換一批硬體排名可能不同）：</p>
                   <figure class="diagram">
                   <div class="scroll">
                     <svg viewBox="0 0 720 304" role="img" aria-label="橫條圖，Llama 3 405B 預訓練 54 天裡 419 次非預期中斷的前七大原因，比例尺 0 到 35%。前兩名都在 GPU 本身，HBM 的故障比網路還多。損壞的 GPU 30.1%、GPU 的 HBM3 記憶體 17.2%、軟體 bug 12.9%、網路交換器與線材 8.4%、主機的非預期維護 7.6%、GPU 的 SRAM 4.5%、GPU 的 system processor 4.1%。和 GPU 有關的是青色，這四條合計 55.9%；加上圖上沒畫的兩類 2.8%：silent data corruption（算錯卻沒有報錯）1.4% 和散熱介面與感測器 1.4%，共 58.7%。">
@@ -1509,7 +1505,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
                       <text x="706" y="20" text-anchor="end" class="dg-c">佔 419 次中斷的 %</text>
                     </svg>
                   </div>
-                  <figcaption>16K 張 H100 跑 54 天，419 次中斷。依 Llama 3 論文的 Table 5，只畫前七大原因；58.7% 是論文內文的數字。</figcaption>
+                  <figcaption>依 Llama 3 論文的 Table 5，只畫前七大原因；58.7% 是論文內文的數字。</figcaption>
                 </figure>
                   <p>故障雖然常見，Meta（Llama 3 的開發者）仍維持 90% 以上的有效訓練時間。</p>
                   <p>功率方面，NVIDIA 把 GB200 NVL72 整櫃做成液冷，給的理由是液冷才排得進這麼高的密度：</p>
@@ -1552,7 +1548,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
               <details class="gloss" id="n-allreduce">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">All-reduce 的兩趟：reduce-scatter 接 all-gather，4 張 GPU 時每張送出 1.5 份 M</span></summary>
                 <div class="gloss-body prose">
-              <p>All-reduce 把要加總的那塊資料（M）切成 G 段，每一段指定一張 GPU 負責加總，分兩趟送。第一趟，每張把不歸自己負責的那幾段送給各段的負責人；第二趟，每張把加總好的那一段送給其他每一張。4 張 GPU 時，兩趟每張送出的都是 3 段的量，也就是 3/4 份 M，所以每張 GPU 合計送出 1.5 份：</p>
+              <p>All-reduce 把要加總的那塊資料（M）切成 G 段，每一段指定一張 GPU 負責加總，分兩趟送。下圖是 4 張 GPU 的情形：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 250" role="img" aria-label="標題：All-reduce 走兩趟，每張 GPU 送出 1.5 份 M。三個並排的格子圖，每個有 4 列 GPU 0 到 GPU 3、4 欄，是把 M 切成的 4 段。左：開始時 16 格都是灰色，每張 GPU 的 4 段都只是自己的部分和。第 1 趟叫 reduce-scatter：每張把不歸自己的 3 段送給負責的 GPU 加總，送出 3/4 份 M。中：只有對角線的 4 格是青色，每張 GPU 加總好自己負責的那一段。第 2 趟叫 all-gather：每張把加總好的那一段送給其他 3 張，又送出 3/4 份 M。右：16 格都是青色，每張 GPU 都有完整的結果。">
@@ -1642,7 +1638,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
                   <text x="270" y="236" class="dg-c">欄 0 到 3 是 M 切成的 4 段；第 k 段歸 GPU k 加總</text>
                 </svg>
               </div>
-              <figcaption>4 張 GPU 的情形；M 是要加總的那塊資料。</figcaption>
             </figure>
                 </div>
               </details>
@@ -1749,7 +1744,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "t": "Weights 剛好放得進一張 GPU，不代表這張 GPU 夠用：weights 把記憶體佔滿之後，KV cache 就沒有空間。",
      "at": [
       "#i1 ¶2",
-      "#i1 圖1 說明",
       "#i1 圖1 內容"
      ]
     },
@@ -1758,7 +1752,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "type": "claim",
      "t": "把 weights 平分到幾張 GPU，每張只放其中一份，每張剩下的記憶體就都能放 KV cache。",
      "at": [
-      "#i1 圖1 說明",
       "#i1 圖1 內容"
      ]
     },
@@ -1837,7 +1830,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "type": "mechanism",
      "t": "Data parallelism 的每張 GPU 各做各的 request，所以不用傳資料；其餘四種把同一次運算拆到幾張 GPU 上，中間的結果就要在 GPU 之間傳。",
      "at": [
-      "#i1 圖2 說明",
       "#i1 ¶8"
      ]
     },
@@ -1958,8 +1950,8 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "type": "claim",
      "t": "FFN 切給 G 張 GPU 之後，兩次矩陣運算都在自己的 GPU 上算完，每張手上只是部分和；只有最後把 G 張的部分和逐項相加這一步要通訊。",
      "at": [
+      "#i2 ¶3",
       "#i2 ¶4",
-      "#i2 圖1 說明",
       "#i2 圖1 內容"
      ]
     },
@@ -2142,7 +2134,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "at": [
       "#i3 ¶1",
       "#i3 ¶2",
-      "#i3 圖1 說明",
       "#i3 圖1 內容"
      ]
     },
@@ -2314,7 +2305,6 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "t": "Expert parallelism 的 token 留在服務它那個 request 的 GPU 上，算到 MoE 層時送到 router 挑中的 expert 所在的 GPU（dispatch），算完再送回原本的 GPU 加權相加（combine）。",
      "at": [
       "#i4 ¶3",
-      "#i4 ¶4",
       "#i4 圖1 內容"
      ]
     },
@@ -2324,7 +2314,7 @@ vllm serve &lt;model&gt; --tensor-parallel-size 4 --pipeline-parallel-size 2 \
      "t": "Dispatch 和 combine 用的 collective 是 all-to-all：每張 GPU 同時有資料要送給其他每一張，送給誰、送多少由資料的內容決定。",
      "at": [
       "#i4 ¶4",
-      "#i4 圖1 說明"
+      "#i4 圖1 內容"
      ]
     }
    ]

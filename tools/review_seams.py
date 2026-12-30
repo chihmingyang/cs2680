@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_pack import pack, parse, units_of  # noqa: E402
+from review_pack import pack, parse, show, units_of  # noqa: E402
 
 
 def recap_of(root):
@@ -40,15 +40,20 @@ def groups(root):
     return out
 
 
+def key(t):
+    """圖的單位連畫面上的字一起比：只改圖上的字、沒改 aria-label，也要標 ★。"""
+    return f"{t}\n{getattr(t, 'seen', '')}"
+
+
 def seams(path, ref):
     old = subprocess.run(["git", "show", f"{ref}:{path.as_posix()}"], capture_output=True, text=True)
     if old.returncode:
         sys.exit(old.stderr.strip())
-    old_text = {loc: [t for _, t in u] for _, loc, u in groups(parse(old.stdout))}
+    old_text = {loc: [key(t) for _, t in u] for _, loc, u in groups(parse(old.stdout))}
     everywhere = {t for u in old_text.values() for t in u}
     out = []
     for title, loc, units in groups(parse(path.read_text(encoding="utf-8"))):
-        a, b = old_text.get(loc, []), [t for _, t in units]
+        a, b = old_text.get(loc, []), [key(t) for _, t in units]
         star = set()
         for op, _, _, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
             if op in ("replace", "insert"):
@@ -80,7 +85,7 @@ def main():
         for i, (lc, tx) in enumerate(units):
             if near and not {i - 1, i, i + 1} & star:
                 continue
-            print(f"{'★ ' if i in star else ''}[{lc}] {tx}")
+            print(f"{'★ ' if i in star else ''}[{lc}] {show(tx)}")
 
 
 if __name__ == "__main__":

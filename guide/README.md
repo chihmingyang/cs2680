@@ -84,6 +84,7 @@
 | `check_numbers.py` | 頁面引用外部來源的數字對不對得上 `guide/sources/lXX.md`：寫出來源的那一句起到段尾，每個數字都要在來源檔那一筆裡；題庫裡 `evidence` 類觀念的數字要在來源檔、也要還在那一章的正文。本文自己的數字加 `data-num-own`。來源檔有 `check_numbers: strict` 的講次（L6、L6b）對不上就讓 `verify.sh` 失敗，其他只提示。規則見 `guide/QUIZ.md`〈數字對照〉（2026-11-11）。 |
 | `red_path.py` | 標紅字用（WORKFLOW I2）：`red_path.py lXX [章]` 先確認那幾章的可讀性審查是 ok，不是就擋下來；過了印掃讀路徑（章名、`<b>` 小標、紅字）和提示。`--scan` 一堂一行印全站離 6c 的規則還多遠（2026-12-25）。只讀不寫（2026-11-11）。 |
 | `r18_backlog.py` | 數字太多的段落的舊帳（R18）：`list` 印全站一段 10 個數字以上的段落，最多的排最前面；`ratchet` 把 `guide/r18_backlog.tsv` 裡每一頁允許的段數降到現在剩下的，只降不升。`check_article.py` 讀這個檔：超過允許的段數就失敗（2026-12-24）。 |
+| `fig_text.py`、`fig_shots.py` | 圖和旁邊的字一起看（2026-12-30，STYLE_ARTICLE 第 6 節〈圖文一起審〉）。`fig_text.py`：`list` 逐張列疑點、`status` 每堂看過幾張、`mark` 記一張的結論（`guide/figure_log.tsv`），`check` 擋「後一段用 ①②③ 指回圖」。`fig_shots.py docs/lXX.html 資料夾 [編號]`：每張圖連同前後的字拍一張，給審查者看。 |
 | `find_figure_spots.py` | 列出核心觀念裡可能該畫成圖的地方：結論是趨勢、轉折或最佳點的數字表和段落（文字有「越來越」「最划算」「再往下」這類詞），以及表和圖畫同一組數字的地方。只提示，`verify.sh` 會跑；決定留著的元素加 `data-no-figure`。規則見 `STYLE_ARTICLE.md` 第 6 節。 |
 | `anim_static.js` | 動畫圖的靜態 SVG（node）：不帶參數檢查頁面裡的靜態 SVG 和 `calc.js` 的 `FRAMES` 畫的最後一格一樣，`--write` 寫回。`verify.sh` 會跑檢查模式。每張動畫圖的預設參數寫在檔案開頭的 `DEFAULTS`（2026-11-19）。 |
 | `steps.py` | 逐步圖與時間軸圖：不重畫手畫的 SVG，只標每個元素在第幾步出現。`list docs/lXX.html N` 列出第 N 張圖的元素編號，`apply docs/lXX.html N spec.json` 把 `data-s`、控制列、每一步的句子寫回頁面（可重跑），`check docs/lXX.html` 檢查步數、句子、滑桿對得上（`verify.sh` 會跑）。播放的程式在 `calc.js` 的 `CALCS.steps`、`CALCS.sweep`。規則在 `STYLE_ARTICLE.md` 第 6 節〈逐步圖與時間軸圖〉。 |

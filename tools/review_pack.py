@@ -23,7 +23,8 @@ Output format (one unit per line; the reviewer answers the checklist per unit):
   [#i2 ¶3] 一段正文……
   [#i2 表2 列2 ‹為什麼抓不到›] (列名：讓 agent 評自己的成果) 格子的文字
   [#i2 圖1 說明] figcaption 的文字
-  [#i2 圖1 內容] svg 的 aria-label
+  [#i2 圖1 內容] svg 的 aria-label（讀者看不到）；下一行「畫面上的字」才是讀者在圖上看到的（2026-12-30：審查者讀 aria-label，
+                 以為條件寫在圖上，其實畫面和正文都沒有，全站八頁都有這種）
   [#i2 註 n-sre 標題] 收合註的 summary
   [#i2 code1 內容] 程式碼或指令的文字（讀者看得到，正文會引用它；不審句子，只審 code1 說明）
 Locators are stable within one HTML revision: ¶N counts <p> and <li> inside the chapter in
@@ -40,6 +41,23 @@ from pathlib import Path
 VOID = {"br", "img", "hr", "input", "meta", "link", "path", "circle", "rect", "line", "polyline",
         "polygon", "use", "stop", "ellipse"}
 NUMERIC = re.compile(r"[\d\s.,%×$—–\-+~≈<>/^a-zA-Z]{0,12}")  # a cell that is a number, a dash or a short unit
+
+
+class Label(str):
+    """aria-label 的字，另外帶著畫面上真的有的字；當字串比較、算 hash 時和原本一樣。"""
+    seen = ""
+
+
+def label(aria, svg):
+    out = Label(aria)
+    raw = lambda n: "".join(c if isinstance(c, str) else raw(c) for c in n.children)
+    out.seen = "｜".join(x for x in (re.sub(r"\s+", " ", raw(t)).strip() for t in svg.find_all(lambda x: x.tag == "text")) if x)
+    return out
+
+
+def show(tx):
+    """審查包裡印的樣子：aria-label 底下多一行畫面上的字。"""
+    return f"（aria-label，讀者看不到）{tx}\n    畫面上的字：{tx.seen or '沒有字'}" if isinstance(tx, Label) else tx
 
 
 class Node:
@@ -180,7 +198,7 @@ def units_of(container, loc):
                     out.append((f"{loc} 圖{k} 說明", cap.text()))
                 svg = next(c.find_all(lambda x: x.tag == "svg"), None)
                 if svg is not None and svg.attrs.get("aria-label"):
-                    out.append((f"{loc} 圖{k} 內容", svg.attrs["aria-label"]))
+                    out.append((f"{loc} 圖{k} 內容", label(svg.attrs["aria-label"], svg)))
                 for img in c.find_all(lambda x: x.tag == "img"):
                     if img.attrs.get("alt"):
                         out.append((f"{loc} 圖{k} 內容", img.attrs["alt"]))
@@ -362,7 +380,7 @@ def main():
     for title, loc, u, r in groups:
         print(f"\n## {loc}　{title}" + ("" if r else "　〔上下文：讀過，不審〕"))
         for lc, tx in u:
-            print(f"[{lc}] {tx}")
+            print(f"[{lc}] {show(tx)}")
 
 
 if __name__ == "__main__":

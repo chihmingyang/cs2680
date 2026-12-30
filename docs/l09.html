@@ -159,10 +159,11 @@
             <h3><span class="idea-no">1</span>Request lifecycle：Prefill 決定 TTFT，Decode 決定每個 token 的間隔</h3>
             <div class="prose">
 
-              <p>從送出一段 prompt（你送進去的整段文字），到畫面上一個字一個字冒出回答，serving 系統（把 model 放在 GPU 上、替很多使用者回答 request 的程式）做了六件事：</p>
+              <p>從送出一段 prompt（你送進去的整段文字），到畫面上一個字一個字冒出回答，serving 系統（把 model 放在 GPU 上、替很多使用者回答 request 的程式）做了下圖的六件事。第一件是 tokenize。</p>
+              <p>Model 看不到文字，只看得到整數。文字要先切成 token（model 讀寫文字的單位），每個 token 換成一個整數 ID，例如 Llama 3.1 的 tokenizer 把「 is」換成 374。怎麼切、一個中文字會變成幾個 token，留到第 8 章。</p>
               <figure class="diagram" id="a-life" data-anim="life">
               <div class="scroll">
-                <svg viewBox="0 0 720 294" role="img" aria-label="一個 request 的六個階段，排成兩列。灰色的四段（①②⑤⑥）不用 GPU，青色和黃色的兩段是 GPU 上的 model 在算。第一列由左到右：① Tokenize，灰色，把文字換成 token ID；② Schedule，灰色，排隊，決定和誰一起算；③ Prefill，青色，整段 prompt 算一次。第一個 token 由 prefill 產生，在 prefill 結束時出來。第二列由右到左：④ Decode，黃色，一步產生一個 token，下方有一條紅色的迴圈箭頭，之後每多一個 output token 就多跑一次；⑤ Detokenize，灰色，把 token ID 換回文字；⑥ Stream，灰色，一個一個送給使用者。左側註記：第一個字要等多久（TTFT）等於 ① 加 ② 加 ③；每個 token 的間隔等於一次 ④。">
+                <svg viewBox="0 0 720 294" role="img" aria-label="一個 request 的六個階段，排成兩列。灰色的四段（①②⑤⑥）不用 GPU，青色和黃色的兩段是 GPU 上的 model 在算。第一列由左到右：① Tokenize，灰色，把文字換成 token ID；② Schedule，灰色，排隊，湊成 batch 一起算；③ Prefill，青色，整段 prompt 算一次。第一個 token 由 prefill 產生，在 prefill 結束時出來。第二列由右到左：④ Decode，黃色，一步產生一個 token，下方有一條紅色的迴圈箭頭，之後每多一個 output token 就多跑一次；⑤ Detokenize，灰色，把 token ID 換回文字；⑥ Stream，灰色，一個一個送給使用者。左側註記：第一個字要等多久（TTFT）等於 ① 加 ② 加 ③；每個 token 的間隔等於一次 ④。">
                   <defs><marker id="l9v-life-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-life-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M222,94 L256,94" class="dg-link" marker-end="url(#l9v-life-ah)"/>
                   <path d="M464,94 L498,94" class="dg-link" marker-end="url(#l9v-life-ah)"/>
@@ -175,7 +176,7 @@
                   <text x="118" y="108" text-anchor="middle" class="dg-c">文字 → token ID</text>
                   <rect x="256" y="66" width="208" height="56" rx="4" class="dg-n-n"/>
                   <text x="360" y="91" text-anchor="middle" class="dg-l">② Schedule</text>
-                  <text x="360" y="108" text-anchor="middle" class="dg-c">排隊，決定和誰一起算</text>
+                  <text x="360" y="108" text-anchor="middle" class="dg-c">排隊，湊成 batch 一起算</text>
                   <rect x="498" y="66" width="208" height="56" rx="4" class="dg-n-a"/>
                   <text x="602" y="91" text-anchor="middle" class="dg-l">③ Prefill</text>
                   <text x="602" y="108" text-anchor="middle" class="dg-c">整段 prompt 算一次</text>
@@ -201,9 +202,8 @@
                   <text x="549" y="22" class="dg-c">GPU 上的 model 在算</text>
                 </svg>
               </div>
-              <figcaption>TTFT 是 time to first token，主要花在 ② 的排隊和 ③ 的 prefill。</figcaption>
+              <figcaption>TTFT 是 time to first token，主要花在排隊和 prefill。</figcaption>
             </figure>
-              <p>圖上灰色的四段不用 GPU。Tokenize（①）把文字切成 token（model 讀寫文字的單位），每個 token 換成一個整數 ID，例如 Llama 3.1 的 tokenizer 把「 is」換成 374；detokenize（⑤）反過來，把 ID 換回文字。Model 只看得到這串整數，怎麼切、中文為什麼特別，留到第 8 章。Schedule（②）決定 GPU 接下來要一起算哪幾個 request，一起算的那一批叫 batch，stream（⑥）把字送給使用者。</p>
               <p id="i1-1"><b>Next-token generation：分成 Prefill 與 Decode 兩段。</b>生成一段回答是一個 loop：model 輸出一張表，每個可能的 token 一個機率；挑一個 token 接上去，再把加長的序列送回 model，才能算下一個（LLM Foundations〈<a href="l00.html#i1-3">Autoregressive generation</a>〉）。Prompt 和 output 在這個 loop 裡的待遇不同。Prompt 的 token 一開始就全部知道，可以一起算，這一段叫 prefill；output 的 token 要等上一個算完才知道，只能一個一個算，這一段叫 decode：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -297,7 +297,7 @@
                   <text x="14" y="228" class="dg-c">上一步算出的 1 個 token</text>
                 </svg>
               </div>
-              <figcaption>例子的 prompt 有 6 個 token；KV cache 是每個 token 算完留下的中間結果。</figcaption>
+              <figcaption>例子的 prompt 有 6 個 token。KV cache 是每個 token 算完留下的中間結果；有了它，decode 每一步只要送進新的那一個。</figcaption>
             </figure>
               <p>兩段的瓶頸也不同。<strong>Prefill 吃算力，decode 吃記憶體頻寬</strong>（每秒能從記憶體讀出多少資料）。每個 token 都要走過 model 的每一個參數，所以不論一次算幾個 token，GPU 都要把整個 model 的參數（也叫權重，weights）從記憶體讀一遍。Prefill 一次算幾千個 token，讀這一遍的時間由幾千個 token 分攤，GPU 的運算單元（負責算的部分）是忙的；decode 每一步只替每個 request 算 1 個 token，卻一樣要讀一遍，運算單元多半在等資料。第 4 章用數字算這件事，GPU 為什麼算得快、讀得慢，見 GPU Basics〈<a href="l10.html#i2">Roofline</a>〉。所以<strong>優化前要先知道使用者在等哪一段</strong>：第一個字等太久，看排隊和 prefill；字出得慢，先看 decode，再看是不是有別人的長 prompt 正在同一張 GPU 上做 prefill（Batching &amp; Scheduling〈<a href="l12.html#i4-1">Step 的時間</a>〉）。</p>
               <p><span class="anchor" id="i1-2"></span>Prefill 除了產生第一個 token，還會把 prompt 每個 token 在 model 的每一層（model 由很多層疊成，第 2 章）算出的兩組中間結果存起來，這兩組叫 key 和 value，合稱 KV cache。之後每一步 decode 都讀它、也在後面加一格，前面的 token 就不用重算（第 3 章）。KV cache 跟著 context 的長度變大，而且 request 還在跑的時候，一直佔著 GPU 記憶體。Context 指到目前為止的整段輸入：prompt，加上已經產生的 token。</p>
@@ -350,7 +350,7 @@
                   <text x="608" y="185" text-anchor="middle" class="dg-c">（數值是示意）</text>
                 </svg>
               </div>
-              <figcaption>一個 token ID 怎麼變成 model 能算的東西？查表：ID 是列號，查到的那一列就是這個 token 的 vector。表的形狀依 Llama 3.1 70B：128,256 個 token，每個 8,192 個數字。</figcaption>
+              <figcaption>ID 是列號，查到的那一列就是這個 token 的 vector。表的形狀依 Llama 3.1 70B。</figcaption>
             </figure>
               <p>Llama 3.1 70B 的 embedding table 是 V × d，約 10 億個參數；每個數字存 2 byte，約 2 GB。聽起來很大，但 <strong>embedding table 只佔整個 model 的一小部分</strong>（約 1.5%），其餘在哪裡，下面算參數分布時會看到。</p>
               <p>整段 prompt 有 n 個 token，查到的 n 個 vector 疊成一個 n 列、d 欄的矩陣，寫成 X（n × d）。後面的運算都在這個形狀的矩陣上進行。</p>
@@ -432,7 +432,7 @@
                   <text x="20" y="210" class="dg-k">整個乘法：2 × 6 × 8,192 × 128 = 12,582,912 次運算（FLOP）</text>
                 </svg>
               </div>
-              <figcaption>矩陣乘法要算多少？形狀 n × d 乘 d × k，得到 n × k；每一格是一列和一欄對應相乘再加總。寬度沒有照比例：8,192 太長，畫不下。</figcaption>
+              <figcaption>例子：6 個 token 乘上 model 裡一個 8,192 × 128 的 weight 矩陣 W。寬度沒有照比例。</figcaption>
             </figure>
               <p>W 裡的每一個數字就是一個參數（parameter）：訓練時調整，推論（拿訓練好的 model 產生輸出）時固定不變。Model 的大小說的就是參數的總數，Llama 3.1 70B 有 70.6B（706 億）個。把前面例子那 6 個 token 的運算疊成一塊方塊來看，每個 token 都把整份 W 用一次，就在後面多一片：</p>
               <figure class="diagram" data-calc="matmul">
@@ -495,7 +495,7 @@
                 <div class="calc-foot"><output class="calc-out" aria-live="polite">6 個 token 疊成 6 片，約 1,258 萬次運算。W 還是只有一份：方塊的厚度就是這份 W 用了幾次。</output>
                   <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
               </div>
-              <figcaption>方塊的正面和 W 一樣大，厚度是這份 W 用了幾次。每個 token 對 W 的每個參數做一次乘、一次加。長寬沒有照比例。</figcaption>
+              <figcaption>每個 token 對 W 的每個參數做一次乘、一次加。長寬沒有照比例。</figcaption>
             </figure>
               <p id="i2-3"><b>Transformer block：Attention 與 FFN 兩個子層，重複 80 次。</b></p>
               <figure class="diagram">
@@ -556,7 +556,7 @@
                   <text x="346" y="316" class="dg-mn">stream</text>
                 </svg>
               </div>
-              <figcaption>左邊由下往上讀，深紅的 block 重複 80 次。右邊兩個子層各算一筆修正，加回直立的線（residual stream），不取代它。依 Llama 3.1 70B。</figcaption>
+              <figcaption>由下往上讀。依 Llama 3.1 70B。</figcaption>
             </figure>
               <p>每個 block 有兩個子層，attention 和 FFN（feed-forward network）。<strong>只有 attention 看得到其他 token，FFN 對每個 token 各自算</strong>：</p>
               <ul>
@@ -582,12 +582,13 @@
                   <text x="291.6" y="47" text-anchor="middle" class="dg-l-on">FFN 56.4B（80%）</text>
                   <rect x="563.3" y="20" width="116.4" height="44" class="dg-n-a"/>
                   <rect x="679.7" y="20" width="20.3" height="44" class="dg-n-c"/>
-                  <text x="621.5" y="47" text-anchor="middle" class="dg-ms">attention 17%</text>
+                  <text x="621.5" y="39" text-anchor="middle" class="dg-ms">attention</text>
+                  <text x="621.5" y="55" text-anchor="middle" class="dg-ms">12.1B（17%）</text>
                   <path d="M689.8,66 L689.8,80" class="dg-link"/>
-                  <text x="700" y="98" text-anchor="end" class="dg-cb">embedding + LM head 3%</text>
+                  <text x="700" y="98" text-anchor="end" class="dg-cb">embedding + LM head 2.1B（3%）</text>
                 </svg>
               </div>
-              <figcaption>706 億個參數放在哪裡？照比例畫：FFN 56.4B 佔八成，attention 12.1B 不到兩成，embedding 和 LM head 2.1B 只有 3%。</figcaption>
+              <figcaption>706 億個參數，長條照比例。</figcaption>
             </figure>
               <p><strong>Attention 的計算量會隨 context 變長而增加（下一章），但 model 的大小主要在 FFN</strong>。</p>
               <p id="i2-5"><b>Weights 的大小與每個 token 的 FLOPs：由參數總數 N 直接算出。</b>參數總數 N 確定之後，有兩本帳可以直接算，而且都和 prompt 多長無關：</p>
@@ -642,7 +643,7 @@
                   <text x="20" y="236" class="dg-c">Llama 3.1 70B：d = 8,192，每個 head 的 d<tspan class="dg-ss" dy="3">k</tspan><tspan dy="-3"> = 128；X 的每一列是一個 token</tspan></text>
                 </svg>
               </div>
-              <figcaption>Q、K、V 從哪裡來？同一個 X 乘上三個不同的 weight 矩陣。三個矩陣都是訓練出來的參數；圖畫的是一個 head。</figcaption>
+              <figcaption>三個 W 都是訓練出來的參數。</figcaption>
             </figure>
               <p id="i3-2"><b>Attention 的算法：內積分數、Causal mask、Softmax。</b>Token i 讀 token j 的分數，是 q<sub>i</sub> 和 k<sub>j</sub> 的內積：對應位置相乘再加總，越大代表越相關。一次算全部的 token，就是 S = QK<sup>T</sup> ÷ <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math>。K<sup>T</sup> 是把 K 的列和欄對調，兩個矩陣才乘得起來；除以 <math><mrow><msqrt><mrow><msub><mi>d</mi><mi>k</mi></msub></mrow></msqrt></mrow></math> 是把分數縮小：分數太大，softmax 換出來的比例會幾乎全集中在一個 token，訓練就學不動（為什麼，見下面的註）。S 是 n × n 的矩陣，第 i 列是 token i 對每個 token 的分數。接下來三步是遮住後文（causal mask）、用 softmax 換成比例、照比例把各個 token 的 v 加起來：</p>
               <figure class="diagram">
@@ -807,7 +808,7 @@
               <p id="i3-4"><b>KV cache 的原理：前面 token 的 K、V 不會變，存起來不重算。</b>回到第 1 章的 decode。新的 token 要讀前面全部的 token，需要它自己的 q，加上前面每個 token 的 k 和 v。前面 token 的 k、v 不會變，因為 causal mask 讓 token j 只受 j 之前的 token 影響，後來的 token 改變不了它。所以算過一次就存起來：</p>
               <figure class="diagram" data-calc="steps">
               <div class="scroll">
-                <svg viewBox="0 0 720 260" role="img" aria-label="一步 decode 在一層 attention 裡做的三件事。① 新的 token 算出自己的 q、k、v，黃色。② KV cache 是兩排格子，K 一排、V 一排，前面是 t1 到 t5 和省略號，青色；新的 k 和 v 接到兩排的最後，紅色。③ q 讀整份 K 和 V，n+1 格，得到輸出 o。下方註記：前面 n 格不重算，因為 causal mask 讓 token j 只受 j 之前的影響；代價是每個 token 每一層留下一格 k 和 v，直到 request 結束。">
+                <svg viewBox="0 0 720 260" role="img" aria-label="一步 decode 在一層 attention 裡做的三件事。① 新的 token 算出自己的 q、k、v，黃色。② KV cache 是兩排格子，K 一排、V 一排，前面是 t1 到 t5 和省略號，青色；新的 k 和 v 接到兩排的最後，紅色。③ q 讀整份 K 和 V，n+1 格，得到輸出 o。下方註記：前面的 n 格不重算，直接讀；代價是每個 token 每一層留下一格 k 和 v，直到 request 結束。">
                   <defs><marker id="l9v-kv-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l9v-kv-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect data-s="1" x="20" y="92" width="150" height="60" rx="4" class="dg-n-b"/>
                   <text data-s="1" x="95" y="119.0" text-anchor="middle" class="dg-l">① 新的 token</text>
@@ -850,7 +851,7 @@
                   <rect data-s="3" x="582" y="92" width="126" height="60" rx="4" class="dg-n-b"/>
                   <text data-s="3" x="645" y="119.0" text-anchor="middle" class="dg-l">③ q 讀全部</text>
                   <text data-s="3" x="645" y="136.0" text-anchor="middle" class="dg-c">n+1 格 → 輸出 o</text>
-                  <text data-s="4" x="20" y="206" class="dg-c">前面的 n 格不重算：causal mask 讓 token j 只受 j 之前的 token 影響，算一次就能一直用。</text>
+                  <text data-s="4" x="20" y="206" class="dg-c">前面的 n 格不重算，直接讀。</text>
                   <text data-s="4" x="20" y="228" class="dg-k">代價：每個 token 在每一層留下一格 k 和 v，直到 request 結束才釋放。</text>
                 </svg>
               </div>
@@ -877,9 +878,8 @@
                   <button type="button" class="calc-reset" disabled>回到完整的圖</button>
                 </div>
               </div>
-              <figcaption>深紅是這一步新接上的 k 和 v；前面的 n 格用讀的，不重算。</figcaption>
             </figure>
-              <p>有了 cache，每一步 decode 只替 1 個新的 token 算 q、k、v，再讀整份 cache。沒有 cache，每一步都要把前面所有 token 重算一遍：要得到它們在每一層的 k、v，每個 token 都得重新走過整個 model。所以生成 n 個 token 的總工作量隨 n² 成長；有 cache 時每個 token 只算一次，這一筆隨 n 成長。讀 cache 的那一段兩邊都要做，沒有省。<strong>KV cache 是用記憶體換掉重算</strong>：每個 token 在每一層都留下一組 k 和 v，直到 request 結束。</p>
+              <p>沒有 cache，每一步都要把前面所有 token 重算一遍：要得到它們在每一層的 k、v，每個 token 都得重新走過整個 model。所以生成 n 個 token 的總工作量隨 n² 成長；有 cache 時每個 token 只算一次，這一筆隨 n 成長。讀前面全部 k、v 的那一段，兩邊都要做，沒有省。<strong>KV cache 是用記憶體換掉重算</strong>。</p>
               <p id="i3-6"><b>GQA：共用 K、V，KV cache 變小。</b><span class="anchor" id="i3-5"></span>Llama 3.1 70B 把 d = 8,192 切成 H = 64 個 head，每個 128 維。算一個內積的運算量和 vector 的長度成正比，把一個長的內積切成很多個短的，加起來一樣多，所以切成 head 不增加運算量，只改變 model 學到什麼。例如有的 head 專看前一個 token，有的看整段 context。</p>
               <p>Multi-head attention（MHA）原本的做法是每個 head 有自己的 q、k、v。q 算完這一步就用掉，k、v 要存進 KV cache，所以把一個 head 分成兩份來數：算 q 的那一份叫 query head，存 k、v 的那一份叫 KV head。KV cache 的大小和 KV head 的數量成正比。GQA（grouped-query attention）讓一組 query head 共用一份 k 和 v：query head 的數量不變，存的 k、v 變少。全部 query head 共用一份的極端叫 MQA（multi-query attention）：</p>
               <figure class="diagram">
@@ -970,7 +970,6 @@
                   <text x="500" y="246" class="dg-cb">1 個 KV head · KV cache 1/8</text>
                 </svg>
               </div>
-              <figcaption>圖用 8 個 query head 畫。</figcaption>
             </figure>
               <p>Llama 3.1 70B 的 64 個 query head 共用 8 個 KV head，cache 是每個 query head 各存一份（MHA）的 1/8。每個 token 的 KV cache 可以直接算，先定義每一項：</p>
               <div class="table-wrap"><table>
@@ -1023,7 +1022,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="543" y="209.0" text-anchor="middle" class="dg-c">→ 同時幾個人 × 每人多長</text>
                 </svg>
               </div>
-              <figcaption>三個數字各卡住什麼？前兩個只和參數有關，第三個（深紅）還要乘上 context 的長度和人數。數字是 Llama 3.1 70B、BF16。</figcaption>
+              <figcaption>Weights 和 FLOPs 只和參數有關，KV 還要乘上 context 的長度和人數。數字以 BF16 計。</figcaption>
             </figure>
               <p>這一章用一組設定把帳算完：Llama 3.1 70B、BF16，跑在 2 張 H200 上。三個規格（算力、頻寬、容量）見下面的註。</p>
               <details class="gloss" id="n-hw">
@@ -1103,7 +1102,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="151.2" y="236" class="dg-cb">3 個</text>
                 </svg>
               </div>
-              <figcaption>同一筆記憶體，能分給幾個人？人數 × 每人的 context 長度，乘積大約固定在 43 萬個 token；context 加倍，人數就減半。這是上限，serving 系統還要留記憶體給計算的暫存。</figcaption>
+              <figcaption>Context 加倍，人數就減半。這是上限，serving 系統還要留記憶體給計算的暫存。</figcaption>
             </figure>
               <p>這也回答「怎麼支援更長的 context」。<strong>預算是剩下的記憶體除以每個 token 的 KV</strong>。前兩個做法讓除數變小，後兩個讓放 KV 的記憶體變多：</p>
               <ul>
@@ -1137,7 +1136,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="475.5" y="190" class="dg-k">33.8 GB</text>
                 </svg>
               </div>
-              <figcaption>命中 prefix cache，省下什麼？上面的運算差 23 倍，下面的記憶體一樣多。依本章的設定算，上下兩組的單位不同，各自照比例；1 PFLOP 是 1,000 TFLOP。</figcaption>
+              <figcaption>依本章的設定算，上下兩組的單位不同，各自照比例；1 PFLOP 是 1,000 TFLOP。</figcaption>
             </figure>
               <p>所以對同一個 agent，prefix cache 省下的是算力和 TTFT，省不下記憶體；<strong>要好幾個同時在跑的 request 開頭相同，記憶體才能共用</strong>（Batching &amp; Scheduling〈<a href="l12.html#i5-3">Block 的共用</a>〉）。扣掉權重剩下的 140.9 GB，放不下幾個這麼長的 context（一個 33.8 GB）。所以本文的判斷是：<strong>服務 agent 時，能同時跑幾個，多半先卡在 KV cache</strong>（算力或頻寬不夠只是變慢，記憶體不夠是放不進去）。硬塞的後果是有人的 KV cache 被擠掉，下一圈要整段重算（Systems Overview〈<a href="l01-more.html#i8-4">KV cache 塞滿（thrashing）</a>〉）。</p>
             </div>
@@ -1207,9 +1206,9 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="582" y="102" class="dg-k">E2、E5</text>
                 </svg>
               </div>
-              <figcaption>圖是 Mixtral（Mistral AI 的 MoE model）的設定：8 個 expert 裡挑 2 個。Dense block 是不用 MoE 的做法：每個 token 都走過全部參數。</figcaption>
+              <figcaption>圖是 Mixtral（Mistral AI 的 MoE model）的設定。Dense block 是不用 MoE 的做法。</figcaption>
             </figure>
-              <p>Router 是一個小矩陣，替每個 token 給每個 expert 一個分數，挑分數最高的 2 個（top-2），兩個 expert 的輸出再依分數加權相加。同一個 token 在不同層、不同 token 在同一層，都可能挑到不同的 expert。</p>
+              <p>Router 是一個小矩陣，替每個 token 給每個 expert 一個分數，挑分數最高的 2 個（top-2）。同一個 token 在不同層、不同 token 在同一層，都可能挑到不同的 expert。</p>
               <p id="i5-1"><b>Total 與 Active 參數：各管記憶體與運算。</b>第 4 章的三個數字，在 MoE 上分開看：權重的記憶體看總參數（total）；每個 token 的運算看 active 參數，也就是這個 token 實際用到的幾個 expert，加上每個 token 都要走的 attention 等部分；<strong>KV cache 不受影響，因為 MoE 只換掉 FFN</strong>，attention 照舊，第 3 章的公式照用。下圖把 MoE 和品質差不多的 dense model 放在一起比：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1250,7 +1249,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
               </div>
               <figcaption>品質差不多依各自的論文：Mixtral 贏過或打平 Llama 2 70B，DeepSeek-V3 贏過對照的 open-weight model（含 Llama 3.1 405B）。9 of 257 是 1 個每次都跑的 shared expert 加 256 選 8。</figcaption>
             </figure>
-              <p><span class="anchor" id="i5-2"></span>和品質相近的 dense model 比，MoE 每個 token 的運算少很多，記憶體卻不一定少：上圖的 Mixtral 比較少，DeepSeek-V3 比較多。所以記憶體夠、卡在運算時它划算；反過來，<strong>GPU 記憶體有限、必須放進固定幾張卡時，總參數就是門檻</strong>，active 再小也幫不上。</p>
+              <p><span class="anchor" id="i5-2"></span>記憶體夠、卡在運算時，MoE 划算；反過來，<strong>GPU 記憶體有限、必須放進固定幾張卡時，總參數就是門檻</strong>，active 再小也幫不上。</p>
               <p id="i5-3"><b>MoE 的 Decode：batch 越大，要讀的 expert 越多。</b>第 4 章說 decode 每一步都要讀權重。Batch 裡只有 1 個 request 時，這一步只有 1 個 token，每一層只讀它挑中的 expert；但 batch 裡的 token 各挑各的，挑中的 expert 加起來會變多。下圖畫的是一層的 expert 裡，被至少一個 token 挑中、所以要讀的佔幾成：</p>
               <figure class="diagram">
               <div class="scroll">
@@ -1361,7 +1360,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="456" y="102" class="dg-c">存的量 ↑</text>
                 </svg>
               </div>
-              <figcaption>本文的示意，沒有照比例；第一格是完整 attention，當對照。</figcaption>
+              <figcaption>本文的示意，沒有照比例。</figcaption>
             </figure>
               <p id="i6-1"><b>架構的 trade-off：各存什麼、放棄什麼、解哪個瓶頸。</b>五類做法和完整 attention 放在一起比。最後一欄是瓶頸在 GPU 的哪個規格時它有用（第 4 章）：<strong>容量不夠是放不下更多 request，頻寬不夠是 decode 每一步慢，算力不夠是長 prompt 的 prefill 久</strong>。各類的機制、怎麼從症狀看出瓶頸在哪個規格，都在 KV-cache Architectures：做法的名字連到講它的那一章，最後一欄的判斷在〈<a href="l13b.html#i6-1">瓶頸與存、讀、算的對應</a>〉。</p>
               <div class="table-wrap"><table>
@@ -1492,7 +1491,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="198" y="46" class="dg-c">只存最近一小段，或一個固定的 state</text>
                 </svg>
               </div>
-              <figcaption>Llama 3.1 每一層都是完整 attention，當對照。依各 model 的技術報告與設定檔 config.json，2026-11-06 查詢。</figcaption>
+              <figcaption>Llama 3.1 當對照。依各 model 的技術報告與設定檔 config.json，2026-11-06 查詢。</figcaption>
             </figure>
               <p><strong>選 model 時要問兩件事：存完整 KV 的層有幾層、每層每 token 存多少</strong>。這兩個數字決定 KV cache 怎麼長，下一章把幾個現在常用的 model 逐一算出來。</p>
             </div>
@@ -1710,7 +1709,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="610.5" y="198" text-anchor="middle" class="dg-mn">3479</text>
                 </svg>
               </div>
-              <figcaption>BPE 怎麼把文字切成 token？從 byte 開始，把常一起出現的片段合成一個 token。下面的數字是 token ID。空白（點）和後面的字黏在同一個 token。圖是本文實際跑兩個 tokenizer 的結果。</figcaption>
+              <figcaption>數字是 token ID；點是空白，和後面的字黏在一起。o200k_base 是 GPT-4o 用的 tokenizer。本文實際跑的結果。</figcaption>
             </figure>
               <p><span class="anchor" id="i8-2"></span>詞彙表大，常見的字串更可能是一個完整的 token，同一段文字就切得比較少：圖上 o200k_base 的詞彙表比 Llama 3.1 的大五成多，「Serving」在它是一個完整的 token。這是整體的傾向，個別的詞還是看有沒有收進去（下一張圖的「記憶體」就反過來）。代價在第 2 章的兩個矩陣：embedding 和 LM head 的大小是 2 × V × d，也跟著變大。</p>
               <p id="i8-3"><b>中文的切法：一個字是 3 個 byte，切成幾個 token 看詞彙表。</b>一個中文字在 UTF-8 裡是 3 個 byte。詞彙表收了這個字，它就是 1 個 token；收了常見的詞，幾個字合成 1 個 token；兩樣都沒收，就拆成 byte 片段：</p>
@@ -1916,9 +1915,9 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="692" y="204" text-anchor="middle" class="dg-ls">乾</text>
                 </svg>
               </div>
-              <figcaption>Temperature 改了什麼？同一張機率表（「今天天氣很」的下一個 token），T 小於 1 時集中到最高分，T 大於 1 時變平。T = 0 等於每次都挑最高的（greedy）。機率是本文的例子，用 python 算。</figcaption>
+              <figcaption>同一張機率表（「今天天氣很」的下一個 token）。機率是本文的例子，用 python 算。</figcaption>
             </figure>
-              <p id="i9-2"><b>Top-k 與 Top-p：只從機率最高的幾個 token 裡抽。</b>Top-k 只從機率最高的 k 個 token 裡抽，例如 <code>top_k = 50</code>，k 是固定的。<strong>Top-p（也叫 nucleus sampling）從高到低累加機率，取最少的幾個 token 讓總和達到 p</strong>，例如 <code>top_p = 0.9</code>，所以留幾個看 model 有多少把握：</p>
+              <p id="i9-2"><b>Top-k 與 Top-p：只從機率最高的幾個 token 裡抽。</b>Top-k 只從機率最高的 k 個 token 裡抽，例如 <code>top_k = 50</code>。<strong>Top-p（也叫 nucleus sampling）從高到低累加機率，取最少的幾個 token 讓總和達到 p</strong>，例如 <code>top_p = 0.9</code>：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 236" role="img" aria-label="兩個並排的長條圖，都是 T 等於 1 的同一張機率表。左邊 top-k 等於 3：只留機率最高的 3 個，好、熱、冷，青色；其餘 3 個灰色，不抽。右邊 top-p 等於 0.9：從高到低累加，0.45、0.70、0.85、0.93，到第 4 個才超過 0.9，所以留下 4 個，第 4 個差是紅色；悶、乾灰色。">
@@ -1975,7 +1974,7 @@ MHA（H_kv = 64）：2 × 80 × 64 × 128 × 2 = 2,621,440 byte = 2.5 MiB</code>
                   <text x="498" y="174" class="dg-c">沒把握時留很多個。</text>
                 </svg>
               </div>
-              <figcaption>Top-k 和 top-p 各留下幾個？同一張 T = 1 的機率表：top-k 固定留 3 個；top-p 從高到低累加到 0.9，這裡要到第 4 個（深紅）。灰色的不會抽到。</figcaption>
+              <figcaption>同一張 T = 1 的機率表。深紅是 top-p 累加超過 0.9 的那一個，灰色的不會抽到。</figcaption>
             </figure>
               <p id="i9-3"><b>Sampling 對輸出長度的影響：greedy 可能重複不停，要設 max_tokens。</b>每一步都可能抽到 stop token，也可能抽到別的，所以<strong>設定會改變回答在第幾步結束，也就改變 decode 的步數、時間和成本</strong>。Qwen3 的<a href="https://huggingface.co/Qwen/Qwen3-32B" target="_blank" rel="noopener">官方 model card</a>（model 的說明頁）說 thinking mode（先寫出一段推理再回答）不要用 greedy decoding，會讓表現變差，還可能無止境地重複（model card 只給了警告，沒有解釋原因）。每一步都只是可能抽到 stop token，沒有哪一組設定保證會停，所以不論設定是什麼，都要設 <code>max_tokens</code>，讓第 1 章的長度上限替你停下來。</p>
               <p id="i9-4"><b>Temperature 0 的 nondeterminism：batch 一變，輸出可能不同。</b>T = 0 每次都挑最高分，同一個 prompt 看起來應該每次得到同一段輸出，實際上不一定。同一個 prompt 在 serving 系統裡，每一步和不同的 request 排在同一個 batch；batch 的大小一變，GPU 可能換一套算法（kernel）來算，把一長串數字加起來的順序跟著變，而<strong>浮點數換個順序加，結果會差一點點。碰到兩個 token 分數很接近時，就會挑到不同的 token，之後整段都不一樣</strong>。原因與量測見 Systems Overview〈<a href="l01-more.html#t2">浮點數沒有結合律</a>〉。</p>
@@ -2112,7 +2111,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "一個 request 的六個階段裡，只有 prefill 和 decode 是 GPU 上的 model 在算；tokenize、schedule、detokenize、stream 四段不用 GPU。",
      "at": [
-      "#i1 ¶2",
       "#i1 圖1 內容"
      ]
     },
@@ -2156,7 +2154,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "mechanism",
      "t": "Schedule 決定 GPU 接下來要一起算哪幾個 request，一起算的那一批叫 batch；stream 把產生的字一個一個送給使用者。",
      "at": [
-      "#i1 ¶2",
       "#i1 圖1 內容"
      ]
     },
@@ -2976,8 +2973,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "type": "claim",
      "t": "前面 token 的 k、v 不會變，所以算過一次就存起來、不重算，這就是 KV cache 的由來。",
      "at": [
-      "#i3 ¶6",
-      "#i3 圖3 說明"
+      "#i3 ¶6"
      ]
     },
     {
@@ -3003,7 +2999,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "有 KV cache 時，每一步 decode 在每一層的 attention 只替 1 個新的 token 算 q、k、v，把新的 k、v 接到 cache 最後，再用 q 讀整份 cache。",
      "at": [
       "#i3 ¶7",
-      "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
     },
@@ -3013,7 +3008,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "KV cache 省掉的是重算，不是讀取：前面的格子不重算，但每一步 decode 仍要讀整份 cache。",
      "at": [
       "#i3 ¶7",
-      "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
     },
@@ -3031,7 +3025,6 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
      "t": "KV cache 是用記憶體換掉重算，代價是每個 token 在每一層都留下一組 k 和 v，一直佔著記憶體到 request 結束。",
      "at": [
       "#i3 ¶7",
-      "#i3 圖3 說明",
       "#i3 圖3 內容"
      ]
     }
@@ -8496,7 +8489,7 @@ token 預算       (容量 − W) ÷ KV           同時的人數 × 每人的�
 <script src="calc3d.js"></script>
 <script src="calc.js"></script>
 <script src="video/player.js?v=20261229b"></script>
-<script src="anims.js?v=20261229a"></script>
+<script src="anims.js?v=20261230b"></script>
 <script src="anim.js?v=20261229a"></script>
 </body>
 </html>

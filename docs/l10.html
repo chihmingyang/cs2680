@@ -152,7 +152,7 @@
               <p><a href="l01.html">Systems Overview</a> 說過，LLM（導讀說的語言模型）的 decode（逐字輸出的那一段，一次產生一個 token，也就是文字切成的一小段）卡在記憶體頻寬（每秒能從記憶體搬多少資料），GPU 做運算的電路（下面叫運算單元）大多在等資料（Systems Overview〈<a href="l01-more.html#i7">Prefill 與 decode</a>〉）。這一堂解釋為什麼，以及怎麼量；怎麼改在〈<a href="l10b.html">Kernel Optimization</a>〉。這一章先看 GPU 為什麼做成上萬個簡單的 core。</p>
               <p id="i1-1"><b>Latency 與 throughput：CPU 為前者設計，GPU 為後者設計。</b>CPU 為 latency（一件工作從開始到結束要多久）設計，GPU 為整顆晶片的 throughput（單位時間做完多少件）設計（LLM Foundations〈<a href="l00.html#i5-1">Latency 與 throughput</a>〉）。</p>
               <p>下面比 CPU 和 GPU 會用到兩個詞。Core（核心）是執行指令的電路；thread 是一串依序執行的指令，帶著自己的 register（暫存器，core 裡最快、最小的儲存位置）。</p>
-              <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。<strong>和 CPU 相反，GPU 把面積給了運算單元</strong>（做加減乘除的電路，圖上 CPU 那邊標 ALU）：</p>
+              <p>CPU 的每個 core 把大部分面積給了讓一個 thread 跑最快的東西：大的 cache（core 旁邊的小記憶體，放最近用過的資料，下次不必回到慢的主記憶體去拿），和兩種控制邏輯，out-of-order execution（不照順序執行，先做資料已經到的指令）與 branch prediction（先猜 if 會走哪一邊，照著做下去）。<strong>和 CPU 相反，GPU 把面積給了運算單元</strong>（ALU，做加減乘除的電路）：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 370" role="img" aria-label="左右兩個面板，比一顆晶片的面積怎麼分。左邊是 CPU，面積給控制邏輯和 cache，讓一個 thread 跑最快：四個灰色的大方框各是一個 core，每個 core 大部分面積是黃色的控制邏輯（out-of-order、branch prediction），運算單元只有兩個青色的小 ALU（做加減乘除的電路），旁邊是藍色的 cache（第一、二層）；四個 core 共用第三層 cache，下面接灰色的主記憶體 DDR5，頻寬約 0.46 TB/s。這是一顆 64 核的 server CPU，圖上畫出其中 4 個 core；每個 core 有 2 個 thread 待命（register 留在晶片上、隨時能接著跑），共 128 個。右邊是 GPU，面積給上百個 SM，讓整顆晶片每秒做完最多的事：畫出 132 個 SM 裡的 32 個，每個是一個青色的小方塊，是一個以運算單元為主的小處理器；所有 SM 共用一層藍色的 cache（叫 L2），下面接灰色的主記憶體 HBM3e，頻寬 4.8 TB/s，約是 CPU 那邊的 10 倍。16,896 個 FP32 core（做 32 位元浮點運算的核心）、待命的 thread 有 270,336 個。">
@@ -235,7 +235,7 @@
                   <rect x="584" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
                   <rect x="624" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
                   <rect x="664" y="196" width="34" height="36" rx="3" class="dg-n-a"/>
-                  <text x="540" y="254" text-anchor="middle" class="dg-c">132 個 SM（畫出 32 個）：小處理器，大多是運算電路</text>
+                  <text x="540" y="254" text-anchor="middle" class="dg-c">132 個 SM（畫出 32 個）：小處理器，大多是運算單元</text>
                   <rect x="24" y="272" width="312" height="26" rx="4" class="dg-n-c"/>
                   <text x="180" y="290" text-anchor="middle" class="dg-ls">L3 cache</text>
                   <rect x="24" y="304" width="312" height="26" rx="4" class="dg-n-n"/>
@@ -248,7 +248,7 @@
                   <text x="540" y="350" text-anchor="middle" class="dg-k">132 個 SM · 270,336 threads 待命</text>
                 </svg>
               </div>
-              <figcaption>同樣一顆晶片，CPU 大半是控制邏輯和 cache，GPU 大半是運算單元。</figcaption>
+              <figcaption>數字取自 64 核的 server CPU 和 NVIDIA H200。Thread 的數字是同時待命的量：register 已經在晶片上，隨時能接著跑。</figcaption>
             </figure>
               <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯，所以同樣大小的晶片放得下上萬個。拿來和 CPU 的 core 比的是 SM：<strong>一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器</strong>。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
               <div class="table-wrap"><table>
@@ -260,7 +260,7 @@
                   <tr><td><b>怎麼藏住記憶體延遲</b></td><td>cache 和 out-of-order execution</td><td><strong>換一組資料已經到的 thread 來跑</strong>（一組 32 個，叫 warp，下一段細講）</td></tr>
                 </tbody>
               </table></div>
-              <p id="i1-2"><b>Warp（32 個 thread 一組）的切換：GPU 藏住記憶體延遲的方法。</b>從 HBM（high bandwidth memory，GPU 的主記憶體）讀一筆資料約要 650 個 cycle（時脈的一拍；H200 每秒約 20 億拍，所以約 330 ns）。CPU 靠 cache 和 out-of-order 撐過這段等待，GPU 則是換一批工作來做。每個 SM 有 4 個 warp scheduler，每個最多管 16 個 warp，所以一個 SM 上同時有 64 個 warp。一個 warp 在等記憶體時，scheduler 下一個 cycle 就改發另一個 warp 的指令：</p>
+              <p id="i1-2"><b>Warp（32 個 thread 一組）的切換：GPU 藏住記憶體延遲的方法。</b>從 HBM（high bandwidth memory，GPU 的主記憶體）讀一筆資料約要 650 個 cycle（時脈的一拍；H200 每秒約 20 億拍，所以約 330 ns）。CPU 靠 cache 和 out-of-order 撐過這段等待，GPU 則是換一批工作來做。每個 SM 有 4 個 warp scheduler，每個最多管 16 個 warp，所以一個 SM 上同時有 64 個 warp，下圖畫其中 4 個：</p>
               <figure class="diagram" data-calc="sweep">
               <div class="scroll">
                 <svg viewBox="0 0 720 264" role="img" aria-label="時間由左往右，四列是 W0 到 W3 四個 warp。一個 warp 發出 load 之後就去等，scheduler 下一個 cycle 改發別的 warp 的指令。每個 warp 發一格指令（青色），接著等記憶體三格（灰色；只畫三格，實際約 650 個 cycle，所以要更多 warp），再發下一格。四個 warp 錯開一格，所以每一格都有某個 warp 在發指令。最下面一列是運算單元，只要夠多 warp 的資料到了，每一格都在忙，畫成一條深紅色的長條。">
@@ -327,14 +327,14 @@
                   <span data-s="2">Cycle 1：warp 0 還在等。Scheduler 不讓運算單元空著，改發 warp 1 的指令。</span>
                   <span data-s="4">Cycle 2、3：輪到 warp 2、warp 3。四個 warp 各發了一條指令，都在等資料。</span>
                   <span data-s="5">Cycle 4：warp 0 的資料到了，輪回 warp 0。這五個 cycle，運算單元一格都沒空。</span>
-                  <span data-s="15">之後照同樣的順序輪下去：只要隨時有 warp 的資料已經到了，每個 cycle 都有指令可以做。</span>
+                  <span data-s="15">之後照同樣的順序輪下去，每 4 個 cycle 輪回同一個 warp。</span>
                 </div>
                 <div class="calc-foot">
-                  <output class="calc-out" aria-live="polite">之後照同樣的順序輪下去：只要隨時有 warp 的資料已經到了，每個 cycle 都有指令可以做。</output>
+                  <output class="calc-out" aria-live="polite">之後照同樣的順序輪下去，每 4 個 cycle 輪回同一個 warp。</output>
                   <button type="button" class="calc-reset" disabled>回到最後</button>
                 </div>
               </div>
-              <figcaption>實際的等待約 650 個 cycle，4 個 warp 填不滿：一個 scheduler 要放滿 16 個來輪流，每個在兩次讀取之間還要有約 40 條指令可做（650 ÷ 16）。</figcaption>
+              <figcaption>真的要等 650 個 cycle 時，4 個 warp 填不滿：一個 scheduler 要放滿 16 個來輪流，每個在兩次讀取之間還要有約 40 條指令可做（650 ÷ 16）。</figcaption>
             </figure>
               <p>切換不花時間，因為每個 warp 的 register 一直留在 SM 上，不必像 CPU 換 thread 時把狀態存回記憶體。代價是要有足夠多的 warp 可以換：工作太少時，所有 warp 都在等，運算單元就空轉。所以 <strong>GPU 要有幾十萬個 thread 的工作才填得滿</strong>。</p>
               <p>同一個 warp 的 32 個 thread 各用一個 FP32 core，共用同一條指令流：一條指令只讀進來一次，32 個 thread 一起執行，這叫 SIMT（single instruction, multiple threads）。程式怎麼照這個方式寫、同一個 warp 的 thread 走不同分支時要付什麼代價，在 Kernel Optimization〈<a href="l10b.html#i1-2">SIMT</a>〉。</p>
@@ -365,7 +365,7 @@
               <p id="i2-3"><b>Kernel 時間的公式：max(bytes ÷ 頻寬, FLOPs ÷ peak 算力)。</b>搬資料和算數字可以同時進行，所以 kernel 的時間取兩者較慢的那一個：</p>
               <figure class="file"><figcaption>kernel 的時間（下限）</figcaption><pre><code class="lang-text">kernel 時間 ≈ max( 搬的 bytes ÷ 頻寬 , 算的 FLOPs ÷ peak 算力 )</code></pre></figure>
               <p>用 <a href="l09.html">Inference Basics</a> 算過的 Llama 3.1 8B（Meta 的開放 model，8B 是 80 億個參數）代進去：BF16 的 weights 約 16 GB，每個 token 約 16 GFLOP（1 GFLOP 是十億個 FLOP；每個參數做一次乘法和一次加法，所以是 2 × 參數量，見 Inference Basics〈<a href="l09.html#i4">Serving 的三個數字</a>〉），GPU 用上表的 H200。</p>
-              <p>下圖是兩種情境：decode 是一次產生一個 token，batch 1 表示一次只服務一個請求；prefill 是一次讀完整段輸入，這裡是 2,048 個 token 一起算。Memory-bound 是卡在搬資料，compute-bound 是卡在運算：</p>
+              <p>下圖是兩種情境：decode 是一次產生一個 token，batch 1 表示一次只服務一個請求；prefill 是一次讀完整段輸入。Memory-bound 是卡在搬資料，compute-bound 是卡在運算：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 270" role="img" aria-label="兩組橫條，比例尺 0 到 35 毫秒，較長的那一條（深紅）決定時間。上組是 decode、batch 1，weights 讀一次只算 1 個 token：讀是 16 GB 除以 4.8 TB/s，3.3 毫秒，深紅；算是 16 GFLOP 除以 989 TFLOP/s，只有 0.016 毫秒，短到看不見。所以時間是 3.3 毫秒，memory-bound。下組是 prefill，weights 讀一次算 2,048 個 token：讀一樣是 16 GB 除以 4.8 TB/s，3.3 毫秒，灰色，早就讀完；算是 33 TFLOP 除以 989 TFLOP/s，33 毫秒，深紅。所以時間是 33 毫秒，compute-bound。">
@@ -398,7 +398,7 @@
                   <text x="650" y="254" text-anchor="end" class="dg-mn">ms</text>
                 </svg>
               </div>
-              <figcaption>同一份 16 GB 的 weights（Llama 3.1 8B、H200），decode 卡在讀，prefill 卡在算。</figcaption>
+              <figcaption>Llama 3.1 8B、BF16、H200。</figcaption>
             </figure>
               <p>Decode 和 prefill 要的改法完全相反：<strong>prefill 要更快的算力或更少的 FLOP，decode 要更少的 bytes</strong>。</p>
               <p id="i2-4"><b>Arithmetic intensity 與 ridge point：判斷 memory-bound 還是 compute-bound。</b>比較公式的兩項誰大，移項之後是比兩個數字，一個屬於 kernel，一個屬於硬體：</p>
@@ -468,9 +468,9 @@
                   <text x="298" y="263" class="dg-c">碰到屋頂就是上限</text>
                 </svg>
               </div>
-              <figcaption>H200、BF16。GEMV 是矩陣乘向量，GEMM 是矩陣乘矩陣；decode attention 是回頭讀 KV cache 的那一步，它為什麼落在 8，在下面的表之後。</figcaption>
+              <figcaption>H200、BF16。Vector add 是兩個向量逐項相加，GEMV 是矩陣乘向量，GEMM 是矩陣乘矩陣；decode attention 是回頭讀 KV cache 的那一步，它為什麼落在 8，在下面的表之後。</figcaption>
             </figure>
-              <p>Batch 1 的 GEMV（矩陣乘向量）只到 4.8 TFLOP/s，約 peak 的 0.5%，導讀的那個數字就是這一點（第 3 章把它對回 decode）。這張圖的結論是：<strong>memory-bound 的 kernel，換更快的算力沒有用</strong>；在同一張 GPU 上，頻寬已經跑滿時，只能少搬 bytes，或讓每個 byte 多用幾次。</p>
+              <p>Batch 1 的 GEMV 只到 4.8 TFLOP/s，導讀的 0.5% 就是這一點（第 3 章把它對回 decode）。這張圖的結論是：<strong>memory-bound 的 kernel，換更快的算力沒有用</strong>；在同一張 GPU 上，頻寬已經跑滿時，只能少搬 bytes，或讓每個 byte 多用幾次。</p>
               <details class="gloss" id="n-attn">
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">Attention、head 與 KV cache（Inference Basics）</span></summary>
                 <div class="gloss-body prose">
@@ -496,7 +496,7 @@
               <details class="gloss" id="n-fp8out">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">輸入改成 FP8、輸出還是 BF16：intensity 追不上 ridge，剛好在 ridge 右邊的 kernel 會變成 memory-bound</span></summary>
                 <div class="gloss-body prose">
-                  <p>矩陣乘法有兩個輸入矩陣、一個輸出矩陣，<strong>兩個輸入都改成 FP8，才用得到 FP8 的 peak</strong>（Quantization〈<a href="l14.html#i1-3">Tensor Core 的 peak</a>〉），ridge 加倍。這時要看輸出：輸出也變小，intensity 一樣加倍，追得上 ridge；輸出還是 BF16，bytes 只剩三分之二，intensity 只變 1.5 倍，追不上加倍的 ridge，原本剛好在 ridge 右邊的 kernel 就變成 memory-bound：</p>
+                  <p>矩陣乘法有兩個輸入矩陣、一個輸出矩陣，<strong>兩個輸入都改成 FP8，才用得到 FP8 的 peak</strong>（Quantization〈<a href="l14.html#i1-3">Tensor Core 的 peak</a>〉），ridge 加倍。這時 kernel 的 intensity 追不追得上，看輸出有沒有也改成 FP8：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 304" role="img" aria-label="三列共用同一條對數橫軸，單位是 FLOP/B，每列有一條 ridge 直線和一個代表 kernel 的圓點；ridge 左邊是灰色的 memory-bound，右邊是青色的 compute-bound。第一列，全部是 BF16：ridge 在 206，kernel 剛好在它右邊，是 compute-bound。第二列，每個數字都改成 FP8：ridge 移到 412，kernel 的 intensity 也加倍，跟著右移，還在 ridge 右邊。第三列，兩個輸入改成 FP8，輸出還是 BF16：ridge 一樣移到 412，搬的 bytes 卻只剩三分之二，kernel 的 intensity 只變 1.5 倍，追不上 ridge，掉到左邊，深紅色，變成 memory-bound。">
@@ -512,7 +512,7 @@
                   <circle cx="382" cy="79" r="7" class="dg-now-dot"/>
                   <text x="395" y="84" class="dg-cb">kernel</text>
                   <text x="14" y="151" class="dg-cb">每個數字都改 FP8</text>
-                  <text x="14" y="170" class="dg-c">kernel 和 ridge 一起右移</text>
+                  <text x="14" y="170" class="dg-c">kernel 和 ridge 都 × 2</text>
                   <rect x="206" y="136" width="320" height="34" class="dg-n-n"/>
                   <rect x="526" y="136" width="180" height="34" class="dg-n-a"/>
                   <text x="216" y="158" class="dg-c">memory-bound</text>
@@ -538,7 +538,7 @@
                   <text x="706" y="290" text-anchor="end" class="dg-c">intensity 大（FLOP/B）</text>
                 </svg>
               </div>
-              <figcaption>Ridge 是 H200 的值，橫軸是對數刻度，kernel 的起點是示意。第三列照上表的 GEMM 算：三個一樣大的矩陣，兩個減半。</figcaption>
+              <figcaption>Ridge 是 H200 的值，橫軸是對數刻度，kernel 的起點是示意。× 1.5 照上表的 GEMM 算：三個一樣大的矩陣，兩個減半，bytes 剩三分之二。</figcaption>
             </figure>
                 </div>
               </details>
@@ -570,7 +570,7 @@
                 <li><b>降低精度。</b>Weights 從 2 bytes 變成 1 byte 或半個 byte，同樣的 FLOP 少搬一半以上的 bytes。這是 quantization，後面的講次會講。</li>
                 <li><b>減少 KV cache 的讀取。</b>Batch 1、前文不長時，要讀的幾乎全是 weights；batch 加大或前文變長之後，大宗會換成 KV cache（下面兩節），這時要減的是它。GQA 這類架構讓每個 token 的 KV cache 變小（Inference Basics〈<a href="l09.html#i6">改 KV cache 的架構</a>〉）。</li>
               </ul>
-              <p id="i3-3"><b>Batching 的效果：分攤得了 weights，分攤不了 KV cache。</b>Weights 是所有請求共用的，KV cache 是每個請求自己的，所以 batch 對兩者的效果不同。下圖的一塊是一份要讀的資料：正面是它的 bytes（大小是示意），厚度是每個 byte 讀進來之後用幾次（照比例）：</p>
+              <p id="i3-3"><b>Batching 的效果：分攤得了 weights，分攤不了 KV cache。</b>Weights 是所有請求共用的，KV cache 是每個請求自己的，所以 batch 對兩者的效果不同。下圖的一塊是一份要讀的資料：正面是它的 bytes（大小是示意），厚度照比例：</p>
               <figure class="diagram" data-calc="batch3">
               <div class="scroll">
                 <svg viewBox="0 0 720 330" role="img" aria-label="立體圖，標題是 batch 加大，weights 那一塊變厚，KV cache 只是變多份。一塊是一份要讀的資料，正面是它的 bytes，厚度是每個 byte 用幾次，也就是 arithmetic intensity。左邊是 weights，整個 batch 共用一份，batch 256 時厚度是 256，過了虛線標的 ridge 206。右邊是 KV cache，每個請求各讀自己的一份，畫出 R1 到 R6，一共 256 份，每份都很薄：GQA 約 8，MHA 只有約 1，離虛線的 206 很遠。碰到 ridge 206 之前，時間都花在讀。">
@@ -627,7 +627,7 @@
                   <text x="399.3" y="252" text-anchor="middle" class="dg-mn">R1</text>
                   <text x="706" y="252" text-anchor="end" class="dg-cb">… 共 256 份</text>
                   <text x="380" y="286" class="dg-k">每份的厚度停在約 8（GQA）；MHA 只有約 1</text>
-                  <text x="14" y="318" class="dg-k">厚度就是 arithmetic intensity（FLOP/B）：碰到 ridge 206 之前，時間都花在讀</text>
+                  <text x="14" y="318" class="dg-k">厚度就是 arithmetic intensity（FLOP/B）；虛線是 ridge 206，厚度碰到它之前，時間都花在讀</text>
                 </svg>
               </div>
               <div class="calc" hidden>
@@ -642,13 +642,13 @@
                 <div class="calc-row"><label for="b3-v">視角</label>
                   <input type="range" id="b3-v" min="15" max="45" step="1" value="30" data-k="v" data-view>
                   <output for="b3-v" data-v="v">30°</output></div>
-                <div class="calc-foot"><output class="calc-out" aria-live="polite">Batch 256：weights 的 intensity 是 256，過了 ridge。KV cache 要讀 256 份，每份還是只有約 8：batch 分攤不了它。</output>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">Batch 256：weights 過了 ridge，讀它已經比用它算還快。KV cache 的份數還在變多，batch 分攤不了它。</output>
                   <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
               </div>
-              <figcaption>H200、BF16。KV cache 只畫 6 份。GQA 用 Llama 3.1 70B 算（g = 8）；8B 的 g 是 4，厚度會是 4。</figcaption>
+              <figcaption>H200、BF16。GQA 用 Llama 3.1 70B 算（g = 8）；8B 的 g 是 4，厚度會是 4。</figcaption>
             </figure>
-              <p>Weights 要讀的 bytes 不隨 batch 變，KV cache 要讀的 bytes 卻跟著 batch 等比例變多，所以 <strong>batch 加大之後，一步 decode 的時間會越來越由 KV cache 的讀取決定</strong>。</p>
-              <p>用 Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉的例子來看：Llama 3.1 8B，每個請求的前文有 4K 個 token，batch 從 1 加到 32。Weights 還是只讀一份，每個請求的 KV cache 卻各要讀一份：</p>
+              <p>一步要讀的 bytes 裡，只有 KV cache 會跟著 batch 等比例變多，所以 <strong>batch 加大之後，一步 decode 的時間會越來越由 KV cache 的讀取決定</strong>。</p>
+              <p>用 Systems Overview〈<a href="l01-more.html#i7-1">Batching</a>〉的例子來看：Llama 3.1 8B，每個請求的前文有 4K 個 token，batch 從 1 加到 32：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 164" role="img" aria-label="兩條照比例的橫條，一步 decode 要從 HBM 讀多少。Batch 1：weights 16.1 GB，藍色，加 KV cache 0.5 GB，粉色，合計 16.6 GB，產出 1 個 token。Batch 32：weights 還是 16.1 GB，KV cache 變成 17.2 GB，深紅色，合計 33.3 GB，時間 2 倍，產出 32 個 token。所以每秒產出的 token 變成 16 倍，不是 32 倍。">
@@ -670,7 +670,7 @@
               </div>
               <figcaption>KV cache = batch × 4K × 每個 token 128 KiB；Llama 3.1 8B、BF16，長條照比例。</figcaption>
             </figure>
-              <p id="i3-4"><b>Context 長度對 decode 的影響：KV cache 越大，每一步越慢。</b>Context 長度是前文有幾個 token，也就是 KV cache 存的 token 數 n。例子是 Llama 3.1 8B、batch 16、BF16。Weights 16.1 GB 每一步讀一次，和長度無關；KV cache 每個 token 128 KiB，隨 batch × 長度成長。一步的時間約等於讀的總量 ÷ 4.8 TB/s：</p>
+              <p id="i3-4"><b>Context 長度對 decode 的影響：KV cache 越大，每一步越慢。</b>Context 長度是前文有幾個 token，也就是 KV cache 存的 token 數 n。例子是 Llama 3.1 8B、batch 16、BF16：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 314" role="img" aria-label="堆疊長條圖，Llama 3.1 8B、batch 16、BF16，一步 decode 要從 HBM 讀多少。五根長條是 context 1K、4K、8K、16K、32K。每根底部是 weights 16.1 GB，藍色，每一步讀一次，和 context 長度無關，所以都一樣高；上面是 KV cache，粉色，等於 batch 16 × 長度 × 128 KiB；32K 那一段是深紅色，是 weights 的 4 倍多。總量依序是 18.2、24.7、33.3、50.5、84.8 GB，一步的時間依序是 3.8、5.1、6.9、10.5、17.7 毫秒，32K 是 1K 的 4.7 倍。">
@@ -721,11 +721,11 @@
                   <text x="524" y="121" class="dg-k">weights 的 4 倍多</text>
                 </svg>
               </div>
-              <figcaption>一步的時間 = 要讀的總 bytes ÷ 4.8 TB/s；Llama 3.1 8B、BF16、H200。</figcaption>
+              <figcaption>一步的時間 = 要讀的總 bytes ÷ 4.8 TB/s（H200 的頻寬）；128 KiB 是每個 token 的 KV cache。</figcaption>
             </figure>
-              <p>1 秒除以圖上每一步的時間，就是每個請求的速度上限（本文用同一組數字算的，實際會更慢）：1K 時每秒 263 個 token，32K 時只剩 57 個，這時一步要讀的 bytes 有八成是 KV cache。所以 長 context 的 decode，速度由要讀多少 KV cache 決定：時間花在讀記憶體，不在運算。Batch 和 context 都會加大每一步要讀的 bytes：<strong>要維持同樣的每步時間，context 變長，batch 就得調小</strong>。</p>
+              <p>1 秒除以圖上每一步的時間，就是每個請求的速度上限（本文用同一組數字算的，實際會更慢）：1K 時每秒 263 個 token，32K 時只剩 57 個，這時一步要讀的 bytes 有八成是 KV cache。所以長 context 的 decode，速度由要讀多少 KV cache 決定：時間花在讀記憶體，不在運算。Batch 和 context 都會加大每一步要讀的 bytes：<strong>要維持同樣的每步時間，context 變長，batch 就得調小</strong>。</p>
               <p id="i3-5"><b>MoE 的 batching：batch 被分給各個 expert。</b>上面的分析假設每個 token 都用同一組 weights，一般的 model 是這樣，叫 dense model。MoE（mixture of experts，Inference Basics〈<a href="l09.html#i5">MoE</a>〉）把每一層的 FFN（attention 之後的那幾個大矩陣乘法）換成很多組，每一組叫一個 expert，每個 token 只送到其中幾組、只算這幾組，要算的 FLOP 比每一組都算一遍少得多。</p>
-              <p>例如 DeepSeek-V3（DeepSeek 的開放 MoE model）每層有 256 個 expert，每個 token 用 8 個。所以一步 batch B 個 token，每個 expert 平均只分到 B × 8 ÷ 256 = B ÷ 32 個。下圖和前面那張一樣，正面是一份 weights，厚度是這一份用幾次：</p>
+              <p>例如 DeepSeek-V3（DeepSeek 的開放 MoE model）每層有 256 個 expert，每個 token 用 8 個。所以一步 batch B 個 token，每個 expert 平均只分到 B × 8 ÷ 256 = B ÷ 32 個。下圖的畫法和 batching 那張一樣：</p>
               <figure class="diagram" data-calc="moe3">
               <div class="scroll">
                 <svg viewBox="0 0 720 330" role="img" aria-label="立體圖，標題是 token 一樣多，dense 的一份 weights 用很多次，MoE 的 256 份各用幾次。一塊的正面是一份 weights，厚度是這一份用幾次。左邊是 dense，也就是一般的 model：256 個 token 都走同一組 FFN weights，厚度是 256，過了虛線標的 ridge 206。右邊是 MoE：router 替每個 token 挑 8 個 expert，每個 expert 各有自己的一份 weights，共 256 份，畫出 E0 到 E5；每個 expert 平均分到 256 × 8 ÷ 256 = 8 個 token，厚度只有 8。每份 weights 讀一次只用約 8 次，遠低於 ridge 206，又回到 memory-bound。">
@@ -782,7 +782,7 @@
                   <text x="399.3" y="252" text-anchor="middle" class="dg-mn">E0</text>
                   <text x="706" y="252" text-anchor="end" class="dg-cb">… 共 256 份</text>
                   <text x="380" y="286" class="dg-k">每個 expert 平均分到 256 × 8 ÷ 256 = 8 個 token</text>
-                  <text x="14" y="318" class="dg-k">每份 weights 讀一次只用約 8 次，遠低於 ridge 206：又回到 memory-bound</text>
+                  <text x="14" y="318" class="dg-k">每份 weights 讀一次只用約 8 次，遠低於虛線的 ridge 206：又回到 memory-bound</text>
                 </svg>
               </div>
               <div class="calc" hidden>
@@ -797,10 +797,10 @@
                 <div class="calc-row"><label for="m3-v">視角</label>
                   <input type="range" id="m3-v" min="15" max="45" step="1" value="30" data-k="v" data-view>
                   <output for="m3-v" data-v="v">30°</output></div>
-                <div class="calc-foot"><output class="calc-out" aria-live="polite">256 個 token：dense 的厚度是 256，過了 ridge 206。MoE 的 256 份 weights 都要讀，每份平均只給 8 個 token 用，厚度只有 8，時間又花在讀。</output>
+                <div class="calc-foot"><output class="calc-out" aria-live="polite">256 個 token：dense 過了 ridge。MoE 的 256 份 weights 每一份都要讀進來，卻都離 ridge 很遠。</output>
                   <button type="button" class="calc-reset" disabled>回到最後一步</button></div>
               </div>
-              <figcaption>DeepSeek-V3 的設定，畫出 256 個 expert 裡的 6 個；假設 token 平均分給各個 expert。</figcaption>
+              <figcaption>DeepSeek-V3 的設定；假設 token 平均分給各個 expert。</figcaption>
             </figure>
               <p>MoE 少算了很多 FLOP，要讀的 weights 卻沒有跟著變少：batch 64 時，64 個 token 各挑 8 個 expert，大多數 expert 都至少被挑到一次，weights 大半要讀進來，每個 expert 平均卻只算 2 個 token。</p>
               <p>照上面的 B ÷ 32，每個 expert 要分到約 206 個 token 才碰到 ridge，一步就要約 6,600 個 token。一張 GPU 的 batch 有上限（KV cache 要放得下、延遲不能太長），自己湊不到這麼多。做法是把 expert 分散放在很多張 GPU 上，每張 GPU 把自己 batch 裡選到某個 expert 的 token，送到放著那個 expert 的 GPU，B 就變成所有 GPU 上的請求加起來的總 batch（Multi-GPU Parallelism〈<a href="l12b.html#i4-1">Expert parallelism</a>〉）。所以本文的判斷是：<strong>MoE 要很大的總 batch 才吃得到 batching 的好處</strong>。同時請求不多，或 GPU 少，總 batch 就湊不大。</p>
@@ -827,7 +827,7 @@
             <h3><span class="idea-no">5</span>GPU 使用率的量測：nvidia-smi、MFU、MBU、DCGM counter、profiler</h3>
             <div class="prose">
               <p>前四章估算 GPU 最快能多快。實際跑起來，GPU 用得好不好要量。最常見的錯是看 nvidia-smi 顯示的使用率（這一欄叫 GPU-Util）：batch 1 的 decode 只用到 0.5% 的算力（第 3 章），它照樣顯示 100%。這一章講該看哪些數字，以及看到之後怎麼判斷下一步。</p>
-              <p id="i5-1"><b>nvidia-smi 的 GPU-Util：量的是有沒有 kernel 在跑，不是算力用了幾成。</b>NVML（nvidia-smi 背後的函式庫）的文件把 GPU utilization 定義成：過去一段取樣時間裡，有一個以上 kernel 在執行的時間比例。只要 kernel 一個接一個，數字就是 100%，不管 kernel 用了幾個 SM、Tensor Core（上一章那個專做矩陣乘法的電路）忙不忙。下圖的後兩列要靠 counter 才看得到，也就是 GPU 內建的計數器，記錄某個單元忙了多少 cycle，本章後面有一張表：</p>
+              <p id="i5-1"><b>nvidia-smi 的 GPU-Util：量的是有沒有 kernel 在跑，不是算力用了幾成。</b>NVML（nvidia-smi 背後的函式庫）的文件把 GPU utilization 定義成：過去一段取樣時間裡，有一個以上 kernel 在執行的時間比例。只要 kernel 一個接一個，數字就是 100%，不管 kernel 用了幾個 SM、Tensor Core（上一章那個專做矩陣乘法的電路）忙不忙。記憶體和 Tensor Core 忙了多久，要靠 counter 才看得到，也就是 GPU 內建的計數器，記錄某個單元忙了多少 cycle，本章後面有一張表。下圖是同一段時間的三個數字：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 250" role="img" aria-label="示意圖，batch 1 的 decode 跑了一段時間。第一列是有沒有 kernel 在跑：一個接一個的 kernel 把整條時間填滿，nvidia-smi 只看這一列，所以顯示 100%。第二列是 HBM 在傳資料的時間比例（DRAM activity），黃色，畫成約三分之二。第三列是 Tensor Core 在算的時間比例（Tensor activity），只有每個 kernel 裡的一小條，畫成約 0.5%，深紅色。HBM 一忙就是全速在送，Tensor Core 一忙就是全速在算，所以忙碌的時間比例和頻寬、算力用了幾成大致相同。">
@@ -866,7 +866,7 @@
                   <rect x="463.0" y="122" width="40.2" height="30" rx="2" class="dg-n-b"/>
                   <rect x="487.0" y="174" width="3" height="30" class="dg-n-focus"/>
                   <text x="12" y="236" class="dg-c">HBM、Tensor Core 一忙就是全速，所以忙碌的時間比例 ≈ 頻寬、算力用了幾成</text>
-                  <text x="12" y="20" class="dg-h">nvidia-smi 的 100% 只看第一列：有沒有 kernel 在跑</text>
+                  <text x="12" y="20" class="dg-h">nvidia-smi 的 100% 只看有沒有 kernel 在跑</text>
                   <text x="160" y="56" class="dg-c">Batch 1 的 decode，同一段時間 →</text>
                   <text x="530" y="107" class="dg-c">kernel 一個接一個</text>
                   <text x="530" y="159" class="dg-c">HBM 忙碌的時間比例</text>
@@ -941,11 +941,10 @@
                   <text x="518" y="86" text-anchor="middle" class="dg-c">CUDA Graphs：把一串 kernel 錄下來，一次送出</text>
                 </svg>
               </div>
-              <figcaption>深紅那格最難找原因：兩個 counter 都低，多半是在等，但看不出在等什麼。</figcaption>
             </figure>
-              <p>三個問題要照順序問。GPU 有一半時間在等 CPU 時，DRAM activity 和 Tensor activity 平均下來都會偏低。只有一半的 SM 有工作時，Tensor activity 也會偏低。這兩種情況都看不出瓶頸是哪一個。GPU 和 SM 都忙，才用這兩個數字判斷：<strong>DRAM activity 高，卡在頻寬；Tensor activity 高，卡在算力</strong>；兩個都低，SM 上的 warp 多半在等，例如等上一個運算的結果。也可能是在 FP32 core 上算，要另外看 DCGM 的 FP32 activity，上表沒有列。</p>
+              <p>三個問題要照順序問。GPU 有一半時間在等 CPU 時，DRAM activity 和 Tensor activity 平均下來都會偏低。只有一半的 SM 有工作時，Tensor activity 也會偏低。這兩種情況都看不出瓶頸是哪一個。所以<strong>GPU 和 SM 都忙，才輪得到用 DRAM activity 和 Tensor activity 判斷卡在哪裡</strong>。兩個都低最難找原因：多半是 warp 在等，但看不出在等什麼；也可能沒有在等，是在 FP32 core 上算，要另外看 DCGM 的 FP32 activity，上表沒有列。</p>
               <p id="i5-6"><b>Profiler：Nsight Systems 看 timeline，Nsight Compute 看單一 kernel。</b>Counter 告訴你哪一類問題，兩個 profiler 告訴你在哪裡。Nsight Systems（指令叫 nsys）記錄整段執行，用來找 kernel 之間的空檔；Nsight Compute（指令叫 ncu）只分析單一 kernel。流程是：<strong>nsys 找出慢的區段，ncu 解釋其中一個 kernel，一次只改一件事，再量一次</strong>。</p>
-              <p>打開 profiler 之前，可以先做一個檢查，來自 Horace He：把 batch 加倍，看時間多多少。時間也接近加倍，表示時間花在隨 batch 變多的運算或搬資料上。只多 10% 左右，表示大部分的時間不隨 batch 變，原因有兩種。一種是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上。另一種是小 batch 的 decode：時間花在讀 weights，batch 加倍時要讀的 bytes 幾乎不變（第 3 章）。兩者要用 nsys 的 timeline 分開：</p>
+              <p>打開 profiler 之前，可以先做一個檢查，來自 Horace He：把 batch 加倍，看時間多多少。時間也接近加倍，表示時間花在隨 batch 變多的運算或搬資料上。只多 10% 左右，表示大部分的時間不隨 batch 變，原因有兩種。一種是 overhead-bound：時間花在 CPU 準備和送出 kernel（kernel launch）上。另一種是小 batch 的 decode，屬於 memory-bound：讀的大多是 weights，batch 加倍時 bytes 幾乎不變（第 3 章）。兩者要用 nsys 的 timeline 分開：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 214" role="img" aria-label="左右兩格 timeline，都比較 batch 和 batch 加倍，兩邊的總時間都只多約 10%。左邊 overhead-bound：四個短的 kernel，中間隔著三段深紅色的空檔，CPU 在準備和送出下一個 kernel；batch 加倍時 kernel 稍微變長，空檔一樣長。右邊 memory-bound：四個 kernel 一個接一個，沒有空檔，時間花在讀 weights，DRAM activity 高；batch 加倍時每個 kernel 只長一點。">
@@ -2244,7 +2243,7 @@
      "t": "DRAM activity 和 Tensor activity 要在先排除了 kernel 之間的空檔和閒置的 SM 之後才看。",
      "at": [
       "#i5 圖2 內容",
-      "#i5 圖2 說明"
+      "#i5 ¶10"
      ]
     },
     {

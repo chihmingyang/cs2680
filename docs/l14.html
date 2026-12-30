@@ -211,7 +211,7 @@
                   <text x="342" y="248" class="dg-c">BF16 的四分之一</text>
                 </svg>
               </div>
-              <figcaption>右欄是 batch 1 的理想值：一步只算讀 weights 的時間，4.8 TB/s 是 H200 的記憶體頻寬。</figcaption>
+              <figcaption>Decode 上限是理想值，一步只算讀 weights 的時間；4.8 TB/s 是 H200 的記憶體頻寬。</figcaption>
             </figure>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>要算什麼</th><th>式子</th><th>70B、BF16、H200</th></tr></thead>
@@ -221,7 +221,7 @@
                   <tr><td>Decode 上限</td><td class="eq">頻寬 ÷ weights 的 bytes</td><td class="eq">4.8 TB/s ÷ 140 GB ≈ 34 token/s</td></tr>
                 </tbody>
               </table></div>
-              <p>這裡的 70B 是取整數（<a href="l09.html">Inference Basics</a> 用精確的 70.6B）。Decode 上限是 batch 1 的理想值，推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉。Batch 變大之後，一份 weights 讀一次給很多個 token 用，讀的時間不變，矩陣乘法的運算和要讀的 KV cache 卻跟著變多。所以 <strong>batch 越大，weights 減半對 decode 速度的幫助越小</strong>（7.5）。</p>
+              <p>這裡的 70B 是取整數（<a href="l09.html">Inference Basics</a> 用精確的 70.6B）。Decode 上限的推導在 GPU Basics〈<a href="l10.html#i3-1">Batch 1 的 decode</a>〉。Batch 變大之後，一份 weights 讀一次給很多個 token 用，讀的時間不變，矩陣乘法的運算和要讀的 KV cache 卻跟著變多。所以 <strong>batch 越大，weights 減半對 decode 速度的幫助越小</strong>（7.5）。</p>
               <p id="i1-3"><b>Tensor Core 的 peak：bit 數每減半，矩陣乘法的算力上限加倍。</b>Prefill 一次處理整段 prompt，時間花在矩陣乘法（compute-bound）。下表的 FP8、FP4 是 8 bit、4 bit 的浮點格式（2.3 講浮點格式的樣子），單位 TFLOP/s 是每秒幾兆次浮點運算（規格表上寫成 TFLOPS）。H200 和它的下一代 B200，在 GPU 有加速的格式裡，bit 數每減半，peak 就是 2 倍：H200 加速到 FP8，B200 加速到 FP4（規格表 2026-12 查）。</p>
               <div class="table-wrap"><table data-no-figure>
                 <thead><tr><th>GPU</th><th>BF16</th><th>FP8</th><th>FP4</th><th>選格式時要注意的</th></tr></thead>
@@ -271,7 +271,7 @@
                   <text x="20" y="22" class="dg-h">先看卡在哪裡，再決定量化誰</text>
                 </svg>
               </div>
-              <figcaption>深紅是每一欄解的瓶頸；第 3、4、6 章依序講這三欄怎麼量化。</figcaption>
+              <figcaption>做法：weights 在第 3 章，activations 在第 4 章，KV cache 在第 6 章。</figcaption>
             </figure>
               <p>業界用一個記號寫「量化了誰、各幾 bit」，後面每一章都會用到：</p>
               <ul>
@@ -300,7 +300,7 @@
                 </tbody>
               </table></div>
               <p>每個 weight 的誤差最多是半個 step。<strong>Step 由最大值決定，所以整組的精度都看那一個最大值</strong>。</p>
-              <p id="i2-2"><b>Outlier：一個大值把整組的 grid 撐大，小的值擠在少數幾個格點上。</b>Outlier 是比同組其他值大很多的少數幾個值。下圖的上半是一組 6 個 weight，最大的是 0.40；下半是同一組再多一個 2.4：</p>
+              <p id="i2-2"><b>Outlier：一個大值把整組的 grid 撐大，小的值擠在少數幾個格點上。</b>Outlier 是比同組其他值大很多的少數幾個值。下圖把同一組 6 個 weight 量化兩次，第二次多了一個 outlier：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 334" role="img" aria-label="標題是一個 outlier 把 grid 撐大，小的值只剩 3 個格點。上下兩條數線，畫的是同一組 6 個 weight：0.05、0.12、負 0.21、0.33、負 0.38、0.40，用 4-bit 的 15 個格點量化。上面一條：沒有 outlier，數線從負 0.4 到 0.4，step 是 0.057，6 個 weight 散在整條數線上，各自落在不同的格點附近。下面一條：同一組多了一個 2.4，數線變成從負 2.4 到 2.4，step 是 0.343，變成 6 倍；原本的 6 個 weight 擠在中間一小段，只碰得到負 1、0、正 1 三個格點，0.05 和 0.12 變成 0，其餘四個變成正負 0.343，6 個小 weight 的誤差平方和是上面那條的約 40 倍。黃色底是 6 個小 weight 分佈的範圍，刻度是格點的編號，也就是存進檔案的 4-bit 整數。2.4 在最右邊，深紅色。">
@@ -345,7 +345,7 @@
                   <circle cx="607.5" cy="96" r="5" class="dg-fill-link"/>
                   <circle cx="75" cy="96" r="5" class="dg-fill-link"/>
                   <circle cx="660" cy="96" r="5" class="dg-fill-link"/>
-                  <text x="60" y="172" class="dg-c">6 個 weight 各自落在不同的格點，最多差 0.03</text>
+                  <text x="60" y="172" class="dg-c">6 個 weight 各自落在不同的格點，最多差 0.02</text>
                   <text x="60" y="202" class="dg-cb">多一個 2.4：grid 要蓋到它，step 變成 6 倍</text>
                   <text x="660" y="202" text-anchor="end" class="dg-mn-ink">step = 2.4 ÷ 7 = 0.343</text>
                   <rect x="303" y="220" width="114" height="36" rx="3" class="dg-n-b"/>
@@ -396,7 +396,7 @@
                   <text x="428" y="242" class="dg-cb">只剩 −1、0、+1 三個格點</text>
                 </svg>
               </div>
-              <figcaption>本文的算例。灰點是 weight，黃底是那 6 個小 weight 分佈的範圍。</figcaption>
+              <figcaption>本文的算例。灰點是那 6 個 weight（0.05、0.12、−0.21、0.33、−0.38、0.40），黃底是它們分佈的範圍。</figcaption>
             </figure>
               <p>Bit 數沒有變，格點還是 15 個，但大部分的格點落在沒有值的地方。所以<strong>量化的品質主要看格點有沒有浪費，bit 數只是上限</strong>。最直接的補救是 clipping：把 grid 的範圍訂得比最大值小，超過的值截到邊界。小的值拿回精度，outlier 自己的誤差變大；outlier 如果剛好是重要的值，這樣反而更糟。</p>
               <p id="i2-3"><b>Float grid（FP8 E4M3）：格點靠近 0 比較密，同樣 8 bit 蓋得到更大的範圍。</b>另一條路是換一種 grid。浮點數（float）把 bit 分成三段：第一個 bit 記正負，再來是 exponent，最後是 mantissa。Exponent 選「值落在哪一個翻倍的區間」（例如 4 到 8），所以它管範圍。Mantissa 把那個區間切成等分、選其中一格，所以它管精度。8 bit 的 float 叫 FP8；<code>E4M3</code> 是它最常用的分法，名字裡的兩個數字是 exponent 和 mantissa 各佔幾個 bit：</p>
@@ -422,8 +422,8 @@
                   <rect x="292" y="64" width="34" height="34" rx="3" class="dg-n-c"/>
                   <text x="309" y="87" text-anchor="middle" class="dg-l">0</text>
                   <text x="37" y="116" text-anchor="middle" class="dg-c">正負</text>
-                  <text x="137" y="116" text-anchor="middle" class="dg-c">E4：exponent 4 bit</text>
-                  <text x="264" y="116" text-anchor="middle" class="dg-c">M3：mantissa 3 bit</text>
+                  <text x="137" y="116" text-anchor="middle" class="dg-c">E4：exponent</text>
+                  <text x="264" y="116" text-anchor="middle" class="dg-c">M3：mantissa</text>
                   <text x="350" y="78" class="dg-c">exponent 選區間，管範圍：這裡是 4 到 8</text>
                   <text x="350" y="98" class="dg-c">mantissa 把區間切 8 等分，管精度：選第 2 格</text>
                   <text x="350" y="118" class="dg-cb">值 = 4 + 2 × 0.5 = 5.0</text>
@@ -488,9 +488,9 @@
                   <text x="660" y="266" text-anchor="end" class="dg-cb">0.5 到 8 之間有 32 個格點</text>
                 </svg>
               </div>
-              <figcaption>448 是 E4M3 能表示的最大值。數線由本文照格式的定義畫，只畫出 0 到 8 這一段。</figcaption>
+              <figcaption>數線由本文照格式的定義畫，只畫出 0 到 8 這一段。</figcaption>
             </figure>
-              <p>Float 的格點天生就是「小的值切得細、大的值切得粗」，所以同樣 8 bit，它蓋得到 448，小的值附近還是夠密；INT8 的格點等距，蓋到同樣遠就只剩圖上那幾個。這<strong>剛好對上 outlier 的情況：大部分的值小，少數幾個很大</strong>。</p>
+              <p>Float 的格點天生就是「小的值切得細、大的值切得粗」，這<strong>剛好對上 outlier 的情況：大部分的值小，少數幾個很大</strong>。</p>
               <p><a href="https://arxiv.org/abs/2209.05433" target="_blank" rel="noopener">提出 FP8 的論文</a>拿兩個語言 model 做問答測試（滿分 100），訓練完才轉成 8 bit：轉成 E4M3，兩個都和原本差 0.1 分以內；轉成 INT8，一個掉 1.2 分，一個掉 11.3 分。</p>
               <p id="i2-4"><b>LLM 的 outlier：weights 有少數大值，activations 集中在固定幾個 channel。</b>LLM 的 weights 分佈接近鐘形：大多數靠近 0，少數幾個大。Activations 更極端。一個 activation 向量有幾千個數字，第幾個數字就叫第幾個 channel。一篇叫 <a href="https://arxiv.org/abs/2208.07339" target="_blank" rel="noopener">LLM.int8()</a> 的論文量到：model 大到約 6.7B 參數以上，每一層都有少數幾個固定的 channel，值比其他 channel 大到 20 倍，而且大部分的 token 上都出現。這幾個 channel 不能丟：把它們設成 0，model 的 perplexity 升高 600% 到 1000%（perplexity 量的是 model 預測下一個 token 有多不準，越低越好，第 5 章會講）。</p>
               <p>把這兩種 outlier 換成格點數來看：weights 用 2.2 算例的 6 倍，activations 用上面量到的 20 倍。最大的值對到最外面那個格點（2.1），所以拿單邊的格點數除以 outlier 的倍數（它是一般值的幾倍），得到一般的值在單邊分到幾個格點：</p>
@@ -653,7 +653,7 @@
                   <path d="M364.6,168 L364.6,188" class="dg-soft-link dg-dash"/>
                 </svg>
               </div>
-              <figcaption>Perplexity，越低越好；數字取自 AWQ 論文，量化到 3 bit。</figcaption>
+              <figcaption>Perplexity，越低越好；數字取自 AWQ 論文。</figcaption>
             </figure>
               <p>留在原本的精度只是這個實驗的做法。AWQ 自己是<strong>在量化前把乘到這些 channel 的 weights 放大、輸入縮小</strong>：weights 乘以一個數 s、輸入除以 s，乘積不變，傳到輸出的誤差卻變小（原因在下面的〈查閱〉）。輸入那一邊的除法怎麼做到不花執行時間，在 4.3。</p>
               <p class="h-minor"><b>Calibration 的代價。</b>要準備一小批資料，還要 GPU 時間（GPTQ 量化一個 175B 的 model 約 4 個 GPU 小時）。另一個代價是本文的推論：方法越貼著 calibration data 調整，<strong>資料和你實際的用途差得越遠，效果越可能打折</strong>。</p>
@@ -732,7 +732,7 @@
                   <text x="420" y="270" text-anchor="middle" class="dg-k">weight 多的地方，格點也多</text>
                 </svg>
               </div>
-              <figcaption>NF4 是一種 4-bit 格式的名字，它的 16 個值取自提出它的論文 QLoRA。</figcaption>
+              <figcaption>NF4 的 16 個值取自提出它的論文 QLoRA。</figcaption>
             </figure>
               <p><b>GPTQ 的算例。</b>下表是一個小例子：兩個 weight 是 0.36 和 0.61，它們乘到的輸入永遠相等（這裡都是 1），所以輸出是 0.97；格點每 0.25 一個。</p>
               <div class="table-wrap"><table data-no-figure>
@@ -752,7 +752,7 @@
             <h3><span class="idea-no">4</span>Weights + activations quantization：equivalent scaling、rotation、mixed precision、FP8</h3>
             <div class="prose">
               <p>Weight-only 省的是 bytes。要讓矩陣乘法本身變快，activations（第 1 章：model 算到一半的中間值）也要量化。這一章先看兩種做法的資料流差在哪裡，再看 activations 為什麼比 weights 難量化，最後是四種處理（equivalent scaling、rotation、mixed precision、換成 FP8）和各自多花的東西。</p>
-              <p id="i4-1"><b>W4A16 與 W8A8 的資料流：activations 也是低 bit，矩陣乘法才用得到低 bit 的 peak。</b>Weight-only 的 weights 在做矩陣乘法之前要先還原成 BF16；W8A8 連 activations 也量化，兩邊直接用 8-bit 相乘：</p>
+              <p id="i4-1"><b>W4A16 與 W8A8 的資料流：activations 也是低 bit，矩陣乘法才用得到低 bit 的 peak。</b>下圖比較兩種做法，差在 activations 有沒有量化：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 330" role="img" aria-label="上下兩個資料流。上面是 W4A16：weights 用 INT4 存在 HBM，讀出來之後先還原成 BF16，再和 BF16 的 activations 做 BF16 乘 BF16 的矩陣乘法；省的是 bytes，矩陣乘法的速度不變。下面是 W8A8，多了一步：weights 用 8-bit 存，activations 在每一步先量化成 8-bit，兩邊直接做 8-bit 乘 8-bit 的矩陣乘法，這一格是深紅色；bytes 減半，矩陣乘法的 peak 也是 BF16 的 2 倍。">
@@ -790,7 +790,7 @@
             </figure>
               <p><strong>W4A16 適合卡在記憶體的情況：裝不下，或 batch 小的 decode（memory-bound）</strong>。<strong>W8A8 適合 compute-bound 的情況：prefill，或 batch 大的 decode</strong>。Batch 變大時，weights 每一步還是只讀一遍，矩陣乘法卻要替每個 request 各算一次，所以 batch 夠大的 decode 也變成 compute-bound。</p>
               <p id="i4-2"><b>Activation quantization 的難處：每一步現算，outlier 比 weights 的更大。</b>Activations 每個 token 都不一樣，<strong>只能在執行時量化，方法必須很便宜</strong>。而且 2.4 講過，activations 的 outlier 比 weights 的更大，grid 撐得更開。</p>
-              <p id="i4-3"><b>Equivalent scaling：把 activation 的 outlier 搬到 weights 那一邊。</b>Outlier 總是出現在同樣幾個 channel。Weights 沒有這種特別突出的欄：每一欄的最大值差不多，用 8 bit 量化還有餘裕。矩陣乘法裡，activation 的第 j 個 channel 只會和 weights 的第 j 欄相乘。所以把這個 channel 除以一個數 s，再把 weights 的那一欄乘以 s，乘積不變。例如 activation 是 36、它乘到的 weight 是 0.25，乘積是 9；s 取 12，兩邊都變成 3，乘積還是 9。每個 channel 各取自己的 s，取到兩邊在這個 channel 一樣大，所以圖上沒有 outlier 的 channel 也縮放了。</p>
+              <p id="i4-3"><b>Equivalent scaling：把 activation 的 outlier 搬到 weights 那一邊。</b>Outlier 總是出現在同樣幾個 channel。Weights 沒有這種特別突出的欄：每一欄的最大值差不多，用 8 bit 量化還有餘裕。矩陣乘法裡，activation 的第 j 個 channel 只會和 weights 的第 j 欄相乘。所以把這個 channel 除以一個數 s，再把 weights 的那一欄乘以 s，乘積不變。每個 channel 各取自己的 s，取到兩邊在這個 channel 一樣大，所以下圖裡沒有 outlier 的 channel 也縮放了。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 344" role="img" aria-label="標題是把 outlier 分給兩邊，乘積不變，兩邊都好量化。左右兩個面板，各有上下兩排長條，每排 6 根，代表 6 個 channel。左邊是縮放前：activations 的第 3 個 channel 是 36，其他約 1，幾乎看不到；weights 6 欄都是 0.25，一樣高。右邊是縮放後：第 3 個 channel 的 activation 除以 12、對應的那一欄 weights 乘以 12，其他 channel 也各自除、乘自己的 s；activations 變成 0.47、0.50、3.0、0.45、0.42、0.49，weights 也是同一組數字。最大值是其他的約 6 倍，原本 activations 的最大值是次大值的 36 倍（36 除以 1.0）。">
@@ -843,9 +843,9 @@
                   <text x="420" y="68" class="dg-c">第 3 個 channel 的 s = 12：3.0 × 3.0 = 9</text>
                 </svg>
               </div>
-              <figcaption>本文的算例。四排長條各用自己的比例尺，只比同一排裡的高低。每個 channel 有自己的 s，算法在下面的〈查閱〉。</figcaption>
+              <figcaption>本文的算例。四排長條各用自己的比例尺，只比同一排裡的高低。s 的算法在下面的〈查閱〉。</figcaption>
             </figure>
-              <p>縮放後 weights 多了一欄比較高的，但只到其他的約 6 倍；照 2.4 的表，這個倍數用 INT8 還分得開一般的值。這個做法叫 equivalent scaling，代表是 <a href="https://arxiv.org/abs/2211.10438" target="_blank" rel="noopener">SmoothQuant</a>。它<strong>在執行時不多花任何東西</strong>：「除以 s」可以事先併進前一層的參數，「乘以 s」離線對 weights 做一次。併得進去，是因為 activations 是前一層算出來的：把前一層算這個 channel 的參數先除以 s，算出來的值就已經除好了。要付的是一小批 calibration data，用來量每個 channel 平常的最大值。<strong>限制是 outlier 要固定在同樣幾個 channel</strong>；每個 token 的 outlier 位置都不同的話，事先算好的 s 就沒有用。</p>
+              <p>照 2.4 的表，outlier 降到約 6 倍，INT8 就還分得開一般的值。這樣縮放叫 equivalent scaling，代表是 <a href="https://arxiv.org/abs/2211.10438" target="_blank" rel="noopener">SmoothQuant</a>。它<strong>在執行時不多花任何東西</strong>：「除以 s」可以事先併進前一層的參數，「乘以 s」離線對 weights 做一次。併得進去，是因為 activations 是前一層算出來的：把前一層算這個 channel 的參數先除以 s，算出來的值就已經除好了。要付的是一小批 calibration data，用來量每個 channel 平常的最大值。<strong>限制是 outlier 要固定在同樣幾個 channel</strong>；每個 token 的 outlier 位置都不同的話，事先算好的 s 就沒有用。</p>
               <p>3.3 的 AWQ 用的是同一個等式，解的是另一個問題：SmoothQuant 要解 activations 的 outlier；AWQ 只量化 weights，縮放是為了讓輸入大的那幾個 channel 上的誤差變小。</p>
               <p id="i4-4"><b>Rotation：把 outlier 攤平到所有 channel。</b>另一種等價的變換不縮放單一個 channel，而是把整個向量重新混合：每個新的 channel 是所有舊 channel 加加減減的結果（圖在下面的〈查閱〉）。Weights 事先做對應的反向變換，所以輸出不變。一個 outlier 攤進每一個 channel 之後就不再突出。它<strong>不要求 outlier 固定在哪個 channel，比 equivalent scaling 適用的範圍大</strong>；代價是 model 裡有幾處的變換不能事先乘進 weights，要在執行時多做一次。</p>
               <details class="gloss" id="n-sq">
@@ -859,7 +859,7 @@
                     </tbody>
                   </table></div>
                   <p>α 決定 outlier 留多少在 activations、搬多少到 weights。α = 0.5 是兩邊平分，縮放後 activations 和 weights 在這個 channel 的最大值相同。<strong>α 越大，搬到 weights 的 outlier 越多</strong>。</p>
-              <p><b>Rotation 怎麼攤平。</b>每個新的 channel 是所有舊 channel 加加減減的結果：</p>
+              <p><b>Rotation 怎麼攤平。</b></p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 266" role="img" aria-label="標題是把 20 攤進每個 channel，step 變小，三個 1 就保得住。左邊 4 根長條是一個 token 的 4 個 channel：20、1、1、1，第一根深紅色。用 INT4 直接量化，step 是 2.9，三個 1 都對到格點 0，量化後是 20、0、0、0，三個 1 不見了。中間一個箭頭標著 rotation，每個新的 channel 是 4 個舊 channel 加加減減再除以 2；weights 事先做對應的反向變換，所以輸出不變。右邊 4 根長條是結果：11.5、9.5、9.5、9.5，最大只有其他的 1.2 倍。這時 step 是 1.6，四個值對到格點 7、6、6、6，沒有一個是 0；量化後換算回原本的 channel 是 20.5、0.8、0.8、0.8，三個 1 還在。">
@@ -956,7 +956,7 @@
               </div>
               <figcaption>KL 是 KL divergence：量化前後「下一個 token 的機率分佈」差多少。</figcaption>
             </figure>
-              <p>圖上左邊的兩個，是第 3 章的方法在最小化的東西：data-free 的方法看 weight error，calibration 的方法看 layer error。所以 <strong>weight error、layer error 漂亮，只代表量化方法達成了自己的目標</strong>。</p>
+              <p>第 3 章 data-free 的方法把 weight error 壓到最小，calibration 的方法把 layer error 壓到最小。所以 <strong>weight error、layer error 漂亮，只代表量化方法達成了自己的目標</strong>。</p>
               <p id="i5-2"><b>Perplexity 與 KL divergence：幾分鐘的快篩。</b>Perplexity 量的是：拿一段真實的文字，model 給「實際出現的下一個 token」多高的機率，整段平均之後換算成一個數字：機率越高，這個數字越低，所以越低越好。量化之後 perplexity 變高多少，就是掉了多少。它的弱點是只看一個平均：有的 token 變準、有的變不準，會互相抵消。KL divergence 直接比量化前後「下一個 token 的整個機率分佈」差多少，0 是完全一樣；<strong>每個 token 的差距都算正的，不會抵消，所以 KL divergence 比 perplexity 敏感</strong>。llama.cpp（在個人電腦上跑 model 的開源工具）附的 <code>llama-perplexity</code> 一次把兩個都量出來。</p>
               <p>下面是 llama.cpp 自己對一個 8B 的 model 量的結果，可以當成「幾 bit 會掉多少」的參考。每一列的名字是 llama.cpp 的量化型別（7.1、7.2 講怎麼讀），這裡只要看旁邊的 bpw：</p>
               <figure class="diagram">
@@ -1006,7 +1006,7 @@
               </div>
               <figcaption>Llama 3 8B 跑百科文字 Wikitext-2，取自 llama.cpp perplexity README；Q4_0 的 bpw 是本文用檔案大小算的。</figcaption>
             </figure>
-              <p>右欄的 Same top p 是比較直覺的讀法：下一個 token 的第一名和原版相同的比例。91.9% 表示每 100 個位置有 8 個，量化後的 model 最想輸出的 token 和原本不同。換掉的 token 不一定是錯的；答案對不對，要到下一層才量得到。</p>
+              <p>Same top p 只量機率最高的那個 token 換掉了多少。換掉的不一定是錯的；答案對不對，要到下一層 task success 才量得到。</p>
               <p id="i5-3"><b>Task success：決定要不要上線；做對幾成（accuracy）沒變，不代表答案沒變。</b>Perplexity 和 KL divergence 是在百科文字上量的平均。你的任務可能是讓 model 呼叫工具（tool calling）、很長的推理、中文，百科文字的平均不一定反映這些，所以它只能當快篩。最後一層是拿你自己的任務，用同樣的測試流程和設定，比量化前後各做對幾成（自己的評估怎麼建，見〈<a href="l07b.html">Agent Evals: Building Your Own</a>〉）。</p>
               <p>比的時候不要只看總分。<a href="https://arxiv.org/abs/2407.09141" target="_blank" rel="noopener">Microsoft Research 2024 年的研究</a>比較了幾種量化方法，把同一批題目在量化前後的答案逐題對照：</p>
             <figure class="diagram">
@@ -1125,7 +1125,6 @@
                   <text x="20" y="255" class="dg-k">名字寫 4，平均是 4.9 bpw</text>
                 </svg>
               </div>
-              <figcaption>深紅色是 <code>Q4_K_M</code> 實際的 bpw。</figcaption>
             </figure>
                             <div class="table-wrap"><table>
                 <thead><tr><th>名字的結尾</th><th>意思</th><th>對應的章節</th></tr></thead>
@@ -1205,7 +1204,7 @@
               </div>
               <figcaption>這張圖是本文的整理，以 H200 為準；換別代的 GPU，先對 1.3 的表，看 FP8 的 matmul（矩陣乘法）有沒有硬體加速。</figcaption>
             </figure>
-              <p>套回「導讀」的例子：一張 H200、vLLM。FP8 的 weights 是 70 GB，剩下約一半的記憶體給 KV cache，品質幾乎不掉，矩陣乘法也變快，所以先選它。<strong>Context 很長、KV cache 放不下時，先把 KV cache 也開成 FP8；還是放不下，才再把 weights 換成 W4A16</strong>，因為 W4A16 的矩陣乘法不會變快。例如同一張卡上要放兩個這樣的 model，光是 FP8 的 weights 就快把記憶體佔滿了。</p>
+              <p>套回「導讀」的例子：一張 H200、vLLM。FP8 的 weights 是 70 GB，剩下約一半的記憶體給 KV cache，停在 FP8 就好。<strong>W4A16 排在最後，因為它只把 weights 變小，矩陣乘法不會變快</strong>，真的放不下才用：例如同一張卡上要放兩個這樣的 model，光是 FP8 的 weights 就快把記憶體佔滿了。</p>
               <p>W4A16 的版本，名字常帶 AWQ 或 GPTQ（3.3）。本文沒有能在選版本時把兩者分出高下的依據：下載頁上有哪一個就先試哪一個，再用自己的任務驗收（5.3）。</p>
               <p><strong>4 bit 的品質不夠、8 bit 又放不下時，還有一條路：看 model 的提供者有沒有放出 QAT 的版本</strong>（quantization-aware training，訓練時就帶著量化一起訓練，讓 model 自己適應低 bit），例如 Google 的 Gemma 有 <a href="https://blog.google/innovation-and-ai/technology/developers-tools/quantization-aware-training-gemma-4/" target="_blank" rel="noopener"><code>Q4_0</code> 的 QAT 版</a>。</p>
               <p id="i7-4"><b>Simulated quantization 與 bit accounting：論文的「4-bit 無損」沒有量速度，bit 數的算法也不一致。</b><strong>很多量化的論文用的是 simulated quantization：把 weights 量化之後馬上還原成 16 bit，再照一般的 16 bit model 跑</strong>。這樣量得到 accuracy，但記憶體和速度都和沒量化一樣，因為記憶體裡放的還是 16 bit。4.1 的 W4A16 放的才是 4 bit 的版本。讀到一個新方法時，先問兩件事：</p>
@@ -1249,7 +1248,7 @@
               </div>
               <figcaption>乘 weights 的矩陣乘法佔 70% 是本文設的示意比例，不是量測。</figcaption>
             </figure>
-              <p>不會縮的部分有三種：多張 GPU 之間的通訊（Multi-GPU Parallelism〈<a href="l12b.html#i5">通訊量與線路的頻寬</a>〉）；softmax、normalization 這類不是矩陣乘法的運算；還有 attention 裡 K、V 參與的矩陣乘法，W8A8 通常不量化這一種。量化本身還會帶來新的工作（算 scale、把 activations 量化），格式切得越細越多：組切得越小，要算的 scale 越多。所以實際的加速通常比圖上的還少。</p>
+              <p>Attention 裡 K、V 參與的矩陣乘法不會縮，是因為 W8A8 通常不量化這一種；GPU 之間的通訊在 Multi-GPU Parallelism〈<a href="l12b.html#i5">通訊量與線路的頻寬</a>〉講。量化本身還會帶來新的工作（算 scale、把 activations 量化），格式切得越細越多：組切得越小，要算的 scale 越多。所以實際的加速通常比圖上的還少。</p>
               <p>Weight-only 還有另一個落差。1.2 的 decode 上限是 batch 1 的；batch 大到 decode 變成 compute-bound 之後，W4A16 少讀的 bytes 幫不上忙，矩陣乘法又還是 BF16，可能完全沒有變快。所以<strong>速度和品質一樣要自己量：用你的 batch 大小和 context 長度</strong>，比量化前後第一個 token 多久出來（TTFT）、之後每個 token 平均隔多久（TPOT）。</p>
             </div>
           </div>
@@ -2526,8 +2525,7 @@
      "type": "evidence",
      "t": "Q4_K_M 的名字寫 4，平均是 4.9 bpw。",
      "at": [
-      "#i7 圖1 內容",
-      "#i7 圖1 說明"
+      "#i7 圖1 內容"
      ]
     }
    ]

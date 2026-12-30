@@ -237,10 +237,9 @@
       case 'expire2': return at + '最後一個 request 之後 5 分鐘沒有新的 request，5 分鐘的 cache 又過期。';
     }
     var c = ttlCost(m, TTL.END);
-    var sums = '結算：5 分鐘 TTL 花 ' + fmtK(c.sum5) + '，1 小時 TTL 花 ' + fmtK(c.sum1);
     return m.expired
-      ? sums + '，1 小時 TTL 便宜約 ' + Math.round((1 - c.sum1 / c.sum5) * 100) + '%。'
-      : sums + '。Cache 沒有過期，5 分鐘 TTL 比較便宜。';
+      ? '結算：1 小時 TTL 比 5 分鐘 TTL 便宜約 ' + Math.round((1 - c.sum1 / c.sum5) * 100) + '%。'
+      : '結算：cache 沒有過期，5 分鐘 TTL 比較便宜。';
   }
   function ttlAria(m, t) {
     var c = ttlCost(m, t);
@@ -778,7 +777,7 @@
       x: function (t) { return PFX.X0 + W * t; },
       say: function (t, s) {
         var m = pfxRows(s.c), cx = PFX.X0 + W * t;
-        if (t >= 1) return '結果：只在尾端加，cache hit ' + pct(pfxShare(m.row2, PFX.X1)) + '；' + m.name + '，cache hit ' + pct(pfxShare(m.row3, PFX.X1)) + '。越前面的東西改了，要重算的越多。';
+        if (t >= 1) return '越前面的東西改了，要重算的越多。拖「第三列改了哪裡」，換別的改法再比。';
         if (cx >= PFX.TAIL) return '第二列比到上一次的結尾才遇到新內容：前面全部是 cache hit，只有新加的一段要算。';
         if (cx >= m.diff) return '第三列在' + (/^[a-z]/i.test(m.where) ? ' ' : '') + m.where + '第一次和上一次不同。中間結果只和它前面的 token 有關，所以從這裡往後全部重算，就算後面的字一個都沒變。';
         return '從第一個 token 開始，拿這一次的 request 和 cache 裡的上一次比對。到這裡兩列都和上一次相同，都是 cache hit。';
@@ -819,7 +818,7 @@
     d.rect(170, 154, 14, 14, 'dg-n-a');
     d.text(190, 166, 'dg-c', '權重：整個 batch 共用，攤給 B 個 request');
     d.rect(170, 176, 14, 14, 'dg-n-focus');
-    d.text(190, 188, 'dg-c', 'KV cache：每個 request 自己一份，每根一樣長');
+    d.text(190, 188, 'dg-c', 'KV cache：每個 request 自己一份，每根都是 ' + DEC.KV + ' GB');
     return d.html();
   };
   CALCS.decode = function (fig, box) {
@@ -831,7 +830,7 @@
       say: function (t) {
         var b = Math.floor(t + 1e-9), tot = DEC.W + DEC.KV * b;
         if (b <= 1) return 'Batch 1：這一輪把 ' + DEC.W + ' GB 的權重讀一遍，再讀這個 request 自己的 ' + DEC.KV + ' GB KV cache，只產生 1 個 token。';
-        if (b >= DEC.MAX) return 'Batch 52：權重加 52 份 KV cache 共 ' + Math.round(tot) + ' GB，GPU 的 ' + DEC.MEM + ' GB 記憶體放滿，不能再加 request。這時每個 token 要讀 5.4 GB，一半是攤不掉的 KV cache。';
+        if (b >= DEC.MAX) return 'Batch 52：權重加 52 份 KV cache 共 ' + Math.round(tot) + ' GB，GPU 的 ' + DEC.MEM + ' GB 記憶體放滿，不能再加 request。';
         return 'Batch ' + b + '：權重還是只讀一遍，' + b + ' 個 request 各拿它算出自己的下一個 token，每個 token 分到的權重是 ' + DEC.W + ' ÷ ' + b + ' ≈ ' + g(DEC.W / b) + '。每個 request 自己的 KV cache 還是 ' + DEC.KV + ' GB。';
       },
       aria: function (t) { return '每產生 1 個 output token 要從記憶體讀多少，batch 是 ' + Math.floor(t + 1e-9) + ' 個 request。'; },
@@ -1159,7 +1158,7 @@
       '約 30 cycles：shared memory 的那一筆到了。接著讓它一趟接一趟，看別層的第一筆什麼時候到。',
       '約 260 cycles：L2 近的那一半到了。同樣的時間，shared memory 夠來回 8 趟。',
       '約 410 cycles：L2 遠的那一半也到了。HBM 的第一筆還在路上。',
-      '約 650 cycles：HBM 的第一筆才到，shared memory 已經夠來回 21 趟。這比的是等多久；換成每秒讀多少，差距只有約 7 倍。'
+      '約 650 cycles：HBM 的第一筆才到。Shared memory 和 HBM 比，等多久差 20 倍以上，每秒讀多少只差約 7 倍。'
     ];
     function at(t) { var k = 0; EV.forEach(function (e, i) { if (t >= e - 1e-6) k = i; }); return k; }
     return makePlayer(fig, box, {

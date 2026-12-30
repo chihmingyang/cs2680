@@ -170,7 +170,7 @@ window.cs2680Solid = function (K) {
       face: 'dg-n-d', name: function (i) { return 'R' + (i + 1); },
       count: function (b) { return Math.floor(b + 1e-9); }, each: function () { return 8; },
       thin: function () { return '每份的厚度停在約 8（GQA）；MHA 只有約 1'; },
-      foot: '厚度就是 arithmetic intensity（FLOP/B）：碰到 ridge 206 之前，時間都花在讀'
+      foot: '厚度就是 arithmetic intensity（FLOP/B）；虛線是 ridge 206，厚度碰到它之前，時間都花在讀'
     });
   };
   FRAMES.moe3 = function (t, yaw) {
@@ -181,7 +181,7 @@ window.cs2680Solid = function (K) {
       face: 'dg-n-c', name: function (i) { return 'E' + i; },
       count: function () { return 256; }, each: function (b) { return b * 8 / 256; },
       thin: function (b) { return '每個 expert 平均分到 ' + int(b) + ' × 8 ÷ 256 = ' + n1(b * 8 / 256) + ' 個 token'; },
-      foot: '每份 weights 讀一次只用約 ' + n1(t * 8 / 256) + ' 次，遠低於 ridge 206：又回到 memory-bound'
+      foot: '每份 weights 讀一次只用約 ' + n1(t * 8 / 256) + ' 次，遠低於虛線的 ridge 206：又回到 memory-bound'
     });
   };
   /* says[k]：停在 k 的那一句；says.mid(v)：兩站之間的那一句，只看有沒有過 ridge，不寫數字，播放時才不會一直換 */
@@ -200,9 +200,9 @@ window.cs2680Solid = function (K) {
   }
   CALCS.batch3 = thickPlayer('batch3', [1, 32, 206, 256], {
     1: 'Batch 1：一份 weights 讀進來，只給 1 個 token 用，薄得像一張紙，intensity 約 1。這就是只用到 0.5% 算力的那個情況。',
-    32: 'Batch 32：weights 還是讀一份，厚度變成 32。右邊的 KV cache 從 1 份變成 32 份（圖上只畫 6 份），每一份還是一樣薄。',
+    32: 'Batch 32：weights 還是讀一份，厚度變成 32。KV cache 從 1 份變成 32 份（圖上只畫 6 份），每一份還是一樣薄。',
     206: 'Batch 約 206：weights 那一塊的厚度碰到 ridge，讀這份 weights 和用它算一樣久。',
-    256: 'Batch 256：weights 的 intensity 是 256，過了 ridge。KV cache 要讀 256 份，每份還是只有約 8：batch 分攤不了它。',
+    256: 'Batch 256：weights 過了 ridge，讀它已經比用它算還快。KV cache 的份數還在變多，batch 分攤不了它。',
     mid: function (v) {
       return v < TH.RIDGE ? '碰到 ridge 206 之前：weights 還是讀一份，厚度就是 batch。KV cache 的份數跟著 batch 變多，每份還是一樣薄。' :
         '過了 ridge 206：讀這份 weights 比用它算還快。KV cache 的份數還在跟著 batch 變多，每份還是一樣薄。';
@@ -213,7 +213,7 @@ window.cs2680Solid = function (K) {
   CALCS.moe3 = thickPlayer('moe3', [32, 128, 256], {
     32: '32 個 token：dense 的厚度是 32。MoE 的每個 token 挑 8 個 expert，32 × 8 = 256 次分給 256 個 expert，每個平均 1 次。',
     128: '128 個 token：dense 的厚度是 128。MoE 的每個 expert 平均 4 次，256 份 weights 卻幾乎每一份都要讀進來。',
-    256: '256 個 token：dense 的厚度是 256，過了 ridge 206。MoE 的 256 份 weights 都要讀，每份平均只給 8 個 token 用，厚度只有 8，時間又花在讀。',
+    256: '256 個 token：dense 過了 ridge。MoE 的 256 份 weights 每一份都要讀進來，卻都離 ridge 很遠。',
     mid: function (v) {
       return 'Dense 的厚度等於 token 數，' + (v < TH.RIDGE ? '還沒碰到' : '已經碰到') + ' ridge 206。MoE 的每個 expert 平均只分到 token 數的 1/32，薄得多。';
     }
@@ -518,7 +518,7 @@ window.cs2680Solid = function (K) {
     function op(v, fn) { if (v < 0.02) return; if (v > 0.99) { fn(); return; } d.raw('<g opacity="' + v.toFixed(2) + '">'); fn(); d.raw('</g>'); }
     function big(i, m) { return camAt(S[i].c[0], S[i].c[1], GZ.yaw, S[i].pitch, S[i].big * (m || 1), S[i].mid); }
     function slot(i) { return camAt(S[i].slot[0], S[i].slot[1], GZ.yaw, S[i].pitch, S[i].slot[2], S[i].mid); }
-    d.text(14, 22, 'dg-h', end || k >= 2 && f > 0 ? '從一張 GPU 走進一個 partition' : ['一張 H200：中間是 132 個 SM，兩側是 6 個 HBM stack', '走進一個 SM：4 個一樣的 partition', '走進一個 partition：主要的 4 種單元'][Math.round(t)]);
+    d.text(14, 22, 'dg-h', '從一張 GPU 走進一個 partition');
     if (!end && k < 2) {
       if (f > 0) {
         var p0 = big(k)(S[k].focus[0], S[k].focus[1], S[k].focus[2]);
@@ -556,16 +556,16 @@ window.cs2680Solid = function (K) {
     d.text(254, 268, 'dg-c', '底座是共用的 L1／shared');
     d.text(254, 286, 'dg-c', 'memory，256 KB');
     d.text(254, 308, 'dg-c', '最多 64 個 warp、2,048 個 thread 待命');
-    d.text(478, 286, 'dg-c', '一個 SM 每 cycle 最多發 4 條');
+    d.text(478, 286, 'dg-c', '一個 SM 有 4 個，每 cycle 最多發 4 條');
     d.text(14, 344, 'dg-k', '132 個 SM × 4 個 partition × 32 個 FP32 core = 16,896 個 core');
     return d.html();
   };
   CALCS.gpuzoom = function (fig, bx) {
     var EV = [0, 1, 2, 3], S = [
-      '一張 H200：中間的晶片上排著 132 個 SM，兩側是 6 個 HBM stack。深紅的那一格是其中 1 個 SM。',
+      '一張 H200：中間的晶片上排著 132 個 SM，兩側是 6 個 HBM stack。',
       '走進這個 SM：4 個一樣的 partition，站在同一塊 256 KB 的 L1／shared memory 上。',
-      '走進其中一個 partition：1 個 warp scheduler、64 KB registers、32 個 FP32 core、1 個 Tensor Core。',
-      '三站放在一起看：132 個 SM，每個 4 個 partition，每個 partition 32 個 FP32 core，相乘就是 16,896 個 core。'
+      '走進其中一個 partition：warp scheduler 發出指令，Tensor Core 或 FP32 core 從 registers 拿數字來算。',
+      '三站放在一起看：虛線把一塊和它放大之後的樣子接起來。'
     ];
     return makePlayer(fig, bx, {
       glide: true, speed: 0.6, hold: 2600,
@@ -627,10 +627,10 @@ window.cs2680Solid = function (K) {
   };
   CALCS.mma = function (fig, bx) {
     var EV = [0, 1, 4, 64], S = {
-      0: '兩邊要做的運算一樣：一小塊矩陣乘加，16 × 16 × 8 = 2,048 格，一格是一次 multiply-add。',
-      1: '各發 1 條指令。左邊一般的 warp 指令是 32 個 thread 各做 1 次，填了 32 格；右邊一條 mma 就把整塊填滿。',
-      4: '左邊發到第 4 條，4 × 32 = 128 格，才填完最前面的一片；直著加總，只得到 D 的一列。D 一共有 16 列。',
-      64: '左邊發到第 64 條才填滿。運算一樣多，mma 省下的是另外 63 次取指令、解碼和排程。'
+      0: '兩邊要填的格子一樣多，都還沒發指令。一格是一次 multiply-add。',
+      1: '各發 1 條指令。一般的 warp 指令是 32 個 thread 各做 1 次，所以只填 32 格。',
+      4: '一般的 warp 指令發到第 4 條，才填完最前面的一片；直著加總，只得到 D 的一列。D 一共有 16 列。',
+      64: '一般的 warp 指令發到第 64 條才填滿，比 mma 多了 63 次取指令、解碼和排程。'
     };
     return makePlayer(fig, bx, {
       glide: true, speed: 11, hold: 2600,

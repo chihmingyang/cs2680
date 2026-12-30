@@ -160,7 +160,7 @@
 <div class="idea" id="i1">
             <h3><span class="idea-no">1</span>建立評估：從真實失敗開始</h3>
             <div class="prose">
-              <p>多數讀者真正要做的，是替自己的 agent 打分。這一章和第 2 章把怎麼做整理成一條流程，來源是幾家公開寫下的經驗，不是對照實驗。</p>
+              <p>多數讀者真正要做的，是替自己的 agent 打分。這一章和第 2 章把怎麼做整理成一條流程，來源是幾家公開寫下的經驗，不是對照實驗。這條流程是一個迴圈，不是一次性的檢查：題組擋下一次退步，線上的失敗再回到題組。上線前的評估叫 offline：用固定的題組，在測試環境裡考 agent。</p>
               <details class="gloss" id="n-l07" data-no-red>
                 <summary><span class="gloss-k">前情</span><span class="gloss-t">這一堂用到的 Agent Benchmarks 的詞：harness、grader、trajectory、pass^k、leakage</span></summary>
                 <div class="gloss-body prose">
@@ -218,7 +218,7 @@
                   <text x="90" y="196.0" text-anchor="middle" class="dg-c">變成下一批任務</text>
                 </svg>
               </div>
-              <figcaption>這張圖回答「自己的評估長什麼樣」。它是一個迴圈，不是一次性的檢查：線上的失敗回到題組，題組擋下一次退步。圖上的 offline 是上線前用固定的題組、在測試環境裡考 agent。本文依 <a href="https://www.langchain.com/blog/common-questions-about-agent-evals" target="_blank" rel="noopener">LangChain</a> 與 <a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic</a> 的做法整理。</figcaption>
+              <figcaption>本文依 <a href="https://www.langchain.com/blog/common-questions-about-agent-evals" target="_blank" rel="noopener">LangChain</a> 與 <a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic</a> 的做法整理。</figcaption>
             </figure>
               <p id="i1-1"><b>第一步：讀失敗，不要先挑 metric。</b>現成的通用 metric 和你的問題常常對不上：helpfulness 問回覆有沒有幫助，coherence 問語句通不通順，客服 agent 把退款金額算錯時，回覆在這兩項照樣可以拿高分。所以寫了一份 LLM evals FAQ 的 <a href="https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html" target="_blank" rel="noopener">Hamel Husain 與 Shreya Shankar</a>，把 error analysis（讀失敗、分類、數數）排在所有事情前面：</p>
               <ol>
@@ -291,7 +291,7 @@
               </table></div>
               <p id="i1-3"><b>第三步：環境要能重置，agent 碰不到答案。</b>不重置，下一個 trial 就在上一個改過的環境裡跑：上一次 trial 存下、這次又讀回來的筆記（agent 的 memory，不是上表那個評估維度），或留在 git 歷史裡的解答，都可能讓 agent 不必真的做就答對，這是 <a href="l07.html">Agent Benchmarks</a> 說的 leakage。所以<strong>每個 trial 從同一份快照開始，上一次的筆記和 git 歷史都不留</strong>，grader 和答案放在 agent 碰不到的地方。<strong>外部 tool 用 mock：寄信寫進 outbox 表，付款寫進 ledger 表，真實世界不動</strong>，grader 也才查得到。</p>
               <p class="h-minor"><b>資源：下限和上限分開定。</b>環境還要定每一題給多少記憶體和 CPU。<a href="https://www.anthropic.com/engineering/infrastructure-noise" target="_blank" rel="noopener">Anthropic 的實驗</a>在 Terminal-Bench 2.0（考在 container 裡用 shell 做完一件事的 benchmark）上只改每題的資源上限，從題目寫明的規格（1 倍）一路放寬到不設限：<strong>上限和規格一樣緊時，一部分 trial 會在中途被系統終止；放得太寬，agent 就能用很吃資源的解法，分數被資源推高</strong>（Agent Benchmarks〈<a href="l07.html#i4-3">Infrastructure noise</a>〉）。</p>
-              <p>下限是保證給這麼多：平常的用量大多在題目的規格以內，照規格就夠。上限是用超過就終止：也照規格定，一瞬間的尖峰就讓 trial 中斷。實驗裡 1 倍那一組，兩個都等於規格；Anthropic 建議每一題都定兩個不同的數字，上限比下限高。管理 container 的系統 Kubernetes，把這兩個值叫 requests 和 limits：</p>
+              <p>下限是保證給這麼多：平常的用量大多在題目的規格以內，照規格就夠。上限是用超過就終止。管理 container 的系統 Kubernetes，把這兩個值叫 requests 和 limits。Anthropic 建議每一題都定兩個不同的數字，上限比下限高：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 286" role="img" aria-label="兩格示意圖，縱軸是一題用掉的記憶體，畫的是同一條用量曲線：平常低於題目的規格，中間有一瞬間的尖峰超過規格。左格是實驗裡 1 倍那一組的做法，下限和上限都等於規格，是同一條線：尖峰一碰到這條線，系統就終止 container（OOM kill），trial 算失敗，之後的用量畫成虛線。右格是 Anthropic 建議的做法，分開定兩條線：下限 requests 照規格，是 1 倍；上限 limits 放寬，Terminal-Bench 2.0 可以放到 3 倍。兩條線中間是餘裕，尖峰落在裡面，trial 繼續跑完。上限以上的用量擋掉，不讓 agent 用資源換分數。">
@@ -299,7 +299,7 @@
                   <text x="10" y="20" class="dg-h">上限比規格高一截，一瞬間的尖峰才不會終止 container</text>
                   <rect x="10" y="34" width="340" height="228" rx="6" class="dg-panel"/>
                   <rect x="370" y="34" width="340" height="228" rx="6" class="dg-panel"/>
-                  <text x="22" y="56" class="dg-cb">1 倍那一組：下限 = 上限 = 規格</text>
+                  <text x="22" y="56" class="dg-cb">實驗的 1 倍那一組：下限 = 上限 = 規格</text>
                   <text x="382" y="56" class="dg-cb">分開定：下限照規格，上限放寬</text>
                   <rect x="370" y="88" width="340" height="116" class="dg-n-a"/>
                   <path d="M10,236 L40,226 L70,232 L100,224 L122,214 L135,204" class="dg-now"/>
@@ -522,7 +522,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
               <p id="i1-7"><b>失敗之後往裡面看。</b>上面的分數都是 end-to-end，把 agent 當黑箱：第二層掃了過程，也只查有沒有違規，不查是哪個能力出錯。分數告訴你「有問題」，不告訴你「問題在哪」。另一種叫 component-level：打開 agent，逐一檢查 planning、tool use、memory、error recovery（自己察覺錯誤並改正）：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 216" role="img" aria-label="同一次失敗的 run，兩種評估看到的東西。左邊任務送進 agent，虛線框裡有四個元件：planning 拆對了；tool use 參數填錯，用紅色標出；memory 取回正確；error recovery 沒有察覺錯誤。Agent 的結果送到右邊的 end-to-end，它只記錄失敗和花費。下方標出：end-to-end 回答能不能用，是黑箱、便宜；component-level 回答為什麼失敗，要先標註正確的中間結果，所以貴。">
+                <svg viewBox="0 0 720 216" role="img" aria-label="同一次失敗的 run，兩種評估看到的東西。左邊任務送進 agent，虛線框裡有四個元件：planning 拆對了；tool use 參數填錯，用紅色標出；memory 取回正確；error recovery 沒有察覺錯誤。Agent 的結果送到右邊的 end-to-end，它只記錄失敗和花費。下方標出：end-to-end 回答能不能用，是黑箱、便宜；component-level 回答為什麼失敗，逐一檢查、貴。">
                   <defs><marker id="l7v-comp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l7v-comp-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <rect x="96" y="10" width="440" height="136" rx="4" class="dg-soft-link dg-dash"/>
                   <text x="108" y="32" class="dg-cb">Agent 打開來看：component-level</text>
@@ -547,14 +547,14 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <text x="639" y="94" text-anchor="middle" class="dg-c">success：失敗</text>
                   <text x="639" y="112" text-anchor="middle" class="dg-c">cost、latency</text>
                   <text x="316" y="172" text-anchor="middle" class="dg-cb">Component-level 回答「為什麼失敗」</text>
-                  <text x="316" y="192" text-anchor="middle" class="dg-c">要先標註正確的中間結果，所以貴</text>
+                  <text x="316" y="192" text-anchor="middle" class="dg-c">逐一檢查，貴</text>
                   <text x="639" y="172" text-anchor="middle" class="dg-cb">回答「能不能用」</text>
                   <text x="639" y="192" text-anchor="middle" class="dg-c">黑箱，便宜</text>
                 </svg>
               </div>
-              <figcaption>同一次 run，end-to-end 只記下失敗和花費，打開來才看得到是哪個能力出錯。例子是示意的。</figcaption>
+              <figcaption>同一次 run 的兩種評估；例子是示意的。</figcaption>
             </figure>
-              <p>兩者的關係像 integration test 和 unit test。Component-level 要先替每一步標出正確的中間結果（該拆成哪幾步、參數該填什麼），才判得出哪個元件錯，所以貴。實務上不必一開始就全部標：<strong>先跑 end-to-end 找出失敗的題，再讀 trajectory 把失敗歸到元件</strong>（<a href="l06.html#i4">Agent Reliability 講的找第一個出錯的步驟</a>），最常出錯的元件再補一組 component-level 的題。<strong>元件分數高也不代表任務會成功</strong>：元件分數說的是一步做對的機率，任務卻要很多步全部做對（Agent Reliability〈<a href="l06.html#i1">錯誤相乘</a>〉），所以兩種都要量。</p>
+              <p>End-to-end 像 integration test，component-level 像 unit test。Component-level 要先替每一步標出正確的中間結果（該拆成哪幾步、參數該填什麼），才判得出哪個元件錯，所以貴。實務上不必一開始就全部標：<strong>先跑 end-to-end 找出失敗的題，再讀 trajectory 把失敗歸到元件</strong>（<a href="l06.html#i4">Agent Reliability 講的找第一個出錯的步驟</a>），最常出錯的元件再補一組 component-level 的題。<strong>元件分數高也不代表任務會成功</strong>：元件分數說的是一步做對的機率，任務卻要很多步全部做對（Agent Reliability〈<a href="l06.html#i1">錯誤相乘</a>〉），所以兩種都要量。</p>
             </div>
           </div>
 <div class="idea" id="i2">
@@ -563,13 +563,13 @@ arm: both                           ← 不加這行，兩組都不計分；對�
               <p>第 1 章建好了題組，這一章用它的分數做決定：改動有沒有變好、能不能上線、分數跳升能不能信。最先要防的是 overfitting。看到哪一題失敗，就照那一題改 agent，例如在 prompt 加一條只對付它的規則，等於把題目的資訊寫進 agent。改久了，分數升了，只代表 agent 越來越會做這幾十題，遇到新的案子不一定變好。</p>
               <p id="i2-1"><b>題目分三堆。</b>看這一題拿來做什麼，前兩堆照 <a href="https://anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Anthropic</a> 的分法：</p>
               <ul>
-                <li><b>開發集，拿來改 agent。</b>放 agent 現在還做不好的題，問「它做得到什麼」（Anthropic 叫 capability 題）。通過率一開始要低，才有進步的空間。第 1 章從真實失敗寫出來的「簡單任務」就放這裡：簡單是指好寫、好判分，agent 一開始多半做不到。</li>
-                <li><b>Regression，抓退步。</b>放 agent 已經穩定做對的題，問「它還做得到以前做得到的事嗎」。通過率應該接近 100%，每次改動都跑；有題沒過，先重跑幾次，還是常常不過，才是新版退步了。</li>
-                <li><b>Held-out，確認進步是真的。</b>放改 agent 的人沒看過的題（全名 held-out test set）。發版前才跑，而且只看分數。</li>
+                <li><b>開發集，拿來改 agent。</b>放 agent 現在還做不好的題，問「它做得到什麼」（Anthropic 叫 capability 題）。第 1 章從真實失敗寫出來的「簡單任務」就放這裡：簡單是指好寫、好判分，agent 一開始多半做不到。</li>
+                <li><b>Regression，抓退步。</b>放 agent 已經穩定做對的題，問「它還做得到以前做得到的事嗎」。有題沒過，先重跑幾次，還是常常不過，才是新版退步了。</li>
+                <li><b>Held-out，確認進步是真的。</b>放改 agent 的人沒看過的題（全名 held-out test set）。</li>
               </ul>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 316" role="img" aria-label="題目的流動：看得到失敗的題拿來改 agent，封起來的題只看分數。左邊是新題來源：production 的失敗與客訴。新題分進兩個集：開發集和 held-out 集。開發集是 capability 題，起點低，可以看 transcript 和失敗案例，拿來改 agent，像機器學習的 training set，也就是拿來學的資料。穩定通過之後升到 regression 集，接近 100%，每次改動都跑，它是軟體的回歸測試。Held-out 集用紅色標出，封起來，只看分數，發版前才跑，像機器學習的 test set，也就是只拿來考的資料；改 agent 的人沒看過這批題，也不讀它的 transcript，所以漏進 agent 的資訊最少。用過一陣子就併入開發集，再補新題。">
+                <svg viewBox="0 0 720 316" role="img" aria-label="題目的流動：看得到失敗的題拿來改 agent，封起來的題只看分數。左邊是新題來源：production 的失敗與客訴。新題分進兩個集：開發集和 held-out 集。開發集是 capability 題，通過率要從低的開始，才有進步的空間；可以讀 transcript 和失敗案例，像機器學習的 training set，也就是拿來學的資料。穩定通過之後升到 regression 集，通過率應該接近 100%，每次改動都跑，它是軟體的回歸測試。Held-out 集用紅色標出，封起來，只看分數，發版前才跑，像機器學習的 test set，也就是只拿來考的資料，漏進 agent 的資訊最少。用過一陣子就併入開發集，再補新題。">
                   <defs><marker id="l7v-pool-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l7v-pool-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="8" y="24" class="dg-h">看得到失敗的題拿來改 agent，封起來的題只看分數</text>
                   <path d="M160,152 L190,152 L190,116 L232,116" class="dg-link" marker-end="url(#l7v-pool-ah)"/>
@@ -581,15 +581,15 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <text x="84" y="166" text-anchor="middle" class="dg-c">production 失敗、客訴</text>
                   <text x="342" y="58" text-anchor="middle" class="dg-c">像機器學習的 training set：拿來學</text>
                   <rect x="232" y="70" width="220" height="92" rx="4" class="dg-n-a"/>
-                  <text x="342" y="92" text-anchor="middle" class="dg-ls">Dev set · capability</text>
-                  <text x="342" y="112" text-anchor="middle" class="dg-c">開發集：起點低，有坡可爬</text>
-                  <text x="342" y="130" text-anchor="middle" class="dg-c">可以讀 transcript 和失敗案例</text>
-                  <text x="342" y="148" text-anchor="middle" class="dg-c">拿來改 agent</text>
+                  <text x="342" y="92" text-anchor="middle" class="dg-ls">開發集（dev set）· capability</text>
+                  <text x="342" y="112" text-anchor="middle" class="dg-c">通過率要從低的開始，</text>
+                  <text x="342" y="130" text-anchor="middle" class="dg-c">才有進步的空間</text>
+                  <text x="342" y="148" text-anchor="middle" class="dg-c">可以讀 transcript 和失敗案例</text>
                   <text x="619" y="58" text-anchor="middle" class="dg-c">軟體的回歸測試</text>
                   <rect x="526" y="70" width="186" height="92" rx="4" class="dg-n-c"/>
                   <text x="619" y="101" text-anchor="middle" class="dg-ls">Regression</text>
-                  <text x="619" y="121" text-anchor="middle" class="dg-c">接近 100%</text>
-                  <text x="619" y="139" text-anchor="middle" class="dg-c">每次改動都跑，抓退步</text>
+                  <text x="619" y="121" text-anchor="middle" class="dg-c">通過率應該接近 100%</text>
+                  <text x="619" y="139" text-anchor="middle" class="dg-c">每次改動都跑</text>
                   <text x="489" y="108" text-anchor="middle" class="dg-c">穩定通過</text>
                   <rect x="232" y="222" width="220" height="72" rx="4" class="dg-n-focus"/>
                   <text x="342" y="244" text-anchor="middle" class="dg-l-on">Held-out</text>
@@ -597,8 +597,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <text x="342" y="282" text-anchor="middle" class="dg-c-on">發版前才跑</text>
                   <text x="354" y="197" class="dg-c">用過一陣子就併入開發集，再補新題</text>
                   <text x="468" y="245" class="dg-c">像機器學習的 test set：只拿來考</text>
-                  <text x="468" y="265" class="dg-k">改 agent 的人沒看過，</text>
-                  <text x="468" y="283" class="dg-k">漏進 agent 的資訊最少</text>
+                  <text x="468" y="265" class="dg-k">漏進 agent 的資訊最少</text>
                 </svg>
               </div>
             </figure>
@@ -608,7 +607,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
               <p class="h-minor"><b>Iteration loop：一圈只回答一個問題。</b>各跑一次、只比兩個分數還不夠：同一版重跑，分數本來就會差幾分（Agent Benchmarks〈<a href="l07.html#i4">Noise</a>〉）。把「一次改一件事」和「每版跑不只一次」排成一個迴圈，共六步。圖上的 baseline 就是上面說的基準；<strong>假設是這一圈要回答的問題，寫成「改什麼、預期哪個數字變多少」，跑之前就寫下來</strong>，因為跑完才定標準，標準會跟著結果走。</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 252" role="img" aria-label="Iteration loop，六步排成兩列。第一列由左到右：1 簡單的 baseline，不從大型 harness 改起；2 一個假設，跑之前寫下來；3 只改一件事，其他全部固定。往下接第二列，由右到左：4 跑測試或評分，同一組題目；5 再跑至少一次，比分布，不比一個分數；6 驗證過才記一版，沒變好就丟掉改動。從第 6 步有一條線回到第 2 步，標著下一個假設。">
+                <svg viewBox="0 0 720 224" role="img" aria-label="Iteration loop，六步排成兩列。第一列由左到右：1 簡單的 baseline，不從大型 harness 改起；2 一個假設，跑之前寫下來；3 只改一件事，其他全部固定。往下接第二列，由右到左：4 跑測試或評分，同一組題目；5 再跑至少一次，比分布，不比一個分數；6 驗證過才記一版，沒變好就丟掉改動。從第 6 步有一條線回到第 2 步，標著下一個假設。">
                   <defs><marker id="l7v-iter-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l7v-iter-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M230,56 L248,56" class="dg-link" marker-end="url(#l7v-iter-ah)"/>
                   <path d="M470,56 L488,56" class="dg-link" marker-end="url(#l7v-iter-ah)"/>
@@ -635,14 +634,13 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <rect x="10" y="150" width="220" height="52" rx="4" class="dg-n-focus"/>
                   <text x="120" y="173.0" text-anchor="middle" class="dg-l-on">6 驗證過才記一版</text>
                   <text x="120" y="190.0" text-anchor="middle" class="dg-c-on">沒變好就丟掉改動</text>
-                  <text x="10" y="236" class="dg-c">Stay in charge：一步一步做，驗證過才往下走。</text>
                 </svg>
               </div>
               <figcaption>有用的改動留下，當下一圈的 baseline；沒用的丟掉，下一圈還是從原來的 baseline 開始。</figcaption>
             </figure>
               <p><strong>第一步要一個簡單的 baseline。不要一開始就從大型的現成 harness 改起</strong>：裡面已經有很多功能互相影響，你改一個地方，分不出是它的效果還是別的功能的反應。「只改一件事」和「沒變好就丟掉」擋住把好幾個改動疊在一起的錯，「再跑至少一次」擋住只憑一次 run 下結論的錯。第 5 步比的是分布：每版跑幾次就有幾個分數，改動真的有用時，不是某一次的分數比較高，是新版那幾次的分數整批往上移。</p>
               <p id="i2-7"><b>Paired comparison：改版前後只看 flip 的題。</b>迴圈的第 5、6 步要判斷新版是真的變好，還是只是這一次運氣好。除了多跑幾次看總分，還可以逐題比；兩版跑的是同一個題組時，這樣比較準。先看每題只跑一次的情況：題目不換，讓改之前的 agent（舊版）和改之後的 agent（新版）各跑一遍同一個題組，每一題各得到「過」或「不過」。</p>
-              <p>接著把兩版的結果逐題對齊，這就是 paired comparison（配對比較）。兩版都過或都不過的題，看不出哪一版比較好；只有 flip 的題才帶資訊。Flip 是同一題兩版結果不同，也就是一版過、另一版不過，偏向哪一版都算；統計上叫 discordant pair。Anthropic 2024 年談評估統計的論文 <a href="https://arxiv.org/abs/2411.00640" target="_blank" rel="noopener">Adding Error Bars to Evals</a> 也建議比較每題的差，不要比兩個平均。</p>
+              <p>接著把兩版的結果逐題對齊，這就是 paired comparison（配對比較）。只有 flip 的題才帶資訊。Flip 是同一題兩版結果不同，也就是一版過、另一版不過，偏向哪一版都算；統計上叫 discordant pair。Anthropic 2024 年談評估統計的論文 <a href="https://arxiv.org/abs/2411.00640" target="_blank" rel="noopener">Adding Error Bars to Evals</a> 也建議比較每題的差，不要比兩個平均。</p>
               <figure class="diagram">
                 <div class="scroll">
                   <svg viewBox="0 0 720 220" role="img" aria-label="同一個題組的 10 題，舊版 agent 過 6 題，新版 agent 過 7 題。第 1 到 5 題兩版都過，第 9、10 題兩版都不過，都看不出誰好。第 6 題只有舊版過，第 7、8 題只有新版過，這 3 題是 flip 的題，用深紅的框圈出。過的格子是青色，不過的格子是黃色。">
@@ -685,7 +683,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <text x="14" y="20" class="dg-h">10 題裡，只有 3 題說得出哪一版比較好</text>
                   </svg>
                 </div>
-                <figcaption>本文舉的例子：同一份題目，新舊兩版各跑一遍。</figcaption>
+                <figcaption>本文舉的例子。</figcaption>
               </figure>
               <p>Flip 偏向新版，還不能說新版比較好。<strong>同一個 agent 重跑同一題，結果本來就可能不同，所以 flip 也可能只是運氣</strong>。如果兩版其實一樣好，一題 flip 會偏向哪一版，機會各一半，就像擲一枚硬幣。所以要問的是：光擲硬幣，多常擲出這麼偏的結果？這個機率就是 <a class="tm" href="#n-pvalue">p-value</a>，慣例是小於 0.05 才說兩版有差別。這種只數 flip 偏向哪一邊的算法，叫 sign test，計算步驟在表後面的「背景」欄。</p>
               <p>下表是三次改版的結果，新版的分數都是 84%，都比舊版的 80% 高 4 分，結論卻不同（本文的例子，數字用 python 算過）：</p>
@@ -697,7 +695,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <tr><td>200 題，flip 少</td><td>160（80%）</td><td>168（84%）</td><td>2</td><td><b>10</b></td><td><b>0.04</b></td><td><strong>新版較好</strong></td></tr>
                 </tbody>
               </table></div>
-              <p>第二、三列的分數完全相同，差在flip 的題偏得多一致。第二列有 40 題 flip，24 題是新版過，擲 40 次硬幣常會這麼偏，所以看不出差別。第三列有 12 題 flip，10 題是新版過，擲 12 次硬幣很少這麼偏，才能說新版較好。</p>
+              <p>第二、三列的分數完全相同，差在 flip 的題偏得多一致。第二列有 40 題 flip，24 題是新版過，擲 40 次硬幣常會這麼偏，所以看不出差別。第三列有 12 題 flip，10 題是新版過，擲 12 次硬幣很少這麼偏，才能說新版較好。</p>
               <p>所以<strong>報告兩版差異時，除了平均，還要列出哪幾題 flip</strong>，那幾題也是接下來該讀 transcript 的地方。</p>
               <details class="gloss" id="n-pvalue">
                 <summary><span class="gloss-k">背景</span><span class="gloss-t">p-value：這麼偏的結果，光靠運氣多常出現</span></summary>
@@ -762,7 +760,7 @@ arm: both                           ← 不加這行，兩組都不計分；對�
                   <text x="14" y="234" class="dg-c">flip 40 題，24 題偏新版</text>
                 </svg>
               </div>
-              <figcaption>上圖對應上表第三列，下圖對應第二列；數字是本文算的。</figcaption>
+              <figcaption>數字是本文算的。</figcaption>
             </figure>
                   <p>p-value 怎麼算出來？兩種 flip 的題數各有用處：加起來是擲硬幣的次數，比較少的那一種決定有多偏。拿上表第三列來算，只有舊版過的 2 題，只有新版過的 10 題：</p>
                   <div class="table-wrap"><table data-no-figure>
@@ -956,7 +954,7 @@ Flip：34 題的成功次數不同，p-value 約 0.003
      "type": "mechanism",
      "t": "Offline 評估是上線前用固定的題組在測試環境裡跑；上線後在真實流量上打分的是 online eval。",
      "at": [
-      "#i1 圖1 說明",
+      "#i1 ¶1",
       "#i1 圖1 內容"
      ]
     },
@@ -973,7 +971,7 @@ Flip：34 題的成功次數不同，p-value 約 0.003
      "type": "misconception",
      "t": "自己的評估是一個迴圈，不是一次性的檢查：線上的失敗回到題組，題組擋下一次退步。",
      "at": [
-      "#i1 圖1 說明",
+      "#i1 ¶1",
       "#i1 圖1 內容"
      ]
     },

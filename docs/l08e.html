@@ -184,7 +184,7 @@
                   </table></div>
                 </div>
               </details>
-<p id="i1-1"><b>先問這一步需要 LLM 嗎。</b>這是最大的一個省法：能改用程式做，這一步的成本就歸零；而且程式每次跑的結果都一樣，沒有 model 的不確定性。</p>
+<p id="i1-1"><b>先問這一步需要 LLM 嗎。</b>這是最大的一個省法：能改用程式做，這個 turn 就少一個 step，這一步的 token 不用付，成本歸零；而且程式每次跑的結果都一樣，沒有 model 的不確定性。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 288" role="img" aria-label="四個問題各接一個做法。每次的步驟都一樣？寫成 script，LLM 寫一次程式，之後只要執行。輸入的格式固定？用 regex 或 parser，每次呼叫都不花錢。只要一個窄的標籤或分數？訓練小的分類器，比每次問 LLM 便宜幾個數量級。流程固定，只有幾步要推理？寫成 workflow script，只在需要推理的步驟呼叫 LLM。最下面的結論：只在需要推理的步驟用 LLM。">
@@ -217,7 +217,7 @@
                   <text x="360" y="267.0" text-anchor="middle" class="dg-l-on">只在需要推理的步驟用 LLM</text>
                 </svg>
               </div>
-              <figcaption>這一步需要 LLM 嗎？四個問題只要有一個答「是」，這一步就改用程式或小的分類器做，LLM 只留給要推理的地方。少一次 LLM call，這個 turn 的 step 就少一個，這一步的 token 也不用付。</figcaption>
+              <figcaption>四個問題只要有一個答「是」，這一步就改用程式或小的分類器做。</figcaption>
             </figure>
 <figure class="file"><figcaption>terminal：把一件重複的事從 model 手上拿走</figcaption><pre><code># 第一次：請 agent 把規則寫成程式，只花這一次的 token（-p 沒有人按同意，要先放行寫檔）
 $ claude -p "讀 ci-logs/ 的範例，寫 triage.py：依錯誤訊息分類，分不出來的印到 unknown.txt" \
@@ -275,9 +275,9 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="556" y="146" class="dg-k">重讀 406K</text>
                 </svg>
               </div>
-              <figcaption>同樣三個 tool call，model call 可以少幾次？重讀量假設 context 從 200K token 開始，每個 tool 結果加 2K。下面那條也比較快。</figcaption>
+              <figcaption>重讀量假設 context 從 200K token 開始，每個 tool 結果加 2K。先規劃再批次也比較快。</figcaption>
             </figure>
-<p>條件是這些 tool call 互相獨立：一個的結果不影響另一個的參數。讀檔案也可以這樣省：<strong>任務一定會用到的檔案，在第一步一起讀進來</strong>；做到一半才補讀，要為它多走一步，也就是多一次 model call。</p>
+<p>條件是這些 tool call 互相獨立：一個的結果不影響另一個的參數。讀檔案也可以這樣省：<strong>任務一定會用到的檔案，在第一步一起讀進來</strong>。下圖的例子假設 context 已經有 200K token，有一個 5K token 的檔案，再走 10 步才會用到。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 196" role="img" aria-label="兩列照比例的橫條，比較同一個 5K 的檔案兩種讀法各多重讀多少 token，檔案再走 10 步才會用到。用到時才補讀：多一次 model call，把 200K 的 context 整個重讀一遍，200K × 0.1 = 20K 個 base input token。現在就一起讀：檔案在 context 裡多待 10 步，每一步多重讀它的 5K，5K × 10 × 0.1 = 5K 個 base input token。">
@@ -302,7 +302,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="508" y="161" class="dg-l">5K × 10 × 0.1 = 5K</text>
                 </svg>
               </div>
-              <figcaption>同一個檔案，晚讀和早讀各多重讀多少？假設 context 已經有 200K token，有一個 5K token 的檔案，再走 10 步才會用到。長條是多重讀的 token，照比例畫；右邊乘上 cache read 的倍率 r（這裡用 0.1；r 不同，兩條等比例變），換算成 base input（沒有 cache 時 input 的原價）的 token。</figcaption>
+              <figcaption>長條是多重讀的 token，照比例畫。0.1 是 cache read 的倍率 r，乘上它就換算成 base input（沒有 cache 時 input 的原價）的 token；r 換成別的值，兩種讀法的花費同倍數變，誰多誰少不變。</figcaption>
             </figure>
 <p>這個例子裡，早讀多付的只有晚讀的四分之一；context 越大，晚讀越貴。檔案第一次寫進 cache 的錢兩種讀法都要付，所以不算進來。前提是這個檔案確定會用到；用不到的檔案留在 context 裡，每一步都白付 cache read（Cost &amp; Prefix Cache〈<a href="l08.html#i2-5">Context 大小</a>〉）。</p>
             </div>
@@ -315,7 +315,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <p id="i2-1"><span class="anchor" id="t3"></span><b>Model Routing 三種方式：開始前選、失敗才升級、每一步重選。</b>大 model 和小 model 的單價可以差幾十倍，而一個任務裡步驟的難度不一：找檔案、整理格式不需要最強的 model，規劃和除錯才需要。Routing 就是把不同難度的工作交給不同的 model，差別在什麼時候選。下圖的 router 是負責選 model 的程式，verifier 是檢查小 model 做出來的結果的程式；「失敗才升級」業界叫 cascade：</p>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 246" role="img" aria-label="三種 routing 時機。開始前選：router 在 turn 開始時選定一個 model，整個 turn 都用它，猜錯就整個 turn 用錯。失敗才升級：先用小 model，verifier 檢查，沒過才交給大 model，失敗那次的錢白付。每一步重選：小 model、大 model、小 model 依序交替，之間是深紅色箭頭，每換一次 model，換過去的 model 沒看過的內容要重新 prefill。">
+                <svg viewBox="0 0 720 246" role="img" aria-label="三種 routing 時機。開始前選：router 在 turn 開始時選定一個 model，整個 turn 都用它，猜錯就整個 turn 用錯。失敗才升級：先用小 model，verifier 檢查，沒過才交給大 model，失敗那次的錢白付。每一步重選：小 model、大 model、小 model 依序交替，之間是深紅色箭頭，每換一次 model，cache 帶不過去，換過去的 model 沒看過的內容要重新 prefill。">
                   <defs><marker id="l8v-route-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8v-route-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="44" class="dg-cb">開始前選</text>
                   <path d="M240,40 L280,40" class="dg-link" marker-end="url(#l8v-route-ah)"/>
@@ -347,18 +347,18 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="395" y="197.0" text-anchor="middle" class="dg-ls">小 model</text>
                   <rect x="460" y="170" width="90" height="44" rx="4" class="dg-n-c"/>
                   <text x="505" y="197.0" text-anchor="middle" class="dg-ls">大 model</text>
-                  <text x="562" y="190" class="dg-k">每換一次</text>
-                  <text x="562" y="208" class="dg-k">沒看過的重新 prefill</text>
+                  <text x="562" y="179" class="dg-k">每換一次 model</text>
+                  <text x="562" y="197" class="dg-k">cache 帶不過去</text>
+                  <text x="562" y="215" class="dg-k">沒看過的重新 prefill</text>
                 </svg>
               </div>
-              <figcaption>Routing 什麼時候選 model？三種時機，代價不同：第一列 router 選錯 model，整個 turn 都用錯；第二列失敗那次的錢白付；第三列每換一次 model（深紅箭頭），cache 帶不過去，換過去的 model 沒看過的內容要再寫一次。</figcaption>
             </figure>
 <p>除了各自的代價，三種時機都把一部分工作交給便宜的 model，所以還有同一個風險：便宜的 model 規劃錯一次，後面很多步都白走。所以<strong>規劃留給大 model，routing 只省執行的步驟</strong>，例如 Uber 把拆解與評估這類規劃的工作留給主 agent 的 model，subagent 預設換成較弱、較便宜的 model（兩邊各是哪個 model，文章沒有寫），<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">Uber 的文章說</a>這個預設是他們影響最大的一項做法，但沒有單獨列出它省了多少（一家公司的經驗，不是對照實驗）。至於某一類執行的步驟該不該換成便宜的 model，在自己的任務上分別量大 model 和小 model 每次 run 的花費 c 和成功率 p，再比差額：大 model 多花的錢，除以它多做成的任務數，就是多成功一次要多付多少，再拿它比成功一次值多少（Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉）。不直接比兩個 model 的 c ÷ p：便宜的 model 做成的多半是簡單的任務，兩個 c ÷ p 買到的是不同的成功。</p>
 <p id="i2-2"><b>換 model 時機：選在 context 還小的時候。</b>Cache 綁 model，每個 model 各有一份；換 model 時，整段 context 要照新 model 的 cache write 單價重算，context 越大這一筆越貴，所以要換就趁 context 還小。換回原 model 時，原來那份 cache 若還沒過期（TTL 內），只要寫入換走之後新增的部分；若已過期，又要全部重算。下圖算一個例子，只用兩個倍率：r 是大 model 的 cache read 倍率，s 是小 model 的 base input 單價除以大 model 的。</p>
 <ul>
   <li>Context 已經累積到 200K，一直用大 model，所以這 200K 都在大 model 的 cache 裡。</li>
   <li>圖上五條各算一次 request 的 input 花費：做了那個選擇之後的第一次。</li>
-  <li>第三、四條先換到小 model 做幾步、再換回大 model，只算換回來的那一次；差在那時大 model 的 cache 過期了沒。在小 model 做的那幾步，新增的內容也接在 context 後面，假設共 5K，所以換回來時 context 是 205K。</li>
+  <li>兩條「換回大 model」都先換到小 model 做幾步、再換回來，只算換回來的那一次。在小 model 做的那幾步，新增的內容也接在 context 後面，假設共 5K，所以換回來時 context 是 205K。</li>
 </ul>
 <figure class="diagram">
               <div class="scroll">
@@ -387,12 +387,12 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="704" y="350" text-anchor="end" class="dg-mn">示範值：r = 0.1，s = 1/8</text>
                 </svg>
               </div>
-              <figcaption>長條照比例畫，單位是大 model 的 base input token。r 和 s 是示範值，換成自己的 model 就代它的兩個倍率。</figcaption>
+              <figcaption>長條照比例畫，單位是大 model 的 base input token。換成自己的 model，就代入它的 r 和 s。</figcaption>
             </figure>
 <ul>
-  <li>換過去的那一步，比的是 r 和 1.25 × s：留在大 model 讀 cache，每個 token 付 r；換到小 model 整段重寫，付 1.25 × s。示範值是 r = 0.1 對 1.25 × s ≈ 0.16，所以<strong>大 model 的 cache read 可能比小 model 的 cache write 還便宜</strong>。</li>
-  <li>換回來的那一步，看大 model 的 cache 還在不在：同樣是 205K 的 context，TTL 內換回只寫入新增的 5K，過期後整段重寫，圖上差了約 10 倍。換過去、換回來的三條都比留著不換的那一條長，所以「每一步重選」要算得過才用。</li>
-  <li>Subagent 那一條只看它自己的 context，和主 agent 的 context 多大無關；主 agent 沒有換 model，大 model 那份 cache 還能用（subagent 要在 TTL 內交回，不然一樣會過期）。所以<strong>要走好幾步、小 model 做得來的工作，交給一個乾淨 context 的 subagent 最划算</strong>（主 agent 派工和收結果各要重讀一次 context，只有一步的工作省不到）。</li>
+  <li>換過去的那一步，每個 token 比的是 r 和 1.25 × s。示範值是 0.1 對約 0.16，所以<strong>大 model 的 cache read 可能比小 model 的 cache write 還便宜</strong>。</li>
+  <li>換回來的那一步，過期後才換的花費，在這個例子裡約是 TTL 內換的 10 倍。換過去、換回來都比留在大 model 貴，所以「每一步重選」要算得過才用。</li>
+  <li>Subagent 的花費和主 agent 的 context 多大無關；主 agent 沒有換 model，大 model 那份 cache 還能用（subagent 要在 TTL 內交回，不然一樣會過期）。所以<strong>要走好幾步、小 model 做得來的工作，交給一個乾淨 context 的 subagent 最划算</strong>（主 agent 派工和收結果各要重讀一次 context，只有一步的工作省不到）。</li>
 </ul>
 <p id="i2-3"><b>Effort：thinking 也算 output，分數的最後幾個百分點最貴。</b>能推理的 model 回答前會先產生一段 thinking token，在裡面推理；<a class="tm" href="#n-effort">effort</a> 這個參數決定它花多少力氣（想多久、呼叫幾次 tool、回覆寫多長），從 low 到 max 分幾級。Thinking token 照 output 的價格計費，所以想得越多越貴。做法是<strong>依工作的性質調 effort：查找、整理格式用 low，規劃、除錯用 high</strong>。</p>
 <p>Anthropic 的<a href="https://claude.com/resources/articles/reducing-cost-and-improving-performance-with-claude-platform" target="_blank" rel="noopener">文章</a>給了兩個 benchmark 在 low 和 max 兩級的分數與花費（下表前三欄）：從 low 調到 max，分數多 8 到 19 個百分點（最多是 low 的 2.7 倍），每題花費卻是 low 的 3.6 到 7.4 倍。這些是廠商自己的數字，當方向看。</p>
@@ -415,7 +415,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
               </ul>
 <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 204" role="img" aria-label="兩列 request，都照 tools、system、effort、messages、新內容的順序排。第一列改了最上層的 effort：tools 和 system 仍是 cache hit，effort 是第一個不同的地方，後面的 messages 沒變也要重算，尾端是新訊息。第二列最上層的 effort 不動，在你的新訊息後面接一則只帶 effort 等於 low 的訊息：前面的 tools、system、effort、messages 全部 cache hit，只有尾端兩段是新內容，這個 turn 就用 low。">
+                <svg viewBox="0 0 720 204" role="img" aria-label="兩列 request，都照 tools、system、effort、messages、新內容的順序排。第一列改了最上層的 effort：tools 和 system 仍是 cache hit，effort 是第一個不同的地方，後面的 messages 沒變也要重算，尾端是新訊息。第二列是 per-message effort：最上層的 effort 不動，在你的新訊息後面接一則只帶 effort 等於 low 的訊息：前面的 tools、system、effort、messages 全部 cache hit，只有尾端兩段是新內容，這個 turn 就用 low。">
                   <defs><marker id="l8ev-effort-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l8ev-effort-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="16" y="22" class="dg-h">Effort 改在 messages 尾端，前面的 cache 就保留</text>
                   <text x="16" y="73" class="dg-cb">改最上層</text>
@@ -430,8 +430,8 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="437" y="82.0" text-anchor="middle" class="dg-ls">messages</text>
                   <rect x="534" y="58" width="76" height="38" rx="4" class="dg-n-b"/>
                   <text x="572" y="82.0" text-anchor="middle" class="dg-ls">你的訊息</text>
-                  <text x="16" y="137" class="dg-cb">尾端加一則</text>
-                  <text x="16" y="154" class="dg-cb">effort 訊息</text>
+                  <text x="16" y="137" class="dg-cb">Per-message</text>
+                  <text x="16" y="154" class="dg-cb">effort</text>
                   <rect x="110" y="122" width="62" height="38" rx="4" class="dg-n-a"/>
                   <text x="141" y="146.0" text-anchor="middle" class="dg-ls">tools</text>
                   <rect x="174" y="122" width="72" height="38" rx="4" class="dg-n-a"/>
@@ -454,7 +454,6 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="298" y="195" class="dg-c">新內容</text>
                 </svg>
               </div>
-              <figcaption>上排是要避免的改法：改 request 最上層的 effort。下排是 per-message effort：在尾端加一則訊息。</figcaption>
             </figure>
 <figure class="file"><figcaption>Per-message effort：turn 1 規劃用 high，turn 2 摘要換成 low</figcaption><pre><code class="lang-py">client.beta.messages.create(
     model="claude-opus-5-5",
@@ -532,7 +531,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
               </div>
               <figcaption>花費和成功率都是假設的數字；括號裡是和現況比，長條照比例畫。</figcaption>
             </figure>
-<p>所以<strong>讓失敗的 run 早點停，比把成功的 run 再省 20% 更有用，省下的約是兩倍</strong>：圖上前者少 14%，後者只少 7%；提高成功率省得更多。這裡假設失敗的 run 都停在上限 $6.28（95% 的成功任務花不到 $3.14，上限訂它的 2 倍，規則在下一段），而且上限只切掉本來就會失敗的 run；訂太低會切到會成功的任務，反而把成功率壓下去，所以數字要從 trace 訂。</p>
+<p>所以<strong>讓失敗的 run 早點停，比把成功的 run 再省 20% 更有用，省下的約是兩倍</strong>；提高成功率省得更多。這裡假設失敗的 run 都停在上限 $6.28（95% 的成功任務花不到 $3.14，上限訂它的 2 倍，規則在下一段），而且上限只切掉本來就會失敗的 run；訂太低會切到會成功的任務，反而把成功率壓下去，所以數字要從 trace 訂。</p>
 <p id="i3-2"><b>四個上限：price、model calls、time、retry。</b>每個任務設四個上限：花的錢（price）、呼叫 model 的次數（model calls）、tool 執行的總時間（time）、同一個 tool call 重試的次數（retry）。Time 只算 tool，因為 model 的時間已經由呼叫次數管住。Price 的上限從成功的任務訂：把它們依花費排序，<strong>取第 95 百分位的值（叫 p95，95% 的成功任務花得比它少），上限訂在 p95 的 2 倍</strong>，留一點餘裕給難一點的任務，再多就是失控。</p>
 <p data-num-own>2 倍是經驗值，目的是分開兩種 run。會成功的 run 很少花到 2 × p95，下圖的例子只有 1.0%；卡住的 run 會一直花到上限才停。所以超過 2 × p95 還在跑的 run，多半已經卡住了。自己做完、結果卻不對的 run，上限攔不到，要靠 verifier。</p>
 <figure class="diagram" data-calc="tail">
@@ -612,7 +611,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <tr><td>Retry</td><td>2 次</td><td>沒有現成的欄位，要從 trace 自己數：同一個 tool call 失敗之後又重跑幾次，第一次不算。上限 2 次，就是連第一次最多跑 3 次</td></tr>
                 </tbody>
               </table></div>
-<p id="i3-3"><b>到上限之前也要有進度檢查。</b>下圖的停止規則<strong>在每一步之後檢查有沒有進展，沒有就停下來交摘要：停下來交摘要的任務，比失控的任務便宜</strong>（可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉）。</p>
+<p id="i3-3"><b>到上限之前也要有進度檢查。</b>下圖的停止規則<strong>在每一步之後檢查有沒有進展，沒有就停下來交摘要：停下來交摘要的任務，比失控的任務便宜</strong>，接手的人也不用從頭來（可靠性的整體做法在 Agent Reliability〈<a href="l06.html#i4">失敗分層</a>〉）。</p>
 <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 262" role="img" aria-label="停止規則的流程。Model 跑完一步後依序問：verifier 通過嗎？是就完成。連續 N 步沒有新的測試通過嗎？同一個錯誤重複出現嗎？碰到任一上限嗎？這三個只要有一個是，就停下，交摘要：做了什麼、卡在哪裡、建議下一步。四個都否，就回去跑下一步。">
@@ -649,7 +648,6 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="613" y="168.0" text-anchor="middle" class="dg-c-on">做了什麼、卡在哪、下一步</text>
                 </svg>
               </div>
-              <figcaption>什麼時候該停？每一步之後問四件事，上限是最後一道。停下來要交摘要，接手的人才不用從頭來。</figcaption>
             </figure>
 <p id="i3-4"><b>硬上限給沒人看的任務，互動 session 給可見度。</b>Uber <a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">選了另一條路</a>：不設硬上限（到了就停的上限），改成即時顯示花費，到幾個門檻就發提醒。兩者不衝突：顯示和提醒要有人看才有用，互動時有人在看，硬上限只會打斷工作；<strong>沒人看的批次和排程任務才會失控到天亮，一定要有硬上限</strong>。</p>
             </div>
@@ -739,9 +737,9 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <button type="button" class="calc-reset" disabled>回到本文的例子：都不加速</button>
                 </div>
               </div>
-              <figcaption>平行之後，總時間由誰決定？由最長的那條相依鏈決定，也就是深紅色的 plan → B → merge。A 不在這條鏈上，它做完還要等 10 秒，所以加速 A 不會讓任務提早完成。</figcaption>
+              <figcaption>深紅色是 critical path。</figcaption>
             </figure>
-<p>所以<strong>優化前先找最長的鏈</strong>。拆成幾份最划算要連派工的成本一起算，見 Multi-agent Architecture〈<a href="l05.html#i4-1">拆多細</a>〉；加 agent 的上限見 Multi-agent Workflows〈<a href="l03.html#i2">Amdahl's law</a>〉。</p>
+<p>加速 critical path 以外的步驟，任務不會提早完成，所以<strong>優化前先找最長的鏈</strong>。拆成幾份最划算要連派工的成本一起算，見 Multi-agent Architecture〈<a href="l05.html#i4-1">拆多細</a>〉；加 agent 的上限見 Multi-agent Workflows〈<a href="l03.html#i2">Amdahl's law</a>〉。</p>
 <p id="i4-2"><b>Tool 時間：先量每一次 tool call 花多久。</b>大家習慣先想換快一點的 model，但 <strong>build、測試、載入網頁可能比一次 model 生成還慢</strong>。<a href="https://arxiv.org/abs/2606.30560" target="_blank" rel="noopener">TraceLab</a>（華盛頓大學的一份研究，量真實 coding agent 的 session）量到，tool 時間集中在少數幾次很長的 call：</p>
 <figure class="diagram">
               <div class="scroll">
@@ -766,7 +764,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
                   <text x="690.0" y="118" text-anchor="end" class="dg-c">1 秒內 1%</text>
                 </svg>
               </div>
-              <figcaption>TraceLab 的數字，長條照比例畫。中間那一段（1 秒到 1 分鐘）佔 35% 的次數、14% 的時間，是本文用 100% 減出來的。</figcaption>
+              <figcaption>TraceLab 的數字，長條照比例畫。「1 秒到 1 分鐘」的 35% 和 14% 是本文用 100% 減出來的。</figcaption>
             </figure>
 <p>先把每一次 tool call 的時間<a class="tm" href="#n-otel">記下來</a>，依 tool 加總（工作有平行時，只算 critical path 上的），Bash（跑指令的 tool）那一筆再依指令分開（build 和測試都算在這裡），就知道該先動哪一個。常見的做法是快取重複的 read 和 search；重的計算（build、跑整套測試）從筆電搬到更快的遠端機器上跑；卡住的呼叫設 timeout（fail fast）。</p>
 <details class="gloss" id="n-otel">
@@ -841,9 +839,8 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
                   <text x="330" y="258" class="dg-c">有副作用的動作（寫檔、送出付款）跑了就收不回來</text>
                 </svg>
               </div>
-              <figcaption>Speculation 拿多付的錢換時間：猜中，省下 tool 和 model 同時跑的那一段；猜錯就白付。</figcaption>
             </figure>
-<p>所以 <strong>speculation 只適合猜中率高、沒有副作用的動作</strong>。猜中率低，付給猜的 model 和白跑的 tool 的錢換不到時間；有副作用的動作（寫檔、付款），猜錯了收不回來（寫檔可以先寫在副本上，猜錯就丟掉）。</p>
+<p>所以 <strong>speculation 只適合猜中率高、沒有副作用的動作</strong>。猜中率低，多付的錢換不到時間。寫檔這種有副作用的動作，可以先寫在副本上，猜錯就丟掉。</p>
                 </div>
               </details>
             </div>
@@ -936,7 +933,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "mechanism",
      "t": "少一次 LLM call，這個 turn 的 step 就少一個，這一步的 token 也不用付。",
      "at": [
-      "#i1 圖1 說明"
+      "#i1 ¶2"
      ]
     },
     {
@@ -1132,6 +1129,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "evidence",
      "t": "本文的算例（單位 base input token）：中途補讀多一次 model call 是 200K × 0.1 = 20K；一個 5K 的檔案提早 10 步讀進來只多付 5K × 10 × 0.1 = 5K。",
      "at": [
+      "#i1 ¶6",
       "#i1 圖4 說明",
       "#i1 圖4 內容"
      ]
@@ -1174,7 +1172,6 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "limit",
      "t": "「開始前選」是 router 在 turn 開始時選定一個 model、整個 turn 都用它；風險是 router 猜錯，整個 turn 都用錯 model。",
      "at": [
-      "#i2 圖1 說明",
       "#i2 圖1 內容"
      ]
     },
@@ -1183,7 +1180,6 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "limit",
      "t": "「失敗才升級」是先用小 model、由 verifier 檢查，沒過才交給大 model；代價是失敗那次的錢白付。",
      "at": [
-      "#i2 圖1 說明",
       "#i2 圖1 內容"
      ]
     },
@@ -1192,7 +1188,6 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "limit",
      "t": "「每一步重選」是每一步在小 model 和大 model 之間換；代價是每換一次 model，cache 帶不過去，換過去的 model 沒看過的內容要重新 prefill。",
      "at": [
-      "#i2 圖1 說明",
       "#i2 圖1 內容"
      ]
     },
@@ -1268,7 +1263,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "t": "換走太久、原 model 的 cache 已經過期才換回來，整段 context 又要全部重算，比換走那一步還貴。",
      "at": [
       "#i2 ¶4",
-      "#i2 ¶10",
+      "#i2 ¶9",
       "#i2 圖2 內容"
      ]
     },
@@ -1278,7 +1273,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "t": "以為把同一段對話換到便宜的小 model，這一步就會變便宜；其實大 model 的 cache read 可能比小 model 的 cache write 還便宜，留在大 model 讀 cache 反而省。比的是大 model 的 cache read 倍率 r，和 1.25 × s（s 是小 model 的 base input 單價除以大 model 的）。",
      "at": [
       "#i2 ¶4",
-      "#i2 ¶9",
+      "#i2 ¶8",
       "#i2 圖2 內容"
      ]
     },
@@ -1300,7 +1295,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "要走好幾步、小 model 做得來的工作，交給一個乾淨 context 的 subagent 最划算：subagent 的 context 小，要寫的 cache 少，主 agent 的 cache 也不動。主 agent 派工和收結果各要重讀一次 context，所以只有一步的工作省不到。",
      "at": [
-      "#i2 ¶11",
+      "#i2 ¶10",
       "#i2 圖2 內容"
      ]
     },
@@ -1310,7 +1305,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "t": "Subagent 用便宜 model 的帳，解釋了 Uber「subagent 預設用便宜的 model」這個做法為什麼有效。",
      "at": [
       "#i2 ¶3",
-      "#i2 ¶11"
+      "#i2 ¶10"
      ]
     },
     {
@@ -1318,7 +1313,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "condition",
      "t": "「每一步重選」這種 routing 要算得過才用，因為每換一次都要付換 model 的 cache 重算。",
      "at": [
-      "#i2 ¶10"
+      "#i2 ¶9"
      ]
     }
    ]
@@ -1334,7 +1329,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "Effort 依工作的性質調：查找、整理格式用 low，規劃、除錯用 high。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶11"
      ]
     },
     {
@@ -1342,7 +1337,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "mechanism",
      "t": "Reasoning model 回答前先產生一段 thinking token，在裡面推理再寫答案；thinking token 以 output 的價格計費，所以想得越久越貴。",
      "at": [
-      "#i2 ¶12"
+      "#i2 ¶11"
      ]
     },
     {
@@ -1350,9 +1345,9 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "分數的最後幾個百分點最貴：從 low 調到 max，花費漲得比分數快，所以平均到每個成功的任務，兩個 benchmark 都是 low 比 max 划算。",
      "at": [
+      "#i2 ¶11",
       "#i2 ¶12",
-      "#i2 ¶13",
-      "#i2 ¶14"
+      "#i2 ¶13"
      ]
     },
     {
@@ -1360,7 +1355,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "max 比 low 多解出來的那些題，每多成功一次要多花的錢，比 low 平均每個成功任務的花費高，值不值得要看那一題值多少。",
      "at": [
-      "#i2 ¶14"
+      "#i2 ¶13"
      ]
     },
     {
@@ -1368,8 +1363,8 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "evidence",
      "t": "Anthropic 文章的數字（兩個 benchmark，low 與 max 兩級）、本文用 marginal cost 的算法算（分數當成功率，文章沒有說兩者相等）：從 low 調到 max，分數多 8 到 19 個百分點、最多變成 2.7 倍，每題花費變成 3.6 到 7.4 倍；max 比 low 每多成功一次要多花 $24 到 $70，都比 low 平均每個成功任務的花費高。這些是廠商自己的數字，當方向看。",
      "at": [
-      "#i2 ¶13",
-      "#i2 ¶14"
+      "#i2 ¶12",
+      "#i2 ¶13"
      ]
     },
     {
@@ -1377,7 +1372,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "實務上的折衷是把預設 effort 訂在 medium（Uber 的做法）：理由是 thinking 算在最貴的 output 裡，而 medium 對一大類任務的成本和品質已經平衡。",
      "at": [
-      "#i2 ¶14"
+      "#i2 ¶13"
      ]
     }
    ]
@@ -1393,7 +1388,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "misconception",
      "t": "以為 output 單價最高就該先從它省；其實 output 的量最少、只佔花費的一小部分，就算少一半，總花費也只少一點，所以不要從這裡開始。",
      "at": [
-      "#i2 ¶16"
+      "#i2 ¶15"
      ]
     },
     {
@@ -1401,7 +1396,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "evidence",
      "t": "第 2 章的帳：output 只佔花費的一到兩成，就算少一半，總花費也只少 5% 到 10%。",
      "at": [
-      "#i2 ¶16"
+      "#i2 ¶15"
      ]
     },
     {
@@ -1409,12 +1404,12 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "縮短 output 有四層手段：prompt、上限、schema、effort；前三層裡 schema 這一層對 agent 最有用。",
      "at": [
+      "#i2 ¶15",
       "#i2 ¶16",
-      "#i2 ¶17",
-      "#i2 表1 列1 ‹層›",
-      "#i2 表1 列2 ‹層›",
-      "#i2 表1 列3 ‹層›",
-      "#i2 表1 列4 ‹層›"
+      "#i2 表2 列1 ‹層›",
+      "#i2 表2 列2 ‹層›",
+      "#i2 表2 列3 ‹層›",
+      "#i2 表2 列4 ‹層›"
      ]
     },
     {
@@ -1422,11 +1417,11 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "mechanism",
      "t": "Schema 由 API 的 structured output 強制 model 照著輸出（只留需要的欄位、用 enum、不准多加欄位）；在 prompt 裡講清楚長度、格式、略過什麼只是請求，沒有保證。",
      "at": [
-      "#i2 ¶17",
-      "#i2 表1 列1 ‹手段›",
-      "#i2 表1 列1 ‹省在哪裡›",
-      "#i2 表1 列1 ‹陷阱›",
-      "#i2 表1 列3 ‹手段›"
+      "#i2 ¶16",
+      "#i2 表2 列1 ‹手段›",
+      "#i2 表2 列1 ‹省在哪裡›",
+      "#i2 表2 列1 ‹陷阱›",
+      "#i2 表2 列3 ‹手段›"
      ]
     },
     {
@@ -1434,8 +1429,8 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "mechanism",
      "t": "Schema 省掉的是 tool call 周圍的散文；沒有人看過程、推理又另外在 thinking 裡做時，那是純成本：model 寫的「我接下來要搜尋……」沒有人讀，下一步還要重讀。",
      "at": [
-      "#i2 ¶17",
-      "#i2 表1 列3 ‹省在哪裡›"
+      "#i2 ¶16",
+      "#i2 表2 列3 ‹省在哪裡›"
      ]
     },
     {
@@ -1443,9 +1438,9 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "limit",
      "t": "max_tokens 這類上限能擋住失控的長回覆，但會把回覆切在句子中間，而且 thinking 也算在額度裡。",
      "at": [
-      "#i2 表1 列2 ‹手段›",
-      "#i2 表1 列2 ‹省在哪裡›",
-      "#i2 表1 列2 ‹陷阱›"
+      "#i2 表2 列2 ‹手段›",
+      "#i2 表2 列2 ‹省在哪裡›",
+      "#i2 表2 列2 ‹陷阱›"
      ]
     },
     {
@@ -1453,7 +1448,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "limit",
      "t": "Schema 的陷阱是格式訂得太嚴可能傷推理：限制輸出格式（例如只准 JSON）之後，model 在推理題上的表現變差。",
      "at": [
-      "#i2 表1 列3 ‹陷阱›"
+      "#i2 表2 列3 ‹陷阱›"
      ]
     },
     {
@@ -1461,9 +1456,9 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "limit",
      "t": "Effort 調低能省掉不必要的 thinking，但調太低時 model 會少查、少檢查而答錯，重做又把省下的錢吃回去。",
      "at": [
-      "#i2 表1 列4 ‹手段›",
-      "#i2 表1 列4 ‹省在哪裡›",
-      "#i2 表1 列4 ‹陷阱›"
+      "#i2 表2 列4 ‹手段›",
+      "#i2 表2 列4 ‹省在哪裡›",
+      "#i2 表2 列4 ‹陷阱›"
      ]
     }
    ]
@@ -1656,8 +1651,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "claim",
      "t": "上限是最後一道防線，在它之前還要有進展檢查，能發現任務沒有進展。",
      "at": [
-      "#i3 ¶8",
-      "#i3 圖4 說明"
+      "#i3 ¶8"
      ]
     },
     {
@@ -1665,7 +1659,6 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "mechanism",
      "t": "停止規則是 model 每跑完一步依序問四件事：verifier 通過嗎（是就完成）、連續 N 步沒有新的測試通過嗎、同一個錯誤重複出現嗎、碰到任一上限嗎；後三個只要有一個是就停下，四個都否才跑下一步。",
      "at": [
-      "#i3 圖4 說明",
       "#i3 圖4 內容"
      ]
     },
@@ -1682,7 +1675,7 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "condition",
      "t": "停下來時要交摘要（做了什麼、卡在哪裡、建議下一步），接手的人才不用從頭來。",
      "at": [
-      "#i3 圖4 說明",
+      "#i3 ¶8",
       "#i3 圖4 內容"
      ]
     }
@@ -1789,8 +1782,8 @@ $ claude -p "跑測試並修好失敗的那一個" --allowedTools "Edit" "Bash(n
      "type": "misconception",
      "t": "以為加速任何一條分支都會讓任務早點完成；其實不在 critical path 上的分支做完還要等最長的那條，加速它不會讓任務提早完成。",
      "at": [
-      "#i4 圖1 說明",
-      "#i4 圖1 內容"
+      "#i4 圖1 內容",
+      "#i4 ¶3"
      ]
     },
     {

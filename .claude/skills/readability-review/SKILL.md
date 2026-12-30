@@ -30,6 +30,15 @@ python3 -I tools/review_pack.py docs/lXX.html --chapter tldr > notes/review/lXX-
 - 同一段之內，前面的單位還是看得到後面的單位（例如 i1 看得到 i5）。這一段靠審查者每個單位寫「靠：」來抓（R13），不完全可靠；要更嚴就把段切小。
 - pack 會印 code block 的內容（`codeN 內容`），因為正文會指著它說「第二種」「這些欄位」；少了它，這類句子會被誤判成 R2。
 
+**要審的章有圖，就連截圖一起給**（2026-12-30，R20）。審查包把圖印成一段文字，審查者讀的是兩段文字，體會不到眼睛要在圖和字之間上下跑；L9 第 1 章的六段圖就這樣過了：
+
+```bash
+python3 -I tools/fig_text.py todo lXX                                                          # 改過、還沒看的圖的編號
+python3 -I tools/fig_shots.py docs/lXX.html notes/review/lXX-figs <上一行的編號>                 # 每張拍圖和前後的字
+```
+
+Prompt 的第 2 行加：「圖的截圖在 `<repo>/notes/review/lXX-figs/`，每張都用 Read 看過，R20 照截圖判斷。」審完、改完，每張記一筆：`python3 -I tools/fig_text.py mark lXX 沒問題 rest`（或 `改過`、`留著` 加理由）。
+
 ## 2. 開審查者（全新的 subagent）
 
 一堂的審查者約 9 萬 token、4–5 分鐘（L6 pilot：三個審查者各 177／164／219 個單位）；加了 R11–R14 與「靠：」之後，100 個單位就要 15 萬 token、10–14 分鐘（2026-11-07）。同一包審兩次，BLOCK 數會差 ±2，見 `REVIEW_READABILITY.md`〈審查者的雜訊〉。
@@ -40,7 +49,7 @@ python3 -I tools/review_pack.py docs/lXX.html --chapter tldr > notes/review/lXX-
 2. 一行：「審查包在 `<repo>/notes/review/lXX-pack.md`，用 Read 讀它。報告寫到 `<repo>/notes/review/lXX-YYYYMMDD.md`。」
 3. 一行：「不要讀 repo 裡的其他檔案，不要上網查。」
 
-審查者只能 Read 和 Write 那兩個檔案。它讀了 slides 或 `sources/`，審查就失效，因為讀者沒有那些。
+審查者只能 Read 和 Write 那兩個檔案（加上截圖）。它讀了 slides 或 `sources/`，審查就失效，因為讀者沒有那些。
 
 Claude Code 裡的寫法（claude.ai 的 Agent tool 同理）：
 

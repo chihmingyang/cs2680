@@ -6,7 +6,7 @@
 #       bash tools/verify.sh all    # 每一堂的頁面檢查＋全站檢查各一次（CI 用，.github/workflows/verify.yml）
 #
 # 為什麼：分開跑是六個 tool call，每個 call 都要重讀整個 context；合成一個，每輪檢查只花一步。
-# 跑的是：check_article、check_diagrams、check_glyphs、anim_static（有動畫圖的頁面）、quiz check、check_numbers、audit、add_lecture --check、dag --check、courses --check、skill_tree --check、punct --diff（只提示）、
+# 跑的是：check_article、check_diagrams、fig_text、check_glyphs、anim_static（有動畫圖的頁面）、quiz check、check_numbers、audit、add_lecture --check、dag --check、courses --check、skill_tree --check、punct --diff（只提示）、
 # find_figure_spots（只提示：可能該畫成圖、或表和圖重複的地方）、outline lint 與 quiz-titles（只提示：標題單看懂不懂、題庫的節名有沒有跟上）、review_status（只提示：哪些章審過之後文字改了、或審的是舊版 checklist）、quiz_log（只提示：哪些題改過或新加之後還沒重審）。
 # check_article 對一段 10 個數字以上的段落會失敗（R18，2026-12-24）；每一頁的舊帳在 guide/r18_backlog.tsv，清單用 tools/r18_backlog.py list。
 # 不寫回任何檔案（check_article 不帶 --fix-time，punct 只用 --diff）。
@@ -24,7 +24,7 @@ run() {   # run 名稱 乾淨時最後一行要符合的-regex 指令...
   if [ $rc -eq 0 ] && printf '%s' "$last" | grep -Eq "$ok"; then
     w=$(printf '%s\n' "$out" | grep -c 'warn')
     if [ "$w" -gt 0 ]; then
-      echo "ok   $name（$w 個 warn，看一次）"
+      echo "ok   ${name}（$w 個 warn，看一次）"
       printf '%s\n' "$out" | grep 'warn'
     fi
   else
@@ -47,6 +47,9 @@ page() {   # 一堂的頁面檢查：check_article、check_diagrams、punct（�
     run check_article '^OK$' python3 -I tools/check_article.py "$P"
   fi
   run check_diagrams '^OK$'                 python3 -I tools/check_diagrams.py "$P"
+  # 圖後面那一段用 ①②③ 指回圖（STYLE_ARTICLE 6〈圖文一起審〉，2026-12-30）；沒看過、看過之後又動過的圖只提示
+  run fig_text '^OK$'                       python3 -I tools/fig_text.py check "$L"
+  python3 -I tools/fig_text.py status "$L" --note 2>&1
   # 站台字型畫不好的字、用純文字拼的根號與上下標（2026-12-21）
   run check_glyphs '^OK$'                   python3 -I tools/check_glyphs.py "$P"
   # 動畫圖：HTML 裡的靜態 SVG 要和 calc.js 畫的最後一格一樣（STYLE_ARTICLE 6〈動畫圖〉）；沒有 node 就跳過

@@ -195,7 +195,7 @@
               <p id="i1-2"><b>一個 agent step 的四個 serving 決定：routing、scheduling、prefix cache、sandbox。</b>Agent 每發出一個 call，serving 層依序要回答四個問題：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 220" role="img" aria-label="標題是每個 step 有四個 serving 決定，做完馬上再來一輪。一個 agent step 穿過的四個決定，由左到右：agent 發出一個 call；1 Routing，送到哪一台 replica；2 Scheduling，這台 replica 上哪個 call 先跑；3 Prefix cache，哪些 KV cache 留在 GPU；model 要求一個 tool call；4 Sandbox，tool 在哪裡跑。一條深紅的線從 Sandbox 接回 Agent：tool result 回來之後，下一個 step 再從 1 開始，所以上一個 step 的決定會影響下一個 step。">
+                <svg viewBox="0 0 720 220" role="img" aria-label="標題是每個 step 有四個 serving 決定，做完馬上再來一輪。一個 agent step 穿過的四個決定，由左到右：agent 發出一個 call；1 Routing，送到哪一台 replica；2 Scheduling，這台 replica 上哪個 call 先跑；3 Prefix cache，哪些 KV cache 留在 GPU；model 要求一個 tool call；4 Sandbox，tool 在哪裡跑。一條深紅的線從 Sandbox 接回 Agent：tool result 回來之後，下一個 step 再從 1 開始，所以上一個 step 的決定會影響下一個 step。線上標著：聊天不會馬上再走一輪。">
                   <defs><marker id="l15v-turn-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-turn-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <path d="M134,92 L154,92" class="dg-link" marker-end="url(#l15v-turn-ah)"/>
                   <path d="M278,92 L298,92" class="dg-link" marker-end="url(#l15v-turn-ah)"/>
@@ -219,14 +219,14 @@
                   <text x="648" y="106" text-anchor="middle" class="dg-c">tool 在哪裡跑</text>
                   <text x="432" y="50" text-anchor="middle" class="dg-c">serving 層</text>
                   <path d="M154,56 L710,56" class="dg-soft-link"/>
+                  <text x="360" y="150" text-anchor="middle" class="dg-c">聊天不會馬上再走一輪</text>
                   <text x="360" y="184" text-anchor="middle" class="dg-k">tool result 接回 context，下一個 step 從 1 再走一次</text>
                   <text x="10" y="22" class="dg-h">每個 step 有四個 serving 決定，做完馬上再來一輪</text>
                   <text x="360" y="204" text-anchor="middle" class="dg-c">所以上一個 step 的決定，會影響下一個 step</text>
                 </svg>
               </div>
-              <figcaption>深紅的線是 agent 和聊天不同的地方：同一個 session 馬上再走一次。</figcaption>
             </figure>
-              <p>後面各章的算例都用 <a href="l09.html">Inference Basics</a> 的設定：一台 replica 是 Llama 3.1 70B（700 億參數的開源 model）跑在 2 張 H200（NVIDIA 的 GPU）上。</p>
+              <p>這四個決定各值多少時間，後面各章會算；算例都用 <a href="l09.html">Inference Basics</a> 的設定：一台 replica 是 Llama 3.1 70B（700 億參數的開源 model）跑在 2 張 H200（NVIDIA 的 GPU）上。</p>
             </div>
           </div>
           <div class="idea" id="i2">
@@ -268,10 +268,10 @@
                   <text x="14" y="22" class="dg-h">有 KV cache 的那一台，排隊 2 秒還是先出第一個 token</text>
                 </svg>
               </div>
-              <figcaption>照比例畫。Queue 的 2.0 秒是假設的；prefill 假設 GPU 的算力全部用上，是下限。</figcaption>
+              <figcaption>照比例畫。Queue 的 2.0 秒是假設的。</figcaption>
             </figure>
-              <p>這個例子裡，有 KV cache 的那一台排隊排到將近 4 秒都還划算。Context 越長，這個上限越高；context 只有幾百 token 的聊天，上限接近 0，選最閒的就對了。這就是<strong>只看 load 的 router 在聊天時沒問題、換成 agent 就失準</strong>的原因。</p>
-              <p id="i2-2"><b>Cache affinity 與 load balance：只顧一邊的代價。</b>Web 服務的 sticky session 把同一個使用者固定送到同一台，讓那一台記憶體裡的資料用得上。LLM 的對應做法叫 cache affinity：context 開頭相同的 request 固定送到同一台 replica。它和 load balance 會互相拉扯：</p>
+              <p>Context 越長，值得等的 queue 上限越高；context 只有幾百 token 的聊天，上限接近 0，選最閒的就對了。這就是<strong>只看 load 的 router 在聊天時沒問題、換成 agent 就失準</strong>的原因。</p>
+              <p id="i2-2"><b>Cache affinity 與 load balance：只顧一邊的代價。</b>Web 服務的 sticky session 把同一個使用者固定送到同一台，讓那一台記憶體裡的資料用得上。LLM 的對應做法叫 cache affinity：context 開頭相同的 request 固定送到同一台 replica。它和 load balance 會互相拉扯。下圖把同樣六個 request 用兩種方式送：四個的 context 開頭相同，叫 prefix A；另外兩個是別的（other）：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 234" role="img" aria-label="標題是只看 prefix 會擠在一台，只看 load 會每台重算。左右兩格，各有六個 request：四個的 context 開頭是 prefix A，兩個是別的。左：route by prefix，prefix A 的四個 request 全部送到 Replica 1，第一個算一次、後面三個命中 KV cache，但 Replica 1 堆了四個 request，是 hotspot；Replica 2、3 各只有一個。右：route by load，三台各兩個 request，queue 一樣長，但 prefix A 的 request 散在三台，每一台都要重算一次 prefix A，也各存一份（Replica 3 分到兩個 A，第二個才命中）。">
@@ -315,9 +315,8 @@
                   <text x="8" y="22" class="dg-h">只看 prefix 會擠在一台，只看 load 會每台重算</text>
                 </svg>
               </div>
-              <figcaption>同樣六個 request：四個的 context 開頭是 prefix A，兩個是別的（other）。</figcaption>
             </figure>
-              <p>圖上的 prefix A 是好幾個 request 共同的 context 開頭。它可以是一個 session 自己累積的 context，也可以是很多 session 共用的那一段：同一個 agent 產品的 system prompt 與 tool 定義，每個 session 都一樣。後者的 request 特別多。<strong>只顧 affinity，熱門的開頭會把一台 replica 變成 hotspot，queue 越排越長</strong>。只顧 load，每一台都替同一個開頭重算一次 prefill，還各佔一份 KV cache，等於把最稀缺的 GPU 記憶體拿去存重複的東西。所以 <strong>router 要把兩件事放進同一個比較裡</strong>。</p>
+              <p>相同的開頭可以是一個 session 自己累積的 context，也可以是很多 session 共用的那一段：同一個 agent 產品的 system prompt 與 tool 定義，每個 session 都一樣。後者的 request 特別多。<strong>只顧 affinity，熱門的開頭會把一台 replica 變成 hotspot</strong>，所以 <strong>router 要把兩件事放進同一個比較裡</strong>。</p>
               <p id="i2-3"><b>Cache 與 load 合成一個分數：加權相加要調 weight。</b>常見的做法是每一台 replica 各算幾個分數，有的看 cache、有的看 load（load 越低分數越高），各乘上 weight 再合起來，選總分最高的。</p>
               <p>Weight 是在訂一個換算率：cache 的分數差多少，抵得過 load 的分數差多少。這個比例該是多少，要回到上面 TTFT 那筆帳。多命中一段 context，省下的是那一段的 prefill 時間，它跟 model 多大、GPU 多快、context 多長有關；多排一個 request 要多等多久，又跟那些 request 各有多長有關。所以<strong>換 model、換 GPU、流量從聊天變成 agent，同一組 weight 就不再對，要重調</strong>。</p>
               <details class="gloss" id="n-router-yaml">
@@ -346,7 +345,7 @@ schedulingProfiles:
                   <tr><td>Session</td><td>第一個 step 還沒有自己的 KV cache，送到最閒的；之後的 step 送回上一個 step 跑的那一台</td><td>新 session 把 load 攤平；後續的 step 回到 KV cache 所在的 replica，只要它還在就命中</td><td>那台 replica 變忙時 session 得搬家：搬過去要重算整份 context，或另外架一層各台都讀得到的 KV cache 儲存（Systems Overview〈<a href="l01-more.html#i8-5">KV cache 當成一層儲存</a>〉）</td></tr>
                 </tbody>
               </table></div>
-              <p>以 session 為單位，router 要認得出上一個 step 跑在哪一台。Request 帶了 session ID 就照 ID 找；沒帶，就找 KV cache 和它重疊最多的那一台，不必替每個 session 記一筆。什麼時候該搬家，用的是 SLO（service level objective，對使用者承諾的延遲上限）：</p>
+              <p>以 session 為單位，router 要認得出上一個 step 跑在哪一台。Request 沒帶 session ID 也認得出來，不必替每個 session 記一筆。什麼時候該搬家，用的是 SLO（service level objective，對使用者承諾的延遲上限）：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 372" role="img" aria-label="標題：先找上次那一台，會超過 SLO 才搬走。流程圖。第一問：request 帶了 session ID 嗎？有，照 ID 找到上次跑的那一台 replica。沒有，往下到第二問：不算 system prompt，context 只有一則訊息嗎？不是，router 估計每台的 KV cache 裡有這份 context 的多少，開頭重疊最多的就是上次那一台。是，表示前面沒有別的 step，就當成新的 session，送到最閒的一台。找到上次那一台之後，再問第三問：留在那裡會超過 SLO 嗎？不會，走到深紅色的「留在這一台」，KV cache 還在。會，搬到別台，KV cache 從共用的儲存載回來。">
@@ -386,7 +385,7 @@ schedulingProfiles:
                   <text x="633" y="298" class="dg-cb">會</text>
                 </svg>
               </div>
-              <figcaption>Router 以 session 為單位時，每個 request 走一次這個流程；帶了 ID 的第一個 step 也算新的 session。數訊息時不算 system prompt（本文的理解）。</figcaption>
+              <figcaption>沒帶 ID 時的走法依 <a href="https://arxiv.org/abs/2607.08565" target="_blank" rel="noopener">SMetric</a> 論文；數訊息時不算 system prompt 是本文的推論。帶了 ID 的第一個 step 也算新的 session。</figcaption>
             </figure>
               <p>本文的判斷是，服務 agent 的 router 至少要做到三件事。<strong>Router 不能只看 load，要看得到 context 的開頭或 session；上次那一台 replica 太忙時，要能搬到別台</strong>；每台的 prefix cache hit rate 和 queue 時間都要量。</p>
             </div>
@@ -441,7 +440,6 @@ schedulingProfiles:
                   <text x="438" y="196" class="dg-c">tool pause 之前也沒有預告</text>
                 </svg>
               </div>
-              <figcaption>同樣五個 call，到了 engine 就看不出先後與平行，也看不出中間夾著 tool。</figcaption>
             </figure>
               <p><strong>Engine 看不出 request 屬於哪個 session，排隊的順序和 KV cache 的去留都只能用猜的</strong>。下表一列是一件它不知道的事：</p>
               <div class="table-wrap"><table>
@@ -452,10 +450,10 @@ schedulingProfiles:
                   <tr><td>這個 call 做完之後是 tool pause，還是整個 session 結束</td><td>等 tool 的 KV cache 不是白佔著 GPU，就是回來時重算</td><td><a href="#i4">第 4 章</a></td></tr>
                 </tbody>
               </table></div>
-              <p id="i3-2"><b>Head-of-line blocking：短 session 的每個 call 都排在長 session 後面。</b>一台 replica 上有三個 session：A、B 已經跑了很久，還有很多 call 要發；C 剛來，總共只要兩個 call。Engine 照到達順序排，是下圖的上半；下半是後面要講的另一種排法：</p>
+              <p id="i3-2"><b>Head-of-line blocking：短 session 的每個 call 都排在長 session 後面。</b>一台 replica 上有三個 session：A、B 長，C 短。Engine 照到達順序排，下圖拿它和後面要講的另一種排法比：</p>
               <figure class="diagram" data-calc="sweep">
               <div class="scroll">
-                <svg viewBox="0 0 720 268" role="img" aria-label="標題是用掉 GPU 時間最少的 session 先跑，C 從 24 秒提早到 12 秒做完。A、B 是已經跑了很久的長 session，C 是剛來、只有兩個 call 的短 session，深紅色。兩列時間軸，一格 4 秒是一個 call，共 24 秒；圖把 engine 簡化成一次只跑一個 call。上：照到達順序（FCFS），順序是 A、B、C、A、B、C；短 session C 的兩個 call 分別在第 12 秒與第 24 秒做完，C 在第 24 秒才結束。下：已經用掉最少 GPU 時間的 session 先跑，順序是 C、A、C、B、A、B；C 在第 12 秒結束。代價標在每一格下面：A、B 的四個 call 各晚 4 到 8 秒。">
+                <svg viewBox="0 0 720 268" role="img" aria-label="標題是用掉 GPU 時間最少的 session 先跑，C 從 24 秒提早到 12 秒做完。A、B 是已經跑了很久、還有很多 call 要發的長 session，C 是剛來、只有兩個 call 的短 session，深紅色。兩列時間軸，一格 4 秒是一個 call，共 24 秒；圖把 engine 簡化成一次只跑一個 call。上：照到達順序（FCFS），順序是 A、B、C、A、B、C；短 session C 的兩個 call 分別在第 12 秒與第 24 秒做完，C 在第 24 秒才結束。下：已經用掉最少 GPU 時間的 session 先跑，順序是 C、A、C、B、A、B；C 在第 12 秒結束。代價標在每一格下面：A、B 的四個 call 各晚 4 到 8 秒。">
                   <defs><marker id="l15v-hol-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-hol-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="98" class="dg-cb">照到達順序</text>
                   <text x="14" y="116" class="dg-c">（FCFS）</text>
@@ -495,7 +493,7 @@ schedulingProfiles:
                   <text x="598" y="258" text-anchor="middle" class="dg-mn">20 s</text>
                   <text x="694" y="258" text-anchor="middle" class="dg-mn">24 s</text>
                   <text x="14" y="22" class="dg-h">用掉 GPU 時間最少的 session 先跑：C 從 24 s 提早到 12 s 做完</text>
-                  <text x="14" y="46" class="dg-c">A、B：已經跑了很久的長 session。C：剛來，只有兩個 call</text>
+                  <text x="14" y="46" class="dg-c">A、B：跑了很久、還有很多 call 的長 session。C：剛來，只有兩個 call</text>
                   <text x="14" y="222" class="dg-cb">代價</text>
                   <text data-at="8" x="262" y="222" text-anchor="middle" class="dg-c">晚 4 s</text>
                   <text data-at="16" x="454" y="222" text-anchor="middle" class="dg-c">晚 8 s</text>
@@ -527,10 +525,10 @@ schedulingProfiles:
                   <button type="button" class="calc-reset" disabled>回到最後</button>
                 </div>
               </div>
-              <figcaption>每個 call 4 秒，tool 1 秒。圖簡化成一次跑一個 call；實際一批跑好幾個，排在批外的一樣在等。</figcaption>
+              <figcaption>圖簡化成一次跑一個 call；實際一批跑好幾個，排在批外的一樣在等。</figcaption>
             </figure>
               <p>只看單一 request 的排法救不了 C：它的 call 和 A、B 的 call 一樣長，「先做短的 request」分不出誰該先。</p>
-              <p>作業系統遇過同一個問題：scheduler 不知道一個 process 還要跑多久。解法是看它已經用掉多少 CPU，用得少的優先；新來的、短的 process 自然排在前面。這就是 MLFQ（multi-level feedback queue）的想法，排程理論裡叫 least attained service。搬到 serving，只要把計量的單位從 call 換成 session：<strong>一個 session 到目前為止所有 call 用掉的 GPU 時間加起來，最少的先跑</strong>。圖的下半就是這個排法，C 在 12 秒做完。它不需要預測 session 還有幾個 step，這一點對 agent 很重要，因為 agent 要跑幾個 step 事先不知道。</p>
+              <p>作業系統遇過同一個問題：scheduler 不知道一個 process 還要跑多久。解法是看它已經用掉多少 CPU，用得少的優先；新來的、短的 process 自然排在前面。這就是 MLFQ（multi-level feedback queue）的想法，排程理論裡叫 least attained service。搬到 serving，只要把計量的單位從 call 換成 session：<strong>一個 session 到目前為止所有 call 用掉的 GPU 時間加起來，最少的先跑</strong>。這個排法不需要預測 session 還有幾個 step，這一點對 agent 很重要，因為 agent 要跑幾個 step 事先不知道。</p>
               <p>代價有兩個。第一，長 session 會一直讓路：圖上 A、B 的 call 各晚了 4 到 8 秒。新的短 session 不斷進來時，<strong>長 session 可能餓死，所以要加一條保底規則</strong>，例如等待時間相對於已用掉的 GPU 時間超過某個比例，就提到最前面。第二，engine 要知道 request 屬於哪個 session，這是下一節的問題。<a href="https://www.usenix.org/conference/nsdi26/presentation/luo" target="_blank" rel="noopener">Agentix</a>（論文的早期版本叫 Autellix）是這個設計的例子。</p>
               <p id="i3-3"><b>Session 資訊的來源：從流量推斷，或由 harness 宣告。</b>Engine 要的 session 資訊有兩個來源，差別在知道的是過去還是未來，以及 harness 要改多少：</p>
               <div class="table-wrap"><table>
@@ -597,10 +595,9 @@ Content-Type: application/json
                   <text x="14" y="22" class="dg-h">A 只是等 8 秒的 tool，LRU 就先丟它的 KV cache</text>
                 </svg>
               </div>
-              <figcaption>在 engine 看來，A 的上一個 request 已經結束，它不知道 A 幾秒後會回來。</figcaption>
             </figure>
               <p><strong>LRU 只看多久沒用，不看會不會回來，所以離開的聊天使用者和正在等 tool 的 agent，在它眼裡沒有差別</strong>。結果是大家都還在跑、記憶體又滿了的時候，LRU 常常先丟正在等 tool 的 session 的 KV cache，而那個 session 馬上就要用到它。</p>
-              <p id="i4-2"><b>Keep、swap、discard：佔著的記憶體，對上搬運或重算的時間。</b>等 tool 的這段時間，A 的 KV cache 有三種處理方式。Keep 是留在 GPU 上。Swap 是複製到同一台機器的 CPU 記憶體，回來前再複製回 GPU。Discard 是直接釋放，回來時重新 prefill。三種做法各牽涉一個量：</p>
+              <p id="i4-2"><b>Keep、swap、discard：佔著的記憶體，對上搬運或重算的時間。</b>等 tool 的這段時間，A 的 KV cache 可以留著（keep）、搬走（swap）或丟掉（discard）。Swap 搬去的是同一台機器的 CPU 記憶體：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 258" role="img" aria-label="標題是 keep 白佔 GPU 記憶體，discard 讓 agent 多等，swap 付兩趟搬運。三列時間軸，照比例，比較 tool pause 8 秒期間三種處理 KV cache 的做法。Keep：KV cache 13.1 GB 整整 8 秒佔著 GPU 記憶體，回來時不用多等。Swap：先花 0.2 秒把 KV cache 複製到 CPU 記憶體，GPU 空出 7.6 秒給別人用，回來前再花 0.2 秒複製回來；兩趟都在 pause 裡，回來時不用多等。Discard：GPU 空出 8 秒，回來時整段重新 prefill，多等 3.9 秒。">
@@ -649,7 +646,7 @@ Content-Type: application/json
               <p>三種做法付的東西不同，所以比的時候<strong>看兩件事：這塊 GPU 記憶體現在有沒有別人要，以及 pause 有多長</strong>：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 318" role="img" aria-label="標題：多數 tool pause 只有一兩秒，留著就好。由上到下的決策圖。第一問：有別的 request 在等這塊 GPU 記憶體嗎？沒有，往右：Keep，閒置的記憶體沒有人要，留著沒有成本。有，往下到第二問：這次 pause 預期多久？三個出口。一兩秒：深紅色的 Keep，搬出搬回就佔掉一大段；tool pause 的中位數是 1.2 秒。好幾秒到幾分鐘：Swap，換到的空檔夠別人用；例如上圖的 8 秒，或 agent 做完一段、等使用者下一句指示的中位數 172 秒。久到多半不回來：Discard，留著多半用不到，例如使用者一直沒有回來。">
+                <svg viewBox="0 0 720 318" role="img" aria-label="標題：多數 tool pause 只有一兩秒，留著就好。由上到下的決策圖。第一問：有別的 request 在等這塊 GPU 記憶體嗎？沒有，往右：Keep，閒置的記憶體沒有人要，留著沒有成本。有，往下到第二問：這次 pause 預期多久？三個出口。一兩秒：深紅色的 Keep，搬出搬回就佔掉一大段；tool pause 的中位數是 1.2 秒。好幾秒到幾分鐘：Swap，換到的空檔夠別人用；例如 A 的 8 秒，或 agent 做完一段、等使用者下一句指示的中位數 172 秒。久到多半不回來：Discard，留著多半用不到，例如使用者一直沒有回來。">
                   <defs><marker id="l15v-rule-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-rule-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">多數 tool pause 只有一兩秒，留著就好</text>
                   <path d="M330,66 L408,66" class="dg-link" marker-end="url(#l15v-rule-ah)"/>
@@ -676,7 +673,7 @@ Content-Type: application/json
                   <rect x="257" y="224" width="206" height="80" rx="4" class="dg-n-a"/>
                   <text x="360" y="247" text-anchor="middle" class="dg-l">Swap</text>
                   <text x="360" y="269" text-anchor="middle" class="dg-c">空檔夠別的 request 用</text>
-                  <text x="360" y="289" text-anchor="middle" class="dg-c">上圖 8 秒；等使用者 172 秒</text>
+                  <text x="360" y="289" text-anchor="middle" class="dg-c">A 的 8 秒；等使用者 172 秒</text>
                   <text x="370" y="210" class="dg-cb">好幾秒到幾分鐘</text>
                   <rect x="500" y="224" width="206" height="80" rx="4" class="dg-n-b"/>
                   <text x="603" y="247" text-anchor="middle" class="dg-l">Discard</text>
@@ -685,7 +682,7 @@ Content-Type: application/json
                   <text x="613" y="210" class="dg-cb">久到多半不回來</text>
                 </svg>
               </div>
-              <figcaption>1.2 秒是等 tool 的中位數；172 秒是 agent 做完一段、等使用者下一句指示的中位數（production trace，Systems Overview〈<a href="l01-more.html#i8-3">KV cache 何時搬出 GPU、留多久</a>〉）。</figcaption>
+              <figcaption>172 秒也是中位數，是 agent 做完一段、等使用者下一句指示的時間。兩個中位數都來自 production trace（Systems Overview〈<a href="l01-more.html#i8-3">KV cache 何時搬出 GPU、留多久</a>〉）。</figcaption>
             </figure>
               <p>Swap 要另外付 13.1 GB 的 CPU 記憶體，那裡也放不下時只能 discard。</p>
               <p><strong>Discard 不能當成預設</strong>。不替下一個 request 保留 KV cache 的 engine，tool 的結果回來時當成全新的 request、整份 context 重算，等於每次都 discard。</p>
@@ -745,7 +742,7 @@ Content-Type: application/json
                   <text x="170" y="130" text-anchor="end" class="dg-cb">working set 更大</text>
                 </svg>
               </div>
-              <figcaption>依 BASIN 論文；「2 倍」是 working set 對 cache 容量的倍數，在它自己的部署上量到。</figcaption>
+              <figcaption>依 BASIN 論文；2 倍是它自己的部署量到的。</figcaption>
             </figure>
               <figure class="diagram">
               <div class="scroll">
@@ -788,8 +785,8 @@ Content-Type: application/json
               </div>
               <figcaption>依 BASIN 論文的量測。</figcaption>
             </figure>
-              <p class="h-minor"><b>Cache cliff：hit rate 先慢慢降，再一口氣掉。</b>這個形狀可以從 LRU 推出來。記憶體滿了，LRU 先丟閒置最久的 session 的 KV cache；很快就回來的 session，KV cache 是剛用過的，輪不到它。所以 working set 剛超過容量時，先 miss 的是久久才回來一次的少數 session，hit rate 只降一點（到這裡是本文的推論）。再往上，<strong>session 收得越多，KV cache 從用過到被丟的時間越短，短到一般的 session 還沒回來就被丟</strong>，多數 call 都要整段重算；重算讓每個 session 做得更久，在場的更多，working set 又更大（BASIN 的解釋）。論文把 working set 到容量兩倍附近的那一掉叫 cache cliff；越過它之後，上面那個迴路自己維持。兩倍是這一份部署量到的位置，換一個部署會不同，要自己量。</p>
-              <p class="h-minor"><b>收 session 的上限：訂在 cache 容量，不訂在 cliff。</b><strong>過了 cliff，大部分的 context 要重算，每分鐘做完離開的 session 比平常流量每分鐘進來的還少</strong>。這時才開始擋，要連平常的流量也擋掉一部分，在場的才會變少。所以收 session 的上限不訂在 cliff，訂在 working set 不超過 cache 容量（上圖的 1 倍）。<strong>每個 session 的 context 會長到多少只能估，容量到 cliff 之間這一段，留給估不準的部分</strong>（上圖的黃區）。</p>
+              <p class="h-minor"><b>Cache cliff：hit rate 先慢慢降，再一口氣掉。</b>這個形狀可以從 LRU 推出來。記憶體滿了，LRU 先丟閒置最久的 session 的 KV cache；很快就回來的 session，KV cache 是剛用過的，輪不到它。所以 working set 剛超過容量時，先 miss 的是久久才回來一次的少數 session，hit rate 只降一點（到這裡是本文的推論）。再往上，<strong>session 收得越多，KV cache 從用過到被丟的時間越短，短到一般的 session 還沒回來就被丟</strong>，多數 call 都要整段重算，hit rate 一口氣掉下去。論文把這一掉叫 cache cliff；越過它之後，上面那個迴路自己維持（BASIN 的解釋）。換一個部署，cliff 的位置會不同，要自己量。</p>
+              <p class="h-minor"><b>收 session 的上限：訂在 cache 容量，不訂在 cliff。</b><strong>過了 cliff，大部分的 context 要重算，每分鐘做完離開的 session 比平常流量每分鐘進來的還少</strong>。這時才開始擋，要連平常的流量也擋掉一部分，在場的才會變少。所以收 session 的上限不訂在 cliff，訂在 working set 不超過 cache 容量，也就是 1 倍。<strong>每個 session 的 context 會長到多少只能估，容量到 cliff 之間這一段，留給估不準的部分</strong>。</p>
               <p class="h-minor"><b>BASIN 的做法：估大小、排順位、先排隊。</b>估大小和排隊守住上限，排順位讓收進來的快點做完、空出位置：</p>
               <ul>
                 <li><b>上限用記憶體算，context 照會長到的最大值算。</b>Context 每個 step 都在長，收的時候放得下不代表之後放得下。所以收一個 session 之前，用同類 session 過去的紀錄估它的 context 最長會到多少。這個估計值加上已收的每個 session 的估計值，不超過 cache 容量才收。</li>
@@ -813,10 +810,10 @@ Content-Type: application/json
                   </ul>
                 </div>
               </details>
-              <p><span class="anchor" id="i5-2"></span>另一題是丟哪一段。Engine 把 KV cache 切成固定大小的 block 管理（<a href="l12.html">Batching &amp; Scheduling</a>）。Agent 的每個 call 都會用到自己整份 context，所以這個 session 所有 block 的「上次使用時間」一起更新。Session 閒下來時，它的 block 全部一樣舊；LRU 要空間時從最舊的丟，就把這個 session 整份清掉：</p>
+              <p><span class="anchor" id="i5-2"></span>另一題是丟哪一段。Engine 把 KV cache 切成固定大小的 block 管理（<a href="l12.html">Batching &amp; Scheduling</a>）。Agent 的每個 call 都會用到自己整份 context，所以這個 session 所有 block 的「上次使用時間」一起更新。Session 閒下來時，它的 block 全部一樣舊；LRU 要空間時從最舊的丟，就把這個 session 整份清掉。下圖的 A 到 D 是四個閒置的 session，每個的 context 畫成四個 block：</p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 240" role="img" aria-label="標題是同樣丟四個 block，輪流丟就沒有人要整份重算。四個閒置的 session A、B、C、D，每個的 context 畫成四個 block，現在要釋出四個 block。上：LRU，A 的四個 block 全部丟掉，B、C、D 完整；A 回來時整份重算，TTFT 特別長。藍色是還在 GPU 上的 block，粉色打叉的是丟掉的。下：round-robin，每個 session 只丟最後一個 block；每個 session 回來時前面四分之三都還命中，只重算最後一段。">
+                <svg viewBox="0 0 720 240" role="img" aria-label="標題是同樣丟四個 block，輪流丟就沒有人要整份重算。四個閒置的 session A、B、C、D，每個的 context 畫成四個 block，現在要釋出四個 block。上：LRU，A 的四個 block 全部丟掉，B、C、D 完整；A 回來時整份重算，TTFT 特別長。藍色是還在 GPU 上的 block，粉色打叉的是丟掉的。下：round-robin，輪流從每個 session 丟最後一個 block；每個 session 回來時前面四分之三都還命中，只重算最後一段。">
                   <defs><marker id="l15v-rr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-rr-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="96" class="dg-cb">LRU</text>
                   <text x="14" y="114" class="dg-c">丟最舊的</text>
@@ -857,7 +854,7 @@ Content-Type: application/json
                   <rect x="666" y="80" width="26" height="34" rx="4" class="dg-n-c"/>
                   <text x="679" y="102" text-anchor="middle" class="dg-ls"></text>
                   <text x="14" y="184" class="dg-cb">Round-robin</text>
-                  <text x="14" y="202" class="dg-c">各丟一個 block</text>
+                  <text x="14" y="202" class="dg-c">輪流各丟一個</text>
                   <text x="136" y="190" class="dg-cb">A</text>
                   <rect x="150" y="168" width="26" height="34" rx="4" class="dg-n-c"/>
                   <text x="163" y="190" text-anchor="middle" class="dg-ls"></text>
@@ -903,9 +900,8 @@ Content-Type: application/json
                   <text x="340" y="53" class="dg-c">✕ 丟掉的 block</text>
                 </svg>
               </div>
-              <figcaption>每個 session 的 context 畫成四個 block；round-robin 是輪流的意思。</figcaption>
             </figure>
-              <p>改成輪流從每個閒置 session 的尾端各丟一個 block，每個 session 回來時前面大半都還命中，只重算最後一小段。這個做法不需要預測誰先回來，但 harness 要在 session 結束時通知 engine，讓結束的先整份丟掉；不然輪流丟，結束的也會各留下一大半。<strong>從尾端丟，是因為 prefix cache 只認開頭</strong>：剩下的仍是一段完整的開頭，engine 原本的比對照用。</p>
+              <p>輪流丟不需要預測誰先回來，但 harness 要在 session 結束時通知 engine，讓結束的先整份丟掉；不然結束的也會各留下一大半。<strong>從尾端丟，是因為 prefix cache 只認開頭</strong>：剩下的仍是一段完整的開頭，engine 原本的比對照用。</p>
             </div>
           </div>
           <div class="idea" id="i6">
@@ -946,7 +942,7 @@ Content-Type: application/json
                   <path d="M686.5,82 L686.5,116" class="dg-soft-link dg-dash"/>
                 </svg>
               </div>
-              <figcaption>寬度是示意；標 model 的那幾段是 model 在輸出。</figcaption>
+              <figcaption>寬度是示意。</figcaption>
             </figure>
               <ul>
                 <li><b>Stateful。</b>Agent 改過的檔案、裝好的套件、啟動的服務，都要留到下一個 tool call，所以 <strong>sandbox 不能用完就丟</strong>。</li>
@@ -1027,7 +1023,7 @@ Content-Type: application/json
                       <path d="M122,124 L122,142" class="dg-link" marker-end="url(#l15v-state-ah)"/>
                       <rect x="20" y="142" width="204" height="40" rx="4" class="dg-n-focus"/>
                       <text x="122" y="159" text-anchor="middle" class="dg-l-on">staging layer</text>
-                      <text x="122" y="176" text-anchor="middle" class="dg-c-on">snapshot 1 · 2 · 3</text>
+                      <text x="122" y="176" text-anchor="middle" class="dg-c-on">每個指令之後留一份快照</text>
                       <path d="M122,182 L122,212" class="dg-link dg-dash" marker-end="url(#l15v-state-ah)"/>
                       <text x="132" y="200" class="dg-c">同意才 commit</text>
                       <rect x="20" y="212" width="204" height="28" rx="4" class="dg-n-n"/>
@@ -1071,11 +1067,11 @@ Content-Type: application/json
                       <text x="496" y="77" class="dg-c">copy-on-write：能便宜地分岔</text>
                     </svg>
                   </div>
-                  <figcaption>深紅是各自新增或改動的部分：每一步只多存這些，沒改的沿用舊的那份。</figcaption>
+                  <figcaption>深紅是新增或改動的部分，沒改的沿用舊的那份。</figcaption>
                 </figure>
-                  <p><b>Undo。</b>在使用者自己的電腦上，coding agent 用使用者的檔案權限執行指令，可能刪掉或覆寫資料。對應的做法是圖左的 staging layer，和 git 的 staging area 是同一個概念：指令的寫入先進這一層，所以動了哪些檔案列得出來；使用者確認了才寫進真正的檔案，不同意就整層丟掉。<strong>讀走的密碼收不回來，那一種要靠存取權限事前擋</strong>。</p>
-                  <p><b>Checkpoint 與 rollback。</b>機器壞了要能從最近的狀態接著跑（Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉）；有些工作還要反覆退回某一步、改試另一條路。兩件事都要常常存檔，而整份狀態複製一次要幾百毫秒到幾秒。省的方法有兩個：只在需要時存，因為<a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">多數 step</a> 只是讀檔、搜尋，沒有留下需要復原的狀態；以及照圖中間那樣分層，每次只存變動。</p>
-                  <p><b>Fork。</b>同一個任務要同時試很多種做法時，每一種各開一個 sandbox，記憶體很快放不下，所以用圖右的 copy-on-write fork。</p>
+                  <p><b>Undo。</b>在使用者自己的電腦上，coding agent 用使用者的檔案權限執行指令，可能刪掉或覆寫資料。對應的做法是 staging layer，和 git 的 staging area 是同一個概念：指令的寫入先進這一層，所以動了哪些檔案列得出來，使用者看過再決定。<strong>讀走的密碼收不回來，那一種要靠存取權限事前擋</strong>。</p>
+                  <p><b>Checkpoint 與 rollback。</b>機器壞了要能從最近的狀態接著跑（Agent Reliability〈<a href="l06.html#i3">Checkpoint 與上限</a>〉）；有些工作還要反覆退回某一步、改試另一條路。兩件事都要常常存檔，而整份狀態複製一次要幾百毫秒到幾秒。省的方法有兩個：只在需要時存，因為<a href="https://arxiv.org/abs/2604.28138" target="_blank" rel="noopener">多數 step</a> 只是讀檔、搜尋，沒有留下需要復原的狀態；以及用 layered checkpoint，每次只存變動。</p>
+                  <p><b>Fork。</b>同一個任務要同時試很多種做法時，每一種各開一個 sandbox，記憶體很快放不下，所以用 copy-on-write fork。</p>
                 </div>
               </details>
             </div>
@@ -1114,7 +1110,7 @@ Content-Type: application/json
               <p id="i8-5"><span class="anchor" id="i7-2"></span><b>五個想法在兩層的對照：memory 有上限、重用、排順序、藏等待、先量再改。</b></p>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 350" role="img" aria-label="標題：同一個問題，在 agent 層與 serving 層各問一次。五列乘兩欄的對照，左欄是 agent 層（怎麼用、怎麼設計 agent），右欄是 serving 層（怎麼把 model 跑成服務），每一格只寫那一層的做法叫什麼。第一列 Memory 有上限，用深紅標成示範，問的是放不下時丟什麼、丟了賠多少：agent 層是 compaction，丟 context 裡的文字，賠細節；serving 層是 eviction，丟 KV cache，賠重算的時間。第二列重用做過的事，問的是做過的怎麼不必重做：agent 層是 prefix cache 與 agent memory，serving 層是 prefix cache 與 cache affinity。第三列決定誰先跑，問的是同時要做，誰先誰等：agent 層是 multi-agent 架構，serving 層是 batching 與 scheduling、program-aware scheduling。第四列把等待藏起來，問的是等的時候能先做什麼：agent 層是 subagent、tool call scheduling、speculation，serving 層是 speculative decoding 與 sandbox prewarm。第五列先量再改，問的是改之前先看哪些數字：agent 層是 trace、benchmark、eval，serving 層是 GPU 使用率、TTFT、throughput。">
+                <svg viewBox="0 0 720 350" role="img" aria-label="標題：同一個問題，在 agent 層與 serving 層各問一次。五列乘兩欄的對照，左欄是 agent 層（怎麼用、怎麼設計 agent），右欄是 serving 層（怎麼把 model 跑成服務），每一格只寫那一層的做法叫什麼。第一列 Memory 有上限，用深紅標出，問的是放不下時丟什麼、丟了賠多少：agent 層是 compaction，丟 context 裡的文字，model 忘掉細節；serving 層是 eviction，丟 KV cache，賠重算的時間。第二列重用做過的事，問的是做過的怎麼不必重做：agent 層是 prefix cache 與 agent memory，serving 層是 prefix cache 與 cache affinity。第三列決定誰先跑，問的是同時要做，誰先誰等：agent 層是 multi-agent 架構，serving 層是 batching 與 scheduling、program-aware scheduling。第四列把等待藏起來，問的是等的時候能先做什麼：agent 層是 subagent、tool call scheduling、speculation，serving 層是 speculative decoding 與 sandbox prewarm。第五列先量再改，問的是改之前先看哪些數字：agent 層是 trace、benchmark、eval，serving 層是 GPU 使用率、TTFT、throughput。">
                   <defs><marker id="l15v-layers-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l15v-layers-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="14" y="22" class="dg-h">同一個問題，在 agent 層與 serving 層各問一次</text>
                   <text x="294" y="50" text-anchor="middle" class="dg-cb">Agent 層：怎麼用、怎麼設計 agent</text>
@@ -1124,7 +1120,7 @@ Content-Type: application/json
                   <text x="14" y="119" class="dg-k">丟了賠多少</text>
                   <rect x="160" y="60" width="268" height="64" rx="4" class="dg-n-focus"/>
                   <text x="294" y="87" text-anchor="middle" class="dg-l-on">Compaction</text>
-                  <text x="294" y="108" text-anchor="middle" class="dg-c-on">丟 context 裡的文字，賠細節</text>
+                  <text x="294" y="108" text-anchor="middle" class="dg-c-on">丟 context 裡的文字，model 忘掉細節</text>
                   <rect x="438" y="60" width="268" height="64" rx="4" class="dg-n-focus"/>
                   <text x="572" y="87" text-anchor="middle" class="dg-l-on">Eviction</text>
                   <text x="572" y="108" text-anchor="middle" class="dg-c-on">丟 KV cache，賠重算的時間</text>
@@ -1145,9 +1141,9 @@ Content-Type: application/json
                   <text x="14" y="278" class="dg-c">等的時候能先做什麼</text>
                   <rect x="160" y="240" width="268" height="46" rx="4" class="dg-n-n"/>
                   <text x="294" y="259" text-anchor="middle" class="dg-ls">Subagent、tool call scheduling</text>
-                  <text x="294" y="277" text-anchor="middle" class="dg-ls">Speculation</text>
+                  <text x="294" y="277" text-anchor="middle" class="dg-ls">Speculation：先跑可能的下一步</text>
                   <rect x="438" y="240" width="268" height="46" rx="4" class="dg-n-n"/>
-                  <text x="572" y="259" text-anchor="middle" class="dg-ls">Speculative decoding</text>
+                  <text x="572" y="259" text-anchor="middle" class="dg-ls">Speculative decoding：先猜幾個 token</text>
                   <text x="572" y="277" text-anchor="middle" class="dg-ls">Sandbox prewarm</text>
                   <text x="14" y="314" class="dg-cb">先量再改</text>
                   <text x="14" y="332" class="dg-c">改之前先看哪些數字</text>
@@ -1157,9 +1153,8 @@ Content-Type: application/json
                   <text x="572" y="322" text-anchor="middle" class="dg-ls">GPU 使用率、TTFT、throughput</text>
                 </svg>
               </div>
-              <figcaption>深紅的一列是示範。每一格是那一層的做法；講它的那一堂，列在圖下的〈查閱〉。</figcaption>
             </figure>
-              <p><span class="anchor" id="i7-3"></span>同一列的兩格是同一個問題在兩層各問一次。第一列最明顯：<a href="l04.html">Context Management</a> 的 compaction 和第 5 章的 eviction 都在回答「放不下時丟什麼、丟了之後要賠多少」。一個丟的是 context 裡的文字，賠的是 model 不再記得的細節；另一個丟的是 KV cache，賠的是重算的時間。第三列兩層問的都是「好幾件工作同時要做，誰先、誰等誰」。所以<strong>在一層學會的問法，換一層多半還能用</strong>。</p>
+              <p><span class="anchor" id="i7-3"></span><strong>在一層學會的問法，換一層多半還能用</strong>。例如 <a href="l04.html">Context Management</a> 的 compaction 問過「丟什麼、賠多少」，第 5 章的 eviction 問的是同一句。</p>
               <details class="gloss" id="n-layers" data-no-red>
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">五個想法各在哪幾堂講：agent 層與 serving 層的連結</span></summary>
                 <div class="gloss-body prose">
@@ -1422,7 +1417,6 @@ Content-Type: application/json
      "type": "claim",
      "t": "Agent 和聊天不同的地方是，tool result 一回來同一個 session 馬上再走一次這四個決定，所以上一個 step 的決定會影響下一個 step。",
      "at": [
-      "#i1 圖1 說明",
       "#i1 圖1 內容"
      ]
     },
@@ -1560,7 +1554,7 @@ Content-Type: application/json
      "type": "evidence",
      "t": "圖用同一批 request 對照 route by prefix 與 route by load，示範前者擠出 hotspot、後者每台重算同一段開頭。",
      "at": [
-      "#i2 圖2 說明",
+      "#i2 ¶4",
       "#i2 圖2 內容"
      ]
     }
@@ -1880,8 +1874,7 @@ Content-Type: application/json
      "type": "misconception",
      "t": "KV cache 最久沒用不代表它的 session 不會回來：LRU 只看多久沒用，離開的聊天使用者和正在等 tool 的 agent 在它眼裡沒有差別。",
      "at": [
-      "#i4 ¶3",
-      "#i4 圖1 說明"
+      "#i4 ¶3"
      ]
     },
     {
@@ -1980,7 +1973,8 @@ Content-Type: application/json
      "type": "evidence",
      "t": "Production trace 裡，等 tool 的中位數是 1.2 秒；agent 做完一段、等使用者下一句指示的中位數是 172 秒。",
      "at": [
-      "#i4 圖3 說明"
+      "#i4 圖3 說明",
+      "#i4 圖3 內容"
      ]
     },
     {
@@ -2632,7 +2626,6 @@ Content-Type: application/json
      "type": "mechanism",
      "t": "放不下時兩層丟的和賠的不同：compaction 丟 context 裡的文字，賠 model 不再記得的細節；eviction 丟 KV cache，賠重算的時間。",
      "at": [
-      "#i8 ¶2",
       "#i8 圖1 內容"
      ]
     },

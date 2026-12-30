@@ -2,7 +2,7 @@
 window.ANIM ??= {};
 
 // ---------- How Claude Code Works 第 4 章：tool call 的檢查順序 ----------
-ANIM.checks = { total: 17, wide: [720, 384], narrow: [344, 470],
+ANIM.checks = { total: 17, wide: [720, 364], narrow: [344, 450],
   aria: '圖上放了五個例子：rm -rf build/ 在 hook 被擋下；讀 .env 符合 deny；git push 符合 ask，先問你；npm test 符合 allow，直接執行；改 app.js 四關都不符合，由 permission mode 決定。',
   build(k, n) {
     const G = [['PreToolUse hook', 'exit 2', '不執行', 'dg-n-n'], ['deny 規則符合？', '是', '不執行', 'dg-n-n'], ['ask 規則符合？', '是', '問你', 'dg-n-b'], ['allow 規則符合？', '是', '執行', 'dg-n-a'], ['permission mode', '都不符合', '看 mode', 'dg-n-n']];
@@ -10,8 +10,8 @@ ANIM.checks = { total: 17, wide: [720, 384], narrow: [344, 470],
     k.t(n ? 4 : 14, top + 21, 'dg-cb', 'Model 提議的 tool call');
     const gate = G.map((g, i) => { const y = Y(i), last = i === 4; if (i) k.ar([[n ? 60 : 90, Y(i - 1) + gh], [n ? 60 : 90, y - 1]]); const r = k.r(0, y, gw, gh, last ? 'dg-n-focus' : 'dg-n-c'); k.t(14, y + gh / 2 + 5, last ? 'dg-l-on' : 'dg-ls', g[0]); return { r, now: k.el('rect', { x: 0, y, width: gw, height: gh, rx: 4, class: 'dg-now', opacity: 0 }) }; });
     const res = G.map((g, i) => { const y = Y(i); return k.g(() => { if (n) { const x = i === 4 ? 4 : 76; k.t(x, y + gh + 21, 'dg-c', g[1]); k.t(x + [38, 18, 18, 18, 58][i], y + gh + 21, 'dg-cb', '→ ' + g[2]); } else { k.ar([[gw, y + 20], [428, y + 20]], i === 4); k.m(393, y + 14, 'dg-c', g[1]); k.r(430, y, 100, 40, g[3]); k.m(480, y + 25, 'dg-ls', g[2]); } }); });
-    if (n) { k.t(4, 432, 'dg-c', '前四關都是程式，不經過 model。'); k.t(4, 452, 'dg-k', 'deny、ask 永遠先於 mode；deny 最先比。'); }
-    else { k.t(0, 346, 'dg-k', 'deny、ask 永遠先於 mode；三種規則裡 deny 最先比。'); k.t(0, 368, 'dg-c', '前四關都是程式，不經過 model；mode 決定放行、問你或拒絕。被擋時原因會回給 model，它下一圈可以換個做法。'); }
+    if (n) { k.t(4, 432, 'dg-c', '前四關都是程式，不經過 model。'); }
+    else { k.t(548, 46, 'dg-c', '停在這一關的例子'); k.t(0, 350, 'dg-c', '前四關都是程式，不經過 model。被擋時原因會回給 model，它下一圈可以換個做法。'); }
     const chip = C.map(s => k.g(() => { const r = k.r(0, 0, cw, 26, 'dg-box'); k.m(cw / 2, 17, 'dg-mn-ink', s); return r; }));
     // 每一關停一下：不符合 0.42 秒，符合 0.8 秒；後面的例子走過看過的關卡時快一點
     let s = .4; const plan = C.map((_, i) => { const st = [s]; let a = s + .7; for (let j = 0; j <= i; j++) { st.push(a); a += j === i ? .95 : i > 2 ? .38 : .5; } st.push(a); s = a + .75; return st; });
@@ -88,7 +88,7 @@ ANIM.passk = { total: 12.6, wide: [720, 316], narrow: [344, 316],
 ANIM.life = { total: 15, wide: [720, 330], narrow: [344, 448],
   aria: '動畫裡 ③ 結束時出來的第一個字是「好」，接著 ④ 每跑一次多一段：，、適合、出門。',
   build(k, n) {
-    const N = [['① Tokenize', '文字 → token ID', 'dg-n-n'], ['② Schedule', '排隊，決定和誰一起算', 'dg-n-n'], ['③ Prefill', '整段 prompt 算一次', 'dg-n-a'], ['④ Decode', '一步產生一個 token', 'dg-n-b'], ['⑤ Detokenize', 'token ID → 文字', 'dg-n-n'], ['⑥ Stream', '一個一個送給使用者', 'dg-n-n']];
+    const N = [['① Tokenize', '文字 → token ID', 'dg-n-n'], ['② Schedule', '排隊，湊成 batch 一起算', 'dg-n-n'], ['③ Prefill', '整段 prompt 算一次', 'dg-n-a'], ['④ Decode', '一步產生一個 token', 'dg-n-b'], ['⑤ Detokenize', 'token ID → 文字', 'dg-n-n'], ['⑥ Stream', '一個一個送給使用者', 'dg-n-n']];
     const w = n ? 176 : 208, h = n ? 46 : 56, P = n ? N.map((_, i) => [0, 4 + i * 62]) : [[14, 66], [256, 66], [498, 66], [498, 182], [256, 182], [14, 182]], mid = i => [P[i][0] + w / 2, P[i][1] + h / 2];
     const link = n ? i => [[88, P[i][1] + h], [88, P[i + 1][1] - 1]] : i => [[[222, 94], [255, 94]], [[464, 94], [497, 94]], [[602, 122], [602, 181]], [[498, 210], [465, 210]], [[256, 210], [223, 210]]][i];
     for (let i = 0; i < 5; i++) k.ar(link(i)); const loopP = n ? [[176, P[3][1] + 36], [200, P[3][1] + 36], [200, P[3][1] + 10], [178, P[3][1] + 10]] : [[660, 238], [660, 260], [544, 260], [544, 240]], loop = k.ar(loopP, true);
@@ -150,7 +150,7 @@ ANIM.bpe = { note: '動畫裡合併的先後是示意。', total: 14, wide: [720
   build(k, n) {
     const S = [...'Serving·is·hard'], w = n ? 21 : 33, p = n ? 23 : 37, x0 = n ? 0 : 150, X = i => x0 + i * p, y1 = n ? 24 : 8, y3 = n ? 122 : 76, y4 = n ? 212 : 150, h = n ? 28 : 30;
     k.t(n ? 0 : 14, n ? 14 : 26, 'dg-cb', '① 先變成 byte'); S.forEach((c, i) => { k.r(X(i), y1, w, 26, 'dg-n-n', 2); k.m(X(i) + w / 2, y1 + 18, 'dg-mn-ink', c); });
-    if (n) { k.t(0, 72, 'dg-c', '② 從 256 種 byte 開始，把最常相鄰出現的'); k.t(0, 90, 'dg-c', '一對合併成新 token，重複幾十萬次'); } else k.t(150, 58, 'dg-c', '② 從 256 種 byte 開始，把最常相鄰出現的一對合併成新 token，重複幾十萬次');
+    if (n) { k.t(0, 72, 'dg-c', '② 從 256 種 byte 開始，把最常相鄰出現的'); k.t(0, 90, 'dg-c', '一對合併成新 token，重複十幾萬次'); } else k.t(150, 58, 'dg-c', '② 從 256 種 byte 開始，把最常相鄰出現的一對合併成新 token，重複十幾萬次');
     // merges：[從第幾格, 到第幾格, 什麼時候]；final：最後的 token 與 ID
     const lane = (y, title, t0, step, merges, final) => { const cells = S.map((c, i) => k.r(X(i), y, w, h, 'dg-n-n', 2)); const M = merges.map(([a, b], j) => ({ a, b, at: t0 + 1.1 + j * step, r: k.r(X(a), y, X(b) - X(a) + w, h, 'dg-n-a', 2), o: k.el('rect', { x: X(a), y, width: X(b) - X(a) + w, height: h, rx: 2, class: 'dg-link-key' }) })); const single = final.filter(([a, b]) => a === b).map(([a]) => k.r(X(a), y, w, h, 'dg-n-a', 2));
       const L = S.map((c, i) => { const f = final.find(([a, b]) => i >= a && i <= b), last = Math.max(0, ...M.filter(m => m.a === f[0] && m.b === f[1]).map(m => m.at)), mid = (X(f[0]) + X(f[1]) + w) / 2; return { n: k.m(0, 0, 'dg-mn-ink', c), from: X(i) + w / 2, to: mid + (i - (f[0] + f[1]) / 2) * 7.2, last }; });
@@ -162,7 +162,7 @@ ANIM.bpe = { note: '動畫裡合併的先後是示意。', total: 14, wide: [720
   } };
 
 // ---------- LLM Inference Basics 第 9 章：temperature ----------
-ANIM.temp = { total: 10.5, wide: [720, 236], narrow: [344, 470],
+ANIM.temp = { note: '虛線是 T = 1 時的高度。', total: 10.5, wide: [720, 236], narrow: [344, 470],
   build(k, n) {
     const W = ['好', '熱', '冷', '差', '悶', '乾'], P = [.45, .25, .15, .08, .04, .03], soft = T => { const e = P.map(p => p ** (1 / T)), s = e.reduce((a, b) => a + b); return e.map(v => v / s); }, sc = n ? 120 : 171.4;
     const pan = [[.5, '集中到最高分', 1.2, 3], [1, 'model 原本的機率', 0, 0], [1.5, '變平，冷門的也有機會', 5.6, 3]].map(([T, s, at, d], i) => { const x = n ? 0 : 14 + i * 236, y = n ? i * 157 : 10, H = n ? 150 : 216, base = y + (n ? 124 : 176), p = n ? 34 : 36, bx = x + (n ? 136 : 12), one = soft(1);
