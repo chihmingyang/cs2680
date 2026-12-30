@@ -828,26 +828,25 @@
 H200 跑滿需要：
   4.8 TB/s × 330 ns = 1.6 MB 在路上，132 個 SM 平均每個約 12 KB
 
-寫法直接的 kernel（每個 thread 一次讀一個 4-byte 的數字，
-假設一個 SM 上有 32 個 warp 在讀，是上限 64 個的一半）：
-  32 warps × 32 threads × 4 bytes = 4,096 bytes／SM
-  4,096 bytes × 132 = 541 KB
-  → 541 KB ÷ 330 ns ≈ 1.6 TB/s，頻寬上限的 34%</code></pre></figure>
+寫法直接的 kernel（每個 thread 一次讀一個 BF16 的數字，2 bytes；
+假設一個 SM 的 64 個 warp 裡有 48 個在讀，其他的在算）：
+  48 warps × 32 threads × 2 bytes = 3,072 bytes／SM
+  3,072 bytes × 132 = 406 KB
+  → 406 KB ÷ 330 ns ≈ 1.2 TB/s，頻寬上限的 26%</code></pre></figure>
               <figure class="diagram">
               <div class="scroll">
-                <svg viewBox="0 0 720 262" role="img" aria-label="兩條代表 HBM 的水管，長度都是 330 奈秒。上面是寫法直接的 kernel（32 個 warp 在讀，每個 thread 一次只讀 4 bytes）：每個 SM 只有約 4.1 KB 在路上，132 個 SM 合計 541 KB，水管裡只有 4 個小方塊，得到 1.6 TB/s，是頻寬上限 4.8 TB/s 的 34%，深紅色。下面是跑滿的情況：每個 SM 約 12 KB 在路上，132 個 SM 合計 1.6 MB，12 個方塊排滿，得到 4.8 TB/s。最上方寫著公式：頻寬等於路上的 bytes 除以 latency。最下方：要放滿水管，就要很多讀取同時在路上，頻寬靠平行才拿得到。">
+                <svg viewBox="0 0 720 262" role="img" aria-label="兩條代表 HBM 的水管，長度都是 330 奈秒。上面是寫法直接的 kernel（48 個 warp 在讀，每個 thread 一次只讀 2 bytes）：每個 SM 只有約 3.1 KB 在路上，132 個 SM 合計 406 KB，水管裡只有 3 個小方塊，得到 1.2 TB/s，是頻寬上限 4.8 TB/s 的 26%，深紅色。下面是跑滿的情況：每個 SM 約 12 KB 在路上，132 個 SM 合計 1.6 MB，12 個方塊排滿，得到 4.8 TB/s。最上方寫著公式：頻寬等於路上的 bytes 除以 latency。最下方：要放滿水管，就要很多讀取同時在路上，頻寬靠平行才拿得到。">
                   <defs><marker id="l10v-ll-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-link"/></marker><marker id="l10v-ll-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-fill-key"/></marker></defs>
                   <text x="360" y="26" text-anchor="middle" class="dg-h">頻寬 = 在路上的 bytes ÷ latency</text>
                   <text x="12" y="74" class="dg-mn-ink">寫法直接的 kernel</text>
-                  <text x="12" y="94" class="dg-c">每個 SM ≈ 4.1 KB 在路上</text>
-                  <text x="12" y="111" class="dg-c">132 個合計 541 KB</text>
+                  <text x="12" y="94" class="dg-c">每個 SM ≈ 3.1 KB 在路上</text>
+                  <text x="12" y="111" class="dg-c">132 個合計 406 KB</text>
                   <rect x="170" y="56" width="380" height="44" rx="6" class="dg-panel"/>
                   <rect x="176.0" y="64" width="22" height="28" rx="3" class="dg-n-a"/>
-                  <rect x="271.0" y="64" width="22" height="28" rx="3" class="dg-n-a"/>
-                  <rect x="366.0" y="64" width="22" height="28" rx="3" class="dg-n-a"/>
-                  <rect x="461.0" y="64" width="22" height="28" rx="3" class="dg-n-a"/>
+                  <rect x="302.7" y="64" width="22" height="28" rx="3" class="dg-n-a"/>
+                  <rect x="429.3" y="64" width="22" height="28" rx="3" class="dg-n-a"/>
                   <path d="M554,78 L574,78" class="dg-link" marker-end="url(#l10v-ll-ah)"/>
-                  <text x="580" y="83" class="dg-k">1.6 TB/s（34%）</text>
+                  <text x="580" y="83" class="dg-k">1.2 TB/s（26%）</text>
                   <text x="12" y="160" class="dg-mn-ink">跑滿</text>
                   <text x="12" y="180" class="dg-c">每個 SM ≈ 12 KB 在路上</text>
                   <text x="12" y="197" class="dg-c">132 個合計 1.6 MB</text>
@@ -873,7 +872,7 @@ H200 跑滿需要：
               </div>
               <figcaption>一個青色方塊是每個 SM 已經發出、還沒送到的 1 KB 資料；數字是本文算的。</figcaption>
             </figure>
-              <p><strong>管子的長度（latency）是硬體定的，能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一筆讀取搬 4 倍）、讓每個 thread 同時發好幾筆彼此獨立的讀取，或用從 Hopper 這一代（H100、H200）開始有的 TMA（Tensor Memory Accelerator）一條指令搬一整塊。這也解釋了 GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉的規則：要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上。</p>
+              <p><strong>管子的長度（latency）是硬體定的，能動的只有路上的 bytes</strong>。做法有三種：每個 thread 改用 16-byte 的 vector load（一筆讀取搬 8 個數字）、讓每個 thread 同時發好幾筆彼此獨立的讀取，或用從 Hopper 這一代（H100、H200）開始有的 TMA（Tensor Memory Accelerator）一條指令搬一整塊。這也解釋了 GPU Basics〈<a href="l10.html#i1-2">Warp 的切換</a>〉的規則：要有夠多的 warp，不只是為了藏延遲，也是為了讓夠多的 bytes 同時在路上。</p>
             </div>
           </div>
           <div class="idea" id="i2">
@@ -1945,7 +1944,7 @@ H200 跑滿需要：
     {
      "id": "k25.3",
      "type": "evidence",
-     "t": "寫法直接的 kernel（每個 thread 一次讀一個 4-byte 的數字，一個 SM 上 32 個 warp 在讀）在路上的 bytes 只有跑滿所需的約三分之一，照 Little's law 算也只拿到頻寬上限的約三分之一。",
+     "t": "寫法直接的 kernel（每個 thread 一次讀一個 2-byte 的 BF16 數字，一個 SM 上 48 個 warp 在讀）在路上的 bytes 只有跑滿所需的約四分之一，照 Little's law 算也只拿到頻寬上限的約四分之一。",
      "at": [
       "#i1 code1 內容",
       "#i1 圖6 內容"
@@ -1962,7 +1961,7 @@ H200 跑滿需要：
     {
      "id": "k25.5",
      "type": "mechanism",
-     "t": "讓更多 bytes 在路上的做法有三種：每個 thread 改用 16-byte 的 vector load（一筆讀取搬 4 倍）、讓每個 thread 同時發好幾筆彼此獨立的讀取、用 TMA 一條指令搬一整塊。",
+     "t": "讓更多 bytes 在路上的做法有三種：每個 thread 改用 16-byte 的 vector load（一筆讀取搬 8 個數字）、讓每個 thread 同時發好幾筆彼此獨立的讀取、用 TMA 一條指令搬一整塊。",
      "at": [
       "#i1 ¶12"
      ]
@@ -1979,7 +1978,7 @@ H200 跑滿需要：
     {
      "id": "k25.8",
      "type": "evidence",
-     "t": "H200 跑滿需要 4.8 TB/s × 330 ns = 1.6 MB 在路上，132 個 SM 平均每個約 12 KB；寫法直接的 kernel 是 32 warps × 32 threads × 4 bytes = 4,096 bytes／SM，乘以 132 是 541 KB，541 KB ÷ 330 ns ≈ 1.6 TB/s，頻寬上限的 34%；數字是本文算的。330 ns 出自 Luo 等 2025。",
+     "t": "H200 跑滿需要 4.8 TB/s × 330 ns = 1.6 MB 在路上，132 個 SM 平均每個約 12 KB；寫法直接的 kernel 是 48 warps × 32 threads × 2 bytes = 3,072 bytes／SM，乘以 132 是 406 KB，406 KB ÷ 330 ns ≈ 1.2 TB/s，頻寬上限的 26%；48 個 warp 與一次讀 2 bytes 是本文設的例子，數字是本文算的。330 ns 出自 Luo 等 2025。",
      "at": [
       "#i1 code1 內容",
       "#i1 圖6 內容",
@@ -3623,11 +3622,11 @@ H200 跑滿需要：
    "id": "k25b",
    "ks": "k25",
    "kind": "choice",
-   "q": "一個寫法直接的讀取 kernel：每個 thread 一次讀一個 4-byte 的數字，每個 SM 有 32 個 warp 在讀。想讓它在 H200 上拿到更多 HBM 頻寬。下面哪一個改法行不通？",
+   "q": "一個寫法直接的讀取 kernel：每個 thread 一次讀一個 2-byte 的數字，每個 SM 有 48 個 warp 在讀。想讓它在 H200 上拿到更多 HBM 頻寬。硬體不換，能改的只有 kernel 的程式碼。下面哪一個改法，是改程式碼做不到的？",
    "choices": [
     {
-     "t": "每個 thread 改用 16-byte 的 load，一次搬 4 倍的資料",
-     "why": "這個行得通。16-byte 的 vector load 讓每個 thread 一次搬 4 倍，路上的 bytes 就變多，拿到的頻寬跟著變高。"
+     "t": "每個 thread 改用 16-byte 的 load，一次搬 8 個數字",
+     "why": "這個行得通。16-byte 的 vector load 讓每個 thread 一次搬 8 個數字，路上的 bytes 就變多，拿到的頻寬跟著變高。"
     },
     {
      "t": "把每一筆讀取的 latency 壓短，讓資料更快送到 SM",
@@ -3639,7 +3638,7 @@ H200 跑滿需要：
     }
    ],
    "key": [
-    "頻寬 = 路上的 bytes ÷ latency。Latency（管子的長度，約 330 ns）是硬體定的，程式能動的只有路上的 bytes：16-byte 的 vector load、每個 thread 同時發幾個獨立的 load、TMA 一條指令搬一整塊。要有夠多的 warp，也是為了讓夠多的 bytes 同時在路上。"
+    "頻寬 = 路上的 bytes ÷ latency。Latency 如果真的變短，頻寬照公式會變高；但 latency（管子的長度，約 330 ns）是硬體定的，程式能動的只有路上的 bytes：16-byte 的 vector load、每個 thread 同時發幾個獨立的 load、TMA 一條指令搬一整塊。要有夠多的 warp，也是為了讓夠多的 bytes 同時在路上。"
    ],
    "covers": [
     "k25.4",
