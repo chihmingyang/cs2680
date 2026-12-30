@@ -353,7 +353,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
               </div>
               <figcaption>Routing 什麼時候選 model？三種時機，代價不同：第一列 router 選錯 model，整個 turn 都用錯；第二列失敗那次的錢白付；第三列每換一次 model（深紅箭頭），cache 帶不過去，換過去的 model 沒看過的內容要再寫一次。</figcaption>
             </figure>
-<p>除了各自的代價，三種時機都把一部分工作交給便宜的 model，所以還有同一個風險：便宜的 model 規劃錯一次，後面很多步都白走。所以<strong>規劃留給大 model，routing 只省執行的步驟</strong>，例如 Uber 把拆解與評估這類規劃的工作留給主 agent，subagent 預設用便宜的 model，<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">Uber 的文章說</a>這個預設是他們影響最大的一項做法，但沒有單獨列出它省了多少（一家公司的經驗，不是對照實驗）。至於某一類執行的步驟該不該換成便宜的 model，在自己的任務上分別量大 model 和小 model 每次 run 的花費 c 和成功率 p，再比差額：大 model 多花的錢，除以它多做成的任務數，就是多成功一次要多付多少，再拿它比成功一次值多少（Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉）。不直接比兩個 model 的 c ÷ p：便宜的 model 做成的多半是簡單的任務，兩個 c ÷ p 買到的是不同的成功。</p>
+<p>除了各自的代價，三種時機都把一部分工作交給便宜的 model，所以還有同一個風險：便宜的 model 規劃錯一次，後面很多步都白走。所以<strong>規劃留給大 model，routing 只省執行的步驟</strong>，例如 Uber 把拆解與評估這類規劃的工作留給主 agent 的 model，subagent 預設換成較弱、較便宜的 model（兩邊各是哪個 model，文章沒有寫），<a href="https://www.uber.com/blog/efficient-software-factory/" target="_blank" rel="noopener">Uber 的文章說</a>這個預設是他們影響最大的一項做法，但沒有單獨列出它省了多少（一家公司的經驗，不是對照實驗）。至於某一類執行的步驟該不該換成便宜的 model，在自己的任務上分別量大 model 和小 model 每次 run 的花費 c 和成功率 p，再比差額：大 model 多花的錢，除以它多做成的任務數，就是多成功一次要多付多少，再拿它比成功一次值多少（Cost &amp; Prefix Cache〈<a href="l08.html#i1-4">Marginal cost</a>〉）。不直接比兩個 model 的 c ÷ p：便宜的 model 做成的多半是簡單的任務，兩個 c ÷ p 買到的是不同的成功。</p>
 <p id="i2-2"><b>換 model 時機：選在 context 還小的時候。</b>Cache 綁 model，每個 model 各有一份；換 model 時，整段 context 要照新 model 的 cache write 單價重算，context 越大這一筆越貴，所以要換就趁 context 還小。換回原 model 時，原來那份 cache 若還沒過期（TTL 內），只要寫入換走之後新增的部分；若已過期，又要全部重算。下圖算一個例子，只用兩個倍率：r 是大 model 的 cache read 倍率，s 是小 model 的 base input 單價除以大 model 的。</p>
 <ul>
   <li>Context 已經累積到 200K，一直用大 model，所以這 200K 都在大 model 的 cache 裡。</li>
@@ -408,7 +408,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <details class="gloss" id="n-effort">
                 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Effort 的設定：參數名稱，和中途換 effort 的兩種寫法（Claude API）</span></summary>
                 <div class="gloss-body prose">
-                  <p>Effort 在 Claude 是 <code>output_config.effort</code> 這個參數；Claude Code 用 <code>/effort</code> 調整，在 Opus 5.5、Sonnet 5.5、Fable 5.1 以後的 model 和 Haiku 5.5 上，它用的是下面的 per-message effort。中途換 effort 的兩種寫法：</p>
+                  <p>Effort 在 Claude 是 <code>output_config.effort</code> 這個參數；Claude Code 用 <code>/effort</code> 調整，在 Fable 5.1、Opus 5.5、Sonnet 5.5 和這三個各自之後的版本，以及 Haiku 5.5 上，它用的是下面的 per-message effort。中途換 effort 的兩種寫法：</p>
 <ul>
                 <li><b>Per-message effort（beta）。</b>你送出的訊息後面，緊接一則只帶 effort 設定、沒有文字的訊息。它的 role（API 用來標明這則訊息是誰說的欄位）寫 <code>system</code>，和排在前面的 system prompt 是兩回事。這個 turn 的回覆就用新的等級，之後的 turn 沿用，直到下一則這種訊息。沿用靠的是<strong>這則訊息還在對話裡，所以之後每次送 request 都要把它留在原位</strong>。</li>
                 <li><b>Prompt 引導。</b>在你這則訊息的文字最後加一句：要多想就加「Please think hard before responding.」，要少想就加「Answer directly without deliberating.」。這只是請求：Haiku 5.5、Sonnet 5.5、Fable 5.2 這三個 model 對「少想」那句不太照做，要少想就用前一種。</li>
@@ -471,7 +471,7 @@ $ claude -p "這些 CI 失敗分不出類別，說明原因：$(cat unknown.txt)
 <p><strong>在 turn 中間插一則 effort 訊息也沒用</strong>，API 要等到你送下一則訊息才讓它生效。</p>
                 </div>
               </details>
-<p id="i2-4"><b>Output：量最少、單價最高，但不要從這裡開始。</b>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉算過，<strong>output 只佔花費的一到兩成，就算少一半，總花費也只少 5% 到 10%</strong>。手段有四層，收在下表；第 4 層 effort 上一節講過。</p>
+<p id="i2-4"><b>Output：量最少、單價最高，但不要從這裡開始。</b>Cost &amp; Prefix Cache〈<a href="l08.html#i2-2">三種 token</a>〉算過，<strong>output 只佔花費的一到兩成，就算少一半，總花費也只少 5% 到 10%</strong>（這裡的 output 是帳單上的那一筆，thinking 也照 output 收錢，算在裡面）。手段有四層，收在下表；第 4 層 effort 上一節講過。</p>
 <div class="table-wrap"><table>
                 <thead><tr><th>層</th><th>手段</th><th>省在哪裡</th><th>陷阱</th></tr></thead>
                 <tbody>

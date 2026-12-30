@@ -494,7 +494,7 @@ $ claude
               </div>
               <figcaption>官方文件也說，不能把 <code>Bash(rm *)</code> 這類規則當成安全邊界（<a href="https://code.claude.com/docs/en/permissions" target="_blank" rel="noopener">permissions</a>，2026-12）。</figcaption>
             </figure>
-<p>Hook 能跑任何邏輯，但一樣要由你寫出比對條件，沒想到的寫法照樣漏掉。違反一次就會出事的規則，大多寫成權限規則或 hook 就夠，但有幾件連漏一種寫法都不行。本文的判斷是：<strong>真正不能發生的事，還要再往下一層，交給作業系統的 sandbox</strong>（第 4 章）：它不看指令怎麼寫，直接限制這個行程能寫哪些目錄、能連哪些網域。</p>
+<p>Hook 能跑任何邏輯，但一樣要由你寫出比對條件，沒想到的寫法照樣漏掉。違反一次就會出事的規則寫成權限規則或 hook，其中有幾件連漏一種寫法都不行。本文的判斷是：<strong>真正不能發生的事，還要再往下一層，交給作業系統的 sandbox</strong>（第 4 章）：它不看指令怎麼寫，直接限制這個行程能寫哪些目錄、能連哪些網域。</p>
 </div>
 </div>
 
@@ -682,7 +682,7 @@ $ claude
                   <text x="160.7" y="247" class="dg-k"><tspan class="dg-mn">2,000 + 99 × 200 = </tspan>21,800</text>
                 </svg>
               </div>
-              <figcaption>CLAUDE.md 以 2,000 token 算；200 是 2,000 × 0.1，之後每一圈讀 cache 的價格。第 1 圈寫入 cache 比一般價格貴一點，這筆加價沒有算。</figcaption>
+              <figcaption>CLAUDE.md 以 2,000 token 算；200 是 2,000 × 0.1，之後每一圈讀 cache 的價格。第 1 圈寫入 cache 要加價（cache 留 5 分鐘的是一般價格的 1.25 倍，留 1 小時的是 2 倍），這筆加價沒有算。</figcaption>
             </figure>
 <p>所以常駐的一行像租金，session 跑幾圈就付幾次：靠 cache 每次只付一成，上圖跑 100 圈還是付了將近 11 份原價。它還和任務搶同一個 context window：<strong>常駐的文字多一行，留給檔案和 tool 結果的空間就少一行</strong>。</p>
 <p id="i3-5"><span class="anchor" id="n-compaction"></span><b>Compaction：context 太長換成摘要，哪些東西會回來。</b>每一圈都往 <code>messages</code> 加東西：model 的回覆、讀到的檔案、指令的輸出。長到一個門檻時，Claude Code 用 model 把整段對話寫成摘要，換掉原文，這一步叫 compaction。Context window 是 1M 的 model，<a href="https://code.claude.com/docs/en/model-config" target="_blank" rel="noopener">門檻預設在 40 萬 token 附近</a>（2026-12）。</p>
@@ -740,7 +740,7 @@ $ claude
               </div>
               <figcaption>灰色是每一次都要帶的固定內容（常駐的文字），黃色是對話與 tool 結果，藍色是摘要。摘要留什麼由 model 決定。</figcaption>
             </figure>
-<p>摘要由 model 決定留什麼，所以 compaction 是有損的：原文只留在磁碟上的對話紀錄，不會自己回到 context。不同的東西在 compaction 之後命運不同，差別在 harness 之後會不會把它重新放回 context：對話裡說過的事可能不見，session 一開始就載入的檔案會從磁碟重讀、再放回去，讀過的程式檔和有 paths 的 rule 不會自己回來。Rule 是 <code>.claude/rules/</code> 底下的 Markdown 檔，內容和 CLAUDE.md 一樣是寫給 model 的規則；檔案開頭加了 <code>paths</code> 欄位（寫的是路徑的樣式）的，agent 讀到路徑符合的檔案時才載入（Extending Claude Code〈<a href="l02b.html#i1-3">CLAUDE.md 該放什麼</a>〉）。</p>
+<p>摘要由 model 決定留什麼，所以 compaction 是有損的：原文只留在磁碟上的對話紀錄，不會自己回到 context。不同的東西在 compaction 之後命運不同，差別在 harness 之後會不會把它重新放回 context：對話裡說過的事可能不見，session 一開始就載入的檔案會從磁碟重讀、再放回去，讀過的程式檔和有 paths 的 rule 不會自己回來。Rule 是 <code>.claude/rules/</code> 底下的 Markdown 檔，內容和 CLAUDE.md 一樣是寫給 model 的規則；檔案開頭加了 <code>paths</code> 欄位（寫的是路徑的樣式）的，agent 讀或改到路徑符合的檔案時才載入（Extending Claude Code〈<a href="l02b.html#i1-3">CLAUDE.md 該放什麼</a>〉）。</p>
 <p>所以<strong>要整段 session 都記得的規則，至少寫進 CLAUDE.md，不要只在對話裡交代</strong>；違反一次就會出事的，照第 2 章再寫成程式。反過來，也不要在 session 中途改 CLAUDE.md 就期待它生效：<strong>它在 session 開始時讀一次，改了要等下一次 compaction、<code>/clear</code> 或重開才會進 context</strong>。</p>
 <details class="gloss" id="n-after-compaction">
 <summary><span class="gloss-k">查閱</span><span class="gloss-t">Compaction 之後，七類東西各自回不回來（依 2026-12 的官方文件）</span></summary>
@@ -752,7 +752,7 @@ $ claude
 <tr><td>根目錄 CLAUDE.md、沒有 paths 的 rule、auto memory</td><td><strong>從磁碟重讀，再放回去</strong></td></tr>
 <tr><td>Skill 的 description</td><td>依目前的 skill 重建，再放回去（Claude Code v2.1.304 起）</td></tr>
 <tr><td>用過的 skill 全文</td><td>放回去，每個最多 5,000 token、合計 25,000 token，最舊的先丟</td></tr>
-<tr><td>讀過或改過的檔案</td><td><strong>只留最近修改的 5 個檔案的路徑</strong>，內容要再讀一次（Claude Code v2.1.345 起）</td></tr>
+<tr><td>讀過或改過的檔案</td><td><strong>只留最近修改的檔案的路徑，最多 5 個</strong>，內容要再讀一次（Claude Code v2.1.345 起）</td></tr>
 <tr><td>有 paths 的 rule、子目錄裡的 CLAUDE.md（碰到那個目錄的檔案才載入，Extending Claude Code〈<a href="l02b.html#i1-2">CLAUDE.md 與 settings.json</a>〉）</td><td><strong>摘要掉，下次碰到符合的檔案才重新載入</strong></td></tr>
 <tr><td>Hook 先前加進 context 的文字（hook 除了擋，也能印一段文字給 model 看，Extending Claude Code〈<a href="l02b.html#i2">Hook</a>〉）、只在對話裡交代的事</td><td><strong>和其他對話一起被摘要，可能不見</strong></td></tr>
 </tbody>

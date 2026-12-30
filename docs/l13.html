@@ -681,7 +681,7 @@ vllm serve &lt;target-model&gt; \
 vllm serve &lt;target-model&gt; \
   --speculative-config '{"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_min": 2, "prompt_lookup_max": 5}'
 
-# 3. Suffix decoding：也比對以前的輸出；沒比對到的位置用重複的 token 湊滿 8 個
+# 3. Suffix decoding：也比對以前的輸出；沒比對到的位置填剛輸出的那個 token，湊滿 8 個
 #    enable_adaptive_verification：湊數的、多半會猜錯的不驗。不加就 8 個全驗，滿載時可能比不開慢
 vllm serve &lt;target-model&gt; \
   --speculative-config '{"method": "suffix", "num_speculative_tokens": 8, "enable_adaptive_verification": true}'</code></pre></figure>
@@ -744,19 +744,19 @@ vllm serve &lt;target-model&gt; \
               </div>
               <figcaption>示意：一步猜一個 token。</figcaption>
             </figure>
-              <p>c 小，因為跑的是一層而不是幾十層（target 大到一層就抵得上整個小 model 時例外：draft head 反而比 separate draft model 貴，總覽的前兩類會對調）。α 高，因為它讀得到 target 內部的狀態。猜第 2 個以後的 token 時，target 還沒算過那些位置，沒有真的 hidden state 可讀。Draft head 仍讀得到前面算過的位置的 hidden state；新的位置拿剛猜的 draft token 繞回來補上，接著往下猜（圖上繞回 draft head 的那條線）。代價是 draft head 要對著這一個 target 訓練；<strong>target 換版本，或拿自己的資料再訓練過（fine-tune），就要重訓</strong>。</p>
+              <p>c 小，因為跑的是一層而不是幾十層（target 大到一層就抵得上整個小 model 時例外：draft head 反而比 separate draft model 貴，總覽的前兩類會對調）。α 高，因為它讀得到 target 內部的狀態。猜第 2 個以後的 token 時，target 還沒算過那些位置，沒有真的 hidden state 可讀。Draft head 仍讀得到前面算過的位置的 hidden state；新的位置拿它自己上一步的輸出和剛猜的 draft token 繞回來補上，接著往下猜（圖上繞回 draft head 的那條線）。代價是 draft head 要對著這一個 target 訓練；<strong>target 換版本，或拿自己的資料再訓練過（fine-tune），就要重訓</strong>。</p>
               <p>Draft head 有兩種加法：</p>
               <ul>
                 <li><b>事後加。</b>Target 的 weights 不動，只訓練 draft head（Medusa、EAGLE 這兩篇論文的做法）。做 serving 的人可以替已經上線的 model 補一個。</li>
                 <li><b>一起訓練。</b>訓練 target 時就帶著它。DeepSeek-V3 的 multi-token prediction（簡稱 MTP）是這樣，它只多猜 1 個 token。</li>
               </ul>
-              <p><strong>論文寫的加速倍數要看量測的條件：摘要裡最大的那個，是在最好的條件下量的</strong>；大 batch 與 production 的報告低得多。EAGLE 的後續版本 <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">EAGLE-3</a>（2025）在 batch 1 最高是不開的 6.5 倍，<a href="https://arxiv.org/abs/2508.08192" target="_blank" rel="noopener">Meta</a>（2025）用 EAGLE 類的 draft head，在大 batch 時是 baseline 的 1.4 到 2.0 倍（論文沒有定義 baseline，也沒有寫是每個 request 的速度，還是整台機器的 throughput）。差這麼多，本文的判斷是有兩個原因：batch 大（第 7 章），以及摘要報最大倍數的那類論文，拿來比的程式沒有為 serving 最佳化，倍數容易偏大。</p>
+              <p><strong>論文寫的加速倍數要看量測的條件：摘要裡最大的那個，是在最好的條件下量的</strong>；大 batch 與 production 的報告低得多。EAGLE 的後續版本 <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">EAGLE-3</a>（2025）在 batch 1 最高是不開的 6.5 倍，<a href="https://arxiv.org/abs/2508.08192" target="_blank" rel="noopener">Meta</a>（2025）用 EAGLE 類的 draft head，在大 batch 時是 baseline 的 1.4 到 2.0 倍（論文沒有定義 baseline，也沒有寫是每個 request 的速度，還是整台機器的 throughput；多大算大也沒寫，量測的圖 batch 最大是 32）。差這麼多，本文的判斷是有兩個原因：batch 大（第 7 章），以及摘要報最大倍數的那類論文，拿來比的程式沒有為 serving 最佳化，倍數容易偏大。</p>
               <p id="i5-3"><b>Block drafter：k 個 token 一個 pass 出完，後段的準確度較低。</b>前兩類的 drafter 多半一次猜一個 token，k 個要跑 k 次，所以成本是 c × k，k 越長越貴。Block drafter 一個 pass 把一整段（叫一個 block，例如 16 個 token）同時填出來，做法借自 diffusion language model：先放好空格，一次全部填上。<strong>成本從 c × k 變成 drafter 的一個 pass，不隨 k 變</strong>（<a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">DFlash</a> 這篇論文的做法，2026）。</p>
               <p>Block drafter 有好幾層，每層有自己的 KV cache，但只跑一次：論文量到 5 層的 drafter 猜 16 個 token，花的時間比只有一層的 EAGLE-3 猜 8 個還短。它和 draft head 一樣接在 target 上：讀 target 的 hidden state，也要對著這一個 target 訓練。</p>
               <p>代價是同時填的格子互相看不到。填第 8 格時不知道前 7 格填了什麼；越後面的格子，不知道的前文越多，也就越不準。</p>
               <p id="i5-4"><b>Retrieval draft：從看過的文字抄，沒有 model、成本約 0。</b>很多輸出是看過的文字的重複：改一個檔案，九成以上的行不變；agent 反覆用同樣格式的 JSON 呼叫 tool；回答整段引用 prompt 裡的文件。這時<strong>拿最後幾個 token 去看過的文字裡找相同的片段，把它後面接的字當成 draft 就好</strong>。</p>
               <p>比對只是查表，c 約等於 0，也沒有第二個 model 來搶 GPU。<strong>α 完全看 workload 有多少重複</strong>：改得越少，賺得越多。</p>
-              <p>沒有比對到時，有的 engine 就不 draft，照常 decode；有的仍用重複的 token 湊滿 k 個。湊數的 token 和猜錯的一樣，送去驗就佔了 verify 的位置，尖峰時要多花時間（第 7 章）。vLLM 是湊滿的那一種（怎樣才不驗湊數的，收在〈Drafter 的選法〉的查閱註）。</p>
+              <p>沒有比對到時，有的 engine 就不 draft，照常 decode；有的仍用重複的 token 湊滿 k 個。湊數的 token 和猜錯的一樣，送去驗就佔了 verify 的位置，尖峰時要多花時間（第 7 章）。vLLM 是湊滿的那一種：draft 固定是 k 個，沒比對到的位置填剛輸出的那個 token（怎樣才不驗湊數的，收在〈Drafter 的選法〉的查閱註）。</p>
               <p class="h-minor"><b>抄的來源：prompt、以前的輸出、呼叫端給的檔案。</b>前兩種要先比對，才找得到抄哪一段；第三種直接給，只有 target 拒了 draft 之後要重新對上原檔：</p>
               <ul>
                 <li><b>這個 request 的 prompt。</b>叫 n-gram lookup 或 prompt lookup：拿最後 n 個 token 在 prompt 裡找。</li>
@@ -1098,7 +1098,7 @@ vllm serve &lt;target-model&gt; \
               <p id="i7-4"><b>長 context：KV cache 的讀取讓大 batch 也有閒置算力。</b>前面的 ridge point 只算了 weights。Decode 每一步還要讀每個 request 自己的 KV cache，context 長了之後，這一項比 weights 還大（GPU Basics〈<a href="l10.html#i3-4">Context 長度對 decode 的影響</a>〉）。</p>
               <p>讀 KV cache 的時間也和 k 無關：同一個 request 的 k + 1 個 token 讀的是同一份 KV cache。所以 context 越長，一步裡「不隨 token 數變的時間」越多，可以白塞的 token 也越多。<strong>大 batch 加長 context 時，GPU 還是 memory-bound，speculation 又划算了</strong>。</p>
               <p>不過 context 長了，c 也會漲：Llama 的 1B 配 8B，weights 約是 target 的 15%，每個 token 的 KV cache 卻是 25%，讀 KV cache 佔的時間越多，c 就越靠近後者。</p>
-              <p><a href="https://arxiv.org/abs/2408.11049" target="_blank" rel="noopener">MagicDec</a>（2024）的論文在 batch 32、64、128 各量了四種 context 長度，看開了 speculative decoding 之後速度變成幾倍。它的 drafter 不在第 5 章的四類裡，是 target 自己：draft 時只讀固定大小的一小份 KV cache，成本不隨 context 變；verify 時才讀完整的：</p>
+              <p><a href="https://arxiv.org/abs/2408.11049" target="_blank" rel="noopener">MagicDec</a>（2024）的論文在 batch 32、64、128 各量了四種 context 長度，看開了 speculative decoding 之後速度變成幾倍（比的是同一個 batch 下每個 token 平均花的時間；batch 不變，每個 request 的速度和 throughput 是同一個倍數）。它的 drafter 不在第 5 章的四類裡，是 target 自己：draft 時只讀固定大小的一小份 KV cache（留開頭幾個和最近的 token），成本不隨 context 變；verify 時才讀完整的：</p>
             <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 346" role="img" aria-label="折線圖，標題是 context 到幾萬個 token，三種 batch 才都明顯賺。橫軸是 context 長度，4K、8K、16K、32K 個 token，每一格翻倍；縱軸是開了之後的速度相對於不開的倍數，灰色水平線標出 1 倍，在它上面才是賺。三條線。Batch 32 是灰色虛線：0.90、0.95、0.99、1.22 倍。Batch 64 是灰色實線：0.81、1.03、1.05、1.28 倍。Batch 128 是深紅色：0.76、0.93、1.10、1.35 倍。4K 時三條線都在 1 倍以下，而且 batch 越大越慢；8K 和 16K 大致在 1 倍上下；32K 時三條線都在 1 倍以上，而且 batch 越大賺越多。">
