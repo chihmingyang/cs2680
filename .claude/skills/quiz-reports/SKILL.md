@@ -11,7 +11,7 @@ description: 看讀者回報的題目、做題庫的 error analysis 時用：Jam
 
 ## 1. 拿資料
 
-用 James 的 Chrome（要管理者登入，不用內建瀏覽器）開 https://chihmingyang.github.io/modern-ai-systems/platform/admin.html ，讀 `#ad-pack` 的 value，原樣存成 `notes/quiz/reports/<今天>.json`。James 自己按「複製給 Claude」貼過來的也一樣存。
+用 James 的 Chrome（要管理者登入，不用內建瀏覽器）開 https://chihmingyang.github.io/modern-ai-systems/platform/admin.html ，讀 `#ad-pack` 的 value，原樣存成**主資料夾**的 `notes/quiz/reports/<今天>.json`（下面指令裡的 `<包>` 是它的絕對路徑；`notes/` 不進 repo，放在 worktree 裡會跟著被刪掉）。看完把自己開的分頁關掉。James 自己按「複製給 Claude」貼過來的也一樣存。
 
 - 頁面說還沒有人回報，還是照第 2 步跑：「很多人錯」和「匿名撞到上限」也在裡面。都沒有才回報「沒有新的」。
 - 沒登入、Chrome 沒開：照實說拿不到，不要當成沒有回報。
@@ -19,10 +19,15 @@ description: 看讀者回報的題目、做題庫的 error analysis 時用：Jam
 
 ## 2. 出報告
 
+主資料夾常常落後線上很多，又有別人改到一半的檔，**不要在那裡 pull，也不要拿那裡的題目來判斷**。開一個暫時的 worktree，第 2–4 步都在裡面做：
+
 ```bash
-git pull --rebase
-python3 -I tools/quiz_reports.py report notes/quiz/reports/<今天>.json
+git -C <主資料夾> fetch origin
+git -C <主資料夾> worktree add --detach .claude/worktrees/quiz-weekly origin/main
+python3 -I tools/quiz_reports.py report <包>       # 在 quiz-weekly 裡跑
 ```
+
+只出報告的話，跑完就 `git worktree remove .claude/worktrees/quiz-weekly`。這個名字已經在了，先看裡面有沒有沒 commit 的東西，有就換一個名字。
 
 要在改題之前跑：它會把每一題現在的樣子存在旁邊，之後才留得住舊版。
 
@@ -44,7 +49,7 @@ python3 -I tools/quiz_reports.py report notes/quiz/reports/<今天>.json
 3. 每一題都要有下落，不改的也記：
 
    ```bash
-   python3 -I tools/quiz_reports.py close notes/quiz/reports/<今天>.json l07 k21a 半對 expert "錯的選項補上它對的那一半"
+   python3 -I tools/quiz_reports.py close <包> l07 k21a 半對 expert "錯的選項補上它對的那一半"
    ```
 
    記完下次就不再列。真的有毛病的，舊版會收進 `guide/quiz_known_bad.jsonl`。
