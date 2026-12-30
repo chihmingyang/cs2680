@@ -1039,8 +1039,8 @@ vllm serve &lt;target-model&gt; \
             </figure>
               <p>Batch 96 打平，是因為一輪收到的 token 也約是三倍（2.94 個對 1 個），剛好抵掉拉長的時間。</p>
               <p><strong>Batch 192 不開時還在 ridge point 以內，開了卻只剩一半</strong>：要算的 1,152 個 token 是免費位置的五倍多，一輪的時間跟著拉長到五倍多；一輪收下的 token 卻只有不開時的約三倍。所以不必等到不開就 compute-bound：batch 接近 ridge point 時，免費位置已經分給了 batch，最好的 k 就是 0（第 8 章的圖）。</p>
-              <p>k = 5 時，verify 不多花時間的 batch 上限是 206 ÷ 6 ≈ 34。</p>
-              <p>圖是理想值，但 batch 大了、開了反而慢這件事，實測裡看得到。EAGLE-4（EAGLE 系列的後續版本）用 SGLang 在 B300 GPU 上<a href="https://raw.githubusercontent.com/eagle-hq/EAGLE-4/HEAD/docs/support-matrix.md" target="_blank" rel="noopener">量過</a>：256 個 request 一起跑時，throughput 只有不開的 0.74 倍。EAGLE-4 後來加了高負載設定，會在這種時候整批改回一般的 decode，也就是 k = 0。</p>
+              <p>反過來算 batch 要多小：k = 5 時，一個 request 一輪要 verify k + 1 = 6 個 token，206 個免費位置夠 206 ÷ 6 ≈ 34 個 request 用。Batch 在 34 以下，verify 才不多花時間。</p>
+              <p>上圖是照理想值算的，但 batch 大了、開了反而慢這件事，實測裡看得到。EAGLE-4（EAGLE 系列的後續版本）用 SGLang 在 B300 GPU 上<a href="https://raw.githubusercontent.com/eagle-hq/EAGLE-4/HEAD/docs/support-matrix.md" target="_blank" rel="noopener">量過</a>：256 個 request 一起跑時，throughput 只有不開的 0.74 倍。EAGLE-4 後來加了高負載設定，會在這種時候整批改回一般的 decode，也就是 k = 0。</p>
               <p id="i7-3"><b>Ragged batch：一步裡每個 request 各用各的 k。</b>有的 request 好猜，有的難猜，整個 batch 不必用同一個 k。Engine 每一步本來就把所有 request 的 token 接成一列送進 model（<a href="l12.html#i3-4">Batching &amp; Scheduling</a> 的 selective batching）；有了 speculation，每個 request 貢獻的 token 從 1 個變成 k + 1 個，各自的 k 可以不同：</p>
               <figure class="diagram">
               <div class="scroll">

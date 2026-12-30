@@ -55,6 +55,8 @@ LETTERS = "ABCDEFGH"
 # 小測的題幹不指文章、章、圖表（QUIZ.md〈小測的題幹不指文章〉）。「規格表上」「地圖上」是題目自己的情境，不算。
 UNIT_CITE = re.compile(r"本文|本章|本節|這一章|這一節|照文章|這篇文章|文章(?:說|寫|裡|中|提到|舉)|取捨表|現況表|〈查閱〉"
                        r"|第\s*\d+(?:\s*[、和與到–\-]\s*\d+)*\s*章|(?<!地)圖上|(?<!規格)表上")
+# 選項、解說、答案要點指到圖，這一題自己卻沒有圖（2026-12-30）。課文頁上那張圖在附近，章考試和連續模式裡看不到。
+FIG_CITE = re.compile(r"(?<!第)圖\s*\d+|(?<![地意藍構])圖(?:上|裡|中)(?!學)|[上下左右這那]圖|[這那]張圖")
 # 錯選項的解說只說「文章沒提」：讀者選了它，學不到它為什麼輸（2026-12-25，QUIZ.md〈翻轉題〉）。
 # 2026-12-29 加寬：「本章說的正好相反」「本文對加權平均的質疑在…」第一版沒抓到，是懂行審題的人抓到的（L7 k10a、k14a）。
 WHY_TOLD = re.compile(r"(?:本文|本章|本節|這一章|這一節|這篇文章|文章|正文)"
@@ -391,6 +393,14 @@ def check(path):
                 if m:
                     errs.append(f'{u["id"]}：錯選項的解說只說文章沒寫（「{m.group(0)}」）。改成寫它什麼時候會對、在這一題為什麼輸；寫不出來，就是題幹少給了條件（QUIZ.md〈翻轉題〉）')
                     break
+    for u in q["unit"] + q.get("chapter_exam", []) + q.get("integration", []):
+        cs = u.get("choices") or []
+        if u.get("fig") or any(c.get("fig") for c in cs):
+            continue
+        texts = [c.get(k) or "" for c in cs for k in ("t", "why")] + [k for k in u.get("key") or [] if isinstance(k, str)]
+        m = next(filter(None, map(FIG_CITE.search, texts)), None)
+        if m:
+            errs.append(f'{u.get("id", "?")}：選項或解說指到圖（「{m.group(0)}」），這一題自己沒有圖，章考試裡看不到。把圖上的那件事直接寫出來（QUIZ.md〈小測的題幹不指文章〉）')
     errs += check_flips(q)
     errs += check_adaptive(q, path)
     chap_of = {s["id"]: s["from"].split("-")[0] for s in q["sections"]}

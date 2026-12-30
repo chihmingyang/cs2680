@@ -250,12 +250,10 @@
               </div>
               <figcaption>數字取自 64 核的 server CPU 和 NVIDIA H200。Thread 的數字是同時待命的量：register 已經在晶片上，隨時能接著跑。</figcaption>
             </figure>
-              <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯，所以同樣大小的晶片放得下上萬個。拿來和 CPU 的 core 比的是 SM：<strong>一個 SM 自己讀指令、自己決定下一條執行誰的，才像一顆完整的處理器</strong>。兩者的差距如下（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講）：</p>
+              <p>H200 有 132 個 SM（streaming multiprocessor），共 16,896 個 FP32 core（做 32 位元浮點運算的電路，就是上面說的運算單元）。這種 core 很簡單，沒有自己的控制邏輯，所以同樣大小的晶片放得下上萬個。拿來和 CPU 的 core 比的是 SM：<strong>一個 SM 自己讀指令、自己決定下一條執行哪個 thread 的，才像一顆完整的處理器</strong>。圖上看不出來的還有兩項：每秒算多少（TFLOP/s 是每秒做幾兆次浮點運算，第 2 章細講），和等記憶體的時候做什麼：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th></th><th>64 核 server CPU</th><th>NVIDIA H200 SXM</th></tr></thead>
                 <tbody>
-                  <tr><td><b>平行的單位</b></td><td>64 個 core</td><td>132 個 SM，16,896 個 FP32 core</td></tr>
-                  <tr><td><b>記憶體頻寬</b></td><td>約 0.46 TB/s（DDR5）</td><td><strong>4.8 TB/s</strong>（HBM3e）</td></tr>
                   <tr><td><b>峰值算力</b></td><td>約 5 TFLOP/s（FP32，32 位元浮點）</td><td><strong>989 TFLOP/s</strong>（BF16，16 位元浮點，由專做矩陣乘法的電路 Tensor Core 算，第 4 章）；FP32 core 自己算是 67 TFLOP/s，約 CPU 的 13 倍</td></tr>
                   <tr><td><b>怎麼藏住記憶體延遲</b></td><td>cache 和 out-of-order execution</td><td><strong>換一組資料已經到的 thread 來跑</strong>（一組 32 個，叫 warp，下一段細講）</td></tr>
                 </tbody>
@@ -873,7 +871,7 @@
                   <text x="530" y="211" class="dg-c">幾乎整段都沒在算</text>
                 </svg>
               </div>
-              <figcaption>示意，只表示量級：67% 借用本章 MBU 一段的頻寬用量，0.5% 借用第 3 章的算力用量。</figcaption>
+              <figcaption>示意，只表示量級：67% 是這一章後面算出的頻寬用量，0.5% 是第 3 章的算力用量。</figcaption>
             </figure>
               <p>所以 <strong>拿 nvidia-smi 做容量規劃會買錯 GPU</strong>：一台算力只用到 0.5% 的 GPU，和一台用到 70% 的 GPU，都顯示 100%。你會以為兩台都滿了，替第一台多買算力。它<strong>只適合回答一件事：GPU 有沒有在等 CPU</strong>。Kernel 是 CPU 一個一個送來的，有工作在排、數字卻低，表示 kernel 之間有空檔，也就是 CPU 送得不夠快（Horace He 的〈Making Deep Learning Go Brrrr〉也這樣用它）。</p>
               <p id="i5-2"><b>MFU（model FLOPs utilization）：prefill 和訓練看算力用了幾成。</b>MFU 是實際的 model FLOP/s ÷ peak FLOP/s。分子只算 model 本身需要的 FLOP：推論時每處理一個 token 約 2N 個（N 是參數量），prefill 讀進的和 decode 產生的 token 都算。分母是 Tensor Core 的 dense peak（第 4 章）。例如 H100 跑 Llama 2 70B（假設的例子），同一個速度，分母從 FP8 的 peak 換成只有一半的 BF16 peak（第 2 章），MFU 就從 22% 變成 43%，所以 <strong>報 MFU 要寫明分母是哪一個精度</strong>。</p>
@@ -1090,12 +1088,10 @@
      "type": "evidence",
      "t": "案例：和 64 核的 server CPU 比，H200 的平行單位、記憶體頻寬、峰值算力都大得多。",
      "at": [
+      "#i1 ¶5",
+      "#i1 圖1 內容",
       "#i1 表1 列1 ‹64 核 server CPU›",
-      "#i1 表1 列1 ‹NVIDIA H200 SXM›",
-      "#i1 表1 列2 ‹64 核 server CPU›",
-      "#i1 表1 列2 ‹NVIDIA H200 SXM›",
-      "#i1 表1 列3 ‹64 核 server CPU›",
-      "#i1 表1 列3 ‹NVIDIA H200 SXM›"
+      "#i1 表1 列1 ‹NVIDIA H200 SXM›"
      ]
     },
     {
@@ -1103,8 +1099,8 @@
      "type": "limit",
      "t": "比峰值算力要看精度：H200 的 989 TFLOP/s 是 BF16（16 位元浮點）的值，同樣用 CPU 那一欄的 FP32 來算，H200 只有 67 TFLOP/s。",
      "at": [
-      "#i1 表1 列3 ‹64 核 server CPU›",
-      "#i1 表1 列3 ‹NVIDIA H200 SXM›"
+      "#i1 表1 列1 ‹64 核 server CPU›",
+      "#i1 表1 列1 ‹NVIDIA H200 SXM›"
      ]
     },
     {
@@ -1112,8 +1108,8 @@
      "type": "mechanism",
      "t": "CPU 和 GPU 藏住記憶體延遲的方法不同：CPU 靠 cache 和 out-of-order execution，GPU 靠換一組資料已經到的 thread（warp）來跑。",
      "at": [
-      "#i1 表1 列4 ‹64 核 server CPU›",
-      "#i1 表1 列4 ‹NVIDIA H200 SXM›"
+      "#i1 表1 列2 ‹64 核 server CPU›",
+      "#i1 表1 列2 ‹NVIDIA H200 SXM›"
      ]
     },
     {
@@ -1125,11 +1121,7 @@
       "#i1 ¶5",
       "#i1 圖1 內容",
       "#i1 表1 列1 ‹64 核 server CPU›",
-      "#i1 表1 列1 ‹NVIDIA H200 SXM›",
-      "#i1 表1 列2 ‹64 核 server CPU›",
-      "#i1 表1 列2 ‹NVIDIA H200 SXM›",
-      "#i1 表1 列3 ‹64 核 server CPU›",
-      "#i1 表1 列3 ‹NVIDIA H200 SXM›"
+      "#i1 表1 列1 ‹NVIDIA H200 SXM›"
      ]
     }
    ]

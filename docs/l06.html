@@ -292,12 +292,11 @@ p = 0.95, n = 50  →  0.95 ^ 50 = 7.7%</code></pre></figure>
                 </svg>
               </div>
             </figure>
-              <p>換不同的 p 和 n，結果如下（本文用 python 算的）。只有每步 99.9% 那一列，50 步全對還有九成以上：</p>
+              <p>每步的成功率 p 從 95% 高到 98%，50 步全對就從 8% 變成 36%，但還不夠：下表換成別的 p（本文用 python 算的），只有每步 99.9% 那一列，50 步全對還有九成以上：</p>
               <div class="table-wrap"><table>
                 <thead><tr><th>每步成功率 p</th><th>5 步</th><th>10 步</th><th>20 步</th><th>50 步</th><th>100 步</th></tr></thead>
                 <tbody>
                   <tr><td>90%</td><td>59%</td><td>35%</td><td>12%</td><td>0.5%</td><td>0.003%</td></tr>
-                  <tr><td><b>95%</b></td><td>77%</td><td>60%</td><td>36%</td><td><strong>8%</strong></td><td>0.6%</td></tr>
                   <tr><td>98%</td><td>90%</td><td>82%</td><td>67%</td><td>36%</td><td>13%</td></tr>
                   <tr><td>99%</td><td>95%</td><td>90%</td><td>82%</td><td>61%</td><td>37%</td></tr>
                   <tr><td>99.9%</td><td>99.5%</td><td>99.0%</td><td>98.0%</td><td>95%</td><td>90%</td></tr>
@@ -869,7 +868,7 @@ $ pytest -q                                          # 下一段做完，測試�
 FAILED tests/test_parser.py::test_nested
 $ git reset --hard a1b2c3d                           # 退回驗證過的版本，重做這一段</code></pre></figure>
               <p id="i3-3"><b>回不去的動作。</b>Checkpoint 只退得了自己的檔案。付款、刪資料、對外發信，<strong>退不回來，也不能靠重試，要在發生之前把關</strong>。做法是由 harness 在執行前比對 allowlist（事先列好、可以自動執行的動作清單），不在清單上的就請人確認（How Claude Code Works〈<a href="l02.html#i4">權限</a>〉）；或把環境切開，讓 agent 碰不到正式環境。</p>
-              <p id="i3-4"><b>把長任務切成短 session。</b><a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Anthropic 2025 年給長任務用的 harness</a> 就是這樣切，一段就是一個 session（下圖）。圖沒畫的有兩件：他們在下一段開工前再跑一次基本的測試，確認接手的版本沒壞；本文另外建議，便宜的檢查照樣每步跑。</p>
+              <p id="i3-4"><b>把長任務切成短 session。</b><a href="https://anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Anthropic 2025 年給長任務用的 harness</a> 就是這樣切，一段就是一個 session（下圖）。起因是 agent 常想一次把整個 app 做完，做到一半 context 用完，留下半成品給下一個 session。圖沒畫的有兩件：他們在下一段開工前再跑一次基本的測試，確認接手的版本沒壞；本文另外建議，便宜的檢查照樣每步跑。</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 324" role="img" aria-label="一個 session 只做一個 feature，驗證過才存。三個 session 依序排開，每個 session 開始時 context 都是空的。每個 session 的步驟是：讀狀態、挑一個 feature（一次一個，每段步數少）、實作、端對端驗證（黃，錯誤攔在這一段裡，不帶到下一段）、commit（青，驗證過才存 checkpoint）。圖只畫段尾這一次驗證。下方藍色是跨 session 保存的狀態：feature_list.json（先把每個 feature 標成沒過，驗證過才改成通過）、progress.txt、git log。每個 session 開始時從這裡讀，結束時寫回。Session 之間有紅色虛線，標示 context 清空。">
@@ -1293,8 +1292,8 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
      "t": "全對率對 p 很敏感：每步 90% 時 50 步只剩 0.5%，每步 99% 時 50 步也只有 61%，要到 99.9% 才有 95%。",
      "at": [
       "#i1 表1 列1",
-      "#i1 表1 列4",
-      "#i1 表1 列5"
+      "#i1 表1 列3",
+      "#i1 表1 列4"
      ]
     },
     {
@@ -1303,7 +1302,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
      "t": "反過來算，要讓 50 步有 90% 全對，每步要 99.79%（約 475 步才錯一次）；步數越多，每步要越準：100 步要有九成全對，每步得到 99.9%。",
      "at": [
       "#i1 ¶3",
-      "#i1 表1 列5"
+      "#i1 表1 列4"
      ]
     },
     {
@@ -4024,7 +4023,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
    "choices": [
     {
      "t": "平行處理：讓幾個 session 同時做不同的事",
-     "why": "圖裡三個 session 是依序排開的，不是同時跑；一個 session 只做一個 feature，是把每段的步數變少。",
+     "why": "這些 session 是一個接一個跑的，不是同時跑。一個 session 只做一個 feature，是把每段的步數變少。",
      "back": false
     },
     {
@@ -4038,7 +4037,7 @@ step 14  model: git commit -m "fix login"         ← 症狀在這裡才看得�
     }
    ],
    "key": [
-    "一個 session 只做一個 feature = 減少每段的步數；段尾做端對端驗證，把錯攔在這一段；驗證過才 commit = checkpoint。每個 session 都從空的 context 開始。"
+    "Agent 常想一次把整個 app 做完，做到一半 context 用完，留下半成品給下一個 session。一次只做一個 feature，每段的步數變少，做得完，一段全對的機率也高。它要和另外兩步一起用：段尾做端對端驗證，把錯攔在這一段；驗證過才 commit，下一個 session 從空的 context 開始，靠這個 checkpoint 接手。"
    ],
    "covers": [
     "k11.3"
