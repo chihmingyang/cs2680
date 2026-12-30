@@ -1875,31 +1875,31 @@ agent.cleanup()   # 2、3 用完要收掉 container 或 sandbox</code></pre></fi
    "id": "k7c",
    "ks": "k7",
    "kind": "choice",
-   "q": "照 Managed Agents 的拆法，model 要呼叫一個外部服務的 tool（MCP tool），這個服務需要 OAuth token。Token 平常存在 vault。一個方塊是一個元件，箭頭是 token 走過的路，沒有箭頭的元件碰不到它。是哪一張？",
+   "q": "照 Managed Agents 的拆法，model 要呼叫一個外部服務的 tool（MCP tool），這個服務需要 OAuth token。Token 平常存在 vault，vault 只負責保管。Model 可能被網頁裡藏的指令騙，所以會照它的話做事的元件，都不能碰到 token。Proxy 是一個獨立的服務。一個方塊是一個元件，箭頭是 token 走過的路，沒有箭頭的元件碰不到它。Token 走的是哪一張？",
    "choices": [
     {
      "t": "從 vault 到 proxy，再到外部服務",
      "ok": true,
-     "fig": {"type": "graph", "nodes": [["v", 0, 0, "vault", 1], ["h", 1, 0, "harness", 0], ["p", 0, 1, "proxy", 0], ["s", 1, 2, "sandbox", 0], ["o", 0, 2, "外部服務", 0]], "edges": [["v", "p", ""], ["p", "o", ""]]}
+     "fig": {"type": "graph", "nodes": [["v", -0.1, 0, "vault", 1], ["h", 1.05, 0, "harness", 0], ["p", -0.1, 1, "proxy", 0], ["o", 1.05, 1, "外部服務", 0], ["s", 1.05, 2, "sandbox", 0]], "edges": [["v", "p", ""], ["p", "o", ""]]}
     },
     {
      "t": "從 vault 到 harness，再到外部服務",
-     "why": "由 harness 自己帶著 token 去呼叫時，才是這一張。Managed Agents 的 harness 也不知道 credential，它只把這次呼叫交出去。",
-     "fig": {"type": "graph", "nodes": [["v", 0, 0, "vault", 1], ["h", 1, 0, "harness", 0], ["p", 0, 1, "proxy", 0], ["s", 1, 2, "sandbox", 0], ["o", 0, 2, "外部服務", 0]], "edges": [["v", "h", ""], ["h", "o", ""]]}
+     "why": "由 harness 帶著 token 去呼叫很常見，sandbox 裡的 code 也碰不到 token。但 harness 會照 model 的話做事：model 被騙時，放在它手上的 token 就可能外洩。所以它只把這次呼叫交給 proxy。",
+     "fig": {"type": "graph", "nodes": [["v", -0.1, 0, "vault", 1], ["h", 1.05, 0, "harness", 0], ["p", -0.1, 1, "proxy", 0], ["o", 1.05, 1, "外部服務", 0], ["s", 1.05, 2, "sandbox", 0]], "edges": [["v", "h", ""], ["h", "o", ""]]}
     },
     {
-     "t": "從 vault 到 sandbox，再到外部服務",
-     "why": "Sandbox 開機時就領一份 token 放進環境變數，才是這一張。Token 一進 sandbox，裡面的 code 就碰得到，一次 prompt injection 就能讀出來。",
-     "fig": {"type": "graph", "nodes": [["v", 0, 0, "vault", 1], ["h", 1, 0, "harness", 0], ["p", 0, 1, "proxy", 0], ["s", 1, 2, "sandbox", 0], ["o", 0, 2, "外部服務", 0]], "edges": [["v", "s", ""], ["s", "o", ""]]}
+     "t": "從 vault 直接到外部服務",
+     "why": "Vault 自己會呼叫外部服務時，才是這一張。它只保管 token；model 要呼叫 tool，得有一個元件把 token 取出來、代為呼叫，那就是 proxy。",
+     "fig": {"type": "graph", "nodes": [["v", -0.1, 0, "vault", 1], ["h", 1.05, 0, "harness", 0], ["p", -0.1, 1, "proxy", 0], ["o", 1.05, 1, "外部服務", 0], ["s", 1.05, 2, "sandbox", 0]], "edges": [["v", "o", ""]]}
     },
     {
      "t": "經過 proxy，再交給 sandbox 去呼叫",
-     "fig": {"type": "graph", "nodes": [["v", 0, 0, "vault", 1], ["h", 1, 0, "harness", 0], ["p", 0, 1, "proxy", 0], ["s", 1, 2, "sandbox", 0], ["o", 0, 2, "外部服務", 0]], "edges": [["v", "p", ""], ["p", "s", ""], ["s", "o", ""]]},
+     "fig": {"type": "graph", "nodes": [["v", -0.1, 0, "vault", 1], ["h", 1.05, 0, "harness", 0], ["p", -0.1, 1, "proxy", 0], ["o", 1.05, 1, "外部服務", 0], ["s", 1.05, 2, "sandbox", 0]], "edges": [["v", "p", ""], ["p", "s", ""], ["s", "o", ""]]},
      "why": "Proxy 只負責領 token、不代為呼叫時，才是這一張。Token 最後還是進了 sandbox，多走一站沒有擋住什麼。"
     }
    ],
    "key": [
-    "Credential 放在 sandbox 外面的 vault；model 呼叫外部服務的 tool 時，呼叫經過 sandbox 外的 proxy，由 proxy 從 vault 取出 credential、代為呼叫。Sandbox 裡的 code 碰不到 credential，harness 也不知道。"
+    "Credential 放在 sandbox 外面的 vault；model 呼叫外部服務的 tool 時，呼叫經過 sandbox 外的 proxy，由 proxy 從 vault 取出 credential、代為呼叫。Sandbox 裡的 code 碰不到 credential，harness 也拿不到：就算 model 被騙，這兩個地方都沒有這個 OAuth token 可以交出去。"
    ],
    "covers": [
     "k7.1",

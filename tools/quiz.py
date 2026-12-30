@@ -126,6 +126,13 @@ def check_code(f):
     return errs
 
 
+def fig_strings(o):
+    """圖的資料裡所有看得到的字。"""
+    if isinstance(o, str):
+        return [o]
+    return [s for x in (o.values() if isinstance(o, dict) else o if isinstance(o, list) else []) for s in fig_strings(x)]
+
+
 def check_fig(u):
     """圖表題（2026-12-28 James：「思考放入圖表選擇題」）：格式對不對、文字版有沒有寫、圖有沒有把答案寫出來。"""
     errs, cs = [], u.get("choices") or []
@@ -154,6 +161,11 @@ def check_fig(u):
         errs.append(f'{u["id"]}：選圖題不做遮圖作答（沒有圖就沒有選項），closed_ok 不能寫它驗過；好不好猜看猜題審題')
     if pics and u.get("fig"):
         errs.append(f'{u["id"]}：圖放題幹或放選項，擇一')
+    # 圖上的名字和選項的代號撞名：三個 request 叫 A、B、C，三個選項也叫 A、B、C，讀者會以為 Request A 是選項 A 的結果（2026-12-30，l13b k11b，兩個看圖的人都指出來）
+    names = {m for f in [u.get("fig")] + [c["fig"] for c in pics] if f and f.get("type") != "log"
+             for s in fig_strings({k: v for k, v in f.items() if k != "alt"}) for m in re.findall(r"(?<![A-Za-z0-9])[A-H](?![A-Za-z0-9])", s)}
+    if len(cs) >= 3 and names == set(LETTERS[:len(cs)]):
+        errs.append(f'{u["id"]}：圖上的名字剛好是 {"、".join(sorted(names))}，和選項的代號一樣，改成甲、乙、丙')
     return errs
 
 
