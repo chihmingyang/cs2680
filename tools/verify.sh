@@ -118,6 +118,8 @@ else
   [ -n "$figs" ] || { echo "docs/$L.html 不是講次、也沒有題庫，verify.sh 沒有東西可查"; exit 1; }
   run "quiz $L" '^ok ' python3 -I tools/quiz.py check "docs/$L.html"
 fi
+# 圖號：畫面上的號碼和 fig_no.py 算的一樣、每個收合段打得開（STYLE_ARTICLE 6〈圖號〉，2026-12-30）；看的是 styles.css，所以只在 all 跑
+[ "$L" = all ] && run fig_no '^OK' python3 -I tools/fig_no.py check
 # 圖表題的圖：畫得出來、字沒有疊在一起或超出圖（guide/QUIZ.md〈圖表題〉）
 [ -n "$figs" ] && run quiz_figs '^OK' python3 -I tools/quiz_figs.py --check $figs
 run audit          '^NO PROBLEMS$'        python3 -I tools/audit.py

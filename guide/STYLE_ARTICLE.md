@@ -311,6 +311,11 @@ James：「其實沒人會去看延伸閱讀，光看完原文就花時間了。
 ## 6. 圖（inline SVG）
 
 - `figure.diagram > div.scroll > svg[viewBox][role="img"][aria-label]` + `figcaption`。
+- **圖號（2026-12-30 James：「我之後跟你溝通圖要改什麼的時候，我可以直接點出來」）**：每張圖和程式碼框都有號碼「圖 3-2」（第 3 章第 2 張），由 styles.css 的 counter 產生，增刪圖時自己重排。
+  - 收合段裡的圖用字母：「圖 3-A」是第 3 章第 1 個收合段的圖，同一段第二張起寫「3-A2」。〈查閱〉寫「圖 查-1」「圖 查-A」。導讀的圖不編號。
+  - **正文、圖說、題庫都不寫這個號碼**（號碼會跟著增刪圖變）：照舊寫「上圖」「下圖」，跨章就用連結指到那一節。
+  - James 說「L15 圖 3-2」→ `python3 -I tools/fig_no.py l15 3-2` 印出行號與審查包的定位。他引用的是舊對話裡的號碼時，先看那張圖的內容對不對得上。
+  - 改了圖號的 counter、`details` 的樣式，或把圖放進新的結構 → `python3 -I tools/fig_no.py check`（畫面上的號碼、每個收合段打得開）。
 - 只用 styles.css 的 class，不寫死顏色，svg 內不放 `<style>`。顏色在 `:root` 有亮、暗兩組。
 - **v6.0 畫法（2026-11-02；2026-11-03 起 L1–L8 的核心觀念都用這個畫法，新圖一律用它，`tools/dg.py` 是 helper）：**
   - 方塊填色、沒有外框：`dg-n-focus`（深紅底白字）、`dg-n-a` 青、`dg-n-b` 黃、`dg-n-c` 藍、`dg-n-d` 粉、`dg-n-n` 灰。分格的底用 `dg-panel`。
