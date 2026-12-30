@@ -15,13 +15,18 @@ description: 替一堂建題庫（每一節的小測與整合題）時用：Jame
 
 ## 各關的 subagent 用哪個 model（2026-12-30）
 
-**James 的規則（2026-12-30）：「最低限度就是 opus 5.6，planning or complicated task use Fable 5.2」。** 不用 `sonnet`、`haiku`。開 Agent 時每一關都寫明 `model`，不要留空：留空會繼承主 session 的 model，主 session 開在 Fable 時，機械的關也跟著用最貴的（2026-12-23～29 有用量的 1,662 個 subagent 裡，1,535 個是這樣跑的，佔全部用量六成以上）。
+**James 的規則（2026-12-30）：「最低限度就是 opus 5.6，planning or complicated task use Fable 5.2」。** 唯一的例外是開卷作答，用 `sonnet`（同一天 James：「開卷改 Sonnet」）；其他關不用 `sonnet`，全部不用 `haiku`。開 Agent 時每一關都寫明 `model`，不要留空：留空會繼承主 session 的 model，主 session 開在 Fable 時，機械的關也跟著用最貴的（2026-12-23～29 有用量的 1,662 個 subagent 裡，1,535 個是這樣跑的，佔全部用量六成以上）。
+
+**選 model 的標準（2026-12-30 James：「我可以接受 false positive，但我不想接受 false negative」）：可以多標（false positive），不能漏（false negative）。** 先問這一關的 agent 是哪一種角色：
+
+- **扮讀者、自己作答**：弱的 model 答不出來，題目被多標出來看一次。這是多標，可以降。只有開卷作答是這一種。
+- **當審查者、挑毛病或評分**：弱的 model 看不出問題就放行。這是漏，不降。閉卷作答也算這一種：猜不到線索，有線索的題就過了。
 
 | 步驟 | `model` | `effort` | 為什麼 |
 |---|---|---|---|
 | 2 列觀念 | `fable` | 不填 | 清單是整份題庫的 spec，列錯了後面每一關都跟著錯 |
 | 3a 出題、3a-2 圖表題 | `fable` | 不填 | 寫作 |
-| 4 開卷作答 | `opus` | `medium` | 只准用文章答、標引用 |
+| 4 開卷作答 | `sonnet` | `medium` | 只准用文章答、標引用；弱的作答者答不出來只會多標。它順手寫的 `_issues` 可能比較少，題目本身的毛病靠 5b–5e 抓 |
 | 4 評分 | `opus` | `medium` | 照要點逐條對答案和引用 |
 | 5 閉卷作答 | `fable` | 不填 | 這一關找的是線索；弱的 model 猜不到，不代表題目沒有線索 |
 | 5 分類 | `fable` | 不填 | 2026-12-30 對照：Fable 兩次都標 k16b、k17b 要改，`sonnet` 兩題都漏；`opus` 沒對照過 |
@@ -34,8 +39,8 @@ description: 替一堂建題庫（每一節的小測與整合題）時用：Jame
 - **James 在這個 session 指定了 model 或 effort，照他說的，不用這張表。** 例如「這次全部用 Fable」「開卷這次不要降」。這張表是預設值，不是限制。
 - **`fable` 的額度用完時改用 `opus`，不停下來等（2026-12-30 發生過一次）**：這是 James 定的下限。結果的紀錄裡寫明哪幾份是 `opus` 審的。
 - 主 session 自己用哪個 model 由 James 在介面上選，這張表不管。
-- 表外新開的 subagent 照同一條規則：要規劃、要寫作、要判斷對錯的用 `fable`，照規則逐條做的用 `opus`，拿不準就用 `fable`。
-- 換了某一關的預設值，先拿一章跑新舊兩種設定、比結果，再改這張表（做法和 2026-12-30 的對照見 `guide/QUIZ.md`〈各關的 model〉）。
+- 表外新開的 subagent 照同一條規則：要規劃、要寫作、要判斷對錯的用 `fable`，照規則逐條做的用 `opus`，拿不準就用 `fable`。不要自己把別的步驟降到 `sonnet`。
+- 換了某一關的預設值，先拿一章跑新舊兩種設定，看弱的那個**漏了什麼**（強的跑兩次都標、它沒標的），再改這張表（做法和 2026-12-30 的對照見 `guide/QUIZ.md`〈各關的 model〉）。
 
 ## 0. 開工前
 

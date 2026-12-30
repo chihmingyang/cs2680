@@ -1106,20 +1106,22 @@ python3 -I tools/quiz.py report docs/l06.html notes/quiz/ans.json notes/quiz/ver
 
 ## 各關的 model（2026-12-30）
 
-**規則（2026-12-30 James）：「最低限度就是 opus 5.6，planning or complicated task use Fable 5.2」。** 開 subagent 一律寫明 `model`，不用 `sonnet`、`haiku`。預設值的表在 `.claude/skills/build-quiz/SKILL.md`〈各關的 subagent 用哪個 model〉，James 當場指定就照他說的。
+**規則（2026-12-30 James）：「最低限度就是 opus 5.6，planning or complicated task use Fable 5.2」。** 例外是開卷作答用 `sonnet`（同一天 James：「開卷改 Sonnet」）。開 subagent 一律寫明 `model`。預設值的表在 `.claude/skills/build-quiz/SKILL.md`〈各關的 subagent 用哪個 model〉，James 當場指定就照他說的。
 
-**對照的做法**：拿一章，同一個審查包給 `sonnet`（effort medium）和主 session 的 model 各跑一次，主 session 的 model 再多跑一次量它自己的雜訊。`sonnet` 和它的差距不超過它自己兩次之間的差距，才降。
+**標準（2026-12-30 James：「我可以接受 false positive，但我不想接受 false negative」）**：可以多標（false positive），不能漏（false negative）。扮讀者作答的，弱的 model 答不出來是多標，可以降；當審查者或評分的，弱的 model 看不出來是漏，不降。
+
+**對照的做法**：拿一章，同一個審查包給 `sonnet`（effort medium）和主 session 的 model 各跑一次，主 session 的 model 再多跑一次量它自己的雜訊。看主 session 的 model 兩次都標、`sonnet` 沒標的有幾題：有，就是漏，不降。兩邊的總數接近不算數（第一次的結論就是只看總數，把可讀性判成可以降，當天更正）。
 
 **2026-12-30，L7 第 4 章（31 題，主 session 是 Fable 5.2）**：
 
 | 關 | `sonnet` | 最強的 | 結論 |
 |---|---|---|---|
-| 題目的可讀性 | BLOCK 0、NIT 12 | 兩次都是 BLOCK 0、NIT 15，兩次之間重疊 11 題 | 可以降。`sonnet` 的 12 題有 10 題被其中一次標到。這一章沒有 BLOCK，量不到會不會漏 BLOCK |
-| 開卷作答 | 選擇題 20 題和最強的選項全同；問答題少答到 x2 一個要點 | 問答題只漏 x1 一個要點 | 可以降。弱一級的作答者多漏的要點是該看的地方 |
-| 評分 | 同一份答案，只有 x1 要點 2 記 0 | 同 | 可以降 |
+| 題目的可讀性 | BLOCK 0、NIT 12 | 兩次都是 BLOCK 0、NIT 15，兩次之間重疊 11 題 | 不降。那 11 題 `sonnet` 漏了 3 題（k54b、k18b、x8）；它標的 12 題有 11 題被其中一次標到。這一章沒有 BLOCK，量不到會不會漏 BLOCK |
+| 開卷作答 | 選擇題 20 題和最強的選項全同；問答題少答到 x2 一個要點 | 問答題只漏 x1 一個要點 | 降。弱一級的作答者多漏的要點是該看的地方 |
+| 評分 | 同一份答案，只有 x1 要點 2 記 0 | 同 | 不降。只有 11 題，看不出會不會漏；評分放寬就是漏 |
 | 閉卷的分類 | 要改 k54b、k18a | 兩次：k54b、k16b、k17b（第一次多 k15c） | 不降。`sonnet` 漏了 k16b、k17b |
-| 紅字的講課測試 | A 類 9 條，合計 26 條 | A 類 9 條，合計 24 條；A 類 7 條相同 | 可以降 |
+| 紅字的講課測試 | A 類 9 條，合計 26 條 | A 類 9 條，合計 24 條；A 類 7 條相同 | 不降。另外 2 條 `sonnet` 一條沒提、一條歸到較輕的 C 類 |
 
-每個 subagent 用的 token 數兩邊差不多（7.5 到 14 萬），省的是單價，不是數量。只對照了一章；可讀性那一關要在有 BLOCK 的章再對一次才算數。
+每個 subagent 用的 token 數兩邊差不多（7.5 到 14 萬），省的是單價，不是數量。只對照了一章；最強的只有可讀性和分類跑了兩次，其他關分不出是漏還是雜訊。
 
-這次對照的是 `sonnet` 和 Fable。對照完 James 定了最低用 Opus 5.6，所以標「可以降」的四關用 `opus`，不用 `sonnet`；`opus` 介於兩者之間，沒有另外對照。閉卷的分類留在 `fable`。
+這次對照的是 `sonnet` 和 Fable。評分、可讀性、講課測試用 `opus`（James 定的下限），閉卷的分類留在 `fable`。**`opus` 會不會漏還沒量過**：要量，找一章有 BLOCK 的題，`opus` 和 `fable` 各跑一次，看 `opus` 漏了什麼。
