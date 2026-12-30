@@ -1067,3 +1067,21 @@ python3 -I tools/quiz.py report docs/l06.html notes/quiz/ans.json notes/quiz/ver
 另外抓到一處文章本身的不一致：第 5 章說指令能重讀就不要記，第 8 章的 memory_eval.yaml 卻有一條 should_recall 是 "how do we run tests"。（待 James 決定要不要改。）
 
 **成本：** 作答一次約 10–11 萬 token、3–5 分鐘；評分一次約 10 萬 token、1.5–2 分鐘（評分包會重複列出引用的文字）。全跑一次約 21 萬 token。只出幾題時，作答包還是要整頁的文字，一次約 7–9 萬 token。所以 CI 只跑受影響的題，而且先手動跑，要不要接進 Actions 等 James 決定。
+
+## 各關的 model（2026-12-30）
+
+開 subagent 不寫 `model` 會繼承主 session 的 model。預設值的表在 `.claude/skills/build-quiz/SKILL.md`〈各關的 subagent 用哪個 model〉，James 當場指定就照他說的。
+
+**對照的做法**：拿一章，同一個審查包給 `sonnet`（effort medium）和主 session 的 model 各跑一次，主 session 的 model 再多跑一次量它自己的雜訊。`sonnet` 和它的差距不超過它自己兩次之間的差距，才降。
+
+**2026-12-30，L7 第 4 章（31 題，主 session 是 Fable 5.2）**：
+
+| 關 | `sonnet` | 最強的 | 結論 |
+|---|---|---|---|
+| 題目的可讀性 | BLOCK 0、NIT 12 | 兩次都是 BLOCK 0、NIT 15，兩次之間重疊 11 題 | 降。`sonnet` 的 12 題有 10 題被其中一次標到。這一章沒有 BLOCK，量不到會不會漏 BLOCK |
+| 開卷作答 | 選擇題 20 題和最強的選項全同；問答題少答到 x2 一個要點 | 問答題只漏 x1 一個要點 | 降。弱一級的作答者多漏的要點是該看的地方 |
+| 評分 | 同一份答案，只有 x1 要點 2 記 0 | 同 | 降 |
+| 閉卷的分類 | 要改 k54b、k18a | 兩次：k54b、k16b、k17b（第一次多 k15c） | 不降。`sonnet` 漏了 k16b、k17b |
+| 紅字的講課測試 | A 類 9 條，合計 26 條 | A 類 9 條，合計 24 條；A 類 7 條相同 | 降 |
+
+每個 subagent 用的 token 數兩邊差不多（7.5 到 14 萬），省的是單價，不是數量。只對照了一章；可讀性那一關要在有 BLOCK 的章再對一次才算數。

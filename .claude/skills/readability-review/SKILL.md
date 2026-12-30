@@ -7,6 +7,12 @@ description: 改了 docs/lXX.html 的正文（新寫一堂、改成 v7、rewrite
 
 規則與 checklist 在 `guide/REVIEW_READABILITY.md`，流程在 `guide/WORKFLOW.md` I。這份 skill 是操作步驟。核心是三件事：審查者是**另一個 session**；它只拿到**讀者看得到的文字**；它要**重述**，不能說「看得懂」。
 
+## 審查者用哪個 model（2026-12-30）
+
+正文的審查者**不填 `model`**，繼承主 session（最強的那一個），第二輪和 tldr 那一包也一樣。它是正文唯一的一關，R1–R19 要逐條判斷，降一級省下的量不值得漏掉的 BLOCK。題目那幾關哪些可以降，見 `build-quiz` 的〈各關的 subagent 用哪個 model〉。
+
+- **James 在這個 session 指定了 model 或 effort，照他說的。** 例如「這次審查用 Sonnet 就好」。
+
 ## 1. 打包改過的章
 
 ```bash

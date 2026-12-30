@@ -188,6 +188,10 @@ python3 -I tools/add_lecture.py --check            # 要印出 nothing (in sync)
 5. 對改過的講次頁跑 `bash tools/verify.sh lXX`（B4 的檢查加 `audit.py`，一次跑完）。
 6. 發布（D）。
 
+**全站的修改，一堂開一個 worker**（2026-12-30）。同一件事要改好幾堂時（重要性審核、精簡、搬節），每一堂各開一個 subagent、各用一個 worktree，不要一個 subagent 負責兩三堂。原因：subagent 每一步都要重讀自己的 context，一個管三堂的 worker 做到後面 context 有 30 萬 token，每跑一個指令就付一次；2026-12-23～29 有 18 個超過 60 步的 worker，平均 150 步、context 22.6 萬，合計佔全部用量約一成。一堂一個，context 留在 10 萬上下。兩堂之間有要一起決定的事（一節從 A 堂搬到 B 堂），主 session 先定好寫進兩邊的工作單，不要因此把兩堂交給同一個 worker。James 指定了分法，照他說的。
+
+各關的審查者用哪個 model，寫在各自的 skill（`build-quiz`〈各關的 subagent 用哪個 model〉、`readability-review`、`mark-red`）。
+
 **補新材料之前，先判斷它是內容還是骨架**（2026-11-12）。James 轉來一篇文章、或查到新的來源要補進一堂時，先問：這份材料有沒有提供一個能串起整頁的模型（分層、流程、分類）？
 
 - 沒有：它是內容，補成小節，章號、錨點、題庫都不動。
