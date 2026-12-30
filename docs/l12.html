@@ -429,7 +429,7 @@
                 <thead><tr><th>坑</th><th>會發生什麼</th><th>怎麼避開</th></tr></thead>
                 <tbody>
                   <tr><td><b>Transient run</b><br><small>測試太短</small></td><td>最早的 request 遇到還沒準備好的系統（上圖的 warmup）。最後的 request 跑在越來越小的 batch 裡（drain）。整段平均把這兩段混了進來。</td><td>持續送 request 夠久，<strong>只報中間穩定的那一段（steady state）</strong>。</td></tr>
-                  <tr><td><b>不真實的 workload</b></td><td>測試流量和線上有三處不同。長度：一個 32 萬 token 的 prompt 就能卡住整個 batch，固定長度的測試遇不到。到達時間：線上的 request 一陣一陣來，同時到的要排隊，P99 TTFT 因此變高，等間隔送就量不到。開頭重不重複：開頭相同的 prompt 會命中 prefix cache、跳過 prefill，每個 prompt 都不同的測試則一次都不命中。</td><td><strong>重播線上記錄下來的流量（trace）</strong>：用真的長度、真的到達時間、真的 prompt。</td></tr>
+                  <tr><td><b>不真實的 workload</b></td><td>測試流量和線上有三處不同。長度：一個特別長的 prompt 就能卡住整個 batch，固定長度的測試遇不到。到達時間：線上的 request 一陣一陣來，同時到的要排隊，P99 TTFT 因此變高，等間隔送就量不到。開頭重不重複：開頭相同的 prompt 會命中 prefix cache、跳過 prefill，每個 prompt 都不同的測試則一次都不命中。</td><td><strong>重播線上記錄下來的流量（trace）</strong>：用真的長度、真的到達時間、真的 prompt。</td></tr>
                   <tr><td><b>不公平的比較</b></td><td>新方法用 8 張 GPU，對照組用 4 張。或者對照組用預設值，新方法仔細調過。或者加速大半來自重寫的程式，卻全部算在新演算法上。</td><td>用同樣的硬體，<strong>每個對照組都調到最好</strong>；再把新方法的技巧一個一個關掉，看各自貢獻多少（ablation）。</td></tr>
                 </tbody>
               </table></div>
@@ -800,7 +800,7 @@ histogram_quantile(0.99,
             </figure>
               <p class="h-minor"><b>好處與代價：沒有干擾，但要搬 KV、調比例。</b>拆開有兩個好處。干擾消失：<strong>decode pool 的每一步只有 decode，不會有 prefill 擠進來</strong>。兩邊也可以各自配置：prefill 缺運算能力，decode 缺記憶體頻寬（每秒能從記憶體讀多少資料），兩個 pool 可以各自決定 GPU 的型號、數量和 batch 大小，不必互相遷就。</p>
               <p>代價有兩個。每個 request 要搬一次 KV cache。<strong>兩個 pool 的 GPU 比例要跟著流量調，配錯就是一邊閒著、一邊排隊</strong>：prompt 變長就要多一點 prefill 的 GPU，回答變長就要多一點 decode 的 GPU。機器少、GPU 只放得下幾份 model 時，比例還調不細：放得下三份，就只能分成 1 對 2 或 2 對 1。</p>
-              <p class="h-minor"><b>搬 KV cache 要多久：看線路和 prompt 長度。</b>拿一個長 prompt 來算：Llama 3.1 70B，prompt 有 65,536 個 token，算完經 InfiniBand（資料中心機器之間常用的高速網路）把 KV cache 搬到 decode pool。<strong>搬 KV cache 算不算久，要和 prefill 本身的時間比</strong>；prefill 用 4 張 GPU 一起算，每張實際做到每秒 200 兆次浮點運算（200 TFLOP/s）。下圖再換兩種線路：</p>
+              <p class="h-minor"><b>搬 KV cache 要多久：看線路和 prompt 長度。</b>拿一個長 prompt 來算：Llama 3.1 70B，prompt 有 65,536 個 token，算完經 InfiniBand（資料中心機器之間常用的高速網路）把 KV cache 搬到 decode pool。<strong>搬 KV cache 算不算久，要和 prefill 本身的時間比</strong>；prefill 用 4 張 GPU 一起算，本文假設每張實際做到每秒 200 兆次浮點運算（200 TFLOP/s）。下圖再換兩種線路：</p>
               <figure class="diagram">
               <div class="scroll">
                 <svg viewBox="0 0 720 226" role="img" aria-label="照比例的橫條，例子是 Llama 3.1 70B，比較搬 21.5 GB 的 KV cache 要多久，和算出它的 prefill 要多久。第一條是黃色的 prefill，65,536 個 token，約 18.5 秒。下面三條是搬 KV 的時間：InfiniBand 400 Gb/s 是資料中心常用的快線路，約 0.43 秒，是 prefill 的 2.3%；Ethernet 100 Gb/s 約 1.7 秒，9%；Ethernet 25 Gb/s 約 6.9 秒，用深紅標出，是 prefill 的 37%，將近四成。搬的時間照線路規格上的速度算。">
@@ -834,7 +834,7 @@ histogram_quantile(0.99,
                       <tr><td>搬 KV 的時間（InfiniBand 400 Gb/s 的規格，換算成 bytes 是 50 GB/s）</td><td class="eq">KV 的大小 ÷ 線路每秒能傳的量</td><td class="eq">21.5 GB ÷ 50 GB/s ≈ 0.43 s</td></tr>
                     </tbody>
                   </table></div>
-                  <p>Prefill 時間的算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉。算力這一項和那一堂不同：那一堂與 KV-cache Architectures 用 NVIDIA H200 這款 GPU 規格上的上限，每張 989 TFLOP/s；這裡取實際做得到的量級，每張 200 TFLOP/s，約是上限的五分之一。照規格上限算，prefill 從 18.5 秒變成約 3.7 秒，搬 KV cache 相對就更久。</p>
+                  <p>Prefill 時間的算法在 Inference Basics〈<a href="l09.html#i4-1">FLOPs 決定 Prefill 的時間</a>〉。算力這一項和那一堂不同：那一堂與 KV-cache Architectures 用 NVIDIA H200 這款 GPU 規格上的上限，每張 989 TFLOP/s；這裡假設實際只做得到上限的五分之一左右，每張 200 TFLOP/s；這是本文設的示意值，不是量測。照規格上限算，prefill 從 18.5 秒變成約 3.7 秒，搬 KV cache 相對就更久。</p>
                 </div>
               </details>
               <p>搬的這段時間加在 TTFT。第 1 個 token 在 prefill pool 就算出來了，但 <a href="https://docs.vllm.ai/en/v0.34.0/features/disagg_prefill/" target="_blank" rel="noopener">vLLM</a> 這類 engine 要等 KV 搬到 decode pool，才從那裡把回答串流給使用者。機器之間用 InfiniBand 這類快線路時，多等的 0.4 秒和 18.5 秒的 prefill 比，感覺不出來。線路只有 25 Gb/s 時，每個長 prompt 的 request 要多等將近 7 秒，多半不划算；想縮短，可以每算完一層就先搬那一層的 KV，讓搬和 prefill 同時進行（<a href="https://arxiv.org/abs/2311.18677" target="_blank" rel="noopener">Splitwise</a> 這篇論文的做法）。</p>
@@ -1837,7 +1837,7 @@ histogram_quantile(0.99,
     {
      "id": "k9.6",
      "type": "evidence",
-     "t": "一個 32 萬 token 的 prompt 就能卡住整個 batch；warmup、steady state、drain 的那張圖是示意圖，沒有刻度。",
+     "t": "一個特別長的 prompt 就能卡住整個 batch；warmup、steady state、drain 的那張圖是示意圖，沒有刻度。",
      "at": [
       "#i2 表2 列2 ‹會發生什麼›",
       "#i2 圖4 說明"
