@@ -123,7 +123,9 @@ run dag            '^OK'                  python3 -I tools/dag.py --check
 run courses        '^OK'                  python3 -I tools/courses.py --check
 # 每一節都有題目、每一題都在學習地圖上、地圖的資料跟上題庫（2026-12-25，前兩項 2026-12-28）
 run skill_tree     '^OK'                  python3 -I tools/skill_tree.py --check
-# 上面這一項靠 hook 在 push 前強制跑；新的 clone 沒裝 hook 就等於沒有這道關（CI 上不 push，不用裝）
+# 糾正的紀錄：格式對、同一類又發生時原因有跟著更新（guide/CORRECTIONS.md，2026-12-30）
+run corrections    '^OK'                  python3 -I tools/corrections.py check
+# skill_tree 和 corrections 靠 hook 在 push 前強制跑；新的 clone 沒裝 hook 就等於沒有這道關（CI 上不 push，不用裝）
 if [ -z "${CI:-}" ] && [ "$(git config core.hooksPath)" != tools/hooks ]; then
   fail=1; echo "FAIL hooks（push 前的檢查沒有裝，跑一次：git config core.hooksPath tools/hooks）"
 fi

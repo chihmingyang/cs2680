@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # push 到 main 前：每一節都有題目、每一題都在學習地圖上、地圖的資料是新的，少一樣就不讓 push（2026-12-28）。
 # 檢查的是要 push 的那個 commit，不是工作目錄：忘了 commit 的檔、別的 session 改到一半的檔都不算。
-# 只跑這一項（約 1 秒）。其他檢查照舊是 tools/verify.sh，push 之後 CI 再跑一次。
+# 也查糾正的紀錄（guide/corrections.tsv）：格式對、同一類又發生時 CORRECTIONS.md 有跟著更新（2026-12-30）。
+# 只跑這兩項（約 1 秒）。其他檢查照舊是 tools/verify.sh，push 之後 CI 再跑一次。
 cd "$(git rev-parse --show-toplevel)" || exit 1
-while read -r _ sha ref _; do
+while read -r _ sha ref old; do
   [ "$ref" = refs/heads/main ] || continue
   [[ $sha =~ ^0+$ ]] && continue
   tmp=$(mktemp -d) || exit 1
@@ -12,6 +13,15 @@ while read -r _ sha ref _; do
   if ! out=$(python3 -I "$tmp/tools/skill_tree.py" --check 2>&1); then
     printf '%s\n' "$out" "" "沒有 push：上面的問題要先修好、commit，再 push 一次。" >&2
     exit 1
+  fi
+  if git cat-file -e "$sha:guide/corrections.tsv" 2>/dev/null; then
+    git archive "$sha" guide/corrections.tsv guide/CORRECTIONS.md | tar -x -C "$tmp" || exit 1
+    if ! out=$(python3 -I "$tmp/tools/corrections.py" check 2>&1); then
+      printf '%s\n' "$out" "" "沒有 push：糾正的紀錄要先修好、commit，再 push 一次。" >&2
+      exit 1
+    fi
+    # 只提示：commit 引用了 James 的話、卻沒有記一筆
+    [[ $old =~ ^0+$ ]] || python3 -I "$tmp/tools/corrections.py" hint "$old" "$sha" >&2
   fi
 done
 exit 0

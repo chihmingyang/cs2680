@@ -225,6 +225,7 @@ git push origin main
 - **兩個 hook 會自己跑**（`tools/hooks/`，2026-12-28 James：「學習地圖這種更新應該是要 hook 住，就是一定要程式確保有執行到」）：
   - `pre-commit`：這次動到題庫、`dag.json` 或 `courses.json`，就重新產生學習地圖的資料 `docs/platform/course-data.json`，加進同一個 commit。只動這一個檔，不會把 learning-platform 做到一半的頁面程式帶上線。
   - `pre-push`：push 到 `main` 前查要 push 的那個 commit（約 1 秒），少一樣就不讓 push：每一堂、每一章、每一個小節都有題目；每一題都對得到地圖上的觀念；地圖的資料是新的。訊息會寫是哪一節、怎麼修。故意不出題的登記在 `guide/quiz_waivers.tsv`。
+    另外查糾正的紀錄（`tools/corrections.py check`）：格式不對，或同一類又發生、`CORRECTIONS.md` 那一節沒有跟著更新，也不讓 push。Commit 引用了 James 的話卻沒有新的一筆，只印提醒、不擋（2026-12-30）。
   - 不要用 `--no-verify` 跳過。網頁編輯和「問 Claude」不經過這台 Mac 的 git，hook 管不到，靠 push 後的 CI（J）亮紅燈。
 - **改了正文就先過 I 的可讀性審查**（2026-11-06 起）：BLOCK 清零才 push。
 - push 後 GitHub Pages 約 1–2 分鐘更新。用 WebFetch 打開 `https://chihmingyang.github.io/modern-ai-systems/l09.html` 抽查一次。
@@ -237,7 +238,8 @@ git push origin main
 
 1. 這次定下的新規則，寫回 `guide/` 裡對應的文件，跟頁面一起 commit。更新紀錄寫進 `guide/CHANGELOG.md` 對應那一節的最上面，一則一行；不要再寫在各文件的第 3 行（2026-11-06 起）。
 2. 腳本有改，也一起 commit。
-3. 回覆 James：只列改了什麼、哪裡要他確認。不要寫長報告；他的閱讀時間有限。
+3. 這次有他指出的毛病，就照 `log-correction` skill 記一行（`tools/corrections.py add`），並更新 `guide/CORRECTIONS.md` 那一類的原因（2026-12-30）。
+4. 回覆 James：只列改了什麼、哪裡要他確認。不要寫長報告；他的閱讀時間有限。
 
 ---
 

@@ -24,6 +24,7 @@
 - James 貼一段說看不懂、要補案例或圖 → 照 `.claude/skills/rewrite-with-example/SKILL.md`；他轉來一篇評論或文章要查證 → 照 `.claude/skills/fact-check-extension/SKILL.md`。
 - James 也會在站台上直接改字（commit 訊息「網頁編輯：…」）或在頁面上留言（label `comment` 的 issue，像 Confluence 的 inline comment），見 `guide/WORKFLOW.md` G。這些 issue 不是討論串，也不是錯誤回報。開工跑 `python3 -I tools/comments.py list`，有等回答的就照 `.claude/skills/answer-comments/SKILL.md` 處理：留言說看不懂，答案寫回文件，不只回在 issue 裡（2026-11-16 James）。
 - 他的改稿（「網頁編輯：」或「改稿：」開頭的 commit）是給流程的 review comment（2026-11-16 James）：開工跑 `python3 -I tools/edit_digest.py list`，有就先照 `.claude/skills/learn-from-edit/SKILL.md` 處理——找出流程哪一步該抓到卻沒抓到，修那一步，不只修那一處。
+- **他在對話裡指出毛病（2026-12-30 James：「应该就要有下一个问题是为什么会发生？我们怎么避免？」）**：照 `.claude/skills/log-correction/SKILL.md`。修那一處，回覆直接講為什麼會發生、同一類第幾次、怎麼避免，不等他追問；一次一行記進 `guide/corrections.tsv`，原因寫在 `guide/CORRECTIONS.md` 那一類。要改一類東西之前先看 `python3 -I tools/corrections.py show <類>`。
 - 每一章通過的是哪一版可讀性 checklist，記在 `guide/review_log.tsv`（一章一行：版本、日期、當時文字的 hash）。開工先跑 `python3 -I tools/review_status.py status`：一堂一行，列出幾章是「舊規則」（審過之後 checklist 加了條目）、「改過」（審過之後文字動了）、「沒審過」。Checklist 加一條時，只拿新的那一條去掃「舊規則」的章，不必整份重審（2026-11-13 James）。
 - 正文不提 slides 怎麼寫、不標「本文補的」（2026-11-13 James：他已經重寫一半以上）。規則在 STYLE_ARTICLE 第 0 節〈不提 slides 怎麼寫〉；L1–L11 都已改（L11 的作業統計 2026-12-24 拿掉）。
 - 核心觀念開頭不放章節清單 `nav.map`（2026-11-13 James：「直接進入正文」）；章的清單在側欄，排法寫在 `p.lede`。
