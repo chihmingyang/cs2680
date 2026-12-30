@@ -122,7 +122,7 @@ function start() {
   window.addEventListener('account:open', () => { panel.hidden = false; paint(); panel.querySelector('button, a')?.focus(); });
 
   // 回報這題（report.js）：課文頁答過的選擇題下面多一顆「覺得這題不好」。載不到就沒有，其他照舊。?v= 和 run.js、exam.js、admin.js 引的要同一個數字。
-  if (page && page !== '*' && (config.store || config.reports) && document.querySelector('.ksq-choice')) import('./report.js?v=2').then((m) => m.watch()).catch((e) => console.error('[account]', e));
+  if (page && page !== '*' && (config.store || config.reports) && document.querySelector('.ksq-choice')) import('./report.js?v=3').then((m) => m.watch()).catch((e) => console.error('[account]', e));
 
   paint();
   if (store.maybeSignedIn()) (async () => {

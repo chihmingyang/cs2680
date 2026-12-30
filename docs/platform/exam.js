@@ -106,11 +106,12 @@ function take() {
 let reports = null;
 function report(li, q, mine, pass) {
   if (!(config.store || config.reports)) return;
-  reports ??= import('./report.js?v=2').catch((e) => { console.error('[exam]', e); return null; });
+  reports ??= import('./report.js?v=3').catch((e) => { console.error('[exam]', e); return null; });
   reports.then((m) => m?.attach(li, {
     page, id: q.id,
     options: shuffle(q.choices).map((c) => ({ i: q.choices.indexOf(c), t: c.t, ok: !!c.ok })),
     done: () => pass,
+    picked: () => (mine ? q.choices.indexOf(mine) : null),
     said: () => (mine && !mine.ok ? q.choices.indexOf(mine) : null),
   }));
 }

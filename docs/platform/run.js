@@ -195,12 +195,13 @@ let reports = null;
 function report(card) {
   if (!LOGIN || !(config.store || config.reports)) return;   // config.reports 是 false：還沒上線
   const { u, item, opts } = card, page = pageOf(item), at = (c) => u.choices.indexOf(c);
-  reports ??= import('./report.js?v=2').catch((e) => { console.error('[run]', e); return null; });
+  reports ??= import('./report.js?v=3').catch((e) => { console.error('[run]', e); return null; });
   reports.then((m) => m?.attach(card.el, {
     page, id: u.id,
     options: opts.map((c, i) => ({ i: at(c), t: c.t, ok: !!c.ok, key: letter(i) })),
     done: () => card.done,
     said: () => (card.seen !== null && !opts[card.seen].ok ? at(opts[card.seen]) : null),
+    picked: () => { const c = [...card.tried][0] ?? (card.done ? card.seen : null); return c === null ? null : at(opts[c]); },   // 第一下選的
     after: () => (onGo && cards[view] === card ? $('run-go') : null),   // 送出或取消之後焦點回到主要的按鈕，Enter 還是下一題
     // 表單展開：捲到整個在下面那一塊的上面
     shown: (node) => { const by = node.getBoundingClientRect().bottom + 12 - $('run-bar').getBoundingClientRect().top; if (by > 0) scrollBy({ top: by, behavior: 'instant' }); },

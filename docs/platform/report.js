@@ -24,7 +24,7 @@ function open() {
     const store = config.store ?? (config.url && config.key ? (await import('./store.js')).makeStore(config) : null);
     if (!store?.report || !store.myReports) return null;
     await new Promise((ok) => {
-      const css = el('link', { rel: 'stylesheet', href: new URL('./report.css?v=2', import.meta.url).href });
+      const css = el('link', { rel: 'stylesheet', href: new URL('./report.css?v=3', import.meta.url).href });
       css.onload = css.onerror = ok;
       document.head.append(css);
     });
@@ -40,13 +40,25 @@ function sentOn(store, page) {
   return mine.get(page);
 }
 
-// 沒登入時按的先記在這個瀏覽器，登入後自動送出：{ 「堂.題號」: 要送的那一筆 }。不放在 PREFIX 底下，不會被當成作答紀錄同步。
+// 沒登入、匿名又送不進去（滿了、關掉了）時，先記在這個瀏覽器，登入後自動送出：{ 「堂.題號」: 要送的那一筆 }。不放在 PREFIX 底下，不會被當成作答紀錄同步。
 const WAIT = 'cs2680.reports.wait';
 const waiting = () => { try { return JSON.parse(localStorage.getItem(WAIT)) ?? {}; } catch { return {}; } };
 function wait(row, drop = false) {
   const all = waiting(), k = `${row.page}.${row.id}`;
   if (drop) delete all[k]; else all[k] = row;
   try { localStorage.setItem(WAIT, JSON.stringify(all)); return true; } catch { return false; }
+}
+// 匿名送出去的，也記在這個瀏覽器：{ 「堂.題號」: 送的那一筆加上 ref }。ref 是改和收回用的代號，一題一個。
+const ANON = 'cs2680.reports.anon';
+const anons = () => { try { return JSON.parse(localStorage.getItem(ANON)) ?? {}; } catch { return {}; } };
+function keep(k, row) {
+  const all = anons();
+  if (row) all[k] = row; else delete all[k];
+  try { localStorage.setItem(ANON, JSON.stringify(all)); } catch { /* 存不了：這一筆還是送到了，只是之後改不到 */ }
+}
+async function dropAnon(store, k) {
+  const was = anons()[k];
+  if (was) { await store.unreportAnon(was.ref); keep(k, null); }
 }
 // 只按了一下、什麼都沒說的那一種。資料庫的 kind 不能空，存成 other、沒有補充
 const bare = (row) => row.kind === 'other' && !row.note;
@@ -71,19 +83,21 @@ function flush(store) {
 
 const FLAG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5v-13M3.5 2.5h8.5l-2 3 2 3H3.5"/></svg>';
 let serial = 0;
-// host：題目的那一塊，入口加在它的最後。q：{ page, id, options: [{ i, t, ok, key }], done(), said(), after(), shown(node) }
+// host：題目的那一塊，入口加在它的最後。q：{ page, id, options: [{ i, t, ok, key }], done(), said(), picked(), after(), shown(node) }
 // options 照畫面上的順序；i 是題庫 choices 裡的第幾個（存的就是它），key 是畫面上的代號（連續模式的 A、B、C，課文頁沒有）。
 // done()：正解出來了沒；出來了就只列錯的選項，還沒出來全部都列，不然少的那一個就是答案。said()：現在正在說明的那個錯的選項。
+// picked()：讀者選的是第幾個，不知道是 null；跟著回報一起送，只按一下的回報靠它看得出線索。
 // 按一下就送出去了；原因和補充是送出之後才問的，不說也算數。
 function entry(store, q) {
   const name = `rp-${++serial}`, root = el('div', { className: 'rp' });
-  let sent = waiting()[`${q.page}.${q.id}`] ?? null;   // 這一題現在的那一筆（送到了，或記在這個瀏覽器等登入）
+  const k = `${q.page}.${q.id}`;
+  let sent = waiting()[k] ?? anons()[k] ?? null;   // 這一題現在的那一筆（送到了，或記在這個瀏覽器等登入）
 
   const link = (text, fn) => { const b = el('button', { type: 'button', className: 'rp-link', textContent: text }); b.addEventListener('click', fn); return b; };
   const say = (text, ...more) => { const p = el('p', { className: 'rp-say' }, el('span', { textContent: text }), ...more); p.setAttribute('role', 'status'); return p; };
   const show = (...kids) => { root.replaceChildren(...kids); (q.shown ?? ((n) => n.scrollIntoView({ block: 'nearest', behavior: 'instant' })))(root); };
   const stuck = (again) => show(say('現在送不出去，晚一點再試。', link('再試一次', again)));
-  const held = () => !!waiting()[`${q.page}.${q.id}`];
+  const held = () => !!waiting()[k];
   // 帳號面板聽到外面的點擊會收起來（account.js），所以這一下不往上傳
   const login = () => link('登入', (ev) => { ev.stopPropagation(); window.dispatchEvent(new Event('account:open')); });
   const got = (...more) => (held() ? say('記下了，登入後會自動送出。', login(), ...more) : say('收到了，謝謝。', ...more));
@@ -94,12 +108,20 @@ function entry(store, q) {
     root.replaceChildren(sent ? got(b, back()) : b);
     if (focus) (q.after?.() ?? b).focus({ preventScroll: true });
   }
-  // 存起來：登入了就送，沒登入先記在這個瀏覽器
+  // 存起來：登入了記在帳號底下；沒登入就匿名送，送不進去才記在這個瀏覽器等登入
   async function save(row) {
-    if (!(await signedIn(store))) { if (!wait(row)) throw new Error('這個瀏覽器不能存資料'); sent = row; return; }
+    row.pick = q.picked?.() ?? sent?.pick ?? null;
+    if (!(await signedIn(store))) {
+      const ref = anons()[k]?.ref ?? crypto.randomUUID();
+      if (store.reportAnon && await store.reportAnon({ ...row, ref })) { keep(k, { ...row, ref }); wait(row, true); }
+      else if (!wait(row)) throw new Error('這個瀏覽器不能存資料');
+      sent = row;
+      return;
+    }
     const had = await sentOn(store, q.page);
     if (!had || !(await store.report(row))) throw new Error('資料表還沒建');
     wait(row, true);
+    await dropAnon(store, k).catch((e) => console.error('[report]', e));   // 登入前匿名送過同一題：換成這一筆，不算兩次
     sent = had[q.id] = row;     // 「再來一次」的那一張卡是同一題，打開要看得到剛才送的
   }
   async function tap() {
@@ -118,6 +140,7 @@ function entry(store, q) {
     try {
       const row = { page: q.page, id: q.id };
       if (await signedIn(store)) { await store.unreport(row); const had = await sentOn(store, q.page); if (had) delete had[q.id]; }
+      await dropAnon(store, k);
       wait(row, true);
       sent = null;
       closed(true);
@@ -149,7 +172,7 @@ function entry(store, q) {
       kinds.append(radio('kind', k, kind === k, text, () => { kind = k; opts.hidden = k !== 'opt'; ready(); }));
       if (k === 'opt') kinds.append(opts);
     }
-    const box = el('form', { className: 'rp-form' }, got(back()), kinds, note, el('div', { className: 'rp-acts' }, send, link('關掉', () => closed(true))), fail);
+    const box = el('form', { className: 'rp-form' }, got(back()), kinds, note, el('p', { className: 'rp-with', textContent: `${anons()[k] ? '你沒登入，這一筆是匿名的。' : ''}會附上你這題選了哪個選項。` }), el('div', { className: 'rp-acts' }, send, link('關掉', () => closed(true))), fail);
     box.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (send.disabled) return;
@@ -195,21 +218,30 @@ export async function watch() {
   flush(store);     // 登入回來，把沒登入時按的送出去
   const stored = (id) => { try { return localStorage.getItem(`${PREFIX}${page}.${id}.v`) !== null; } catch { return false; } };
   const shownAs = (t) => put(el('span'), t).textContent;   // 按鈕上的字是排過版的（根號、上下標），照同一套規則比
+  const which = (b, u) => u.choices.findIndex((c) => (b.getAttribute('aria-label') ?? b.textContent) === (b.hasAttribute('aria-label') ? c.t : shownAs(c.t)));
+  const first = new Map();   // 這次打開頁面，每一題第一下選的是第幾個
   function add(li) {
     const u = bank.get(li.id.slice(2));
     if (!u || li.querySelector(':scope > .rp')) return;
     if (!li.querySelector('.ksq-opt.is-right, .ksq-opt.is-wrong') && !stored(u.id)) return;
     // 畫面上的選項是洗過牌的：一個一個對回題庫裡的第幾個；對不起來就照題庫的順序列
     const buttons = [...li.querySelectorAll('.ksq-opts .ksq-opt')];
-    const at = buttons.map((b) => u.choices.findIndex((c) => (b.getAttribute('aria-label') ?? b.textContent) === (b.hasAttribute('aria-label') ? c.t : shownAs(c.t))));
+    const at = buttons.map((b) => which(b, u));
     const order = new Set(at).size === u.choices.length && !at.includes(-1) ? at : u.choices.map((_, i) => i);
     attach(li, {
       page, id: u.id,
       options: order.map((i) => ({ i, t: u.choices[i].t, ok: !!u.choices[i].ok })),
       done: () => !!li.querySelector('.ksq-opt.is-right'),
       said: () => { const n = buttons.findIndex((b) => b.classList.contains('is-said')); return n < 0 || at[n] < 0 ? null : at[n]; },
+      picked: () => first.get(u.id) ?? null,
     });
   }
   document.querySelectorAll('.ksq-choice').forEach(add);
-  document.addEventListener('click', (e) => { const li = e.target.closest?.('.ksq-choice'); if (li && e.target.closest('.ksq-opt')) add(li); });
+  document.addEventListener('click', (e) => {
+    const li = e.target.closest?.('.ksq-choice'), b = li && e.target.closest('.ksq-opt');
+    if (!b) return;
+    const u = bank.get(li.id.slice(2)), n = u ? which(b, u) : -1;
+    if (n >= 0 && !first.has(u.id)) first.set(u.id, n);
+    add(li);
+  });
 }

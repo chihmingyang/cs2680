@@ -31,6 +31,9 @@ export function makeStore({ url, key }) {
   // myReports 回 null、report 回 false，讀者只會看到「現在送不出去」，頁面不會壞。
   const noReports = (e) => e?.code === 'PGRST205' || e?.code === '42P01' || /find the table .*reports|relation .*reports.* does not exist/.test(e?.message ?? '');
 
+  const digit = (n) => (n === null || n === undefined ? null : String(n));
+  const reportRow = ({ page, id, kind, opt, pick, note }) => ({ page, question_id: id, kind, opt: kind === 'opt' ? digit(opt) : null, pick: digit(pick), note: note || null });
+
   return {
     // 沒登入過的讀者不必下載登入程式。
     maybeSignedIn() {
@@ -64,8 +67,8 @@ export function makeStore({ url, key }) {
       return Object.fromEntries(must({ data, error }).map((r) => [r.question_id, { kind: r.kind, opt: r.opt === null ? null : Number(r.opt), note: r.note ?? '' }]));
     },
     // 一個人一題一列，重送就蓋掉。送進去了回 true。
-    async report({ page, id, kind, opt = null, note = '' }) {
-      const row = { page, question_id: id, kind, opt: kind === 'opt' && opt !== null ? String(opt) : null, note: note || null };
+    async report(r) {
+      const row = reportRow(r);
       const { error } = await (await open()).from('reports').upsert(row, { onConflict: 'user_id,page,question_id' });
       if (noReports(error)) return false;
       must({ error });
@@ -75,13 +78,23 @@ export function makeStore({ url, key }) {
     async unreport({ page, id }) {
       must(await (await open()).from('reports').delete().eq('page', page).eq('question_id', id));
     },
-    // 彙總頁的〈被回報的題〉：每一筆 { page, id, kind, opt, note, day }，沒有是誰送的。bank 和 stats 的是同一個。
+    // 匿名回報（migration 20261230000000_anon_reports.sql）。ref 是這一筆的亂數代號，改和收回都靠它。
+    // 收下了回 true；滿了、關掉了（42501）、資料庫還沒有這個函式（PGRST202）回 false，頁面會改成等登入再送。
+    async reportAnon({ ref, ...r }) {
+      const { data, error } = await (await open()).rpc('report_anon', { ref, ...reportRow(r) });
+      if (error?.code === '42501' || error?.code === 'PGRST202') return false;
+      return must({ data, error }) === true;
+    },
+    async unreportAnon(ref) { must(await (await open()).rpc('unreport_anon', { ref })); },
+    // 彙總頁的〈被回報的題〉：每一筆 { page, id, kind, opt, pick, note, anon, key, day }，沒有是誰送的。bank 和 stats 的是同一個。
     // 不是管理者會丟出 code 42501；資料庫還沒有這個函式（PGRST202）回 null。
     async reports(bank) {
       const { data, error } = await (await open()).rpc('admin_reports', { bank });
       if (error?.code === 'PGRST202') return null;
       return must({ data, error });
     },
+    // 匿名回報撞到上限的紀錄：{ 日期: 被擋幾次 }，沒撞到過是 {}。不是管理者會丟出 42501
+    async anonFull() { return must(await (await open()).rpc('admin_anon_full')); },
     // pages 是 null 就拿這個人的全部。
     async pull(pages) {
       const c = await open(), out = {};

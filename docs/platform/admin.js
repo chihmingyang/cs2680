@@ -1,9 +1,9 @@
 // 彙總頁：只有管理者拿得到數字（資料庫的 admin_stats 檢查，不是這一頁檢查）。
 import { config } from './config.js';
 import { makeStore } from './store.js';
-import { bankOf, groups, places, reported, reportText, worst } from './admin-data.js';
+import { bankOf, groups, places, pack, reported, worst } from './admin-data.js';
 import { put } from './qtext.js';
-import { KINDS } from './report.js?v=2';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js、exam.js 引的要同一個數字
+import { KINDS } from './report.js?v=3';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js、exam.js 引的要同一個數字
 
 const LIST = 20;   // 最多人錯的題，一次列幾題
 const box = document.getElementById('ad-body');
@@ -55,44 +55,43 @@ function book(page) {
 }
 
 // 被回報的題（README〈回報這題〉）：讀者作答之後按「覺得這題不好」送來的。rows 是 null：資料庫還沒有這張表；undefined：這次沒拿到。
-function flagged(rows, where, pages) {
+function flagged(rows, where, pages, stats, full) {
   const sec = el('section', {}, el('h2', { textContent: '被回報的題' }));
   const note = (text) => { sec.append(el('p', { className: 'ad-note', textContent: text })); return sec; };
   if (rows === null) return note('資料庫還沒有回報的資料表：要先在 Supabase 跑 20261229000000_reports.sql。');
   if (rows === undefined) return note('回報這次沒拿到，重新整理再試一次。');
   const list = reported(where, rows), total = list.reduce((n, g) => n + g.n, 0), kinds = { ...Object.fromEntries(KINDS), other: '其他／沒說原因' };
+  // 給 Claude 的那一包也放在頁面上（#ad-pack）：Claude 開這一頁時直接讀它，不必複製
+  const text = pack(rows, stats, full), area = el('textarea', { id: 'ad-pack', className: 'ad-copy', readOnly: true, hidden: true, rows: 6, value: text });
+  area.setAttribute('aria-label', '給 Claude 的回報資料');
+  sec.append(area);
+  const hits = Object.entries(full ?? {}).sort().reverse();
+  if (hits.length) note(`匿名回報撞到上限：${hits.slice(0, 5).map(([d, n]) => `${d} 擋掉 ${n} 次`).join('、')}。上限是 24 小時 50 筆，要不要調看 README〈回報這題〉。`);
   if (!list.length) return note('還沒有人回報。讀者作答之後，題目下面有一顆「覺得這題不好」。');
-  note(`${list.length} 題，共 ${total} 筆。讀者作答之後按「覺得這題不好」送來的，一筆就列；看不到是誰送的。題目改好之後，舊的回報還會留在這裡，看日期分辨。`);
-  // 選項的字在各堂的題庫裡：都拿到了才能複製，按下去那一刻不必再等（等過才寫剪貼簿，Safari 會擋）
-  const texts = new Map(), choice = (page, id, i) => texts.get(page)?.get(id)?.choices?.[i]?.t ?? null;
-  const area = el('textarea', { className: 'ad-copy', readOnly: true, hidden: true, rows: 6 });
-  area.setAttribute('aria-label', '被回報的題，純文字');
-  const copy = button('複製清單', async () => {
-    const text = reportText(list, { pages, kinds, choice });
+  const anon = rows.filter((r) => r.anon).length;
+  note(`${list.length} 題，共 ${total} 筆${anon ? `，其中 ${anon} 筆是沒登入的人送的` : ''}。讀者作答之後按「覺得這題不好」送來的，一筆就列；看不到是誰送的。題目改好之後，舊的回報還會留在這裡，看日期分辨。`);
+  const copy = button('複製給 Claude', async () => {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
       // 瀏覽器不給寫剪貼簿：退回「選起來再複製」的老方法；再不行就把字留在畫面上，自己選起來複製
       console.error('[admin]', e);
-      area.value = text; area.hidden = false; area.select();
+      area.hidden = false; area.select();
       try { ok = document.execCommand('copy'); } catch { ok = false; }
       area.hidden = ok;
     }
     copy.textContent = ok ? '複製好了' : '複製不了，下面的字自己選起來複製';
-    setTimeout(() => { copy.textContent = '複製清單'; }, 2500);
+    setTimeout(() => { copy.textContent = '複製給 Claude'; }, 2500);
   });
-  copy.disabled = true;
-  Promise.all([...new Set(list.map((g) => g.page))].map(async (p) => texts.set(p, await book(p)))).then(() => { copy.disabled = false; });
 
   const count = (o, name) => Object.entries(o).map(([k, n]) => `${name(k)} ${n} 筆`).join('、');
   const item = (g) => {
     const text = el('p', { textContent: '…' }), which = el('p', { className: 'ad-fact', hidden: true });
     book(g.page).then((b) => {
       text.textContent = ''; put(text, b.get(g.id)?.q ?? `題號 ${g.id}（題目載入失敗）`);
-      const opts = Object.entries(g.opts);
-      if (!opts.length) return;
-      which.hidden = false;
-      // 正解還沒出來時表單列的是全部的選項，所以也可能指到正解：標出來，不然看起來像在說錯的選項
-      which.append('被指的選項：', ...opts.flatMap(([i, n], at) => { const c = b.get(g.id)?.choices?.[i]; return [at ? '、' : '', put(el('b'), `「${c?.t ?? `第 ${Number(i) + 1} 個`}」`), `${c?.ok ? '（這是正解）' : ''} ${n} 筆`]; }));
+      // 正解還沒出來時表單列的是全部的選項，所以被指的也可能是正解：標出來，不然看起來像在說錯的選項
+      const list = (label, o) => (Object.keys(o).length ? [label, ...Object.entries(o).flatMap(([i, n], at) => { const c = b.get(g.id)?.choices?.[i]; return [at ? '、' : '', put(el('b'), `「${c?.t ?? `第 ${Number(i) + 1} 個`}」`), `${c?.ok ? '（這是正解）' : ''} ${n} 筆`]; }), '。'] : []);
+      which.append(...list('被指的選項：', g.opts), ...list('他們選的：', g.picks));
+      which.hidden = !which.childNodes.length;
     });
     const notes = g.items.filter((r) => r.note).map((r) => el('p', {}, r.note, el('span', { textContent: `${kinds[r.kind] ?? r.kind}・${r.day}` })));
     return el('li', {}, el('div', { className: 'ad-rate' }, el('b', { textContent: `${g.n} 筆` }), el('span', { textContent: `最近 ${g.last}` })),
@@ -102,7 +101,7 @@ function flagged(rows, where, pages) {
         el('p', { className: 'ad-fact', textContent: `原因：${count(g.kinds, (k) => kinds[k] ?? k)}` }), which,
         ...(notes.length ? [el('div', { className: 'ad-notes' }, ...notes)] : [])));
   };
-  sec.append(copy, area, el('ol', { className: 'ad-miss' }, ...list.map(item)));
+  sec.append(copy, el('ol', { className: 'ad-miss' }, ...list.map(item)));
   return sec;
 }
 function missed(list, pages, few) {
@@ -139,13 +138,14 @@ async function load() {
     const where = places(data.nodes), bank = bankOf(where, data.pages);
     // 回報另外拿：拿不到不影響上面的數字。舊的 store 沒有這個函式，當作資料表還沒建
     const flags = store.reports ? store.reports(bank).catch((e) => { if (e.code !== '42501') console.error('[admin]', e); return undefined; }) : null;
+    const full = store.anonFull ? store.anonFull().catch((e) => { if (e.code !== '42501') console.error('[admin]', e); return null; }) : null;
     let stats;
     try { stats = await store.stats(bank); } catch (e) {
       if (e.code === '42501') return say(`${user.email} 不是管理者，看不到這一頁的數字。`, el('p', {}, el('a', { href: 'me.html', textContent: '回到我的學習' })));
       if (e.code === 'PGRST202') return say('資料庫還沒有彙總的函式：要先在 Supabase 跑 20261228120000_admin_stats.sql。');
       throw e;
     }
-    box.replaceChildren(summary(stats.people), flagged(await flags, where, data.pages), lessons(groups(data, bank, stats), stats.people.started), missed(worst(where, stats), data.pages, stats.few));
+    box.replaceChildren(summary(stats.people), flagged(await flags, where, data.pages, stats, await full), lessons(groups(data, bank, stats), stats.people.started), missed(worst(where, stats), data.pages, stats.few));
   } catch (e) {
     console.error('[admin]', e);
     say('連不上資料庫，數字拿不到。', button('再試一次', load));
