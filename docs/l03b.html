@@ -1778,11 +1778,11 @@ Add ETIMEDOUT.     ← 只重試 5xx 嗎？timeout 為什麼不重試？加在�
    "id": "k3c",
    "ks": "k3",
    "kind": "choice",
-   "q": "一個 hook 只在開新 session 的時候，把一份規則注入 context；/clear 和 compaction 之後都沒有接。同一個 session 跑了 12 圈，第 6 圈跑完做了一次 compaction。每一圈送進 model 的 token 裡，屬於這份規則原文的有多少，會長成哪一張？",
+   "q": "一個 SessionStart hook 的 matcher 只寫了 startup。它跑的腳本把一份規則檔的全文印出來，由 Claude Code 放進 context。同一個 session 跑了 12 圈，第 6 圈跑完做了一次 compaction。每一圈送進 model 的 token 裡，屬於這份規則原文的有多少，會長成哪一張？",
    "choices": [
     {
      "t": "從頭到尾 12 圈都一樣多",
-     "why": "Compaction 之後也接了 hook，才會是這一張。注入過的規則不會自己留著：compaction 把舊對話換成摘要，規則的原文也跟著舊對話被換掉。",
+     "why": "SessionStart 在 compaction 之後也會觸發沒錯，可是 matcher 只寫了 startup，那一次不算數。注入過的規則也不會自己留著，compaction 把舊對話換成摘要，規則的原文跟著舊對話被換掉。",
      "fig": {"type": "cols", "v": [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], "max": 11, "x": ["第 1 圈", "", "", "", "", "", "", "", "", "", "", "第 12 圈"]}
     },
     {
@@ -1791,14 +1791,14 @@ Add ETIMEDOUT.     ← 只重試 5xx 嗎？timeout 為什麼不重試？加在�
      "fig": {"type": "cols", "v": [8, 8, 8, 8, 8, 8, 0, 0, 0, 0, 0, 0], "max": 11, "x": ["第 1 圈", "", "", "", "", "", "", "", "", "", "", "第 12 圈"]}
     },
     {
-     "t": "從第 1 圈起，一圈比一圈多",
-     "why": "每一圈都再注入一次、舊的又留著，才會越疊越高。這個 hook 只在開新 session 時跑過一次。",
-     "fig": {"type": "cols", "v": [1.5, 2.3, 3.1, 3.8, 4.6, 5.4, 6.2, 7.0, 7.7, 8.5, 9.3, 10.1], "max": 11, "x": ["第 1 圈", "", "", "", "", "", "", "", "", "", "", "第 12 圈"]}
+     "t": "只有第 1 圈有，之後都沒有",
+     "why": "Hook 只在開頭跑一次沒錯。可是它印出來的規則放進 context 之後就是對話的一部分，harness 每一圈都把整段 context 重送，所以不會只出現在第 1 圈。",
+     "fig": {"type": "cols", "v": [8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "max": 11, "x": ["第 1 圈", "", "", "", "", "", "", "", "", "", "", "第 12 圈"]}
     },
     {
-     "t": "少了幾圈，之後又回來",
-     "fig": {"type": "cols", "v": [8, 8, 8, 8, 8, 8, 0, 0, 0, 8, 8, 8], "max": 11, "x": ["第 1 圈", "", "", "", "", "", "", "", "", "", "", "第 12 圈"]},
-     "why": "Compaction 之後過幾圈又有人把規則放回去，才會是這樣。這裡沒有接別的時機，沒有東西會再把它放回去。"
+     "t": "第 6 圈之後只剩前面一小段",
+     "fig": {"type": "cols", "v": [8, 8, 8, 8, 8, 8, 3, 3, 3, 3, 3, 3], "max": 11, "x": ["第 1 圈", "", "", "", "", "", "", "", "", "", "", "第 12 圈"]},
+     "why": "Compaction 之後只放回前段，是載入過的 skill 才有的待遇。這份規則是 hook 印出來的文字，Claude Code 不會替它放回任何一段；摘要裡就算提到它，也是改寫過的，不算原文。"
     }
    ],
    "key": [
@@ -1807,7 +1807,7 @@ Add ETIMEDOUT.     ← 只重試 5xx 嗎？timeout 為什麼不重試？加在�
    "covers": [
     "k3.3"
    ],
-   "closed_ok": "推理：條件在圖上，看懂圖就推得出來；遮圖作答另外驗過。"
+   "closed_ok": "推理：四張圖的差別要懂機制才分得出來；好不好猜由猜題審題查。"
   },
   {
    "id": "k3p",
@@ -2459,27 +2459,27 @@ Add ETIMEDOUT.     ← 只重試 5xx 嗎？timeout 為什麼不重試？加在�
    "id": "k11a",
    "ks": "k11",
    "kind": "choice",
-   "q": "你在本機裝了一個 proxy，替你把 tool 結果壓短，少付一點 input 的錢。Harness 就是 Claude Code，箭頭是 request 怎麼走。它插進去之後，會是哪一張？",
+   "q": "你在本機裝了一個 proxy，替你把 tool 結果壓短，少付一點 input 的錢。裝法是把 Claude Code 的 API 位址改指到它。Harness 就是 Claude Code，箭頭是 tool 結果怎麼一路送到 model。會是哪一張？",
    "choices": [
     {
      "t": "Request 先到 proxy，再轉給 model",
      "ok": true,
-     "fig": {"type": "graph", "nodes": [["h", 0, 0, "harness", 1], ["p", 0, 1, "proxy", 2], ["m", 0, 2, "model", 0]], "edges": [["h", "p"], ["p", "m"]]}
+     "fig": {"type": "graph", "nodes": [["t", 0, 0, "tool", 0], ["h", 0, 1, "harness", 1], ["m", 0, 2, "model", 0], ["p", 1, 1, "proxy", 2]], "edges": [["t", "h"], ["h", "p"], ["p", "m"]]}
     },
     {
      "t": "Harness 送出前，像 hook 一樣叫它一次",
-     "why": "只想在某個 tool 跑之前或之後檢查一下，hook 就夠了，那時是這一張。可是 hook 拿不到整個 request，改不了裡面早先的 tool 結果。",
-     "fig": {"type": "graph", "nodes": [["h", 0, 0, "harness", 1], ["p", 1, 0, "proxy", 2], ["m", 0, 1, "model", 0]], "edges": [["h", "p", "", "both"], ["h", "m"]]}
+     "why": "Harness 自己把 request 送給 model、送出前叫 proxy 幫忙壓一次，才是這一張，hook 就是這種接法。這裡改的是 API 位址：harness 把 proxy 當成 model 那一頭，整個 request 都送去那裡，自己不會再送一次給 model。",
+     "fig": {"type": "graph", "nodes": [["t", 0, 0, "tool", 0], ["h", 0, 1, "harness", 1], ["m", 0, 2, "model", 0], ["p", 1, 1, "proxy", 2]], "edges": [["t", "h"], ["h", "p", "", "both"], ["h", "m"]]}
     },
     {
      "t": "Model 像叫 tool 一樣去叫它",
      "why": "裝成 MCP tool 時，才是這一張：model 決定要用，它才會跑。但 request 送到 model 手上時，token 已經付了，這時才壓就太晚了。",
-     "fig": {"type": "graph", "nodes": [["h", 0, 0, "harness", 1], ["m", 0, 1, "model", 0], ["p", 1, 1, "proxy", 2]], "edges": [["h", "m"], ["m", "p", "", "both"]]}
+     "fig": {"type": "graph", "nodes": [["t", 0, 0, "tool", 0], ["h", 0, 1, "harness", 1], ["m", 0, 2, "model", 0], ["p", 1, 1, "proxy", 2]], "edges": [["t", "h"], ["h", "m"], ["m", "p", "", "both"]]}
     },
     {
-     "t": "先到 model，再由 proxy 收回覆",
-     "fig": {"type": "graph", "nodes": [["h", 0, 0, "harness", 1], ["m", 0, 1, "model", 0], ["p", 0, 2, "proxy", 2]], "edges": [["h", "m"], ["m", "p"]]},
-     "why": "要壓的是 model 的回覆時，才會擺在 model 後面。這裡要壓的是送進去的 tool 結果。"
+     "t": "Tool 結果先過 proxy，才進 harness",
+     "fig": {"type": "graph", "nodes": [["t", 0, 0, "tool", 0], ["h", 0, 1, "harness", 1], ["m", 0, 2, "model", 0], ["p", 1, 1, "proxy", 2]], "edges": [["t", "p"], ["p", "h"], ["h", "m"]]},
+     "why": "結果進 context 之前先壓好，這個想法沒錯，自己寫 harness 的人就是在這一步做。可是 Claude Code 的 tool 是它自己跑的，結果直接回到它手上；改 API 位址，換掉的是它把 request 送出去的對象。"
     }
    ],
    "key": [
@@ -2488,7 +2488,7 @@ Add ETIMEDOUT.     ← 只重試 5xx 嗎？timeout 為什麼不重試？加在�
    "covers": [
     "k11.1"
    ],
-   "closed_ok": "推理：條件在圖上，看懂圖就推得出來；遮圖作答另外驗過。"
+   "closed_ok": "推理：四張圖的差別要懂機制才分得出來；好不好猜由猜題審題查。"
   },
   {
    "id": "k11b",

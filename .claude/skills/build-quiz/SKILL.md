@@ -1,6 +1,6 @@
 ---
 name: build-quiz
-description: 替一堂建題庫（每一節的小測與整合題）時用：James 說「替 L7 出題」「每個觀念加 test」「把 L6 的題庫做法套到別堂」；或某一節的內容改了、要補題、改了題目要重審。先由沒看過題目的 agent 列出每一節教的觀念，再出題，開卷、閉卷、可讀性、懂行審題、動機審題都過才 push。
+description: 替一堂建題庫（每一節的小測與整合題）時用：James 說「替 L7 出題」「每個觀念加 test」「把 L6 的題庫做法套到別堂」；或某一節的內容改了、要補題、改了題目要重審。先由沒看過題目的 agent 列出每一節教的觀念，再出題，開卷、閉卷、可讀性、懂行審題、動機審題（選圖題加猜題審題）都過才 push。
 ---
 
 # 出題：先列觀念，再出題，開卷、閉卷都過才 push
@@ -8,7 +8,7 @@ description: 替一堂建題庫（每一節的小測與整合題）時用：Jame
 規則以 `guide/QUIZ.md` 為準，這份 skill 是操作步驟，順序照 L6 實際做過的（2026-11-08～09，42 節、320 個觀念、258 題 unit、7 題整合）。核心是三件事：
 
 1. **清單先於題目。** 每一節的 `points` 是 spec，由一個沒看過題目的 agent 列。先出題再補清單，清單會照著題目列，等於拿 test 當 spec（L6 舊題庫只測到 42% 的觀念，限制類只有 27%）。
-2. **六關。** 開卷：只用文章答得出來，而且引用落在那一節。閉卷：不給文章，答得出來的題要查原因，是線索就改。可讀性（5b，2026-12-18）：只給題目，審查者要講得出每一題在問什麼。翻轉題（5c，2026-12-25）：兩個審題者選到同一個答案，而且替第二名辯護不成。懂行審題（5d，2026-12-29）：懂這個領域、沒讀文章的人，拿現實對正解和每個錯的選項，並讀解說有沒有答到那個選項。前四關的人不是手上有文章，就是看不到答案和解說；第五關補的是這個洞。動機審題（5e，2026-12-30）：沒學過這一堂的人只看題幹和選項，要講得出為什麼有人需要這個答案、最直覺的做法為什麼不行、選了正解之後看什麼。前五關的審題者都懂這個領域，題幹沒寫的動機他們自己補得上；第六關補的是這個洞。三個審題的關卡（5b、5d、5e）列的 NIT 都要有下落（5f）。
+2. **七關。** 開卷：只用文章答得出來，而且引用落在那一節。閉卷：不給文章，答得出來的題要查原因，是線索就改。可讀性（5b，2026-12-18）：只給題目，審查者要講得出每一題在問什麼。翻轉題（5c，2026-12-25）：兩個審題者選到同一個答案，而且替第二名辯護不成。懂行審題（5d，2026-12-29）：懂這個領域、沒讀文章的人，拿現實對正解和每個錯的選項，並讀解說有沒有答到那個選項。前四關的人不是手上有文章，就是看不到答案和解說；第五關補的是這個洞。動機審題（5e，2026-12-30）：沒學過這一堂的人只看題幹和選項，要講得出為什麼有人需要這個答案、最直覺的做法為什麼不行、選了正解之後看什麼。前五關的審題者都懂這個領域，題幹沒寫的動機他們自己補得上；第六關補的是這個洞。猜題審題（5g，2026-12-30，只有選圖題）：站在只記得一句大意的讀者那一邊，看四張圖還剩幾張；選圖題做不了遮圖，這一關補的是那個洞。四個審題的關卡（5b、5d、5e、5g）列的 NIT 都要有下落（5f）。
 3. **作答、評分、分類都用全新的 subagent**（general-purpose，不是 fork）。它們沒看過出題的過程，才測得到「讀者只靠文章答不答得出」。
 
 中間檔都放 `notes/quiz/lXX/`（`notes/` 不 commit）。一個 session 只做一堂。
@@ -29,8 +29,10 @@ description: 替一堂建題庫（每一節的小測與整合題）時用：Jame
 | 5c 翻轉題審題 | `fable` | 不填 | 要懂行的人替第二名辯護 |
 | 5d 懂行審題 | `fable` | 不填 | 拿現實對答案，要最懂的 |
 | 5e 動機審題 | `fable` | 不填 | 2026-12-30 才上線，還沒對照過 |
+| 5g 猜題審題 | `fable` | 不填 | 要想得出「換成哪一張、對應哪一種想錯」；只用過這一種設定 |
 
 - **James 在這個 session 指定了 model 或 effort，照他說的，不用這張表。** 例如「這次全部用 Fable」「開卷這次不要降」。這張表是預設值，不是限制。
+- **`fable` 的額度用完時改用 `opus`，不停下來等（2026-12-30 發生過一次）**：這是 James 定的下限。結果的紀錄裡寫明哪幾份是 `opus` 審的。
 - 主 session 自己用哪個 model 由 James 在介面上選，這張表不管。
 - 表外新開的 subagent 照同一條規則：要規劃、要寫作、要判斷對錯的用 `fable`，照規則逐條做的用 `opus`，拿不準就用 `fable`。
 - 換了某一關的預設值，先拿一章跑新舊兩種設定、比結果，再改這張表（做法和 2026-12-30 的對照見 `guide/QUIZ.md`〈各關的 model〉）。
@@ -285,6 +287,20 @@ python3 -I tools/quiz_log.py mark lXX motive <題號…> --reviews notes/quiz/lX
 - `mark` 加了 `--reviews` 之後，NIT 沒有下落的題、最後一輪還留著 BLOCK 或存疑的題、審題結果裡沒有的題都不給記。BLOCK 對回正文之後判斷不成立的，也用 `nit` 記下理由。動機審題一定要給；可讀性和懂行審題也要給，除非是在處理 2026-12-30 之前審完、還沒 mark 的那一批。
 - 改掉的題文字動了，照 `quiz_log.py todo` 重審；`--reviews` 把新一輪的結果列在最後，同一題以最後一份為準。
 
+## 5g. 猜題審題：選圖題只記得一句大意，選得到嗎（2026-12-30）
+
+選圖題做不了遮圖作答，別的關卡又不看好不好猜（起因與結果在 QUIZ.md〈猜題審題〉）。只有選圖題要過。
+
+```bash
+python3 -I tools/quiz.py guesspack docs/lXX.html > notes/quiz/lXX/guesspack.md     # 後面可列題號、節、章
+~/.venvs/cs2680/bin/python3 -I tools/quiz_figs.py docs/lXX.html --pics             # shots/fig/lXX-pics-01.png …，不含答案
+```
+
+- 一包 10 到 15 題，開一個全新的 general-purpose subagent。Prompt：「先讀 `.claude/skills/build-quiz/guess-review-prompt.md`，那是你的工作規則。先看截圖 `…/lXX-pics-*.png`，再讀審題包 `…/guesspack.md`。結果寫到 `…/guess-r1.json`。不要讀其他檔案，不要上網。」
+- `python3 -I tools/quiz.py guesscheck docs/lXX.html notes/quiz/lXX/guess-r*.json`
+- **BLOCK 逐條看。** 審題者沒有文章，提的圖要對回正文：照現實真的是錯的、那種想錯真的會有，才照著換。邊界（同一題換一個審題者可能不擋）由主線判斷；不改就用 `quiz_log.py nit lXX <題號> guess "理由"` 記下來。
+- 只換錯的圖，正解和選項順序不動。換完照 `quiz_log.py todo` 重審，猜題審題也再跑一次。
+
 ## 6. 驗證、紀錄、push
 
 ```bash
@@ -292,7 +308,7 @@ bash tools/verify.sh lXX            # ALL OK
 python3 -I tools/shot_article.py docs/lXX.html   # 看一章：每節後面有收合的小測、重點節有「重點」標籤、整合題在 after 那章後面
 ```
 
-- 每一關過了的題記進審查紀錄（新題庫整堂記）：`python3 -I tools/quiz_log.py mark lXX open --pending`，`closed`、`read`、`flip`、`fig`、`expert`、`motive` 各一次（`read`、`expert`、`motive` 加 `--reviews`，見 5f）；`python3 -I tools/quiz_log.py status lXX` 要是「待審 0」。沒跑的關卡不要 mark。
+- 每一關過了的題記進審查紀錄（新題庫整堂記）：`python3 -I tools/quiz_log.py mark lXX open --pending`，`closed`、`read`、`flip`、`fig`、`expert`、`motive`、`guess`（選圖題）各一次（`read`、`expert`、`motive`、`guess` 加 `--reviews`，見 5f）；`python3 -I tools/quiz_log.py status lXX` 要是「待審 0」。沒跑的關卡不要 mark。
 - `guide/QUIZ.md`〈各堂題庫〉表加一列，`guide/README.md` 題庫那一列更新現有的講次。
 - `guide/CHANGELOG.md` 的 QUIZ.md 一節，最上面加一行。
 - `guide/quiz_waivers.tsv` 有這一堂的「待出題」就刪掉那一行；沒刪，push 會被擋（2026-12-28）。

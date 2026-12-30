@@ -15,7 +15,7 @@
 
   動了什麼            要重跑
   正解（或新題）      開卷、閉卷、可讀性、懂行審題、動機審題
-  題幹或錯的選項      可讀性、懂行審題、動機審題（翻轉題加翻轉審題，圖表題加看圖）
+  題幹或錯的選項      可讀性、懂行審題、動機審題（翻轉題加翻轉審題，圖表題加看圖，選圖題再加猜題審題）
   只有解說            懂行審題
 
 問答題（應用題、整合題）沒有選項：題幹或要點動了，重跑開卷、可讀性、動機審題。
@@ -36,7 +36,7 @@
   python3 -I tools/quiz_log.py reset l07 k21a             # 題幹改到答案可能不同：刪掉這一題的紀錄，當成新題
   python3 -I tools/quiz_log.py init                       # 只跑一次：把現在每一題記成 base（紀錄開始時的版本）
 
-關卡：open 開卷、closed 閉卷、read 題目的可讀性、flip 翻轉審題、fig 看圖與遮圖、expert 懂行審題、motive 動機審題。
+關卡：open 開卷、closed 閉卷、read 題目的可讀性、flip 翻轉審題、fig 看圖與遮圖、expert 懂行審題、motive 動機審題、guess 猜題審題（只有選圖題，2026-12-30）。
 base 不是關卡：它只記「2026-12-29 紀錄開始時這一題長這樣」，那之前過了哪幾關看 QUIZ.md〈各堂題庫〉。
 只有 mark、nit、reset、init 會寫檔。
 """
@@ -52,13 +52,13 @@ LOG = ROOT / "guide" / "quiz_log.tsv"
 HEADER = "# page\tid\tgate\tdate\thash（題幹與錯的選項.正解.解說）\tnote\n"
 NITS = ROOT / "guide" / "quiz_nits.tsv"
 NITS_HEADER = "# page\tid\tgate\tdate\thash（題幹與錯的選項.正解.解說）\t不改的理由\n"
-NAMES = {"open": "開卷", "closed": "閉卷", "read": "可讀性", "flip": "翻轉審題", "fig": "看圖", "expert": "懂行審題", "motive": "動機審題"}
+NAMES = {"open": "開卷", "closed": "閉卷", "read": "可讀性", "flip": "翻轉審題", "fig": "看圖", "expert": "懂行審題", "motive": "動機審題", "guess": "猜題審題"}
 # 每一關看哪幾段文字：s 題幹與錯的選項、o 正解、x 解說
-DEPS = {"open": "o", "closed": "o", "read": "so", "flip": "so", "fig": "so", "expert": "sox", "motive": "so"}
-ORDER = ["open", "closed", "read", "flip", "fig", "expert", "motive"]
-LATE = ("expert", "motive")       # 紀錄開始之後才加的關卡：文字沒動的舊題算「還沒做」，不算「改過」
-NIT_GATES = ("read", "expert", "motive")   # 審題者會列 NIT 的關卡
-NIT_MUST = ("motive",)            # mark 一定要給 --reviews 的關卡；另外兩關的舊帳還沒清（QUIZ.md〈不擋的意見要有下落〉）
+DEPS = {"open": "o", "closed": "o", "read": "so", "flip": "so", "fig": "so", "expert": "sox", "motive": "so", "guess": "so"}
+ORDER = ["open", "closed", "read", "flip", "fig", "expert", "motive", "guess"]
+LATE = ("expert", "motive", "guess")       # 紀錄開始之後才加的關卡：文字沒動的舊題算「還沒做」，不算「改過」
+NIT_GATES = ("read", "expert", "motive", "guess")   # 審題者會列 NIT 的關卡
+NIT_MUST = ("motive", "guess")            # mark 一定要給 --reviews 的關卡；另外兩關的舊帳還沒清（QUIZ.md〈不擋的意見要有下落〉）
 
 
 def h(obj):
@@ -125,6 +125,8 @@ def gates_of(u):
         g.append("closed")        # 章考試沒有閉卷這一關
     if u.get("fig") or any(c.get("fig") for c in u["choices"]):
         g.append("fig")
+    if all(c.get("fig") for c in u["choices"]):
+        g.append("guess")         # 選圖題：遮圖作答做不到，另外查好不好猜；上線時 102 題都審過，沒有紀錄就是待審
     return [x for x in ORDER if x in g]
 
 
@@ -281,13 +283,13 @@ def cmd_todo(args):
         print(f"{page}：沒有待審的題" + ("" if backlog else "（懂行審題、動機審題的舊帳用 --backlog 列）"))
         return 0
     print()
-    cmds = {"open": "exam", "closed": "closed", "read": "readpack", "flip": "flippack", "expert": "expertpack", "motive": "motivepack"}
+    cmds = {"open": "exam", "closed": "closed", "read": "readpack", "flip": "flippack", "expert": "expertpack", "motive": "motivepack", "guess": "guesspack"}
     for g in ORDER:
         if g in by_gate:
             ids = " ".join(by_gate[g])
             how = f"python3 -I tools/quiz.py {cmds[g]} docs/{page}.html {ids}" if g in cmds else f"python3 -I tools/quiz_figs.py docs/{page}.html（看 {ids}）"
             print(f"{NAMES[g]}（{len(by_gate[g])} 題）：{how}")
-    print(f"\n過了就記：python3 -I tools/quiz_log.py mark {page} <關卡> <題號…> --reviews <審題結果.json…>（動機審題一定要給；NIT 沒有下落的題不給記）")
+    print(f"\n過了就記：python3 -I tools/quiz_log.py mark {page} <關卡> <題號…> --reviews <審題結果.json…>（動機審題、猜題審題一定要給；NIT 沒有下落的題不給記）")
     return 0
 
 

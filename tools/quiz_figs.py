@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """圖表題的截圖與排版檢查（guide/QUIZ.md〈圖表題〉，2026-12-28）。
 
-  python3 -I tools/quiz_figs.py docs/l12b.html [題號 …]          # 截圖：題幹、圖、選項，不含答案；給審題的 agent 看
+  python3 -I tools/quiz_figs.py docs/l12b.html [題號 …]          # 截圖：題幹、圖、選項，不含答案，也不印小節的標題（標題常常就是答案，2026-12-30）；給審題的 agent 看
   python3 -I tools/quiz_figs.py docs/l12b.html --key [題號 …]    # 同上，標出答案和解說，給自己看
   python3 -I tools/quiz_figs.py docs/l12b.html --brief [題號 …]  # 只標出答案、不印解說，一張六題，快速看一輪用
+  python3 -I tools/quiz_figs.py docs/l12b.html --pics [題號 …]   # 只截選圖題，不含答案；猜題審題用，檔名 l12b-pics-01.png
   python3 -I tools/quiz_figs.py --check docs/l12b.html [更多頁 …]  # 只檢查排版，不截圖（verify.sh 會跑）
 
 圖用頁面自己的 app.js（ksqFig）畫，寬度照手機上的課文頁（圖約 280px）。截圖放 shots/fig/，一張六題（--key 四題）；選項的順序和 quiz.py 的作答包一樣。
@@ -12,6 +13,7 @@
 """
 import html
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -54,7 +56,7 @@ def card(u, key, sec, brief=False):
     if key and pics and not brief:
         opts += "".join(f'<li class="ksq-wide"><p class="ksq-why">{LETTERS[i]}：{e(c["why"])}</p></li>' for i, c in enumerate(shown(u)) if c.get("why"))
     foot = f'<div class="ksq-key">{"<br>".join(e(k) for k in u["key"])}</div>' if key and not brief else ""
-    return (f'<section class="card"><p class="id">{u["id"]}{" ・翻轉 " + u["flip"] if key and u.get("flip") else ""}　<span>{e(sec)}</span></p><p class="ksq-q">{e(u["q"])}</p>'
+    return (f'<section class="card"><p class="id">{u["id"]}{" ・翻轉 " + u["flip"] if key and u.get("flip") else ""}{"　<span>" + e(sec) + "</span>" if key else ""}</p><p class="ksq-q">{e(u["q"])}</p>'
             + (slot(u["fig"], u["id"]) if u.get("fig") else "") + f'<ul class="ksq-opts{" is-pics" if pics else ""}">{opts}</ul>{foot}</section>')
 
 
@@ -84,7 +86,7 @@ def check(paths):
     with sync_playwright() as p:
         b = p.chromium.launch()
         pg = b.new_page(viewport={"width": 684, "height": 900})
-        tmp = ROOT / "shots" / "fig" / "_check.html"
+        tmp = ROOT / "shots" / "fig" / f"_check-{os.getpid()}.html"      # 加 pid：平行跑 verify.sh 時才不會互相搶（2026-12-30）
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(page(cards), encoding="utf-8")
         pg.goto(tmp.as_uri())
@@ -112,6 +114,9 @@ def main(argv):
     sel = picker(q, args[1:])
     sec = {s["id"]: s["title"] for s in q["sections"]}
     us = [u for u in figured(q) if (not args[1:] or u["id"] in args[1:] or sel(u))]
+    pics = "--pics" in flags
+    if pics:
+        us = [u for u in us if u.get("choices") and all(c.get("fig") for c in u["choices"])]
     if not us:
         print("OK（沒有圖表題）")
         return 0
@@ -129,7 +134,7 @@ def main(argv):
             tmp.write_text(page([card(u, key, sec.get(u["ks"] if isinstance(u["ks"], str) else u["ks"][0], ""), brief) for u in us[k:k + per]], cols), encoding="utf-8")
             pg.goto(tmp.as_uri())
             bad += pg.evaluate(JS)
-            f = out / f'{path.stem}{"-brief" if brief else "-key" if key else ""}-{k // per + 1:02d}.png'
+            f = out / f'{path.stem}{"-brief" if brief else "-key" if key else "-pics" if pics else ""}-{k // per + 1:02d}.png'
             pg.screenshot(path=str(f), full_page=True)
             shots.append(f)
         b.close()

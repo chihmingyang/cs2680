@@ -24,6 +24,8 @@ app.js 讀它，在每一節後面放小測、在範圍最後一章後面放整�
   python3 -I tools/quiz.py expertcheck docs/l06.html r1.json [r2.json …]   # 彙整懂行審題：列出 BLOCK 與存疑的題、沒審到的題
   python3 -I tools/quiz.py motivepack docs/l06.html [k3a k4 i2 …] > motivepack.md   # 動機審題的審題包：題幹、選項、哪個是正解，沒有解說、沒有文章；審題者扮沒學過這個方法的讀者
   python3 -I tools/quiz.py motivecheck docs/l06.html r1.json [r2.json …]   # 彙整動機審題：列出 BLOCK 和有 NIT 的題、沒審到的題
+  python3 -I tools/quiz.py guesspack docs/l06.html [k3a k4 i2 …] > guesspack.md   # 猜題審題的審題包：只有選圖題，題幹、圖的資料、哪個是正解；配 quiz_figs.py --pics 的截圖一起看
+  python3 -I tools/quiz.py guesscheck docs/l06.html r1.json [r2.json …]   # 彙整猜題審題：列出 BLOCK 和有 NIT 的題、沒審到的題
   python3 -I tools/quiz.py grade docs/l06.html answers.json [k1b k14b …] > judge.md
         # 對定位（程式判斷），並產出評分包給評分的 agent；後面列題號就只評那幾題（改了 key 之後重評）
   python3 -I tools/quiz.py report docs/l06.html answers.json verdicts.json [更多 answers verdicts 對]
@@ -146,6 +148,8 @@ def check_fig(u):
         errs.append(f'{u["id"]}：選圖題的每個選項都要有圖')
     if pics and len({json.dumps(c["fig"], sort_keys=True) for c in pics}) != len(pics):
         errs.append(f'{u["id"]}：有兩個選項的圖一樣')
+    if pics and "遮圖作答" in str(u.get("closed_ok")):
+        errs.append(f'{u["id"]}：選圖題不做遮圖作答（沒有圖就沒有選項），closed_ok 不能寫它驗過；好不好猜看猜題審題')
     if pics and u.get("fig"):
         errs.append(f'{u["id"]}：圖放題幹或放選項，擇一')
     return errs
@@ -762,10 +766,32 @@ def motivepack(path, only=()):
     return 0
 
 
-def motivecheck(path, reviews):
-    """彙整動機審題。同一題在好幾份結果裡都有時全部列出；NIT 也列，因為每一條都要有下落（QUIZ.md〈不擋的意見要有下落〉）。"""
+def is_pics(u):
+    """選圖題：每個選項都是一張圖。"""
+    return bool(u.get("choices")) and all(c.get("fig") for c in u["choices"])
+
+
+def guesspack(path, only=()):
+    """猜題審題的審題包（2026-12-30，QUIZ.md〈猜題審題〉）：選圖題的題幹、每張圖的資料、哪個是正解。
+    遮圖作答不做選圖題（沒有圖就沒有選項），所以「只記得一句大意就選得到」的選圖題沒有人查（L9 k3a）。
+    不印圖的名稱：讀者答完才看得到。"""
     src, q = load(path)
-    have = {u["id"]: u for u in motive_items(q)}
+    title = {s_["id"]: s_["title"] for s_ in q["sections"]}
+    items = [u for u in choice_items(q, only) if is_pics(u)]
+    print(f"# 猜題審題的審題包：{Path(path).name}　{len(items)} 題選圖題")
+    print("\n審題規則在主線給你的 prompt 裡。每題前面的〔〕是它所在那一節的標題。字母和截圖一樣。\n")
+    for u in items:
+        ks = u["ks"] if isinstance(u["ks"], str) else None
+        print(f"- {u['id']} {f'〔{title.get(ks, str())}〕' if ks else '〔章考試〕'}：{ask(u)}")
+        for i, c in enumerate(shown(u)):
+            print(f"    {LETTERS[i]}. {fig_text(c['fig'])}" + ("　←正解" if c.get("ok") else ""))
+    return 0
+
+
+def motivecheck(path, reviews, gate="motive"):
+    """彙整動機審題（gate="guess" 是猜題審題，格式一樣）。同一題在好幾份結果裡都有時全部列出；NIT 也列，因為每一條都要有下落（QUIZ.md〈不擋的意見要有下落〉）。"""
+    src, q = load(path)
+    have = {u["id"]: u for u in motive_items(q) if gate != "guess" or is_pics(u)}
     seen = {}
     for r in reviews:
         d = json.loads(Path(r).read_text(encoding="utf-8"))
@@ -787,8 +813,11 @@ def motivecheck(path, reviews):
             for n in ns:
                 print(f"     {n if isinstance(n, str) else json.dumps(n, ensure_ascii=False)}")
     print(f"\n{len(seen)} 題審過：{block} 題 BLOCK，{nit} 題有 NIT。BLOCK 清到零；NIT 每一題不是改掉重審、就是記下不改的理由"
-          "（python3 -I tools/quiz_log.py nit <堂> <題號> motive \"理由\"），才 mark："
-          "python3 -I tools/quiz_log.py mark <堂> motive <題號…> --reviews <這幾份結果>")
+          f"（python3 -I tools/quiz_log.py nit <堂> <題號> {gate} \"理由\"），才 mark："
+          f"python3 -I tools/quiz_log.py mark <堂> {gate} <題號…> --reviews <這幾份結果>")
+    miss = [i for i in have if i not in seen]
+    if gate == "guess" and miss:
+        print(f"沒審到：{' '.join(miss)}")
     return 0
 
 
@@ -1269,6 +1298,10 @@ def main(argv):
         return motivepack(path, argv[3:])
     if cmd == "motivecheck" and len(argv) >= 4:
         return motivecheck(path, argv[3:])
+    if cmd == "guesspack":
+        return guesspack(path, argv[3:])
+    if cmd == "guesscheck" and len(argv) >= 4:
+        return motivecheck(path, argv[3:], "guess")
     if cmd == "closed":
         return closed(path, set(argv[3:]))
     if cmd == "coverage":
