@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { makeStore } from './store.js';
 import { bankOf, groups, places, pack, reported, worst } from './admin-data.js';
 import { put } from './qtext.js';
-import { KINDS } from './report.js?v=3';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js、exam.js 引的要同一個數字
+import { KINDS } from './report.js?v=4';      // 原因的字和讀者看到的同一份。?v= 和 account.js、run.js、exam.js 引的要同一個數字
 
 const LIST = 20;   // 最多人錯的題，一次列幾題
 const box = document.getElementById('ad-body');

@@ -24,7 +24,7 @@ function open() {
     const store = config.store ?? (config.url && config.key ? (await import('./store.js')).makeStore(config) : null);
     if (!store?.report || !store.myReports) return null;
     await new Promise((ok) => {
-      const css = el('link', { rel: 'stylesheet', href: new URL('./report.css?v=3', import.meta.url).href });
+      const css = el('link', { rel: 'stylesheet', href: new URL('./report.css?v=4', import.meta.url).href });
       css.onload = css.onerror = ok;
       document.head.append(css);
     });
@@ -134,8 +134,9 @@ function entry(store, q) {
       form(sent);
     } catch (err) { console.error('[report]', err); stuck(tap); }
   }
-  // 按錯了收得回來
-  const back = () => (store.unreport ? link('收回', async (e) => {
+  // 按錯了收得回來。「收回」就出現在剛剛按的位置，連點兩下的第二下會按到它，所以剛出現的那一下不算
+  const back = (born = performance.now()) => (store.unreport ? link('收回', async (e) => {
+    if (performance.now() - born < 700) return;
     e.currentTarget.disabled = true;
     try {
       const row = { page: q.page, id: q.id };
